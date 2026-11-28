@@ -32,7 +32,6 @@ members = [
     "crates/sigil-syntax",
     "crates/phero-rune-model",
     "crates/phero-rune-resolve",
-    "crates/sigil-cli",
     "crates/sigil-lsp",
 ]
 
@@ -115,7 +114,7 @@ jsonschema = "0.61"
 creusot-std = "0.14.0"
 logos = "0.15"
 proptest = "1.11"
-# Benchmarks of the imported Rune toolchain (sigil-cli, sigil-lsp); never in the gate.
+# Benchmarks of the Rune toolchain (phero-rune-resolve, sigil-lsp); never in the gate.
 criterion = "0.5"
 salsa = "0.28"
 serde = { version = "1.0", features = ["derive"] }

@@ -2844,6 +2844,7 @@ dependencies = [
  "dsntk-feel",
  "dsntk-feel-parser",
  "dsntk-recognizer",
+ "phero-backend-common",
  "phero-diagnostics",
  "phero-evidence",
  "phero-expr",
@@ -2974,6 +2975,7 @@ dependencies = [
 name = "phero-rune-resolve"
 version = "0.4.0"
 dependencies = [
+ "criterion",
  "phero-diagnostics",
  "phero-rune-model",
  "serde",
@@ -3845,21 +3847,6 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
-
-[[package]]
-name = "sigil-cli"
-version = "0.4.0"
-dependencies = [
- "criterion",
- "phero-backend-common",
- "phero-diagnostics",
- "phero-driver",
- "phero-rune-model",
- "phero-rune-resolve",
- "serde_json",
- "sigil-diag",
- "sigil-syntax",
-]
 
 [[package]]
 name = "sigil-diag"

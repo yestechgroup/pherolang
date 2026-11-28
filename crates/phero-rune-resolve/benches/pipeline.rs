@@ -1,5 +1,5 @@
 //! Criterion benchmarks for the toolchain pipeline, mirroring what
-//! `sigil model` does: `parse` -> `lower` -> `resolve` -> canonical JSON.
+//! `pherolang ir --exact` does: `parse` -> `lower` -> `resolve` -> canonical JSON.
 //!
 //! Fixtures (under `benches/data/`):
 //! - `hero-model/` — the FINOS rune-dsl profiling "hero model"

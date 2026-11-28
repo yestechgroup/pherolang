@@ -45,21 +45,20 @@ the compatibility boundary and pinning expectations.
 | `sigil-syntax` | chumsky parser → spanned AST → lowering |
 | `phero-rune-model` | semantic model (Ecore-mirroring IR, parser-free) |
 | `phero-rune-resolve` | symbol tables, scoping, resolution diagnostics |
-| `sigil-cli` | the `sigil` binary |
 
 ## Usage
 
 ```sh
-cargo run -p sigil-cli -- parse model.rosetta   # syntax check
-cargo run -p sigil-cli -- check model.rosetta   # parse + resolve
-cargo run -p sigil-cli -- model  model.rosetta  # canonical model JSON
+cargo run -p phero-cli -- check model.rosetta        # parse + resolve, with the file's directory pool
+cargo run -p phero-cli -- ir model.rosetta           # the canonical model JSON (sigil-model/1)
+cargo run -p phero-cli -- ir --exact a.rosetta b.rosetta  # exactly these files (the former `sigil model`)
 ```
 
 ## Tests
 
 ```sh
 cargo test                      # unit + conformance corpus
-UPDATE_EXPECT=1 cargo test -p sigil-cli --test conformance   # regenerate fixtures
+UPDATE_EXPECT=1 cargo test -p phero-driver --test rune_conformance   # regenerate fixtures
 ```
 
 ## Benchmarks
@@ -70,12 +69,12 @@ cargo bench
 
 Criterion benchmarks covering the pipeline stages (`parse`, `lower`,
 `resolve`, and the full `model` pipeline — parse + lower + resolve +
-canonical JSON, i.e. what `sigil model` does) and the language server's
+canonical JSON, i.e. what `pherolang ir --exact` does) and the language server's
 full-workspace reanalysis path (one `didChange` → re-parse + re-resolve of
 every document; see [docs/lsp.md](docs/lsp.md)). Inputs: the vendored
-rune-dsl "hero model" (`crates/sigil-cli/benches/data/hero-model/`) and a
+rune-dsl "hero model" (`crates/phero-rune-resolve/benches/data/hero-model/`) and a
 synthetic generated 7.3k-line model
-(`crates/sigil-cli/benches/data/synthetic/`).
+(`crates/phero-rune-resolve/benches/data/synthetic/`).
 
 Baseline medians from one development machine (Intel Xeon Gold 6140,
 Linux, rustc 1.98) — absolute numbers are hardware- and load-dependent;
@@ -100,11 +99,11 @@ non-blocking with a reduced sample size, purely for regression eyeballing.
 Requires a JDK (21) and Maven. The dumper loads `.rosetta` files with the
 official Java implementation (`com.regnosys.rosetta` 9.58.1 from Maven
 Central, builtins included) and dumps a normalized JSON view of the EMF
-model; `scripts/oracle_compare.py` diffs it against `sigil model`.
+model; `scripts/rune/oracle_compare.py` diffs it against `pherolang ir --exact`.
 
 ```sh
-cargo build -p sigil-cli
-python3 scripts/oracle_compare.py tests/oracle/*.rosetta
+cargo build -p phero-cli
+python3 scripts/rune/oracle_compare.py tests/rune/oracle/*.rosetta
 ```
 
 The first run downloads the Maven dependency tree (~600 jars, several

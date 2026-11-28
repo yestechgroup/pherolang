@@ -6,7 +6,7 @@
 //! trivial and not measured.
 //!
 //! The workspace is the synthetic multi-file fixture under
-//! `crates/sigil-cli/benches/data/synthetic/ws` (12 files with cross-file
+//! `crates/phero-rune-resolve/benches/data/synthetic/ws` (12 files with cross-file
 //! references; see the pipeline bench docs for provenance).
 
 use std::collections::BTreeMap;
@@ -16,8 +16,8 @@ use criterion::{criterion_group, criterion_main, Criterion};
 use sigil_lsp::{Analysis, Document};
 
 fn workspace_docs(count: usize) -> BTreeMap<String, Document> {
-    let dir =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../sigil-cli/benches/data/synthetic/ws");
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../phero-rune-resolve/benches/data/synthetic/ws");
     let paths = phero_driver::workspace_imports::discover_rosetta_files(&[dir]);
     let mut docs = BTreeMap::new();
     for path in paths.into_iter().take(count) {

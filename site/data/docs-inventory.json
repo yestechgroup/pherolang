@@ -61,8 +61,8 @@
       "slug": "editors",
       "title": "Editors and the language server",
       "description": "`pherolang lsp` serves a language server over **stdin/stdout** — the standard",
-      "bytes": 4530,
-      "lines": 119
+      "bytes": 4648,
+      "lines": 121
     },
     {
       "path": "docs/EVENTS.md",
@@ -88,7 +88,7 @@
       "slug": "goldens",
       "title": "Golden fixtures",
       "description": "A **golden** is a committed file that a test compares byte-for-byte against",
-      "bytes": 8585,
+      "bytes": 8593,
       "lines": 136
     },
     {
@@ -142,7 +142,7 @@
       "slug": "language",
       "title": "The .mox language reference",
       "description": "Phero Lang compiles `.mox` modeling sources (inspired by Eclipse Xcore) into",
-      "bytes": 46068,
+      "bytes": 46098,
       "lines": 837
     },
     {
@@ -178,7 +178,7 @@
       "slug": "receipts",
       "title": "Verification receipts",
       "description": "A **receipt** is the proof-obligation register's shipped artifact: one",
-      "bytes": 13598,
+      "bytes": 13615,
       "lines": 262
     },
     {

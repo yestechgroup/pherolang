@@ -494,6 +494,86 @@ fn compile_intent(file: &Path, ctx: &mut CompileContext<'_>) -> Compiled {
     Ok(compiled)
 }
 
+/// One Rune compile over the files a command names: their pool read (snapshot
+/// first, then disk), the compilation, and the named files' own diagnostics.
+struct RuneRun {
+    pool: Vec<(String, String)>,
+    named: Vec<String>,
+    compilation: phero_driver::rune::RuneCompilation,
+    own: Vec<(String, phero_driver::Diagnostic)>,
+    /// No model, or an error-severity diagnostic in a named file.
+    failed: bool,
+}
+
+impl RuneRun {
+    /// One file compiles with its pool (the namespace closure); several
+    /// compile exactly as given.
+    fn compile(
+        files: &[PathBuf],
+        exact: bool,
+        snapshot: impl Fn(&str) -> Option<String>,
+    ) -> anyhow::Result<RuneRun> {
+        use phero_driver::rune::{compile_rune, RuneSelection};
+
+        let named: Vec<String> = files
+            .iter()
+            .map(|file| file.display().to_string())
+            .collect();
+        let (paths, selection) = match files {
+            [file] if !exact => {
+                let mut paths = vec![file.clone()];
+                paths.extend(phero_driver::workspace_imports::rosetta_candidates(file));
+                (paths, RuneSelection::Closure)
+            }
+            _ => (files.to_vec(), RuneSelection::Exact),
+        };
+        let mut pool: Vec<(String, String)> = Vec::with_capacity(paths.len());
+        for path in &paths {
+            let key = path.display().to_string();
+            let text = match snapshot(&key) {
+                Some(text) => text,
+                None => std::fs::read_to_string(path)
+                    .map_err(|error| anyhow::anyhow!("cannot read {}: {error}", path.display()))?,
+            };
+            pool.push((key, text));
+        }
+        let named_refs: Vec<&str> = named.iter().map(String::as_str).collect();
+        let compilation = compile_rune(&named_refs, &pool, selection);
+        let own: Vec<(String, phero_driver::Diagnostic)> = compilation
+            .diagnostics
+            .iter()
+            .filter(|(key, _)| named.contains(key))
+            .cloned()
+            .collect();
+        let failed = compilation.model.is_none() || own.iter().any(|(_, d)| d.is_error());
+        Ok(RuneRun {
+            pool,
+            named,
+            compilation,
+            own,
+            failed,
+        })
+    }
+}
+
+/// `pherolang ir` over `.rosetta` inputs: the model JSON whenever the files
+/// resolve, even with resolution errors (the model records them in its own
+/// `diagnostics`), and whether the run failed. Every diagnostic renders.
+pub(crate) fn rune_model(files: &[PathBuf], exact: bool) -> anyhow::Result<(Option<String>, bool)> {
+    let rune = RuneRun::compile(files, exact, |_| None)?;
+    let shown = if rune.compilation.model.is_none() {
+        &rune.compilation.diagnostics
+    } else {
+        &rune.own
+    };
+    crate::report::report_rune_diagnostics(shown, &rune.pool);
+    let json = match rune.compilation.model {
+        Some(model) => Some(Artifact::Rune(model).to_json_pretty()?),
+        None => None,
+    };
+    Ok((json, rune.failed))
+}
+
 /// The `.rosetta` pipeline (RN10). One file compiles with its pool, the
 /// `.rosetta` files under its directory, resolving the namespaces it imports
 /// (the `import sigil` rule); several files compile exactly as given. The
@@ -501,51 +581,20 @@ fn compile_intent(file: &Path, ctx: &mut CompileContext<'_>) -> Compiled {
 /// on an error-severity diagnostic of its own, or when a resolved file does
 /// not parse; then every diagnostic renders, so the failure is never silent.
 fn compile_rune_files(files: &[PathBuf], ctx: &mut CompileContext<'_>) -> Compiled {
-    use phero_driver::rune::{compile_rune, RuneSelection};
-
-    let named: Vec<String> = files
-        .iter()
-        .map(|file| file.display().to_string())
-        .collect();
-    let (paths, selection) = match files {
-        [file] => {
-            let mut paths = vec![file.clone()];
-            paths.extend(phero_driver::workspace_imports::rosetta_candidates(file));
-            (paths, RuneSelection::Closure)
-        }
-        _ => (files.to_vec(), RuneSelection::Exact),
-    };
-    let mut pool: Vec<(String, String)> = Vec::with_capacity(paths.len());
-    for path in &paths {
-        let key = path.display().to_string();
-        let snapshot = ctx
-            .project
-            .as_deref()
-            .and_then(|project| project.source_of(&key))
-            .map(str::to_string);
-        let text = match snapshot {
-            Some(text) => text,
-            None => std::fs::read_to_string(path)
-                .map_err(|error| anyhow::anyhow!("cannot read {}: {error}", path.display()))?,
-        };
-        pool.push((key, text));
-    }
-    let named_refs: Vec<&str> = named.iter().map(String::as_str).collect();
-    let compilation = compile_rune(&named_refs, &pool, selection);
-    let own: Vec<(String, phero_driver::Diagnostic)> = compilation
-        .diagnostics
-        .iter()
-        .filter(|(key, _)| named.contains(key))
-        .cloned()
-        .collect();
-    let failed = compilation.model.is_none() || own.iter().any(|(_, d)| d.is_error());
+    let project = ctx.project.as_deref();
+    let rune = RuneRun::compile(files, false, |key| {
+        project
+            .and_then(|project| project.source_of(key))
+            .map(str::to_string)
+    })?;
+    let (compilation, named, own, failed) = (rune.compilation, rune.named, rune.own, rune.failed);
     if ctx.renders(failed) {
         let shown = if compilation.model.is_none() {
             &compilation.diagnostics
         } else {
             &own
         };
-        crate::report::report_rune_diagnostics(shown, &pool);
+        crate::report::report_rune_diagnostics(shown, &rune.pool);
     }
     let warnings = own.iter().filter(|(_, d)| !d.is_error()).count();
     let (Some(model), false) = (compilation.model, failed) else {

@@ -172,6 +172,11 @@ enum Command {
         /// contents (overrides applied) before emitting.
         #[arg(long)]
         expand: bool,
+        /// `.rosetta` only: resolve exactly the given files (plus the Rune
+        /// builtins), with no pool discovery, even for one file. Several
+        /// `.rosetta` inputs always compile exactly.
+        #[arg(long)]
+        exact: bool,
     },
     /// Compile every input file and write each artifact JSON into the
     /// output directory (default `target/phero`): `.mox` files emit the Core
@@ -450,7 +455,12 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             files,
             deny_warnings,
         } => commands::check::run(files, deny_warnings),
-        Command::Ir { files, out, expand } => commands::ir::run(files, out, expand),
+        Command::Ir {
+            files,
+            out,
+            expand,
+            exact,
+        } => commands::ir::run(files, out, expand, exact),
         Command::Build { files, out } => commands::build::run(files, out),
         Command::Graph { action } => commands::graph::run(action),
         Command::Manifest { file, out } => commands::manifest::run(vec![file], out),

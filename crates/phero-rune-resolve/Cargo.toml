@@ -16,5 +16,13 @@ phero-rune-model = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
+[dev-dependencies]
+criterion = { workspace = true }
+
+# The parse -> lower -> resolve -> canonical JSON pipeline; never in the gate.
+[[bench]]
+name = "pipeline"
+harness = false
+
 [lints]
 workspace = true
