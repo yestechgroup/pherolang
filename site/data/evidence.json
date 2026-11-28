@@ -206,7 +206,7 @@
       "docs": {
         "path": "docs/LANGUAGE.md",
         "exists": true,
-        "bytes": 46098
+        "bytes": 46179
       },
       "example": {
         "path": "examples/support/support.mox",
@@ -216,7 +216,7 @@
       "conformance": {
         "path": "tests/conformance/models",
         "exists": true,
-        "files": 20
+        "files": 21
       },
       "golden": null,
       "backends": [
@@ -269,7 +269,7 @@
       "docs": {
         "path": "docs/LANGUAGE.md",
         "exists": true,
-        "bytes": 46098
+        "bytes": 46179
       },
       "example": {
         "path": "examples/support/support.actor",
@@ -279,7 +279,7 @@
       "conformance": {
         "path": "tests/conformance/models",
         "exists": true,
-        "files": 20
+        "files": 21
       },
       "golden": {
         "path": "examples/artifacts/support.actor.json",
@@ -499,12 +499,12 @@
       "docs": {
         "path": "docs/LANGUAGE.md",
         "exists": true,
-        "bytes": 46098
+        "bytes": 46179
       },
       "example": {
         "path": "examples/pricing/pricing.rosetta",
         "exists": true,
-        "bytes": 656
+        "bytes": 707
       },
       "conformance": {
         "path": "tests/rune/conformance",

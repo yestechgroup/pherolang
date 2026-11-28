@@ -100,6 +100,7 @@ FIXTURE_FORMAT_GLOBS=(
   tests/conformance/dmn
   tests/conformance/intents
   tests/conformance/ifml
+  tests/rune/fmt
 )
 
 step_build() {

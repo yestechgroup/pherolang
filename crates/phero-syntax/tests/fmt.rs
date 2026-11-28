@@ -951,6 +951,11 @@ const GOLDENS: &[(&str, &str, Formatter)] = &[
         "tests/conformance/fmt/intents.fmt.intent",
         phero_syntax::fmt::format_intents,
     ),
+    (
+        "tests/conformance/models/rune.rosetta",
+        "tests/conformance/fmt/rune.fmt.rosetta",
+        phero_syntax::fmt::format_rune,
+    ),
 ];
 
 /// Workspace root (two levels above the phero-syntax crate).
