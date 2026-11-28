@@ -18,7 +18,7 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `rune.syntax` | E0500–E0519 | the Rune (`.rosetta`) parser (`sigil-syntax`) | error | E0501 |
 | `rune.resolve` | E0520–E0579 | Rune name resolution (`phero-rune-resolve`) | error | E0527 |
 | `rune.lints` | W0580–W0599 | Rune resolution warnings (`phero-rune-resolve`) | warning | W0581 |
-| `driver.cmmn` | E0600–E0649 | phero-driver `.cmmn` case-management checks | error | E0621 |
+| `driver.cmmn` | E0600–E0649 | phero-driver `.cmmn` case-management checks | error | E0623 |
 
 ## Band `ifml.resolver` (E0001–E0099)
 
@@ -255,3 +255,5 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `E0618` | error | Ambiguous on-part event | `ambiguous event '<event>' in case '<case>'` — two imported `.evt` contracts declare an event of that name, so the bare on-part names no single event (rule 9). | Import only one contract declaring the event, or rename one of them. |
 | `E0619` | error | Invalid criterion condition | `invalid criterion condition: <error>` — a criterion's `when (...)` if-part does not parse as a phero-expr expression (rule 10). The help names the plan item and case. | Fix the expression syntax (see docs/EXPRESSIONS.md). |
 | `E0620` | error | Non-boolean criterion condition | `criterion condition must be boolean, found <type>` — a criterion's `when (...)` types against the synthetic case universe (rule 10) but not as a boolean. | Make the condition a boolean expression (compare, or test a plan item's transition predicate). |
+| `E0621` | error | Decision input not supplied | `decision input '<input>' of service '<service>' is not supplied by the bound inputs on decision task '<task>' in case '<case>'` — the decision task's bindings are checked structurally against the resolved service (rule 13, pherolang#430): every service input must be supplied by a bound input item of the same name, or by a same-named feature of a class-typed bound item, with a compatible type (equal types; any two numeric primitives agree, FEEL having one `number`). The help names a same-named value of the wrong type, or a close candidate. | Bind a case-file item that supplies the input (by name, or through a feature of its class), or fix the item's type. |
+| `E0622` | error | Decision output unmatched | `decision output '<item>' (<type>) on decision task '<task>' in case '<case>' matches no output of service '<service>'` — every bound output item must match one service output (rule 13, pherolang#430): a single-output decision of a compatible type, or a multi-output decision whose named components cover every feature of the item's class (same name, compatible type). The help lists the service's outputs with their types. | Type the case-file item to match a service output — a class whose features the decision's components cover — or bind a different item. |

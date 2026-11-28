@@ -808,9 +808,30 @@
       "application": "SupportDesk"
     },
     {
+      "id": "caseFileItem:support/support.cmmn#RefundDesk.assessment",
+      "kind": "caseFileItem",
+      "name": "RefundDesk.assessment",
+      "file": "support/support.cmmn",
+      "application": "SupportDesk"
+    },
+    {
       "id": "caseFileItem:support/support.cmmn#RefundDesk.decision",
       "kind": "caseFileItem",
       "name": "RefundDesk.decision",
+      "file": "support/support.cmmn",
+      "application": "SupportDesk"
+    },
+    {
+      "id": "caseFileItem:support/support.cmmn#RefundDesk.helper",
+      "kind": "caseFileItem",
+      "name": "RefundDesk.helper",
+      "file": "support/support.cmmn",
+      "application": "SupportDesk"
+    },
+    {
+      "id": "caseFileItem:support/support.cmmn#RefundDesk.requested_cents",
+      "kind": "caseFileItem",
+      "name": "RefundDesk.requested_cents",
       "file": "support/support.cmmn",
       "application": "SupportDesk"
     },
@@ -1508,6 +1529,13 @@
       "application": "SupportDesk"
     },
     {
+      "id": "class:support/support.mox#nz.example.support.Assessment",
+      "kind": "class",
+      "name": "nz.example.support.Assessment",
+      "file": "support/support.mox",
+      "application": "SupportDesk"
+    },
+    {
       "id": "class:support/support.mox#nz.example.support.RefundDecision",
       "kind": "class",
       "name": "nz.example.support.RefundDecision",
@@ -1532,6 +1560,20 @@
       "id": "enum:support/support.mox#nz.example.support.TicketState",
       "kind": "enum",
       "name": "nz.example.support.TicketState",
+      "file": "support/support.mox",
+      "application": "SupportDesk"
+    },
+    {
+      "id": "feature:support/support.mox#nz.example.support.Assessment.eligible",
+      "kind": "feature",
+      "name": "nz.example.support.Assessment.eligible",
+      "file": "support/support.mox",
+      "application": "SupportDesk"
+    },
+    {
+      "id": "feature:support/support.mox#nz.example.support.Assessment.reason",
+      "kind": "feature",
+      "name": "nz.example.support.Assessment.reason",
       "file": "support/support.mox",
       "application": "SupportDesk"
     },
@@ -2593,6 +2635,19 @@
       "kind": "on"
     },
     {
+      "from": "caseFileItem:support/support.cmmn#RefundDesk.assessment",
+      "to": "case:support/support.cmmn#RefundDesk",
+      "kind": "memberOf"
+    },
+    {
+      "from": "caseFileItem:support/support.cmmn#RefundDesk.assessment",
+      "to": "class:support/support.mox#nz.example.support.Assessment",
+      "kind": "typeOf",
+      "attributes": {
+        "field": "assessment"
+      }
+    },
+    {
       "from": "caseFileItem:support/support.cmmn#RefundDesk.decision",
       "to": "case:support/support.cmmn#RefundDesk",
       "kind": "memberOf"
@@ -2604,6 +2659,24 @@
       "attributes": {
         "field": "decision"
       }
+    },
+    {
+      "from": "caseFileItem:support/support.cmmn#RefundDesk.helper",
+      "to": "case:support/support.cmmn#RefundDesk",
+      "kind": "memberOf"
+    },
+    {
+      "from": "caseFileItem:support/support.cmmn#RefundDesk.helper",
+      "to": "class:support/support.mox#nz.example.support.User",
+      "kind": "typeOf",
+      "attributes": {
+        "field": "helper"
+      }
+    },
+    {
+      "from": "caseFileItem:support/support.cmmn#RefundDesk.requested_cents",
+      "to": "case:support/support.cmmn#RefundDesk",
+      "kind": "memberOf"
     },
     {
       "from": "caseFileItem:support/support.cmmn#RefundDesk.ticket",
@@ -3862,6 +3935,16 @@
     {
       "from": "feature:shop/ecommerce.mox#nz.example.shop.Product.sku",
       "to": "class:shop/ecommerce.mox#nz.example.shop.Product",
+      "kind": "memberOf"
+    },
+    {
+      "from": "feature:support/support.mox#nz.example.support.Assessment.eligible",
+      "to": "class:support/support.mox#nz.example.support.Assessment",
+      "kind": "memberOf"
+    },
+    {
+      "from": "feature:support/support.mox#nz.example.support.Assessment.reason",
+      "to": "class:support/support.mox#nz.example.support.Assessment",
       "kind": "memberOf"
     },
     {
