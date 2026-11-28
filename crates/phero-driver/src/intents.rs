@@ -265,6 +265,8 @@ pub(crate) fn compile_intent_file(
                         | IntentLinkKind::View
                         | IntentLinkKind::Command
                         | IntentLinkKind::Op
+                        | IntentLinkKind::Case
+                        | IntentLinkKind::PlanItem
                 )
             });
         // The span table records every link as written (resolved or not —

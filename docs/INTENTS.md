@@ -44,7 +44,7 @@ Every link is `kind:name;` under one of two slots:
 
 | Slot | Keyword | Kinds | Resolves against |
 |---|---|---|---|
-| element | `element` | `class`, `capability`, `event`, `view`, `command`, `op` | the imported domain union · the application's actor policies · its event contracts · its flows' views and CLI commands · its designs' operations (`Service.operation`) |
+| element | `element` | `class`, `capability`, `event`, `view`, `command`, `op`, `case`, `planItem` | the imported domain union · the application's actor policies · its event contracts · its flows' views and CLI commands · its designs' operations (`Service.operation`) · its `.cmmn` cases and their plan items (`Case.Item`; pherolang#430) |
 | check | `check` | `invariant`, `decision` | a designed class carrying at least one invariant · a `.dmn` decision |
 
 A kind in the wrong slot is a compile error (`E0453`); a repeated

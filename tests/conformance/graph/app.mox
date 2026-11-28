@@ -48,6 +48,13 @@ class RefundDecision {
     readonly boolean approved
 }
 
+/// The refund assessment the case keeps on file — the decision model's
+/// composed output shape.
+class Assessment {
+    boolean eligible
+    String reason
+}
+
 class Invoice {
     id readonly String invoiceId
     int amount

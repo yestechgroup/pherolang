@@ -348,7 +348,7 @@ case C {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "invalid criterion condition: unexpected trailing input",
+        "E0619 invalid criterion condition: unexpected trailing input",
     );
     assert_eq!(
         diagnostic.help.as_deref(),
@@ -395,7 +395,7 @@ case C {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "criterion condition must be boolean, found string",
+        "E0620 criterion condition must be boolean, found string",
     );
     assert_eq!(
         diagnostic.help.as_deref(),

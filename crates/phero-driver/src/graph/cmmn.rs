@@ -1,10 +1,11 @@
 //! `.cmmn` case-management emission: the case, its plan items, case-file
 //! items, and roles, with the cross-layer joins the case makes — a service
 //! task's `execute` (the designed operation), a decision task's `invokes`
-//! (the decision service), the role → actor binding, and the case file's
-//! domain types.
+//! (the decision service), the role → actor binding, the case file's
+//! domain types, and every criterion on-part (`triggeredBy` — the plan
+//! item, case-file item, or `.evt` event the criterion watches; pherolang#430).
 
-use phero_ir::cmmn::{CmmnModel, PlanItem, PlanItemKind};
+use phero_ir::cmmn::{CmmnModel, OnPart, PlanItem, PlanItemKind};
 use phero_ir::graph::{kinds, GraphEdge};
 
 use super::{ids, pooled_with, Builder, FileRef};
@@ -149,5 +150,67 @@ fn plan_item_edges(
             symbols.decision_target(suffix, application),
             &[("via", "decision"), ("pin", pin.as_deref().unwrap_or(""))],
         );
+    }
+    criterion_edges(edges, symbols, application, case_name, item_id, item);
+}
+
+/// One plan item's criterion edges: every on-part of every `entry`/`exit`
+/// criterion, in declaration order, emits `triggeredBy` from the plan item
+/// to what it watches. Case members resolve within the case (the
+/// `<Case>.<Item>` names); a bare on-part resolves as an event of the
+/// application by last segment, pooled (several matches flag `ambiguous`).
+/// An unresolvable on-part emits nothing — the compiler already reported
+/// it.
+fn criterion_edges(
+    edges: &mut Vec<GraphEdge>,
+    symbols: &super::resolve::Symbols,
+    application: &str,
+    case_name: &str,
+    item_id: &str,
+    item: &PlanItem,
+) {
+    let criteria = item
+        .entry
+        .iter()
+        .map(|criterion| ("entry", criterion))
+        .chain(item.exit.iter().map(|criterion| ("exit", criterion)));
+    for (side, criterion) in criteria {
+        for part in &criterion.on_parts {
+            let (target, transition) = match part {
+                OnPart::Item { item, event } => (
+                    symbols.one(
+                        kinds::PLAN_ITEM,
+                        &ids::plan_item_name(case_name, item),
+                        application,
+                    ),
+                    event.as_str(),
+                ),
+                OnPart::CaseFile { item, transition } => (
+                    symbols.one(
+                        kinds::CASE_FILE_ITEM,
+                        &ids::case_file_item_name(case_name, item),
+                        application,
+                    ),
+                    transition.as_str(),
+                ),
+                OnPart::Event(name) => {
+                    pooled_with(
+                        edges,
+                        item_id,
+                        kinds::TRIGGERED_BY,
+                        symbols.events_named(name, application),
+                        &[("criterion", side)],
+                    );
+                    continue;
+                }
+            };
+            if let Some(target) = target {
+                edges.push(
+                    GraphEdge::new(item_id, target.id.clone(), kinds::TRIGGERED_BY)
+                        .attribute("criterion", side)
+                        .attribute("transition", transition),
+                );
+            }
+        }
     }
 }

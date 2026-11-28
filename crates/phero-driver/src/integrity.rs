@@ -27,16 +27,18 @@
 //! Every diagnostic message is prefixed with its stable registry code
 //! (`"{code} {message}"`, the CLI's `.ifml`-converter shape): the codes
 //! live in the `driver.integrity` band of `phero-diagnostics`
-//! (`X0001`–`X0008`), documented on the band module's entries and rendered
+//! (`X0001`–`X0008`, `X0015`–`X0017`; the intent coverage pass owns
+//! `X0009`–`X0014`), documented on the band module's entries and rendered
 //! into `docs/DIAGNOSTICS.md` — `pherolang explain X0006` resolves them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use phero_diagnostics::{
-    X_AMBIGUOUS_ACTION, X_EMISSION_PAYLOAD_SHAPE, X_GRANTED_CAPABILITY_UNCARRIED, X_ORPHAN_EVENT,
-    X_UNBOUND_ACTION, X_UNKNOWN_CONSUMER, X_UNKNOWN_EMISSION, X_UNKNOWN_FLOW_REFERENCE,
-    X_UNKNOWN_OP_CAPABILITY,
+    X_AMBIGUOUS_ACTION, X_CASE_BACKEND_REJECTED, X_CASE_ROLE_UNKNOWN_ACTOR,
+    X_EMISSION_PAYLOAD_SHAPE, X_GRANTED_CAPABILITY_UNCARRIED, X_ORPHAN_EVENT, X_UNBOUND_ACTION,
+    X_UNKNOWN_CONSUMER, X_UNKNOWN_EMISSION, X_UNKNOWN_FLOW_REFERENCE, X_UNKNOWN_OP_CAPABILITY,
 };
+use phero_ir::cmmn::CmmnModel;
 use phero_ir::ddd::DddModel;
 use phero_ir::deploy::DeployModel;
 use phero_ir::events::EventModel;
@@ -155,7 +157,7 @@ fn coded(code: &str, message: impl std::fmt::Display) -> String {
 /// attached. Each tags the owning file's path (the bucket entry's path)
 /// and names the offending element precisely, with help text listing the
 /// declared names to bind against, and every message is prefixed with its
-/// stable registry code (`X0001`–`X0008`, the `driver.integrity` band of
+/// stable registry code (`X0001`–`X0008`, `X0015`–`X0017`, the `driver.integrity` band of
 /// `phero-diagnostics` — see [`phero_diagnostics::integrity`]). Block-local
 /// actor names pool union-wide: two blocks declaring the same capability
 /// name are one name for every check.
@@ -165,6 +167,7 @@ pub fn check_integrity(
     _events: &[(String, EventModel)],
     _deploys: &[(String, DeployModel)],
     _flows: &[(String, IfmlModel)],
+    cases: &[(String, CmmnModel)],
 ) -> Vec<(String, Diagnostic)> {
     let mut diagnostics: Vec<(String, Diagnostic)> = Vec::new();
     diagnostics.extend(check_capability_existence(_designs, _actors));
@@ -175,6 +178,194 @@ pub fn check_integrity(
     diagnostics.extend(check_action_bindings(_designs, _flows));
     diagnostics.extend(check_subscription_consumers(_events, _deploys));
     diagnostics.extend(check_flow_actor_references(_actors, _flows));
+    diagnostics.extend(check_case_backend_rejections(cases));
+    diagnostics.extend(check_case_role_actors(_actors, cases));
+    diagnostics
+}
+
+/// The cases' constructs the reference lowering (`phero-backend-cmmn`)
+/// rejects at generate time (pherolang#430): a bare on-part watching a
+/// domain event, and a `when` condition naming a plan item. Mirrors the
+/// backend's own detection — any bare name equal to a plan item of the
+/// case — so the lint and the rejection agree. Warning severity; silent
+/// with no cases.
+fn check_case_backend_rejections(cases: &[(String, CmmnModel)]) -> Vec<(String, Diagnostic)> {
+    let mut diagnostics = Vec::new();
+    for (path, model) in cases {
+        for case in &model.cases {
+            let plan_items: BTreeSet<&str> = case
+                .plan_items
+                .iter()
+                .map(|item| item.name.as_str())
+                .collect();
+            for item in &case.plan_items {
+                for criterion in item.entry.iter().chain(&item.exit) {
+                    for part in &criterion.on_parts {
+                        if let phero_ir::cmmn::OnPart::Event(event) = part {
+                            diagnostics.push((
+                                path.clone(),
+                                Diagnostic::warning(
+                                    coded(
+                                        X_CASE_BACKEND_REJECTED,
+                                        format!(
+                                            "criterion on plan item '{}' in case '{}' watches \
+                                             domain event '{event}'; the reference case \
+                                             lowering rejects it",
+                                            item.name, case.name
+                                        ),
+                                    ),
+                                    None,
+                                )
+                                .with_help(
+                                    "the case engine reacts to plan-item and case-file \
+                                     transitions only",
+                                ),
+                            ));
+                        }
+                    }
+                    let Some(when) = &criterion.when else {
+                        continue;
+                    };
+                    let Some(ast) = phero_expr::parse(when).ast else {
+                        continue;
+                    };
+                    let mut names = BTreeSet::new();
+                    expression_names(&ast, &mut names);
+                    for reference in names
+                        .iter()
+                        .filter(|name| plan_items.contains(name.as_str()))
+                    {
+                        diagnostics.push((
+                            path.clone(),
+                            Diagnostic::warning(
+                                coded(
+                                    X_CASE_BACKEND_REJECTED,
+                                    format!(
+                                        "criterion on plan item '{}' in case '{}' references \
+                                         plan item '{reference}' in its when condition; the \
+                                         reference case lowering rejects it",
+                                        item.name, case.name
+                                    ),
+                                ),
+                                None,
+                            )
+                            .with_help(
+                                "the case engine evaluates a when condition against the \
+                                 case file alone; watch the plan item with an on-part instead",
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    diagnostics
+}
+
+/// Every bare name (`ExprKind::Name`) of one parsed expression, sorted.
+fn expression_names(expr: &phero_expr::Expr, names: &mut BTreeSet<String>) {
+    use phero_expr::ast::ExprKind;
+    match &expr.kind {
+        ExprKind::Name(name) => {
+            names.insert(name.clone());
+        }
+        ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::String(_)
+        | ExprKind::Bool(_)
+        | ExprKind::Null
+        | ExprKind::Date { .. } => {}
+        ExprKind::FeatureAccess { receiver, .. } => expression_names(receiver, names),
+        ExprKind::Coalesce { value, default } => {
+            expression_names(value, names);
+            expression_names(default, names);
+        }
+        ExprKind::Call { receiver, args, .. } => {
+            expression_names(receiver, names);
+            args.iter().for_each(|arg| expression_names(arg, names));
+        }
+        ExprKind::FunctionCall { args, .. } => {
+            args.iter().for_each(|arg| expression_names(arg, names));
+        }
+        ExprKind::Algebra {
+            receiver, lambda, ..
+        } => {
+            expression_names(receiver, names);
+            if let Some((_, body)) = lambda {
+                expression_names(body, names);
+            }
+        }
+        ExprKind::Binary { lhs, rhs, .. } => {
+            expression_names(lhs, names);
+            expression_names(rhs, names);
+        }
+        ExprKind::Unary { expr, .. } => expression_names(expr, names),
+        ExprKind::If { cond, then, else_ } => {
+            expression_names(cond, names);
+            expression_names(then, names);
+            expression_names(else_, names);
+        }
+        ExprKind::Let { init, body, .. } => {
+            expression_names(init, names);
+            expression_names(body, names);
+        }
+        ExprKind::Lambda { body, .. } => expression_names(body, names),
+        ExprKind::ListLiteral(items) => {
+            items.iter().for_each(|item| expression_names(item, names));
+        }
+    }
+}
+
+/// Every case role's `as` binding names an actor of the application's
+/// actor layer (pherolang#430). The compile-time join is `E0603`; this is
+/// the lint channel for artifacts gathered without compiling. Silent with
+/// no actor artifacts.
+fn check_case_role_actors(
+    actors: &[(String, ActorModel)],
+    cases: &[(String, CmmnModel)],
+) -> Vec<(String, Diagnostic)> {
+    if actors.is_empty() {
+        return Vec::new();
+    }
+    let actor_names: BTreeSet<String> = actors
+        .iter()
+        .flat_map(|(_, model)| model.blocks.iter())
+        .flat_map(|block| block.actors.iter().map(|actor| actor.name.clone()))
+        .collect();
+    let help = if actor_names.is_empty() {
+        "no actor block in the union declares actors".to_string()
+    } else {
+        format!(
+            "the actor layer declares the actors: {}",
+            actor_names.iter().cloned().collect::<Vec<_>>().join(", ")
+        )
+    };
+    let mut diagnostics = Vec::new();
+    for (path, model) in cases {
+        for case in &model.cases {
+            for role in &case.roles {
+                let Some(actor) = &role.actor else {
+                    continue;
+                };
+                if !actor_names.contains(actor) {
+                    diagnostics.push((
+                        path.clone(),
+                        Diagnostic::warning(
+                            coded(
+                                X_CASE_ROLE_UNKNOWN_ACTOR,
+                                format!(
+                                    "unknown actor '{actor}' on role '{}' in case '{}'",
+                                    role.name, case.name
+                                ),
+                            ),
+                            None,
+                        )
+                        .with_help(&help),
+                    ));
+                }
+            }
+        }
+    }
     diagnostics
 }
 

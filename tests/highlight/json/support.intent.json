@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "surface": "intent",
-  "sourceHash": "sha256:f87eeb95c5c63e68ce694611f9f87decb3a245b846965243ff9067254b0a0340",
+  "sourceHash": "sha256:0e63516b226c35813c4f2af48802d2f0c05e1cbb54c516199796a3f06ac9c2d2",
   "generator": {
     "name": "pherolang",
     "version": "0.4.0"
@@ -296,281 +296,311 @@
     },
     {
       "start": 445,
-      "end": 450,
+      "end": 452,
       "class": "keyword",
       "modifiers": []
     },
     {
-      "start": 451,
-      "end": 459,
-      "class": "property",
+      "start": 453,
+      "end": 461,
+      "class": "variable",
       "modifiers": []
     },
     {
-      "start": 459,
-      "end": 460,
+      "start": 461,
+      "end": 462,
       "class": "punctuation",
       "modifiers": []
     },
     {
-      "start": 460,
-      "end": 476,
+      "start": 462,
+      "end": 488,
       "class": "function",
-      "modifiers": []
-    },
-    {
-      "start": 476,
-      "end": 477,
-      "class": "punctuation",
-      "modifiers": []
-    },
-    {
-      "start": 478,
-      "end": 479,
-      "class": "punctuation",
-      "modifiers": []
-    },
-    {
-      "start": 481,
-      "end": 487,
-      "class": "keyword",
       "modifiers": []
     },
     {
       "start": 488,
-      "end": 498,
+      "end": 489,
+      "class": "punctuation",
+      "modifiers": []
+    },
+    {
+      "start": 494,
+      "end": 499,
+      "class": "keyword",
+      "modifiers": []
+    },
+    {
+      "start": 500,
+      "end": 508,
+      "class": "property",
+      "modifiers": []
+    },
+    {
+      "start": 508,
+      "end": 509,
+      "class": "punctuation",
+      "modifiers": []
+    },
+    {
+      "start": 509,
+      "end": 525,
+      "class": "function",
+      "modifiers": []
+    },
+    {
+      "start": 525,
+      "end": 526,
+      "class": "punctuation",
+      "modifiers": []
+    },
+    {
+      "start": 527,
+      "end": 528,
+      "class": "punctuation",
+      "modifiers": []
+    },
+    {
+      "start": 530,
+      "end": 536,
+      "class": "keyword",
+      "modifiers": []
+    },
+    {
+      "start": 537,
+      "end": 547,
       "class": "function",
       "modifiers": [
         "declaration"
       ]
     },
     {
-      "start": 499,
-      "end": 556,
+      "start": 548,
+      "end": 605,
       "class": "string",
       "modifiers": []
     },
     {
-      "start": 557,
-      "end": 558,
-      "class": "punctuation",
-      "modifiers": []
-    },
-    {
-      "start": 563,
-      "end": 570,
-      "class": "keyword",
-      "modifiers": []
-    },
-    {
-      "start": 571,
-      "end": 576,
-      "class": "variable",
-      "modifiers": []
-    },
-    {
-      "start": 576,
-      "end": 577,
-      "class": "punctuation",
-      "modifiers": []
-    },
-    {
-      "start": 577,
-      "end": 583,
-      "class": "function",
-      "modifiers": []
-    },
-    {
-      "start": 583,
-      "end": 584,
-      "class": "punctuation",
-      "modifiers": []
-    },
-    {
-      "start": 589,
-      "end": 596,
-      "class": "keyword",
-      "modifiers": []
-    },
-    {
-      "start": 597,
-      "end": 601,
-      "class": "variable",
-      "modifiers": []
-    },
-    {
-      "start": 601,
-      "end": 602,
-      "class": "punctuation",
-      "modifiers": []
-    },
-    {
-      "start": 602,
+      "start": 606,
       "end": 607,
-      "class": "function",
-      "modifiers": []
-    },
-    {
-      "start": 607,
-      "end": 608,
       "class": "punctuation",
       "modifiers": []
     },
     {
-      "start": 613,
-      "end": 618,
+      "start": 612,
+      "end": 619,
       "class": "keyword",
       "modifiers": []
     },
     {
-      "start": 619,
-      "end": 628,
+      "start": 620,
+      "end": 625,
+      "class": "variable",
+      "modifiers": []
+    },
+    {
+      "start": 625,
+      "end": 626,
+      "class": "punctuation",
+      "modifiers": []
+    },
+    {
+      "start": 626,
+      "end": 632,
+      "class": "function",
+      "modifiers": []
+    },
+    {
+      "start": 632,
+      "end": 633,
+      "class": "punctuation",
+      "modifiers": []
+    },
+    {
+      "start": 638,
+      "end": 645,
+      "class": "keyword",
+      "modifiers": []
+    },
+    {
+      "start": 646,
+      "end": 650,
+      "class": "variable",
+      "modifiers": []
+    },
+    {
+      "start": 650,
+      "end": 651,
+      "class": "punctuation",
+      "modifiers": []
+    },
+    {
+      "start": 651,
+      "end": 656,
+      "class": "function",
+      "modifiers": []
+    },
+    {
+      "start": 656,
+      "end": 657,
+      "class": "punctuation",
+      "modifiers": []
+    },
+    {
+      "start": 662,
+      "end": 667,
+      "class": "keyword",
+      "modifiers": []
+    },
+    {
+      "start": 668,
+      "end": 677,
       "class": "property",
       "modifiers": []
     },
     {
-      "start": 628,
-      "end": 629,
+      "start": 677,
+      "end": 678,
       "class": "punctuation",
       "modifiers": []
     },
     {
-      "start": 629,
-      "end": 635,
+      "start": 678,
+      "end": 684,
       "class": "function",
       "modifiers": []
     },
     {
-      "start": 635,
-      "end": 636,
+      "start": 684,
+      "end": 685,
       "class": "punctuation",
       "modifiers": []
     },
     {
-      "start": 637,
-      "end": 638,
+      "start": 686,
+      "end": 687,
       "class": "punctuation",
       "modifiers": []
     },
     {
-      "start": 640,
-      "end": 646,
+      "start": 689,
+      "end": 695,
       "class": "keyword",
       "modifiers": []
     },
     {
-      "start": 647,
-      "end": 657,
+      "start": 696,
+      "end": 706,
       "class": "function",
       "modifiers": [
         "declaration"
       ]
     },
     {
-      "start": 658,
-      "end": 705,
+      "start": 707,
+      "end": 754,
       "class": "string",
       "modifiers": []
     },
     {
-      "start": 706,
-      "end": 707,
+      "start": 755,
+      "end": 756,
       "class": "punctuation",
-      "modifiers": []
-    },
-    {
-      "start": 712,
-      "end": 719,
-      "class": "keyword",
-      "modifiers": []
-    },
-    {
-      "start": 720,
-      "end": 725,
-      "class": "variable",
-      "modifiers": []
-    },
-    {
-      "start": 725,
-      "end": 726,
-      "class": "punctuation",
-      "modifiers": []
-    },
-    {
-      "start": 726,
-      "end": 740,
-      "class": "function",
-      "modifiers": []
-    },
-    {
-      "start": 740,
-      "end": 741,
-      "class": "punctuation",
-      "modifiers": []
-    },
-    {
-      "start": 746,
-      "end": 751,
-      "class": "keyword",
-      "modifiers": []
-    },
-    {
-      "start": 752,
-      "end": 761,
-      "class": "property",
       "modifiers": []
     },
     {
       "start": 761,
-      "end": 762,
-      "class": "punctuation",
-      "modifiers": []
-    },
-    {
-      "start": 762,
-      "end": 776,
-      "class": "function",
-      "modifiers": []
-    },
-    {
-      "start": 776,
-      "end": 777,
-      "class": "punctuation",
-      "modifiers": []
-    },
-    {
-      "start": 782,
-      "end": 787,
+      "end": 768,
       "class": "keyword",
       "modifiers": []
     },
     {
-      "start": 788,
-      "end": 796,
-      "class": "property",
+      "start": 769,
+      "end": 774,
+      "class": "variable",
       "modifiers": []
     },
     {
-      "start": 796,
-      "end": 797,
+      "start": 774,
+      "end": 775,
       "class": "punctuation",
       "modifiers": []
     },
     {
-      "start": 797,
-      "end": 814,
+      "start": 775,
+      "end": 789,
       "class": "function",
       "modifiers": []
     },
     {
-      "start": 814,
-      "end": 815,
+      "start": 789,
+      "end": 790,
       "class": "punctuation",
       "modifiers": []
     },
     {
-      "start": 816,
-      "end": 817,
+      "start": 795,
+      "end": 800,
+      "class": "keyword",
+      "modifiers": []
+    },
+    {
+      "start": 801,
+      "end": 810,
+      "class": "property",
+      "modifiers": []
+    },
+    {
+      "start": 810,
+      "end": 811,
+      "class": "punctuation",
+      "modifiers": []
+    },
+    {
+      "start": 811,
+      "end": 825,
+      "class": "function",
+      "modifiers": []
+    },
+    {
+      "start": 825,
+      "end": 826,
+      "class": "punctuation",
+      "modifiers": []
+    },
+    {
+      "start": 831,
+      "end": 836,
+      "class": "keyword",
+      "modifiers": []
+    },
+    {
+      "start": 837,
+      "end": 845,
+      "class": "property",
+      "modifiers": []
+    },
+    {
+      "start": 845,
+      "end": 846,
+      "class": "punctuation",
+      "modifiers": []
+    },
+    {
+      "start": 846,
+      "end": 863,
+      "class": "function",
+      "modifiers": []
+    },
+    {
+      "start": 863,
+      "end": 864,
+      "class": "punctuation",
+      "modifiers": []
+    },
+    {
+      "start": 865,
+      "end": 866,
       "class": "punctuation",
       "modifiers": []
     }

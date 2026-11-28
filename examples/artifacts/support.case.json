@@ -3,6 +3,22 @@
   "name": "RefundDesk",
   "case_file_model": {
     "items": {
+      "assessment": {
+        "id": "assessment",
+        "name": "assessment",
+        "multiplicity": "ZeroOrOne",
+        "children": [],
+        "properties": [
+          {
+            "name": "eligible",
+            "type_name": "boolean"
+          },
+          {
+            "name": "reason",
+            "type_name": "string"
+          }
+        ]
+      },
       "decision": {
         "id": "decision",
         "name": "decision",
@@ -22,6 +38,33 @@
             "type_name": "boolean"
           }
         ]
+      },
+      "helper": {
+        "id": "helper",
+        "name": "helper",
+        "multiplicity": "ZeroOrOne",
+        "children": [],
+        "properties": [
+          {
+            "name": "userId",
+            "type_name": "string"
+          },
+          {
+            "name": "name",
+            "type_name": "string"
+          },
+          {
+            "name": "active",
+            "type_name": "boolean"
+          }
+        ]
+      },
+      "requested_cents": {
+        "id": "requested_cents",
+        "name": "requested_cents",
+        "multiplicity": "One",
+        "children": [],
+        "properties": []
       },
       "ticket": {
         "id": "ticket",
@@ -58,7 +101,10 @@
     },
     "children": [
       "ticket",
-      "decision"
+      "decision",
+      "helper",
+      "requested_cents",
+      "assessment"
     ]
   },
   "plan_model": {

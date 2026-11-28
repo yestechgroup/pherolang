@@ -52,6 +52,54 @@
               "finite": 1
             }
           }
+        },
+        {
+          "name": "helper",
+          "description": "The agent helping on the ticket, whose standing eligibility reads.",
+          "type": {
+            "type": "class",
+            "value": {
+              "package": "nz.example.support",
+              "name": "User"
+            }
+          },
+          "multiplicity": {
+            "lower": 0,
+            "upper": {
+              "finite": 1
+            }
+          }
+        },
+        {
+          "name": "requested_cents",
+          "description": "The refund amount requested, in cents.",
+          "type": {
+            "type": "primitive",
+            "value": "int"
+          },
+          "multiplicity": {
+            "lower": 1,
+            "upper": {
+              "finite": 1
+            }
+          }
+        },
+        {
+          "name": "assessment",
+          "description": "The decision layer's assessment, once it has run.",
+          "type": {
+            "type": "class",
+            "value": {
+              "package": "nz.example.support",
+              "name": "Assessment"
+            }
+          },
+          "multiplicity": {
+            "lower": 0,
+            "upper": {
+              "finite": 1
+            }
+          }
         }
       ],
       "planItems": [
@@ -124,7 +172,7 @@
         },
         {
           "name": "AssessAuthority",
-          "description": "The desk's decision layer: the sibling decision model\n(support.dmn) assesses the ticket once the service has run, and\nits assessment lands in the `decision` case-file item the case\ncoordinates around.",
+          "description": "The desk's decision layer: the sibling decision model\n(support.dmn) assesses the ticket, the helper, and the requested\namount once the service has run; its composed assessment lands\nin the `assessment` case-file item, whose class shape the\nservice's output covers (rule 13).",
           "kind": {
             "type": "task",
             "value": {}
@@ -149,10 +197,12 @@
           "decisionTask": {
             "invokes": "RefundDecisions.AssessRefund",
             "inputs": [
-              "ticket"
+              "ticket",
+              "helper",
+              "requested_cents"
             ],
             "outputs": [
-              "decision"
+              "assessment"
             ]
           }
         },

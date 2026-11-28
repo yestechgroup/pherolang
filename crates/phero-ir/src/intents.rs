@@ -44,7 +44,7 @@
 //!   an error.
 //! - [`IntentLink::kind`] values are a closed, driver-validated vocabulary
 //!   (the element kinds `class`, `capability`, `event`, `view`, `command`,
-//!   `op`; the check kinds `invariant`, `decision`), but the wire keeps
+//!   `op`, `case`, `planItem`; the check kinds `invariant`, `decision`), but the wire keeps
 //!   them as authored strings-with-tags so a consumer can render the
 //!   authoring surface faithfully.
 //!
@@ -121,7 +121,7 @@ pub struct IntentDef {
 #[serde(rename_all = "camelCase")]
 pub struct IntentLink {
     /// The link's kind tag (`class`, `capability`, `event`, `view`,
-    /// `command`, `op`, `invariant`, `decision`).
+    /// `command`, `op`, `case`, `planItem`, `invariant`, `decision`).
     pub kind: IntentLinkKind,
     /// The dotted link name as written (`RefundRequest`,
     /// `nz.example.support.RefundRequest`).
@@ -149,6 +149,12 @@ pub enum IntentLinkKind {
     /// declared repository operation; the bare name must be unique across
     /// the application).
     Op,
+    /// A case of the application's `.cmmn` case models (pherolang#430).
+    Case,
+    /// A plan item of the application's `.cmmn` cases, bare or qualified
+    /// `<Case>.<Item>` (pherolang#430). Serialized `planItem`.
+    #[serde(rename = "planItem")]
+    PlanItem,
     /// The invariants of a designed class (the class carries at least one
     /// `.ddd` invariant) — a check.
     Invariant,
@@ -158,13 +164,15 @@ pub enum IntentLinkKind {
 
 impl IntentLinkKind {
     /// The element-slot kinds, in diagnostic-listing order.
-    pub const ELEMENT_KINDS: [IntentLinkKind; 6] = [
+    pub const ELEMENT_KINDS: [IntentLinkKind; 8] = [
         IntentLinkKind::Class,
         IntentLinkKind::Capability,
         IntentLinkKind::Event,
         IntentLinkKind::View,
         IntentLinkKind::Command,
         IntentLinkKind::Op,
+        IntentLinkKind::Case,
+        IntentLinkKind::PlanItem,
     ];
 
     /// The check-slot kinds, in diagnostic-listing order.
@@ -180,6 +188,8 @@ impl IntentLinkKind {
             IntentLinkKind::View => "view",
             IntentLinkKind::Command => "command",
             IntentLinkKind::Op => "op",
+            IntentLinkKind::Case => "case",
+            IntentLinkKind::PlanItem => "planItem",
             IntentLinkKind::Invariant => "invariant",
             IntentLinkKind::Decision => "decision",
         }
@@ -197,6 +207,8 @@ impl IntentLinkKind {
             IntentLinkKind::View,
             IntentLinkKind::Command,
             IntentLinkKind::Op,
+            IntentLinkKind::Case,
+            IntentLinkKind::PlanItem,
             IntentLinkKind::Invariant,
             IntentLinkKind::Decision,
         ]

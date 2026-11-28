@@ -1392,6 +1392,51 @@ fn cmmn_execute_and_decision_invocation_resolve() {
     );
 }
 
+/// Every criterion on-part is a `triggeredBy` edge from the plan item to
+/// what it watches (pherolang#430): a plan item's standard event, a
+/// case-file item's transition, or an `.evt` event.
+#[test]
+fn cmmn_criteria_emit_triggered_by_edges() {
+    let graph = build(&support_inputs());
+    let review = edge(
+        &graph,
+        &plan_item(CMMN, "RefundDesk.AssessRefund"),
+        kinds::TRIGGERED_BY,
+        &plan_item(CMMN, "RefundDesk.ReviewTicket"),
+    );
+    assert_eq!(attributes(review, "criterion"), "entry");
+    assert_eq!(attributes(review, "transition"), "complete");
+    let ticket = edge(
+        &graph,
+        &plan_item(CMMN, "RefundDesk.Assessment"),
+        kinds::TRIGGERED_BY,
+        &format!("{}:{CMMN}#RefundDesk.ticket", kinds::CASE_FILE_ITEM),
+    );
+    assert_eq!(attributes(ticket, "transition"), "create");
+
+    // A bare on-part resolves as an event of the application.
+    let mut inputs = support_inputs();
+    let case = &mut inputs.cases[0].model.cases[0];
+    let item = case
+        .plan_items
+        .iter_mut()
+        .find(|item| item.name == "ApproveRefund")
+        .expect("the approval task");
+    item.exit.push(phero_ir::cmmn::Criterion {
+        on_parts: vec![phero_ir::cmmn::OnPart::Event("TicketResolved".into())],
+        when: None,
+    });
+    let graph = build(&inputs);
+    let event = edge(
+        &graph,
+        &plan_item(CMMN, "RefundDesk.ApproveRefund"),
+        kinds::TRIGGERED_BY,
+        &format!("{}:{EVT}#support.TicketResolved", kinds::EVENT),
+    );
+    assert_eq!(attributes(event, "criterion"), "exit");
+    assert!(!event.attributes.contains_key("transition"));
+}
+
 #[test]
 fn uc_realize_and_steps_resolve() {
     let graph = build(&support_inputs());
@@ -1809,7 +1854,8 @@ fn emitted_kinds_are_the_published_vocabulary() {
         kinds::DEPLOYMENT,
         kinds::PLATFORM_CAPABILITY,
     ];
-    const EDGE_KINDS: [&str; 43] = [
+    const EDGE_KINDS: [&str; 44] = [
+        kinds::TRIGGERED_BY,
         kinds::IMPORTS,
         kinds::MEMBER_OF,
         kinds::EXTENDS,
@@ -1971,6 +2017,7 @@ fn emitted_kinds_are_the_published_vocabulary() {
         kinds::FORWARDS_TO,
         kinds::THROWS,
         kinds::ASSIGNED_TO,
+        kinds::TRIGGERED_BY,
         kinds::PROVIDES,
         kinds::USES_PROFILE,
         kinds::DEPLOYS,
@@ -2235,7 +2282,9 @@ fn affected_by_raise_refund_returns_the_support_desk_wiring() {
         service_operation(DDD, "SupportDesk.desk.TicketService.approveRefund"),
         use_case(UC, "ApproveRefund"),
         // Depth 3 — the excluded operation's action, the case, the `desk`
-        // module, the flow the action is declared in, and the refunds view.
+        // module, the flow the action is declared in, the refunds view, and
+        // the plan items whose criteria watch `AssessRefund` (`triggeredBy`,
+        // pherolang#430).
         action(IFML, "ApproveRefund"),
         format!("{}:{CMMN}#RefundDesk", kinds::CASE),
         case_role(CMMN, "RefundDesk.escalation"),
@@ -2243,16 +2292,18 @@ fn affected_by_raise_refund_returns_the_support_desk_wiring() {
         component(IFML, "Queue.intake"),
         format!("{}:{IFML}#support", kinds::FLOW),
         module(DDD, "SupportDesk.desk"),
+        plan_item(CMMN, "RefundDesk.ApproveRefund"),
+        plan_item(CMMN, "RefundDesk.AssessAuthority"),
         plan_item(CMMN, "RefundDesk.CloseTicket"),
+        plan_item(CMMN, "RefundDesk.RefundSettled"),
         plan_item(CMMN, "RefundDesk.ReviewTicket"),
         // Depth 4 — the design application owning the module, the deploy
         // components binding the module and the flow, and the remaining
-        // case plan items.
+        // case plan item.
         component(IFML, "Queue.refunds"),
         deploy_component(DEPLOY, "SupportDesk.api"),
         deploy_component(DEPLOY, "SupportDesk.web"),
         format!("{}:{DDD}#SupportDesk", kinds::DESIGN_APPLICATION),
-        plan_item(CMMN, "RefundDesk.ApproveRefund"),
         plan_item(CMMN, "RefundDesk.Escalate"),
         // Depth 5 — the deploy application the `api` component belongs to
         // and its two deployments.

@@ -309,7 +309,7 @@ fn cmmn_execute_still_reports_operation_missing_from_first() {
     let diagnostic = one_diagnostic(&compilation.diagnostics, "unknown operation 'second'");
     assert_eq!(
         diagnostic.message,
-        "unknown operation 'second' on service 'Alpha' in design 'd' (case 'C')"
+        "E0611 unknown operation 'second' on service 'Alpha' in design 'd' (case 'C')"
     );
 }
 
@@ -333,7 +333,7 @@ fn cmmn_unknown_role_actor_help_lists_provided_models() {
     let diagnostic = one_diagnostic(&compilation.diagnostics, "unknown actor 'Ghost'");
     assert_eq!(
         diagnostic.message,
-        "unknown actor 'Ghost' on role 'r' in case 'C'"
+        "E0603 unknown actor 'Ghost' on role 'r' in case 'C'"
     );
     assert_help(
         diagnostic,
@@ -431,6 +431,7 @@ fn integrity_unknown_capability_help_lists_declared() {
     let diagnostics = check_integrity(
         &[("a.ddd".to_string(), design.model.expect("design artifact"))],
         &[("team.actor".to_string(), actor_model)],
+        &[],
         &[],
         &[],
         &[],
@@ -614,7 +615,7 @@ fn duplicate_case_diagnostic() {
             .with_decisions([]),
     );
     let diagnostic = one_diagnostic(&compilation.diagnostics, "duplicate case 'C'");
-    assert_eq!(diagnostic.message, "duplicate case 'C'");
+    assert_eq!(diagnostic.message, "E0600 duplicate case 'C'");
     assert_help(diagnostic, Some("'C' is already declared in this file"));
 }
 

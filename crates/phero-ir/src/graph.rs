@@ -450,6 +450,10 @@ pub mod kinds {
     pub const THROWS: &str = "throws";
     /// Edge: plan item → assigned case role.
     pub const ASSIGNED_TO: &str = "assignedTo";
+    /// Edge: plan item → the plan item, case-file item, or event one of its
+    /// `entry`/`exit` criterion on-parts watches (attributes `criterion` =
+    /// `entry`/`exit`, `transition` for a dotted on-part).
+    pub const TRIGGERED_BY: &str = "triggeredBy";
     /// Edge: decision service → provided decision.
     pub const PROVIDES: &str = "provides";
     /// Edge: deployment → used profile.

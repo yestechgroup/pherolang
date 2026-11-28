@@ -123,9 +123,23 @@
       "application": "GraphDesk"
     },
     {
+      "id": "caseFileItem:app.cmmn#RefundDesk.assessment",
+      "kind": "caseFileItem",
+      "name": "RefundDesk.assessment",
+      "file": "app.cmmn",
+      "application": "GraphDesk"
+    },
+    {
       "id": "caseFileItem:app.cmmn#RefundDesk.decision",
       "kind": "caseFileItem",
       "name": "RefundDesk.decision",
+      "file": "app.cmmn",
+      "application": "GraphDesk"
+    },
+    {
+      "id": "caseFileItem:app.cmmn#RefundDesk.requested_cents",
+      "kind": "caseFileItem",
+      "name": "RefundDesk.requested_cents",
       "file": "app.cmmn",
       "application": "GraphDesk"
     },
@@ -557,6 +571,13 @@
       "application": "GraphDesk"
     },
     {
+      "id": "class:app.mox#nz.example.graph.Assessment",
+      "kind": "class",
+      "name": "nz.example.graph.Assessment",
+      "file": "app.mox",
+      "application": "GraphDesk"
+    },
+    {
       "id": "class:app.mox#nz.example.graph.Invoice",
       "kind": "class",
       "name": "nz.example.graph.Invoice",
@@ -595,6 +616,20 @@
       "id": "enum:app.mox#nz.example.graph.TicketState",
       "kind": "enum",
       "name": "nz.example.graph.TicketState",
+      "file": "app.mox",
+      "application": "GraphDesk"
+    },
+    {
+      "id": "feature:app.mox#nz.example.graph.Assessment.eligible",
+      "kind": "feature",
+      "name": "nz.example.graph.Assessment.eligible",
+      "file": "app.mox",
+      "application": "GraphDesk"
+    },
+    {
+      "id": "feature:app.mox#nz.example.graph.Assessment.reason",
+      "kind": "feature",
+      "name": "nz.example.graph.Assessment.reason",
       "file": "app.mox",
       "application": "GraphDesk"
     },
@@ -997,6 +1032,19 @@
       "kind": "on"
     },
     {
+      "from": "caseFileItem:app.cmmn#RefundDesk.assessment",
+      "to": "case:app.cmmn#RefundDesk",
+      "kind": "memberOf"
+    },
+    {
+      "from": "caseFileItem:app.cmmn#RefundDesk.assessment",
+      "to": "class:app.mox#nz.example.graph.Assessment",
+      "kind": "typeOf",
+      "attributes": {
+        "field": "assessment"
+      }
+    },
+    {
       "from": "caseFileItem:app.cmmn#RefundDesk.decision",
       "to": "case:app.cmmn#RefundDesk",
       "kind": "memberOf"
@@ -1008,6 +1056,11 @@
       "attributes": {
         "field": "decision"
       }
+    },
+    {
+      "from": "caseFileItem:app.cmmn#RefundDesk.requested_cents",
+      "to": "case:app.cmmn#RefundDesk",
+      "kind": "memberOf"
     },
     {
       "from": "caseFileItem:app.cmmn#RefundDesk.ticket",
@@ -1239,6 +1292,16 @@
       "attributes": {
         "field": "state"
       }
+    },
+    {
+      "from": "feature:app.mox#nz.example.graph.Assessment.eligible",
+      "to": "class:app.mox#nz.example.graph.Assessment",
+      "kind": "memberOf"
+    },
+    {
+      "from": "feature:app.mox#nz.example.graph.Assessment.reason",
+      "to": "class:app.mox#nz.example.graph.Assessment",
+      "kind": "memberOf"
     },
     {
       "from": "feature:app.mox#nz.example.graph.Invoice.amount",
@@ -1547,6 +1610,11 @@
     },
     {
       "from": "intent:app.intent#GRAPH-001",
+      "to": "case:app.cmmn#RefundDesk",
+      "kind": "expresses"
+    },
+    {
+      "from": "intent:app.intent#GRAPH-001",
       "to": "class:app.mox#nz.example.graph.Ticket",
       "kind": "expresses"
     },
@@ -1591,6 +1659,23 @@
       "kind": "memberOf"
     },
     {
+      "from": "planItem:app.cmmn#RefundDesk.ApproveRefund",
+      "to": "event:app.evt#app.RefundApproved",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "exit"
+      }
+    },
+    {
+      "from": "planItem:app.cmmn#RefundDesk.ApproveRefund",
+      "to": "planItem:app.cmmn#RefundDesk.AssessRefund",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "complete"
+      }
+    },
+    {
       "from": "planItem:app.cmmn#RefundDesk.AssessAuthority",
       "to": "decisionService:app.dmn#GraphDecisions.AssessRefund",
       "kind": "invokesDecision",
@@ -1604,6 +1689,15 @@
       "kind": "memberOf"
     },
     {
+      "from": "planItem:app.cmmn#RefundDesk.AssessAuthority",
+      "to": "planItem:app.cmmn#RefundDesk.AssessRefund",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "complete"
+      }
+    },
+    {
       "from": "planItem:app.cmmn#RefundDesk.AssessRefund",
       "to": "serviceOperation:app.ddd#GraphDesk.desk.TicketService.raiseRefund",
       "kind": "executes"
@@ -1614,14 +1708,41 @@
       "kind": "memberOf"
     },
     {
+      "from": "planItem:app.cmmn#RefundDesk.AssessRefund",
+      "to": "planItem:app.cmmn#RefundDesk.ReviewTicket",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "complete"
+      }
+    },
+    {
       "from": "planItem:app.cmmn#RefundDesk.Assessment",
       "to": "case:app.cmmn#RefundDesk",
       "kind": "memberOf"
     },
     {
+      "from": "planItem:app.cmmn#RefundDesk.Assessment",
+      "to": "caseFileItem:app.cmmn#RefundDesk.ticket",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "create"
+      }
+    },
+    {
       "from": "planItem:app.cmmn#RefundDesk.RefundSettled",
       "to": "case:app.cmmn#RefundDesk",
       "kind": "memberOf"
+    },
+    {
+      "from": "planItem:app.cmmn#RefundDesk.RefundSettled",
+      "to": "planItem:app.cmmn#RefundDesk.AssessRefund",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "complete"
+      }
     },
     {
       "from": "planItem:app.cmmn#RefundDesk.ReviewTicket",

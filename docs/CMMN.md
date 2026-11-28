@@ -158,9 +158,26 @@ union (`unknown type`, `ambiguous type`); the shared plan-item/case-file
 namespace; performer placement and role resolution; `execute` placement,
 necessity, and design resolution; discretionary placement; criterion
 resolution (milestone exit criteria, on-part sources, transition
-vocabularies, event resolution); `when` typing; and decision-task
-placement, service resolution, and case-file binding
-([below](#decision-tasks)).
+vocabularies, event resolution); `when` typing; decision-task
+placement, service resolution, and case-file binding; and the structural
+binding types ([below](#decision-tasks)).
+
+**Diagnostic codes.** Every rule's diagnostic carries a registered code of
+the `driver.cmmn` band (`E0600`–`E0649`, pherolang#430) as a message prefix
+— `pherolang explain E0617` resolves one, and
+[DIAGNOSTICS.md](DIAGNOSTICS.md) is the generated table. A pinned decision
+task's failures carry the shared pin codes `E0252`–`E0254`; the shared
+import, case-file type-resolution, and raw checker type-error/lint wordings
+stay uncoded, as on every surface that shares them.
+
+**Cross-layer citizenship.** Beyond the compile, a case takes part in the
+application (pherolang#430): every criterion on-part is a `triggeredBy`
+graph edge (so `graph query affected-by` reaches the plan items listening to
+a plan item, a case-file item, or an event — [GRAPH.md](GRAPH.md)); the
+union integrity pass reads the cases bucket (`X0016` warns on criteria the
+reference lowering rejects, `X0017` on roles bound to actors the
+application does not declare); and `.intent` files link case work through
+the `case` / `planItem` element kinds ([INTENTS.md](INTENTS.md)).
 
 **`when` conditions** type-check against a *synthetic case universe* (the
 `.deploy` settings-universe pattern): the case file as a class whose
@@ -234,6 +251,22 @@ diagnostics for `inputs`/`outputs` on a non-decision item).
   **case-file item of the same case** (the execute-binding existence bar;
   a plan-item name is not enough). Unknown names error with a
   did-you-mean help over the case's case-file items.
+- **Binding types (rule 13, pherolang#430).** Once the service resolves,
+  the bindings agree with its declared types **structurally** — hard
+  errors when they do not:
+  - *inputs* — every service input is supplied by a bound input item: an
+    item of the same name, or a same-named **feature** of a class-typed
+    item, of a compatible type (`E0621`). Above, `application.amount`
+    supplies the service's `amount: int`.
+  - *outputs* — every bound output item matches one service output: a
+    single-output decision of a compatible type, or a multi-output decision
+    whose named components **cover every feature** of the item's class
+    (`E0622`). Above, `Assessment {outcome, reason}` is covered by
+    `LoanAssessment`'s components.
+  - *compatible* means equal types, with any two numeric primitives
+    agreeing (FEEL has one `number`). A service input whose type the model
+    does not declare (a multi-output decision used as an input) is not
+    judged.
 - **Universe.** Every resolved service's output decisions join the
   synthetic case universe, so guards can reference them: a **single-output
   decision** inserts an entry named by the decision typed with its output
@@ -243,10 +276,10 @@ diagnostics for `inputs`/`outputs` on a non-decision item).
   The universe is assembled on the `phero_expr::DomainTypes`
   (`insert_class`) — never a fake model.
 
-**Documented deferrals.** There is no type-agreement check between the
-bound case-file items and the service's declared input/output types — the
-binding is by name; the runtime executor owns the value mapping. The
-engine `CaseDefinition` has no slot for task inputs/outputs either: the
+**Documented deferral.** The compile checks that the bindings *agree*
+(rule 13); it does not prescribe the runtime value mapping — that stays
+the decision-task executor's. The engine `CaseDefinition` has no slot for
+task inputs/outputs either: the
 backend lowers a decision task exactly like a service task
 (`taskType: "Process"`, `processRef` = the **authored** `invokes` name —
 the key a decision-task executor registry resolves) and leaves the

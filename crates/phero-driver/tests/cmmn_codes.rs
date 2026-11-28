@@ -1,0 +1,267 @@
+//! The `driver.cmmn` registry band (`E0600`–`E0649`, pherolang#430) is
+//! honest: every registered code is reachable from a `.cmmn` source, and
+//! the diagnostic carrying it starts with the code followed by the
+//! pre-registry message text. A code registered without a reproducer
+//! here fails [`every_band_code_has_a_reproducer`] by name.
+
+use std::collections::BTreeSet;
+
+use phero_diagnostics::cmmn::*;
+use phero_driver::{
+    compile_actors_str, compile_cmmn_str, compile_ddd_str, compile_dmn_str, compile_evt_str,
+    CmmnCompilation,
+};
+use phero_ir::ddd::DddModel;
+use phero_ir::dmn::DmnModel;
+use phero_ir::events::EventModel;
+use phero_ir::ActorModel;
+
+fn fixture(relative: &str) -> (String, String) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/conformance/cmmn")
+        .join(relative);
+    let text = std::fs::read_to_string(&path).expect("read fixture");
+    (path.display().to_string(), text)
+}
+
+/// The pre-compiled lending + decision buckets every reproducer compiles
+/// against.
+struct Buckets {
+    domains: Vec<(String, String)>,
+    designs: Vec<(String, DddModel)>,
+    actors: Vec<(String, ActorModel)>,
+    events: Vec<(String, EventModel)>,
+    decisions: Vec<(String, DmnModel)>,
+}
+
+fn buckets() -> Buckets {
+    let domains = vec![fixture("lending.mox"), fixture("decision.mox")];
+    let inputs = phero_driver::CompileInputs::from_domains(&domains);
+    let (evt_path, evt) = fixture("lending.evt");
+    let events = compile_evt_str(&evt_path, &evt, &inputs)
+        .model
+        .expect("events");
+    let (actor_path, actor) = fixture("lending.actor");
+    let actors = compile_actors_str(&actor_path, &actor, &inputs)
+        .model
+        .expect("actors");
+    let (ddd_path, ddd) = fixture("lending.ddd");
+    let design = compile_ddd_str(&ddd_path, &ddd, &inputs)
+        .model
+        .expect("design");
+    let (dmn_path, dmn) = fixture("decision.dmn");
+    let decision = compile_dmn_str(&dmn_path, &dmn, &inputs)
+        .model
+        .expect("decision model");
+    Buckets {
+        domains,
+        designs: vec![(ddd_path, design)],
+        actors: vec![(actor_path, actors)],
+        events: vec![(evt_path, events)],
+        decisions: vec![(dmn_path, decision)],
+    }
+}
+
+fn compile(source: &str, buckets: &Buckets) -> CmmnCompilation {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/conformance/cmmn/case.cmmn");
+    compile_cmmn_str(
+        path.to_str().expect("utf-8 path"),
+        source,
+        &phero_driver::CompileInputs::from_domains(&buckets.domains)
+            .with_designs(buckets.designs.clone())
+            .with_actors(buckets.actors.clone())
+            .with_events(buckets.events.clone())
+            .with_decisions(buckets.decisions.clone()),
+    )
+}
+
+/// The imports header every reproducer starts with.
+const HEADER: &str = "import \"lending.mox\"\nimport \"decision.mox\"\nimport \"lending.evt\"\n\
+import \"lending.actor\"\nimport \"lending.ddd\" as lending\nimport \"decision.dmn\"\n";
+
+/// `(code, case body, the message text after the code)`.
+fn reproducers() -> Vec<(&'static str, String, &'static str)> {
+    let case = |body: &str| format!("{HEADER}case C {{\n{body}\n}}\n");
+    vec![
+        (
+            E_DUPLICATE_CASE,
+            format!("{HEADER}case C {{}}\ncase C {{}}\n"),
+            "duplicate case 'C'",
+        ),
+        (
+            E_DUPLICATE_ROLE,
+            case("roles {\n role a;\n role a;\n}"),
+            "duplicate role 'a' in case 'C'",
+        ),
+        (
+            E_DUPLICATE_CASE_NAME,
+            case("task T {}\nmilestone T {}"),
+            "duplicate name 'T' in case 'C'",
+        ),
+        (
+            E_UNKNOWN_ROLE_ACTOR,
+            case("roles {\n role a as Nobody;\n}"),
+            "unknown actor 'Nobody' on role 'a' in case 'C'",
+        ),
+        (
+            E_MISPLACED_CLAUSE,
+            case("discretionary milestone M {}"),
+            "plan item 'M' in case 'C' cannot be discretionary",
+        ),
+        (
+            E_UNKNOWN_PERFORMER_ROLE,
+            case("task T {\n performer: nobody;\n}"),
+            "unknown role 'nobody' on task 'T' in case 'C'",
+        ),
+        (
+            E_UNKNOWN_DECISION_BINDING,
+            case("decision D {\n invokes LoanAssessmentService;\n inputs { nope }\n}"),
+            "unknown input 'nope' on decision task 'D' in case 'C'",
+        ),
+        (
+            E_UNKNOWN_DECISION_SERVICE,
+            case("decision D {\n invokes Nope;\n}"),
+            "unknown decision service 'Nope' on decision task 'D' in case 'C'",
+        ),
+        (
+            E_MISSING_INVOKES,
+            case("decision D {}"),
+            "decision task 'D' in case 'C' does not declare an invokes clause",
+        ),
+        (
+            E_UNKNOWN_DESIGN_ALIAS,
+            case("service S {\n execute other.X.y;\n}"),
+            "unknown design alias 'other' in case 'C'",
+        ),
+        (
+            E_UNKNOWN_EXECUTE_SERVICE,
+            case("service S {\n execute lending.Nope.op;\n}"),
+            "unknown service 'Nope' in design 'lending' (case 'C')",
+        ),
+        (
+            E_UNKNOWN_EXECUTE_OPERATION,
+            case("service S {\n execute lending.CreditAssessmentService.nope;\n}"),
+            "unknown operation 'nope' on service 'CreditAssessmentService' in design 'lending' (case 'C')",
+        ),
+        (
+            E_MISSING_EXECUTE,
+            case("service S {}"),
+            "service 'S' in case 'C' does not declare an execute binding",
+        ),
+        (
+            E_MILESTONE_EXIT_CRITERIA,
+            case("task T {}\nmilestone M {\n exit on T.complete;\n}"),
+            "milestone 'M' in case 'C' cannot have exit criteria",
+        ),
+        (
+            E_UNKNOWN_TRANSITION,
+            case("task T {}\nmilestone M {\n entry on T.exploded;\n}"),
+            "unknown transition 'exploded' on plan item 'T' in case 'C'",
+        ),
+        (
+            E_UNKNOWN_ON_PART_SOURCE,
+            case("milestone M {\n entry on Nope.complete;\n}"),
+            "unknown plan item or case-file item 'Nope' in case 'C'",
+        ),
+        (
+            E_UNKNOWN_CASE_EVENT,
+            case("milestone M {\n entry on NoSuchEvent;\n}"),
+            "unknown event 'NoSuchEvent' in case 'C'",
+        ),
+        (
+            E_INVALID_CRITERION_CONDITION,
+            case("task T {}\nmilestone M {\n entry on T.complete when (1 ==);\n}"),
+            "invalid criterion condition: ",
+        ),
+        (
+            E_NON_BOOLEAN_CRITERION_CONDITION,
+            case("task T {}\nmilestone M {\n entry on T.complete when (1);\n}"),
+            "criterion condition must be boolean, found",
+        ),
+        (
+            E_DECISION_INPUT_UNSUPPLIED,
+            case("case_file {\n Assessment[0..1] a;\n}\ndecision D {\n invokes LoanAssessmentService;\n inputs { a }\n}"),
+            "decision input 'amount' of service 'LoanAssessmentService' is not supplied by the bound inputs on decision task 'D' in case 'C'",
+        ),
+        (
+            E_DECISION_OUTPUT_UNMATCHED,
+            case("case_file {\n Application[1..1] app;\n}\ndecision D {\n invokes LoanAssessmentService;\n inputs { app }\n outputs { app }\n}"),
+            "decision output 'app' (Application) on decision task 'D' in case 'C' matches no output of service 'LoanAssessmentService'",
+        ),
+    ]
+}
+
+/// Asserts one diagnostic of `compilation` is `"<code> <text>…"`.
+fn assert_coded(compilation: &CmmnCompilation, code: &str, text: &str) {
+    let expected = format!("{code} {text}");
+    assert!(
+        compilation
+            .diagnostics
+            .iter()
+            .any(|(_, diagnostic)| diagnostic.message.starts_with(&expected)),
+        "expected a diagnostic starting {expected:?}, found {:?}",
+        compilation
+            .diagnostics
+            .iter()
+            .map(|(_, diagnostic)| &diagnostic.message)
+            .collect::<Vec<_>>()
+    );
+    assert!(compilation.model.is_none(), "{code} drops the artifact");
+}
+
+#[test]
+fn every_reproducer_carries_its_code() {
+    let buckets = buckets();
+    for (code, source, text) in reproducers() {
+        assert_coded(&compile(&source, &buckets), code, text);
+    }
+}
+
+/// The ambiguity codes need a second provider in a bucket.
+#[test]
+fn ambiguity_reproducers_carry_their_codes() {
+    let mut buckets = buckets();
+    let mut twin = buckets.events[0].clone();
+    twin.0 = twin.0.replace("lending.evt", "twin.evt");
+    buckets.events.push(twin);
+    let source = format!(
+        "{HEADER}import \"twin.evt\"\ncase C {{\nmilestone M {{\n entry on LoanApplicationSubmitted;\n}}\n}}\n"
+    );
+    assert_coded(
+        &compile(&source, &buckets),
+        E_AMBIGUOUS_CASE_EVENT,
+        "ambiguous event 'LoanApplicationSubmitted' in case 'C'",
+    );
+
+    let mut buckets = self::buckets();
+    let design = &mut buckets.designs[0].1;
+    let mut module = design.modules[0].clone();
+    module.name.push_str("_twin");
+    design.modules.push(module);
+    let source = format!(
+        "{HEADER}case C {{\nservice S {{\n execute lending.CreditAssessmentService.assess;\n}}\n}}\n"
+    );
+    assert_coded(
+        &compile(&source, &buckets),
+        E_AMBIGUOUS_EXECUTE_SERVICE,
+        "ambiguous service 'CreditAssessmentService' in design 'lending' (case 'C')",
+    );
+}
+
+#[test]
+fn every_band_code_has_a_reproducer() {
+    let mut covered: BTreeSet<&str> = reproducers().iter().map(|(code, ..)| *code).collect();
+    covered.insert(E_AMBIGUOUS_CASE_EVENT);
+    covered.insert(E_AMBIGUOUS_EXECUTE_SERVICE);
+    let registered: BTreeSet<&str> = phero_diagnostics::all()
+        .iter()
+        .filter(|entry| entry.band == CMMN_BAND)
+        .map(|entry| entry.code)
+        .collect();
+    let missing: Vec<_> = registered.difference(&covered).collect();
+    assert!(
+        missing.is_empty(),
+        "codes without a reproducer: {missing:?}"
+    );
+}

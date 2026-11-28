@@ -983,6 +983,105 @@ fn a_decision_task_without_invokes_is_an_error() {
     );
 }
 
+// --- decision-binding types (rule 13, pherolang#430) -------------------------
+
+/// The decision fixture's structural match: `application.amount` supplies
+/// the service's `amount: int` input through the class feature, and the
+/// `Assessment {outcome, reason}` item is covered by the multi-output
+/// `LoanAssessment` decision's components.
+#[test]
+fn a_structural_decision_binding_compiles_clean() {
+    let compilation = compile_decision_conformance();
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        compilation.diagnostics
+    );
+}
+
+const BINDING_CASE: &str = "import \"decision.mox\"\nimport \"decision.dmn\"\ncase Underwriting {\n    case_file {\n        Application[1..1] application;\n        Assessment[0..1] assessment;\n        boolean[0..1] verdict;\n        String[0..1] amount;\n    }\n    decision assess {\n        invokes Underwriting.LoanAssessmentService;\n        INPUTS\n        OUTPUTS\n        entry on application.create;\n    }\n}\n";
+
+fn compile_binding(inputs: &str, outputs: &str) -> CmmnCompilation {
+    compile_with_decisions(
+        &BINDING_CASE
+            .replace("INPUTS", inputs)
+            .replace("OUTPUTS", outputs),
+        true,
+    )
+}
+
+fn only_diagnostic(compilation: &CmmnCompilation) -> &phero_driver::Diagnostic {
+    assert!(compilation.model.is_none(), "the artifact is dropped");
+    assert_eq!(
+        compilation.diagnostics.len(),
+        1,
+        "{:?}",
+        compilation.diagnostics
+    );
+    &compilation.diagnostics[0].1
+}
+
+#[test]
+fn an_unsupplied_decision_input_is_an_error() {
+    let compilation = compile_binding("inputs { assessment }", "");
+    let diagnostic = only_diagnostic(&compilation);
+    assert_eq!(
+        diagnostic.message,
+        "E0621 decision input 'amount' of service 'LoanAssessmentService' is not supplied by \
+         the bound inputs on decision task 'assess' in case 'Underwriting'"
+    );
+    assert_eq!(
+        diagnostic.help.as_deref(),
+        Some(
+            "bind a case-file item named 'amount' of type int, or one whose class has that \
+             feature"
+        )
+    );
+}
+
+/// A same-named value of the wrong type is named in the help.
+#[test]
+fn a_mistyped_decision_input_names_the_supplied_type() {
+    let compilation = compile_binding("inputs { amount }", "");
+    let diagnostic = only_diagnostic(&compilation);
+    assert!(diagnostic.message.starts_with("E0621 "), "{diagnostic:?}");
+    assert_eq!(
+        diagnostic.help.as_deref(),
+        Some("'amount' supplies 'amount' as string, but the service expects int")
+    );
+}
+
+#[test]
+fn an_unmatched_decision_output_lists_the_service_outputs() {
+    let compilation = compile_binding("inputs { application }", "outputs { application }");
+    let diagnostic = only_diagnostic(&compilation);
+    assert_eq!(
+        diagnostic.message,
+        "E0622 decision output 'application' (Application) on decision task 'assess' in case \
+         'Underwriting' matches no output of service 'LoanAssessmentService'"
+    );
+    assert_eq!(
+        diagnostic.help.as_deref(),
+        Some(
+            "the service outputs: Verdict (boolean), LoanAssessment {outcome: string, reason: \
+             string}; bind an item of a single output's type, or of a class whose features a \
+             multi-output decision's components cover"
+        )
+    );
+}
+
+/// A single-output decision binds an item of its type; a multi-output one
+/// binds a class its components cover.
+#[test]
+fn single_and_record_outputs_both_bind() {
+    let compilation = compile_binding("inputs { application }", "outputs { verdict assessment }");
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        compilation.diagnostics
+    );
+}
+
 /// A duplicate `invokes` clause is a parse error (the `execute` clause
 /// rule): the parser reports it and the driver sees one clause.
 #[test]
@@ -1081,7 +1180,7 @@ fn a_pinned_decision_task_lowers_its_pin() {
 }
 
 /// The exact-message mirrors of the three pin failure modes, with the
-/// rule-17 help shape. The CMMN side carries no numeric codes.
+/// rule-17 help shape — carrying the shared pin codes E0252–E0254.
 #[test]
 fn pinned_decision_task_failures_mirror_the_pin_codes() {
     // Exact pin to a version no model declares (the E0252 shape).
@@ -1100,7 +1199,7 @@ fn pinned_decision_task_failures_mirror_the_pin_codes() {
     let (_, diagnostic) = &compilation.diagnostics[0];
     assert_eq!(
         diagnostic.message,
-        "decision service 'LoanAssessmentService' is not provided at version \"1.4.9\" \
+        "E0252 decision service 'LoanAssessmentService' is not provided at version \"1.4.9\" \
          on decision task 'assess' in case 'Underwriting'"
     );
     assert_eq!(
@@ -1124,7 +1223,7 @@ fn pinned_decision_task_failures_mirror_the_pin_codes() {
     let (_, diagnostic) = &compilation.diagnostics[0];
     assert_eq!(
         diagnostic.message,
-        "decision service 'LoanAssessmentService' at version \"2.0.0\" is ambiguous \
+        "E0253 decision service 'LoanAssessmentService' at version \"2.0.0\" is ambiguous \
          on decision task 'assess' in case 'Underwriting': provided by 'lending.dmn', \
          'lending-2.dmn'"
     );
@@ -1151,7 +1250,7 @@ fn pinned_decision_task_failures_mirror_the_pin_codes() {
     let (_, diagnostic) = &compilation.diagnostics[0];
     assert_eq!(
         diagnostic.message,
-        "decision service 'LoanAssessmentService' declares no usable version on \
+        "E0254 decision service 'LoanAssessmentService' declares no usable version on \
          decision task 'assess' in case 'Underwriting' (pinned version compatible)"
     );
     assert_eq!(
@@ -1176,7 +1275,7 @@ fn pinned_decision_task_failures_mirror_the_pin_codes() {
     let (_, diagnostic) = &compilation.diagnostics[0];
     assert_eq!(
         diagnostic.message,
-        "decision service 'LoanAssessmentService' is not provided at version \"draft-3\" \
+        "E0252 decision service 'LoanAssessmentService' is not provided at version \"draft-3\" \
          on decision task 'assess' in case 'Underwriting'"
     );
 }

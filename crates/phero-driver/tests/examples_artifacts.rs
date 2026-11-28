@@ -403,6 +403,11 @@ fn the_support_example_has_full_intent_coverage() {
         dmn.model.expect("support.dmn artifact"),
     )];
 
+    let cases = vec![(
+        dir.join("support.cmmn").display().to_string(),
+        compile_cmmn("support/support"),
+    )];
+
     let diagnostics = phero_driver::coverage::check_coverage(
         &intents,
         &intent_spans,
@@ -412,6 +417,7 @@ fn the_support_example_has_full_intent_coverage() {
         &flows,
         &designs,
         &decisions,
+        &cases,
         "Support",
     );
     assert!(

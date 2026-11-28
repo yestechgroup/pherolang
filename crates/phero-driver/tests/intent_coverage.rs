@@ -140,6 +140,7 @@ fn full_coverage_with_every_vocabulary_is_clean() {
         &[],
         &designs(),
         &decisions(),
+        &[],
         "Shop",
     );
     assert!(
@@ -163,6 +164,7 @@ fn an_intent_without_checks_warns_x0010() {
         &[],
         &designs(),
         &decisions(),
+        &[],
         "Shop",
     );
     let (path, diagnostic) = diagnostics
@@ -195,6 +197,7 @@ fn an_intent_without_elements_warns_x0009() {
         &[],
         &designs(),
         &decisions(),
+        &[],
         "Shop",
     );
     assert!(
@@ -220,6 +223,7 @@ fn an_unknown_element_link_errors_with_the_did_you_mean_candidate() {
         &[],
         &designs(),
         &decisions(),
+        &[],
         "Shop",
     );
     let diagnostic = diagnostics
@@ -253,6 +257,7 @@ fn an_unknown_check_link_errors_x0012() {
         &[],
         &designs(),
         &decisions(),
+        &[],
         "Shop",
     );
     let diagnostic = diagnostics
@@ -286,6 +291,7 @@ fn an_ambiguous_bare_name_errors_x0013() {
         &[],
         &designs(),
         &decisions(),
+        &[],
         "Shop",
     );
     let diagnostic = diagnostics
@@ -323,6 +329,7 @@ fn a_cross_file_duplicate_id_errors_x0014() {
         &[],
         &designs(),
         &decisions(),
+        &[],
         "Shop",
     );
     let diagnostic = diagnostics
@@ -362,6 +369,7 @@ fn the_unmapped_warning_is_spanned_at_the_intent_id() {
         &[],
         &[],
         &[],
+        &[],
         "Shop",
     );
     let diagnostic = diagnostics
@@ -373,5 +381,104 @@ fn the_unmapped_warning_is_spanned_at_the_intent_id() {
         diagnostic.span.as_ref(),
         Some(&site.intent_span),
         "the warning anchors at the intent's id span"
+    );
+}
+
+/// A case artifact: case `Fulfilment` with plan items `Pack` and `Ship`,
+/// plus a second case `Returns` that also declares a `Ship` (the bare
+/// ambiguity case).
+fn cases() -> Vec<(String, phero_ir::cmmn::CmmnModel)> {
+    use phero_ir::cmmn::{CaseDef, PlanItem, PlanItemKind, PlanningMode, TaskDef};
+    let item = |name: &str| PlanItem {
+        name: name.to_string(),
+        description: None,
+        kind: PlanItemKind::Task(TaskDef { performer: None }),
+        entry: Vec::new(),
+        exit: Vec::new(),
+        control: None,
+        planning: PlanningMode::None,
+        decision_task: None,
+    };
+    let case = |name: &str, items: &[&str]| CaseDef {
+        name: name.to_string(),
+        description: None,
+        roles: Vec::new(),
+        case_file: Vec::new(),
+        plan_items: items.iter().map(|name| item(name)).collect(),
+    };
+    let mut model = phero_ir::cmmn::CmmnModel::new();
+    model.cases.push(case("Fulfilment", &["Pack", "Ship"]));
+    model.cases.push(case("Returns", &["Ship"]));
+    vec![("shop.cmmn".to_string(), model)]
+}
+
+fn check_with_cases(source: &str) -> Vec<(String, phero_driver::Diagnostic)> {
+    let entry = compile_intents("cases.intent", source);
+    check_coverage(
+        &[(entry.0.clone(), entry.1.clone())],
+        &spans_map(&[entry]),
+        &domains(),
+        &[],
+        &[],
+        &[],
+        &designs(),
+        &decisions(),
+        &cases(),
+        "Shop",
+    )
+}
+
+/// `case` and `planItem` are element kinds resolving against the
+/// application's `.cmmn` cases (pherolang#430): a case by name, a plan item
+/// bare or qualified `<Case>.<Item>`.
+#[test]
+fn case_and_plan_item_links_resolve_against_the_cases() {
+    let diagnostics = check_with_cases(concat!(
+        "intent SHOP-020 \"orders are packed then shipped\" {\n",
+        "    element case:Fulfilment;\n",
+        "    element planItem:Pack;\n",
+        "    element planItem:Fulfilment.Ship;\n",
+        "    check decision:ReleaseAssessment;\n",
+        "}\n",
+    ));
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
+fn an_unknown_case_link_errors_with_the_did_you_mean_candidate() {
+    let diagnostics = check_with_cases(concat!(
+        "intent SHOP-021 \"x\" {\n",
+        "    element case:Fulfillment;\n",
+        "    check decision:ReleaseAssessment;\n",
+        "}\n",
+    ));
+    let diagnostic = diagnostics
+        .iter()
+        .find(|(_, diagnostic)| diagnostic.message.starts_with("X0011"))
+        .map(|(_, diagnostic)| diagnostic)
+        .expect("the unknown element error");
+    assert_eq!(
+        diagnostic.message,
+        "X0011 unknown element case 'Fulfillment' in intent 'SHOP-021'"
+    );
+    assert_eq!(
+        diagnostic.help.as_deref(),
+        Some("did you mean 'Fulfilment'?")
+    );
+}
+
+#[test]
+fn a_bare_plan_item_in_two_cases_is_ambiguous() {
+    let diagnostics = check_with_cases(concat!(
+        "intent SHOP-022 \"x\" {\n",
+        "    element planItem:Ship;\n",
+        "    check decision:ReleaseAssessment;\n",
+        "}\n",
+    ));
+    assert!(
+        messages(&diagnostics).iter().any(|message| message
+            == "X0013 'Ship' matches several 'planItem' targets in application 'Shop': \
+                Fulfilment.Ship, Returns.Ship"),
+        "{diagnostics:?}"
     );
 }
