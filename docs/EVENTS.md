@@ -511,6 +511,27 @@ names.
 
 ---
 
+## Producer contract
+
+The `.evt` layer declares what is published; the producing side lives on the
+`.ddd` design (epic [#381](https://github.com/yestechgroup/pherolang/issues/381)).
+A service operation's `emits` entry names the event, optionally the
+transition arm that owns the fact (`emits PayRunApproved on Approve`), and
+optionally the payload bindings that fill the event's fields
+(`{ reversedTotal = self.total; }`). Compiled with the application's `.evt`
+contracts, the design artifact resolves every entry to its contract and
+records a complete, typed payload — one binding per declared field — so a
+model-driven producer serializes exactly the declared shape. Every field is
+required: a design that cannot fill one fails to compile (`E0413`).
+
+Each emitting operation also carries the fixed save/outbox block: events are
+written to an outbox in the save's transaction, published after commit, and
+delivered at least once. This complements the subscription-side `delivery`
+policy above: the producer guarantees at-least-once publication of committed
+facts, and the subscription governs retries and dead-lettering on the
+consuming side. The normative text, codes, and wire shape are in
+[`docs/DDD.md`](DDD.md#executable-emissions-the-producer-contract).
+
 ## Conformance
 
 `tests/conformance/events/` holds the canonical fixture set: `orders.mox`

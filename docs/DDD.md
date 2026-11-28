@@ -108,9 +108,10 @@ docs):
   and every companion is omitted where the authored feature is absent. The
   optional provenance members — `declaredIn` (capabilities), `contract`
   (events and decisions), `version` (decisions) — are absent when the
-  counterpart artifact was not supplied at compile time;
-  `emittedRefs[].contract` is always absent because `.ddd` has no `.evt`
-  bucket. The additions are additive: `formatVersion` stays 2, and a model
+  counterpart artifact was not supplied at compile time
+  (`emittedRefs[].contract` is present when the compile was given the
+  application's `.evt` contracts, rule 23 — issue
+  [#382](https://github.com/yestechgroup/pherolang/issues/382)). The additions are additive: `formatVersion` stays 2, and a model
   that authors none of them stays byte-identical apart from the provenance
   line. See [Resolution semantics](#resolution-semantics) and the
   [consumer contract](#consumer-contract).
@@ -174,6 +175,18 @@ docs):
   carries `bodyReceiver` (the primary repository bound as `self`). A
   repository body binds its own design's repository, so it records no
   receiver. Body-less operations omit both keys.
+- **Executable emissions** (epic
+  [#381](https://github.com/yestechgroup/pherolang/issues/381)): each
+  `emittedRefs[]` entry may carry `arm` — the `{trigger, machine?}` of the
+  transition that owns the fact, exactly as authored in `emits <Event> on
+  <Trigger>` — and `payload`, the `{field, expr, source}` bindings a
+  producer serializes (`source` is `"explicit"` or `"implicit"`). An
+  emitting operation carries `emission`, the fixed producer-contract block
+  `{"publication":"transactionalOutbox","delivery":"atLeastOnce","firing":"afterCommitOnOwningArm"}`.
+  All three are sparse: an operation without emissions omits `emission`, an
+  unscoped entry omits `arm`, an entry with nothing bound omits `payload`,
+  so a model that emits nothing stays byte-identical. See
+  [Executable emissions](#executable-emissions-the-producer-contract).
 - A repository operation carries **exactly one** of a built-in op
   (`"builtin"`) or a declared signature (`returnType`/`params`).
 
@@ -516,10 +529,12 @@ The companion shapes are fixed:
   actor block in the supplied `.actor` model that declares the capability
   (the first declaring block when several do), and is absent when no actor
   artifact was supplied.
-- `emittedRefs[]` entries are `{name, contract?}`, index-aligned with
-  `emits`. `contract` names the `.evt` artifact declaring the event (the
-  first providing contract in bucket order when several do), and is absent
-  when no event model was supplied at compile time.
+- `emittedRefs[]` entries are `{name, contract?, arm?, payload?}`,
+  index-aligned with `emits`. `contract` names the `.evt` artifact declaring
+  the event (the first providing contract in bucket order when several do),
+  and is absent when no event model was supplied at compile time. `arm` and
+  `payload` are the [producer contract](#executable-emissions-the-producer-contract)'s
+  per-entry halves.
 - `decisionRefs[]` and `decisionDependencyRefs[]` entries are
   `{service, contract?, version?}`, index-aligned with `invokes` and
   `decisionDependencies`. `contract` names the `.dmn` artifact that
@@ -593,6 +608,18 @@ ignore it for compatibility.
   after every transition, in declaration order. A failure is
   `InvariantViolation { class, aggregateRoot, invariantIndex }`; broken state
   is never a recoverable success path.
+- **Emissions** — an operation carrying `emission` is a producer. Write
+  one outbox row per committed `emittedRefs[]` entry **inside the save's
+  transaction** (a rolled-back save publishes nothing), relay it after
+  commit, and deliver at least once — consumers deduplicate. An entry with
+  `arm` fires only when the save took that transition; an entry without one
+  fires on every committed save of the operation. The payload is exactly
+  `payload` (evaluate each `expr` with the shared expression semantics:
+  `self` is the operation's own record, parameters bind by name); with a
+  `contract` the list covers every event field, without one it is the
+  explicit bindings only and the event's remaining fields are unknown — do
+  not guess them. See
+  [Executable emissions](#executable-emissions-the-producer-contract).
 - **Values** — a design carrying `semantics` is a strictly immutable value
   object: no identity, immutable, deep-immutable, structural equality. The
   block is the contract; never infer it from `stereotype`. Emit a
@@ -1193,6 +1220,15 @@ not:
   `findById`/`findAll` through any other injected repository is refused;
 - **expression statements** — bind the call's result (`let x = …;`);
 - **lambdas** beyond what the expression language already supports.
+
+There is no `emit` statement, and that is a decision, not a gap (epic
+[#381](https://github.com/yestechgroup/pherolang/issues/381), EV3):
+emission is declarative wiring the save's outbox owns, so it stays the
+operation-level `emits` clause — arm-scoped with `on`, payload-bound with a
+block — for bodies and bodyless delegations alike. A statement form would
+split one fact between a clause and a body, and could not reach the
+delegations most producers are written as. See
+[Executable emissions](#executable-emissions-the-producer-contract).
 
 Not yet (deliberately out of scope, not accidental omissions): compensation
 and saga orchestration, retry policies, and compiler-generated error
@@ -1819,6 +1855,124 @@ silent: an `emits` clause in a cluster without `.evt` artifacts is not an
 error, and a contract in a cluster without designs is not either — the
 checks fire only when the counterpart surface is present in the checked
 union (`pherolang check <dir>`).
+
+## Executable emissions: the producer contract
+
+Epic [#381](https://github.com/yestechgroup/pherolang/issues/381) turns
+`emits` from documentation into the contract a model-driven producer is
+generated from. Phero Lang owns the contract; the publishing machinery (the
+outbox table, the relay, the broker) stays downstream (decision D1). Every
+`emits` entry is an event name plus two optional parts:
+
+```
+service PayRunService {
+    inject PayRunRepository;
+    approve => PayRunRepository.save emits PayRunApproved on PayRunStatus.Approve, PayRunSaved transition PayRunStatus.Approve;
+    reverse => PayRunRepository.save emits PayRunReversed on Reverse { reversedTotal = self.total; } transition PayRunStatus.Reverse;
+}
+```
+
+The grammar is `emits_entry := name ("on" name ("." name)?)? payload_block?`
+(normative EBNF in `crates/phero-syntax/src/parser/mod.rs`). `pherolang fmt`
+keeps each entry on the operation's line, one space inside the braces, each
+binding expression verbatim.
+
+### Arm-scoped emissions (EV2)
+
+`on <Trigger>` names the machine transition that **owns the fact**: the
+entry fires only when the save took that transition. The spelling mirrors
+the `transition` clause (`on Approve`, or `on PayRunStatus.Approve` with the
+enum-type qualifier), and an operation binds at most one transition, so the
+arm must name exactly the trigger the operation's `transition` clause binds:
+
+- `E0409` — `on` on an operation with no `transition` (a declared or body
+  operation, or a plain `save` delegation);
+- `E0410` — `on` naming another trigger, or a qualifier naming another
+  machine. An unqualified `on` is accepted against a qualified `transition`
+  (the binding already fixes the machine). An unresolved `transition`
+  (`E0350`) does not cascade into `E0410`.
+
+An entry without `on` is unscoped: it fires on every committed save of the
+operation. The artifact records the arm exactly as authored on
+`emittedRefs[].arm`, and the graph's `emits` edge carries it as the `arm`
+attribute. The editor resolves the `on` trigger like the `transition`
+trigger.
+
+### Payload binding
+
+Every `.evt` field is a required single value, and the artifact never leaves
+one for a consumer to guess. A payload block binds fields explicitly
+(`{ field = <expr>; ... }`, at least one binding, the assignment form only);
+every field it leaves out binds **implicitly** to a same-name source:
+
+- a parameter of the operation → `expr` is the parameter name;
+- otherwise a feature of the operation's **own record** → `expr` is
+  `self.<feature>`.
+
+The own record, bound as `self`, is the delegation target repository's
+designed class for a repository delegation, the `=>` receiver's class for a
+statement body, and otherwise the single-valued domain class a declared
+operation returns — the record the operation persists or produces. A name
+that is both a parameter and an own-record feature is ambiguous and must be
+bound explicitly (the DD9 no-silent-shadowing rule).
+
+Each binding is parsed and typed with the shared expression semantics in that
+scope, and its type must be **exactly** the field's — no widening, no
+`Option` or `List` coercion: coalesce an optional source (`total = self.total
+?: 0;`). There is no clock: a timestamp field binds a feature or a parameter.
+
+| Code | Finding |
+|---|---|
+| `E0411` | a binding names a field the event does not declare (did-you-mean) |
+| `E0412` | a field is bound twice |
+| `E0413` | a field has no binding and no same-name source |
+| `E0414` | a binding fails to parse or type-check, has the wrong type, or its implicit source is ambiguous |
+| `E0415` | (warning) a `protected` operation emits — it has no runtime surface |
+| `E0416` | the same event appears twice in one `emits` clause |
+
+The `.evt` contract is what types the fields, so matching and implicit
+completion need the events bucket (rule 23). Without it, explicit bindings are
+still parsed and typed — never deferred — but the payload lowers
+explicit-only and `contract` is absent: the documented signal that the
+payload is unresolved. The union integrity pass then joins it against the
+pooled events and reports a bound field the event does not declare
+(`X0015`); coverage and types are the bucketed compile's checks. Child
+operations and repository queries take no `emits` clause, so the "non-root
+child repository" surface reduces to the `protected` warning.
+
+### The save/outbox contract (EV3)
+
+Every emitting operation carries the one fixed block
+
+```json
+{"publication":"transactionalOutbox","delivery":"atLeastOnce","firing":"afterCommitOnOwningArm"}
+```
+
+on `ServiceOperation.emission`, and it is normative:
+
+1. **Transactional with the save.** A producer writes one outbox row per
+   firing entry inside the same transaction as the aggregate save. A save
+   that rolls back (a failed invariant, a raised error, a conflict) publishes
+   nothing.
+2. **After commit.** Rows are relayed to their channels only after the
+   transaction commits; a consumer never observes an uncommitted fact.
+3. **At least once.** Delivery may repeat; consumers deduplicate (the
+   subscription `delivery` policy in `.evt` governs retries downstream).
+4. **On the owning arm.** An entry with `arm` fires only when the save took
+   that transition; an unscoped entry fires on every committed save —
+   including one that changed nothing.
+5. **Exactly the payload.** The serialized event carries exactly the
+   `payload` bindings, evaluated against the committed own record and the
+   operation's arguments.
+
+The values are fixed: `phero-backend-ddd` (and `pherolang artifact check`)
+refuses a block on an operation that emits nothing, an emitting operation
+without one, and — through the wire enums — any other value. From the
+artifact alone it also re-checks that an `arm` names the operation's bound
+transition, payload fields are unique and non-empty with trimmed
+expressions, an implicit binding is a declared parameter or `self.<feature>`,
+and a payload without a `contract` is explicit-only. Field coverage and
+binding types are the `.evt` join and stay compile-time checks.
 
 ## Decisions and the decision dimension
 

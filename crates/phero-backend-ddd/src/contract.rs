@@ -18,10 +18,11 @@ use std::fmt;
 
 use phero_evidence::sha256_hex;
 use phero_ir::ddd::{
-    DddModel, DddParam, DddTypeRef, DecisionRef, Delegation, Design, DomainFingerprint,
-    DtoDirection, DtoMember, DtoMemberKind, DtoShape, EqualityPolicy, ErrorDecl, ErrorRef,
-    ErrorScope, EventRef, IdentityPolicy, Repository, RepositoryOperation, SearchDef, Service,
-    ServiceOperation, Stereotype, TargetKind, TargetRef, DDD_MODEL_FORMAT_VERSION,
+    BindingSource, DddModel, DddParam, DddTypeRef, DecisionRef, Delegation, Design,
+    DomainFingerprint, DtoDirection, DtoMember, DtoMemberKind, DtoShape, EmissionContract,
+    EqualityPolicy, ErrorDecl, ErrorRef, ErrorScope, EventRef, IdentityPolicy, Repository,
+    RepositoryOperation, SearchDef, Service, ServiceOperation, Stereotype, TargetKind, TargetRef,
+    DDD_MODEL_FORMAT_VERSION,
 };
 use phero_ir::TypeRef;
 
@@ -1714,7 +1715,33 @@ fn validate_operation(
                 authored,
                 resolved,
             );
+            check_emission_entry(
+                violations,
+                &format!("{path}.emittedRefs[{index}]"),
+                operation,
+                resolved,
+            );
         }
+    }
+    // The producer contract (EV3, epic pherolang#381): fixed, and present
+    // exactly when the operation emits.
+    match (&operation.emission, operation.emits.is_empty()) {
+        (Some(_), true) => violations.push(Violation::new(
+            format!("{path}.emission"),
+            "an emission contract requires a non-empty \"emits\"",
+        )),
+        (None, false) => violations.push(Violation::new(
+            format!("{path}.emission"),
+            "an emitting operation must carry the emission contract",
+        )),
+        (Some(contract), false) if *contract != EmissionContract::outbox() => {
+            violations.push(Violation::new(
+                format!("{path}.emission"),
+                "the emission contract must be exactly {\"publication\":\"transactionalOutbox\",\
+                 \"delivery\":\"atLeastOnce\",\"firing\":\"afterCommitOnOwningArm\"}",
+            ))
+        }
+        _ => {}
     }
 
     if operation.invokes.len() != operation.decision_refs.len() {
@@ -2193,6 +2220,98 @@ fn check_event_ref(
             path,
             "the event contract must be non-empty when present",
         ));
+    }
+}
+
+/// The EV2 arm and payload shape of one emitted-event companion (epic
+/// pherolang#381), checkable from the artifact alone: an arm names the
+/// operation's bound transition; payload fields are non-empty and unique
+/// with non-empty expressions; an implicit binding is a declared parameter
+/// or `self.<feature>`; and a payload without a resolved contract is
+/// explicit-only. Field coverage and binding types are the `.evt` join —
+/// the compiler's (E0411–E0414) and the union pass's (X0015) checks.
+fn check_emission_entry(
+    violations: &mut Vec<Violation>,
+    path: &str,
+    operation: &ServiceOperation,
+    resolved: &EventRef,
+) {
+    if let Some(arm) = &resolved.arm {
+        match &operation.transition {
+            None => violations.push(Violation::new(
+                format!("{path}.arm"),
+                "an emission arm requires the operation's transition binding",
+            )),
+            Some(transition) => {
+                let qualifier_differs = matches!(
+                    (&arm.machine, &transition.machine),
+                    (Some(a), Some(b)) if a != b
+                );
+                if arm.trigger != transition.trigger || qualifier_differs {
+                    violations.push(Violation::new(
+                        format!("{path}.arm"),
+                        format!(
+                            "names trigger '{}' but the operation binds '{}'",
+                            arm.trigger, transition.trigger
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for (index, binding) in resolved.payload.iter().enumerate() {
+        let at = format!("{path}.payload[{index}]");
+        if binding.field.trim().is_empty() {
+            violations.push(Violation::new(
+                at.clone(),
+                "the payload field must be non-empty",
+            ));
+        } else if !seen.insert(binding.field.as_str()) {
+            violations.push(Violation::new(
+                at.clone(),
+                format!("binds field '{}' twice", binding.field),
+            ));
+        }
+        if binding.expr.trim().is_empty() || binding.expr.trim() != binding.expr {
+            violations.push(Violation::new(
+                at.clone(),
+                "the binding expression must be non-empty and trimmed",
+            ));
+        }
+        if binding.source == BindingSource::Implicit {
+            if resolved.contract.is_none() {
+                violations.push(Violation::new(
+                    at.clone(),
+                    "an implicit binding requires the resolved event contract",
+                ));
+            }
+            let is_ident = |text: &str| {
+                let mut chars = text.chars();
+                chars.next().is_some_and(|c| c.is_alphabetic() || c == '_')
+                    && chars.all(|c| c.is_alphanumeric() || c == '_')
+            };
+            let shape_ok = match binding.expr.strip_prefix("self.") {
+                Some(feature) => is_ident(feature),
+                None => {
+                    is_ident(&binding.expr)
+                        && operation
+                            .params
+                            .iter()
+                            .any(|param| param.name == binding.expr)
+                }
+            };
+            if !shape_ok {
+                violations.push(Violation::new(
+                    at.clone(),
+                    format!(
+                        "an implicit binding is a declared parameter or `self.<feature>`, found \
+                         '{}'",
+                        binding.expr
+                    ),
+                ));
+            }
+        }
     }
 }
 

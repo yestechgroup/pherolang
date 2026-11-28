@@ -1,0 +1,18 @@
+// The pay-run event contracts the timesheet design produces (epic
+// pherolang#381): the producer-lowering inputs — each event's fields are
+// the payload a model-driven producer serializes.
+import "timesheet.mox"
+
+event PayRunApproved version "1.0.0" {
+    status: PayRunStatus;
+    total: int;
+}
+
+event PayRunReversed version "1.0.0" {
+    reversedTotal: int;
+    status: PayRunStatus;
+}
+
+event PayRunSaved version "1.0.0" {
+    total: int;
+}

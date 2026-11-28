@@ -61,6 +61,11 @@ pub const X_AMBIGUOUS_INTENT_LINK: &str = "X0013";
 /// is the traceability key, so the collision is an error (the in-file
 /// duplicate is `E0451`).
 pub const X_DUPLICATE_INTENT_ID: &str = "X0014";
+/// `payload of emission '<event>' on operation '<op>' of service
+/// '<service>' …` — a design compiled without its `.evt` contracts carries
+/// an explicit-only payload; pooled with the application's events, a bound
+/// field the event does not declare is an error (epic pherolang#381).
+pub const X_EMISSION_PAYLOAD_SHAPE: &str = "X0015";
 
 pub(crate) const ENTRIES: &[Entry] = &[
     Entry {
@@ -174,5 +179,13 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Duplicate intent id across files",
         meaning: "`duplicate intent id '<id>' across '<file-a>' and '<file-b>'` — two intent artifacts of one application declare the same stable id. The id is the traceability key (#196); within one file the surface check already refuses it (`E0451`), this is the cross-file collision.",
         fix: "Renumber one file's intent so ids stay unique across the application.",
+    },
+    Entry {
+        code: X_EMISSION_PAYLOAD_SHAPE,
+        band: INTEGRITY_BAND,
+        severity: Severity::Error,
+        title: "Emission payload does not match the event",
+        meaning: "`payload of emission '<event>' on operation '<op>' of service '<service>' binds unknown field '<field>'` — the design was compiled without its `.evt` contracts, so its payload carries explicit bindings only; joined against the application's event union, every bound field must be one the event declares. Coverage and types need the domain and are the bucketed compile's checks (`E0413`, `E0414`).",
+        fix: "Fix the field name, or declare the field on the event in its `.evt` contract.",
     },
 ];

@@ -1,0 +1,17 @@
+# V19 — recorded mutant for register row V19.
+# Weakens the EV2 arm rule: an `on` arm naming another trigger is accepted
+# unless its qualifier also differs, so an emission scoped to a transition
+# the operation never fires lowers silently — the pinned E0410 tests turn
+# red.
+diff --git a/crates/phero-driver/src/ddd/emissions.rs b/crates/phero-driver/src/ddd/emissions.rs
+--- a/crates/phero-driver/src/ddd/emissions.rs
++++ b/crates/phero-driver/src/ddd/emissions.rs
+@@ -162,7 +162,7 @@
+         (&arm.machine, &binding.machine),
+         (Some(a), Some(b)) if a.text != b.text
+     );
+-    if trigger_differs || qualifier_differs {
++    if trigger_differs && qualifier_differs {
+         local.push(
+             Diagnostic::error(
+                 format!(

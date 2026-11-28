@@ -33,8 +33,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use phero_diagnostics::{
-    X_AMBIGUOUS_ACTION, X_GRANTED_CAPABILITY_UNCARRIED, X_ORPHAN_EVENT, X_UNBOUND_ACTION,
-    X_UNKNOWN_CONSUMER, X_UNKNOWN_EMISSION, X_UNKNOWN_FLOW_REFERENCE, X_UNKNOWN_OP_CAPABILITY,
+    X_AMBIGUOUS_ACTION, X_EMISSION_PAYLOAD_SHAPE, X_GRANTED_CAPABILITY_UNCARRIED, X_ORPHAN_EVENT,
+    X_UNBOUND_ACTION, X_UNKNOWN_CONSUMER, X_UNKNOWN_EMISSION, X_UNKNOWN_FLOW_REFERENCE,
+    X_UNKNOWN_OP_CAPABILITY,
 };
 use phero_ir::ddd::DddModel;
 use phero_ir::deploy::DeployModel;
@@ -120,6 +121,14 @@ fn coded(code: &str, message: impl std::fmt::Display) -> String {
 ///    naming the remedy. Channel `publishes` entries and subscription
 ///    `events [...]` lists are consumption-side wiring; they do not
 ///    satisfy production. Fires when any design artifacts are provided.
+/// 8. **Emission payload shape** (`X0015`, epic pherolang#381): a design
+///    compiled without its `.evt` contracts carries an explicit-only
+///    payload (`emittedRefs[].payload` with no `contract`); joined against
+///    the pooled events, its bindings must cover exactly the event's
+///    fields — `payload of emission 'E' on operation 'op' of service 'S'
+///    binds unknown field 'f'`. Coverage and types are the bucketed
+///    compile's checks (`E0413`/`E0414`). Fires when any event artifacts
+///    are provided.
 ///
 /// # Opt-in in the house style
 ///
@@ -162,6 +171,7 @@ pub fn check_integrity(
     diagnostics.extend(check_capability_coverage(_designs, _actors));
     diagnostics.extend(check_emission_existence(_designs, _events));
     diagnostics.extend(check_emission_coverage(_designs, _events));
+    diagnostics.extend(check_emission_payloads(_designs, _events));
     diagnostics.extend(check_action_bindings(_designs, _flows));
     diagnostics.extend(check_subscription_consumers(_events, _deploys));
     diagnostics.extend(check_flow_actor_references(_actors, _flows));
@@ -770,4 +780,65 @@ fn check_command_requires(
             diagnostics,
         );
     }
+}
+
+/// Emission payload shape (rule 8, `X0015`): a payload lowered without its
+/// `.evt` contract (no `contract` on the reference) carries the explicit
+/// bindings only, so the union pass joins it against the pooled event
+/// declarations — every bound field must exist. Coverage (every declared
+/// field bound, explicitly or by the implicit same-name rule) needs the
+/// domain's features and is the bucketed compile's check (`E0413`); a
+/// reference whose name does not resolve is `X0003`'s.
+fn check_emission_payloads(
+    designs: &[(String, DddModel)],
+    events: &[(String, EventModel)],
+) -> Vec<(String, Diagnostic)> {
+    if events.is_empty() {
+        return Vec::new();
+    }
+    let mut diagnostics = Vec::new();
+    for (path, design) in designs {
+        for module in &design.modules {
+            for service in &module.services {
+                for operation in &service.operations {
+                    for reference in &operation.emitted_refs {
+                        if reference.contract.is_some() || reference.payload.is_empty() {
+                            continue;
+                        }
+                        let Some(event) = events.iter().find_map(|(_, model)| {
+                            model
+                                .events
+                                .iter()
+                                .find(|event| event.name == reference.name)
+                        }) else {
+                            continue;
+                        };
+                        let context = format!(
+                            "payload of emission '{}' on operation '{}' of service '{}'",
+                            reference.name, operation.name, service.name
+                        );
+                        for binding in &reference.payload {
+                            if !event.fields.iter().any(|field| field.name == binding.field) {
+                                diagnostics.push((
+                                    path.clone(),
+                                    Diagnostic::error(
+                                        coded(
+                                            X_EMISSION_PAYLOAD_SHAPE,
+                                            format!(
+                                                "{context} binds unknown field '{}'",
+                                                binding.field
+                                            ),
+                                        ),
+                                        None,
+                                    )
+                                    .with_help("bind exactly the event's declared fields"),
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    diagnostics
 }

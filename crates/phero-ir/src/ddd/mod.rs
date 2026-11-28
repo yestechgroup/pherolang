@@ -172,14 +172,17 @@ pub use designs::{
 };
 pub use errors::{ErrorDecl, ErrorRef, ErrorScope};
 pub use fingerprint::{DomainFingerprint, DOMAIN_FINGERPRINT_ALGORITHM};
-pub use references::{CapabilityRef, DecisionRef, EventRef, TargetKind, TargetRef};
+pub use references::{
+    BindingSource, CapabilityRef, DecisionRef, EventRef, PayloadBinding, TargetKind, TargetRef,
+};
 pub use searches::{
     Boost, DocumentField, Pagination, RankingStrategy, SearchDef, SearchField, SearchFilter,
     SearchSort,
 };
 pub use services::{
     ChildRef, ConditionPath, ConditionScope, DddParam, DddTypeRef, DecisionPin, Delegation,
-    Service, ServiceOperation, TransitionRef,
+    DeliveryGuarantee, EmissionContract, FiringPoint, PublicationPolicy, Service, ServiceOperation,
+    TransitionRef,
 };
 
 /// The artifact format version this crate writes and accepts for DDD design

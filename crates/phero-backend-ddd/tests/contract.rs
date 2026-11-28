@@ -1906,3 +1906,129 @@ fn an_embed_on_a_value_design_is_reported() {
         "and no embed: {violations:?}"
     );
 }
+
+// --- executable emissions (epic pherolang#381) -------------------------------
+
+/// The timesheet fixture compiled with its `.evt` contract: arm-scoped
+/// emissions, explicit and implicit payload bindings, and the outbox block.
+fn compiled_emissions() -> DddModel {
+    let (design_path, design) = fixture("timesheet.ddd");
+    let (domain_path, domain) = fixture("timesheet.mox");
+    let (events_path, events) = fixture("timesheet.evt");
+    let domains = [(domain_path, domain)];
+    let evt = phero_driver::compile_evt_str(
+        &events_path,
+        &events,
+        &phero_driver::CompileInputs::from_domains(&domains),
+    );
+    assert_clean(&evt.diagnostics);
+    let compilation = compile_ddd_str(
+        &design_path,
+        &design,
+        &phero_driver::CompileInputs::from_domains(&domains)
+            .with_events(vec![(events_path, evt.model.expect("events lower"))]),
+    );
+    assert_clean(&compilation.diagnostics);
+    compilation
+        .model
+        .expect("timesheet.ddd lowers to a design artifact")
+}
+
+/// The operation index of `name` in the timesheet's one service.
+fn op_index(model: &DddModel, name: &str) -> usize {
+    model.modules[0].services[0]
+        .operations
+        .iter()
+        .position(|operation| operation.name == name)
+        .expect("operation exists")
+}
+
+#[test]
+fn a_compiled_emitting_design_is_contract_complete() {
+    let model = compiled_emissions();
+    let approve = &model.modules[0].services[0].operations[op_index(&model, "approve")];
+    assert!(approve.emission.is_some());
+    assert!(approve.emitted_refs[0].arm.is_some());
+    assert_eq!(check_contract(&model), Vec::new());
+}
+
+#[test]
+fn the_emission_block_is_required_fixed_and_only_on_emitting_operations() {
+    let model = compiled_emissions();
+    let approve = op_index(&model, "approve");
+    let submit = op_index(&model, "submit");
+    let at = |index: usize| format!("modules[0].services[0].operations[{index}].emission");
+
+    let mut missing = model.clone();
+    missing.modules[0].services[0].operations[approve].emission = None;
+    assert!(has(&check_contract(&missing), &at(approve)));
+
+    let mut stray = model.clone();
+    stray.modules[0].services[0].operations[submit].emission =
+        Some(phero_ir::ddd::EmissionContract::outbox());
+    assert!(has(&check_contract(&stray), &at(submit)));
+
+    // A non-canonical block is refused through the wire (the enums admit one
+    // variant each, so a hand-edited value fails to deserialize).
+    let json = model
+        .to_json_pretty()
+        .unwrap()
+        .replacen("\"atLeastOnce\"", "\"atMostOnce\"", 1);
+    assert!(DddModel::from_json(&json).is_err());
+}
+
+#[test]
+fn an_arm_must_name_the_bound_transition() {
+    let model = compiled_emissions();
+    let approve = op_index(&model, "approve");
+    let at = format!("modules[0].services[0].operations[{approve}].emittedRefs[0].arm");
+
+    let mut wrong = model.clone();
+    wrong.modules[0].services[0].operations[approve].emitted_refs[0].arm =
+        Some(phero_ir::ddd::TransitionRef::new("Reverse"));
+    assert!(has(&check_contract(&wrong), &at));
+
+    let mut unbound = model.clone();
+    unbound.modules[0].services[0].operations[approve].transition = None;
+    assert!(has(&check_contract(&unbound), &at));
+}
+
+#[test]
+fn payload_bindings_are_unique_trimmed_and_implicit_only_with_a_contract() {
+    use phero_ir::ddd::{BindingSource, PayloadBinding};
+    let model = compiled_emissions();
+    let reverse = op_index(&model, "reverse");
+    let at = |index: usize| {
+        format!("modules[0].services[0].operations[{reverse}].emittedRefs[0].payload[{index}]")
+    };
+
+    let mut duplicate = model.clone();
+    let payload = &mut duplicate.modules[0].services[0].operations[reverse].emitted_refs[0].payload;
+    payload.push(payload[0].clone());
+    let last = payload.len() - 1;
+    assert!(has(&check_contract(&duplicate), &at(last)));
+
+    let mut untrimmed = model.clone();
+    untrimmed.modules[0].services[0].operations[reverse].emitted_refs[0].payload[0].expr =
+        " self.total".to_string();
+    assert!(has(&check_contract(&untrimmed), &at(0)));
+
+    let mut uncontracted = model.clone();
+    let reference = &mut uncontracted.modules[0].services[0].operations[reverse].emitted_refs[0];
+    reference.contract = None;
+    reference.payload = vec![PayloadBinding::new(
+        "status",
+        "self.status",
+        BindingSource::Implicit,
+    )];
+    assert!(has(&check_contract(&uncontracted), &at(0)));
+
+    let mut shapeless = model.clone();
+    shapeless.modules[0].services[0].operations[reverse].emitted_refs[0].payload =
+        vec![PayloadBinding::new(
+            "status",
+            "self.status ?: x",
+            BindingSource::Implicit,
+        )];
+    assert!(has(&check_contract(&shapeless), &at(0)));
+}

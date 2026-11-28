@@ -604,9 +604,18 @@ fn operation_edges(
             );
         }
     }
-    for event in &operation.emits {
+    for (index, event) in operation.emits.iter().enumerate() {
         let targets = symbols.events_named(event, application);
         let ambiguous = targets.len() > 1;
+        // The owning arm (EV2, epic pherolang#381), spelled as authored.
+        let arm = operation
+            .emitted_refs
+            .get(index)
+            .and_then(|reference| reference.arm.as_ref())
+            .map(|arm| match &arm.machine {
+                Some(machine) => format!("{machine}.{}", arm.trigger),
+                None => arm.trigger.clone(),
+            });
         for target in targets {
             let mut edge = GraphEdge::new(operation_id, target.id.clone(), kinds::EMITS);
             if let Some(when) = &operation.condition {
@@ -614,6 +623,9 @@ fn operation_edges(
             }
             if ambiguous {
                 edge = edge.attribute("ambiguous", "true");
+            }
+            if let Some(arm) = &arm {
+                edge = edge.attribute("arm", arm);
             }
             edges.push(edge);
         }

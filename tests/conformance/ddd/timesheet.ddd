@@ -1,4 +1,5 @@
 import "timesheet.mox";
+import "timesheet.evt";
 
 application Timesheet {
     base nz.example.timesheet
@@ -9,8 +10,8 @@ application Timesheet {
             inject PayRunRepository;
             inject TimecardRepository;
             submit => PayRunRepository.save transition PayRunStatus.Submit when (payRunStatus == Draft && TimecardRepository.status == Approved);
-            approve => PayRunRepository.save transition PayRunStatus.Approve;
-            reverse => PayRunRepository.save transition PayRunStatus.Reverse;
+            approve => PayRunRepository.save emits PayRunApproved on PayRunStatus.Approve, PayRunSaved transition PayRunStatus.Approve;
+            reverse => PayRunRepository.save emits PayRunReversed on Reverse { reversedTotal = self.total; } transition PayRunStatus.Reverse;
         }
         entity PayRun repository PayRunRepository {
             findById;

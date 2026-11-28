@@ -4,7 +4,7 @@ application Handover {
     base nz.example.delivery
     module handover {
         service HandoverService {
-            HandoverPrompt verifyRecipient() emits PromptIssued;
+            HandoverPrompt verifyRecipient(String code) emits PromptIssued;
             DeliveryCode releaseParcel() capability ReleaseParcel;
         }
     }

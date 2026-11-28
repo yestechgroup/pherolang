@@ -123,9 +123,11 @@ pub struct DddServiceOp {
     /// dimension, loosely coupled to the decision surface), each with its
     /// optional `version` pin.
     pub invokes: Vec<DddDecisionRef>,
-    /// Event names from the `emits` clause, in source order — the events
-    /// the operation produces (loosely coupled to the `.evt` layer).
-    pub emits: Vec<Name>,
+    /// Entries of the `emits` clause, in source order — the events the
+    /// operation produces (resolved against the `.evt` layer when its
+    /// contracts are provided), each with its optional owning arm and
+    /// payload block (epic pherolang#381).
+    pub emits: Vec<DddEmit>,
     /// The `transition <Trigger>` binding (issue pherolang#176): the
     /// machine-bound transition a delegated operation fires — legal only
     /// on a delegation to a repository `save`, which the driver validates.
@@ -216,6 +218,36 @@ pub struct DddRaise {
     /// The argument expressions' raw spans, in written order.
     pub args: Vec<Span>,
     /// Span covering `error <Variant>(<args>)`.
+    pub span: Span,
+}
+
+/// One entry of a [`DddServiceOp`]'s `emits` clause (epic pherolang#381):
+/// `PayRunApproved on PayRunStatus.Approve { approvedAt = self.approvedAt; }`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DddEmit {
+    /// The emitted event name as written.
+    pub event: Name,
+    /// The `on <Trigger>` (or `on <EnumType>.<Trigger>`) arm: the machine
+    /// transition that owns the fact (EV2). The span covers `on` through the
+    /// trigger. `None` fires on every committed save.
+    pub arm: Option<DddTransitionRef>,
+    /// The payload block's `field = <expr>;` bindings, in source order
+    /// (empty when the source wrote no block).
+    pub payload: Vec<DddPayloadBinding>,
+    /// Span of the whole entry, the payload block included.
+    pub span: Span,
+}
+
+/// One `field = <expr>;` binding of a [`DddEmit`] payload block: the
+/// expression is a raw span parsed and typed by the driver in the
+/// operation's scope.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DddPayloadBinding {
+    /// The bound event field.
+    pub field: Name,
+    /// Span of the raw expression source (the `;` excluded).
+    pub expr: Span,
+    /// Span covering the whole binding, `;` included.
     pub span: Span,
 }
 

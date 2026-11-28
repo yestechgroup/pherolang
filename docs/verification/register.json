@@ -494,6 +494,36 @@
         }
       ],
       "mutantKilled": true
+    },
+    {
+      "id": "V19",
+      "claim": "Executable emissions are a closed producer contract ([epic #381](https://github.com/yestechgroup/pherolang/issues/381)): an `emits` entry's `on` arm names exactly the transition its operation binds (`E0409` without one, `E0410` on another trigger or machine qualifier); with the `.evt` contract supplied, its payload binds every event field exactly once \u2014 explicitly or by the implicit same-name parameter/own-record rule \u2014 with each binding typed to exactly the field's type (`E0411`\u2013`E0414`); and every emitting operation, and only an emitting one, carries the fixed save/outbox block `{transactionalOutbox, atLeastOnce, afterCommitOnOwningArm}`, re-checked from the artifact alone",
+      "statement": "`lower_emissions` admits an arm only when it equals the operation's resolved transition binding, completes and types the payload against the resolved `EventDef`, and the lowering sets `emission` iff `emits` is non-empty; `phero-backend-ddd`'s `check_emission_entry` and the `emission` gate refuse an arm that diverges from `transition`, a duplicate/blank/untrimmed binding, an implicit binding without a contract or outside the parameter/`self.<feature>` shape, and a missing, stray, or (through the single-variant wire enums) non-canonical block",
+      "implementation": "`lower_emissions` in `crates/phero-driver/src/ddd/emissions.rs`, called from both service-operation lowering branches with the operation's own record (the delegation target's class, the body receiver's, or the returned class), the Stage 8 fill (`ddd::links`) preserving arm and payload; the artifact re-check in `crates/phero-backend-ddd/src/contract.rs`; the bucket-less union join (`X0015`) in `crates/phero-driver/src/integrity.rs`",
+      "status": "tested",
+      "evidence": [
+        {
+          "kind": "code",
+          "pointer": "crates/phero-driver/src/ddd/emissions.rs:lower_emissions"
+        },
+        {
+          "kind": "code",
+          "pointer": "crates/phero-backend-ddd/src/contract.rs:check_emission_entry"
+        },
+        {
+          "kind": "test",
+          "pointer": "crates/phero-driver/tests/ddd_emissions.rs"
+        },
+        {
+          "kind": "test",
+          "pointer": "crates/phero-backend-ddd/tests/contract.rs"
+        },
+        {
+          "kind": "mutant",
+          "pointer": "tests/mutants/V19.patch"
+        }
+      ],
+      "mutantKilled": true
     }
   ],
   "pipeline": [

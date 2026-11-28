@@ -14,7 +14,7 @@ application Orders {
         service OrderService {
             inject OrderRepository;
             inject OrderSearch;
-            Order placeOrder(String orderNo, Customer forCustomer, Currency currency) capability PlaceOrder emits OrderPlaced;
+            Order placeOrder(String orderNo, Customer forCustomer, Currency currency) capability PlaceOrder emits OrderPlaced { orderNo = self.orderNo; customer = forCustomer.name; currency = self.currency; total = self.total ?: 0; };
             boolean cancelOrder(String orderNo, String reason) emits OrderCancelled;
             boolean shipLine(String orderNo, String sku, int quantity) emits OrderLineShipped;
             boolean addToCart(String sku, int quantity);

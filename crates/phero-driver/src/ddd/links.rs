@@ -110,7 +110,14 @@ fn fill_operation(
     // The emitted-event companions (pherolang#382): the name rides along,
     // and the provided `.evt` contract declaring it — when one was
     // supplied at compile time — lands as `contract`.
+    // The arm and payload were lowered with the operation (epic
+    // pherolang#381) and ride along unchanged.
+    let lowered = std::mem::take(&mut operation.emitted_refs);
     operation.emitted_refs = event_refs(&operation.emits, events);
+    for (reference, lowered) in operation.emitted_refs.iter_mut().zip(lowered) {
+        reference.arm = lowered.arm;
+        reference.payload = lowered.payload;
+    }
     operation.decision_refs =
         decision_refs(&operation.invokes, &operation.decision_pins, decisions);
 }

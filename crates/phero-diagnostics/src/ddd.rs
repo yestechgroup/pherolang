@@ -286,6 +286,39 @@ pub const E_MACHINE_REF_NO_ID: &str = "E0407";
 /// The mirror is flat and event-driven (issue pherolang#388).
 pub const E_MACHINE_REF_SHAPE: &str = "E0408";
 
+/// `emission '<event>' on operation '<op>' of service '<service>' is scoped
+/// to arm '<trigger>', but the operation binds no transition` — an `on`
+/// arm names the transition that owns the fact, so it is legal only on a
+/// delegation carrying a `transition` clause (epic pherolang#381, EV2).
+pub const E_EMIT_ARM_WITHOUT_TRANSITION: &str = "E0409";
+/// `emission '<event>' on operation '<op>' of service '<service>' is scoped
+/// to arm '<on>', but the operation fires '<transition>'` — the `on` arm
+/// must name the trigger the operation's `transition` clause binds (a
+/// qualifier, when written, must name the same machine).
+pub const E_EMIT_ARM_MISMATCH: &str = "E0410";
+/// `payload of emission '<event>' binds unknown field '<field>'` — the
+/// payload block binds a field the resolved `.evt` event does not declare.
+pub const E_EMIT_PAYLOAD_UNKNOWN_FIELD: &str = "E0411";
+/// `payload of emission '<event>' binds field '<field>' twice` — each event
+/// field is bound at most once.
+pub const E_EMIT_PAYLOAD_DUPLICATE: &str = "E0412";
+/// `payload field '<field>' of emission '<event>' is unbound` — the field
+/// has no explicit binding and no same-name operation parameter or stored
+/// feature of the operation's own record to bind implicitly.
+pub const E_EMIT_PAYLOAD_UNBOUND: &str = "E0413";
+/// `payload field '<field>' of emission '<event>' …` — the binding does not
+/// parse or type-check in the operation's scope, its type is not the event
+/// field's type, or the implicit same-name source is ambiguous (both a
+/// parameter and a feature of the own record).
+pub const E_EMIT_PAYLOAD_TYPE: &str = "E0414";
+/// `protected operation '<op>' of service '<service>' emits '<event>', but
+/// has no runtime surface` — a protected operation is never exposed, so no
+/// generated producer path reaches its emissions (a warning).
+pub const E_EMIT_NO_RUNTIME_SURFACE: &str = "E0415";
+/// `operation '<op>' of service '<service>' emits '<event>' twice` — an
+/// event appears at most once in one `emits` clause.
+pub const E_EMIT_DUPLICATE: &str = "E0416";
+
 pub(crate) const ENTRIES: &[Entry] = &[
     Entry {
         code: E_UNKNOWN_TRANSITION_TRIGGER,
@@ -750,5 +783,69 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Referenced machine is outside the flat subset",
         meaning: "`referenced machine '<id>' declares <detail>` — the machine uses a construct the design mirror cannot carry: a nested (compound or parallel) state, a transition targeting several states, a transition with no target, or an automatic (`onDone`/`invoke`/`after`) transition. The mirror is flat and event-driven, closed over the bound enum (issue pherolang#388).",
         fix: "Flatten the machine's states, give every transition exactly one target, and drive it by events only.",
+    },
+    Entry {
+        code: E_EMIT_ARM_WITHOUT_TRANSITION,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Emission arm without a transition",
+        meaning: "`emission '<event>' on operation '<op>' of service '<service>' is scoped to arm '<trigger>', but the operation binds no transition` — an `on` arm names the machine transition that owns the fact, so it is legal only on a delegation to a repository `save` that carries a `transition` clause (epic pherolang#381, EV2).",
+        fix: "Add the `transition <Trigger>` binding to the operation, or drop the `on` arm so the event fires on every committed save.",
+    },
+    Entry {
+        code: E_EMIT_ARM_MISMATCH,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Emission arm does not match the bound transition",
+        meaning: "`emission '<event>' on operation '<op>' of service '<service>' is scoped to arm '<on>', but the operation fires '<transition>'` — the operation binds exactly one transition, so an `on` arm naming any other trigger (or another machine's enum qualifier) can never fire.",
+        fix: "Name the trigger the operation's `transition` clause binds, or move the emission to the operation that fires that trigger.",
+    },
+    Entry {
+        code: E_EMIT_PAYLOAD_UNKNOWN_FIELD,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Payload binds an unknown event field",
+        meaning: "`payload of emission '<event>' binds unknown field '<field>'` — the payload block names a field the resolved `.evt` event does not declare (a did-you-mean names the closest field when one is plausible).",
+        fix: "Fix the field name, or declare the field on the event in its `.evt` contract.",
+    },
+    Entry {
+        code: E_EMIT_PAYLOAD_DUPLICATE,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Payload binds a field twice",
+        meaning: "`payload of emission '<event>' binds field '<field>' twice` — each event field takes exactly one binding.",
+        fix: "Remove the duplicate binding.",
+    },
+    Entry {
+        code: E_EMIT_PAYLOAD_UNBOUND,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Unbound payload field",
+        meaning: "`payload field '<field>' of emission '<event>' is unbound` — every `.evt` field is required; this one has no explicit binding and no same-name operation parameter or stored feature of the operation's own record to bind implicitly. The artifact never leaves a field for the consumer to guess.",
+        fix: "Bind the field explicitly in the emission's payload block (`emits <Event> { <field> = <expr>; }`).",
+    },
+    Entry {
+        code: E_EMIT_PAYLOAD_TYPE,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Invalid payload binding",
+        meaning: "`payload field '<field>' of emission '<event>' …` — the binding expression does not parse or type-check in the operation's scope (its parameters and, for a repository delegation, the own record as `self`), its type is not exactly the event field's type, or an implicit same-name source is ambiguous because both a parameter and a feature of the own record carry the name.",
+        fix: "Correct the expression or its type; for an ambiguous name write the binding explicitly (`<field> = self.<field>;` or `<field> = <param>;`).",
+    },
+    Entry {
+        code: E_EMIT_NO_RUNTIME_SURFACE,
+        band: DDD_BAND,
+        severity: Severity::Warning,
+        title: "Emission without a runtime surface",
+        meaning: "`protected operation '<op>' of service '<service>' emits '<event>', but has no runtime surface` — a protected operation is never exposed, so no generated producer path reaches its emissions; the event can fire only if another operation emits it.",
+        fix: "Move the emission to the exposed operation that performs the save, or drop `protected`.",
+    },
+    Entry {
+        code: E_EMIT_DUPLICATE,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Duplicate emission",
+        meaning: "`operation '<op>' of service '<service>' emits '<event>' twice` — an event appears at most once in one `emits` clause; its arm and payload are a single declaration.",
+        fix: "Merge the entries into one.",
     },
 ];

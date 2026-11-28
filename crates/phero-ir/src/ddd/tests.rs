@@ -57,6 +57,7 @@ fn sample_model() -> DddModel {
                         emits: vec!["LoanStateChanged".to_string()],
                         emitted_refs: vec![EventRef::new("LoanStateChanged")
                             .with_contract(Some("support.evt".to_string()))],
+                        emission: None,
                         invokes: vec!["RiskScore".to_string()],
                         decision_refs: vec![DecisionRef::new("RiskScore")
                             .with_contract(Some("lending".to_string()))
@@ -92,6 +93,7 @@ fn sample_model() -> DddModel {
                         capability_refs: Vec::new(),
                         emits: Vec::new(),
                         emitted_refs: Vec::new(),
+                        emission: None,
                         invokes: Vec::new(),
                         decision_refs: Vec::new(),
                         decision_pins: Vec::new(),
