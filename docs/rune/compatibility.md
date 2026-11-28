@@ -188,7 +188,7 @@ validation sigil does not model yet):
 published `com.regnosys.rosetta.tests` artifact (9.58.1). It demand-loads
 the built-in `com.rosetta.model` resources exactly like the Java test
 suite's `ModelHelper`, parses fixture files, resolves proxies, and emits
-the same normalized JSON as `sigil model`; `scripts/oracle_compare.py`
+the same normalized JSON as `pherolang ir --exact`; `scripts/rune/oracle_compare.py`
 diffs the two after normalization (type-argument source text, super-type
 targets, configuration roots, type-alias annotations which 9.58.1 lacks).
 
@@ -235,7 +235,7 @@ the comparison stays meaningful):
   agree.
 
 Reverse-drift and cross-file-resolution caveats observed by the CDM 6.7.0
-differential (`python3 scripts/oracle_compare.py --cdm`; details and
+differential (`python3 scripts/rune/oracle_compare.py --cdm`; details and
 occurrence counts in `docs/cdm-conformance.md`, Phase 2):
 
 * **reverse drift — 9.56-era synonym syntax**: CDM 6.7.0 (SDK 9.56.0-era)
@@ -276,10 +276,10 @@ derived behaviour in its canonical JSON.
 
 ## The comparison artifact
 
-`sigil model <files...>` emits canonical JSON (`format: sigil-model/1`)
+`pherolang ir --exact <files...>` emits canonical JSON (`format: sigil-model/1`)
 with resolved fully-qualified names per reference. The Java oracle dumper
 (`tools/oracle-dumper`) emits the same shape from the EMF model, and
-`scripts/oracle_compare.py` diffs the two. Note: Rune's *official* JSON
+`scripts/rune/oracle_compare.py` diffs the two. Note: Rune's *official* JSON
 serialization format documented at rune.finos.org serializes model
 *instances* (data objects with `@type`/`@key`/`@ref`), not the metamodel —
 it is implemented in the serialization phase (issue phase 8) where it
@@ -298,10 +298,10 @@ by design — it references the external `fpml.*` model (`E0520`s) and
 declares dispatch overloads that sigil flags as `E0523`s — so this is a
 sigil-only golden suite rather than an oracle comparison. The **legacy**
 pin (CDM 6.7.0) additionally gets a full value-level Java-oracle
-differential: `python3 scripts/oracle_compare.py --cdm` (issue #10
+differential: `python3 scripts/rune/oracle_compare.py --cdm` (issue #10
 Phase 2; 81 of 99 files compared against the 9.58.1 oracle after
 documented normalization — see `docs/cdm-conformance.md` and the
-reverse-drift caveats above). Fetch with `scripts/fetch-cdm.sh master` /
+reverse-drift caveats above). Fetch with `scripts/rune/fetch-cdm.sh master` /
 `legacy` (auto-skips when absent); see `docs/cdm-conformance.md` for the
 full contract, the known-diagnostic landscape at the pin, and the
 license/attribution note (CSL 1.0).

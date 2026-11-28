@@ -2,7 +2,7 @@
 
 ## What this is
 
-Native-Rust toolchain for the FINOS **Rune DSL** (the language of `.rosetta` files). This is **not** a port built on the Java implementation — all toolchain code is Rust. The Java implementation (`com.regnosys.rosetta` 9.58.1) is used only as the **behavioural oracle**: `sigil model` output must match the Java EMF dump exactly after normalization.
+Native-Rust toolchain for the FINOS **Rune DSL** (the language of `.rosetta` files). This is **not** a port built on the Java implementation — all toolchain code is Rust. The Java implementation (`com.regnosys.rosetta` 9.58.1) is used only as the **behavioural oracle**: `pherolang ir --exact` output must match the Java EMF dump exactly after normalization.
 
 `docs/compatibility.md` is the working specification (concept matrix, Ecore mapping, Xtext scoping rules, diagnostic codes `E0001`/`E01xx`, oracle-version caveats). Read it before changing grammar, model, or resolution — it explains *why* code is shaped the way it is. `docs/api-stability.md` is the consumer-facing compatibility boundary (rev-pinning) — keep it in sync when changing `phero-rune-model` serde shapes, `resolve()`/discovery semantics, or `canonical_json`.
 
@@ -16,28 +16,28 @@ The CI gate (`.github/workflows/ci.yml` mirrors this), in this order:
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings   # warnings are errors
 cargo test --workspace                      # CI sets PROPTEST_CASES=256
-python3 scripts/oracle_compare.py tests/oracle/model-basic.rosetta   # also sweeps tests/oracle/*.multi/ groups
+python3 scripts/rune/oracle_compare.py tests/oracle/model-basic.rosetta   # also sweeps tests/oracle/*.multi/ groups
 ```
 
-- CLI (binary `sigil`, hand-rolled arg parsing, no clap): `cargo run -p sigil-cli -- parse|check|model <files...>`
-- Regenerate conformance fixtures: `UPDATE_EXPECT=1 cargo test -p sigil-cli --test conformance`
-- Deep gate (CDM golden corpus, issue #10): `scripts/fetch-cdm.sh master` then `cargo test -p sigil-cli --test cdm_conformance` — auto-skips (passes) when the corpus is absent; snapshot regen via `UPDATE_CDM_SNAPSHOT=1`. See `docs/cdm-conformance.md`.
-- Deep gate (CDM oracle differential): `python3 scripts/oracle_compare.py --cdm` — CDM 6.7.0 vs the Java 9.58.1 oracle, 81/81 matched after documented normalization (~20 s).
+- CLI: the `sigil` binary retired in RN10. Use `cargo run -p phero-cli -- check|ir <files.rosetta>`; `ir --exact <files...>` is the former `sigil model`.
+- Regenerate conformance fixtures: `UPDATE_EXPECT=1 cargo test -p phero-driver --test rune_conformance`
+- Deep gate (CDM golden corpus, issue #10): `scripts/rune/fetch-cdm.sh master` then `cargo test -p phero-driver --test rune_cdm` — auto-skips (passes) when the corpus is absent; snapshot regen via `UPDATE_CDM_SNAPSHOT=1`. See `docs/cdm-conformance.md`.
+- Deep gate (CDM oracle differential): `python3 scripts/rune/oracle_compare.py --cdm` — CDM 6.7.0 vs the Java 9.58.1 oracle, 81/81 matched after documented normalization (~20 s).
 - Benchmarks: `cargo bench` (criterion; hero + synthetic inputs, baseline table in README). CI runs benches nightly/PR/on-demand only.
 - Longer property-test runs: `PROPTEST_CASES=512 cargo test -p sigil-lsp`
 
 `cargo test` does **not** include Java-oracle parity on its own — the gate above runs it explicitly (any fixture invocation also sweeps the `tests/oracle/*.multi/` multi-file groups; see the script docstring):
 
 ```sh
-cargo build -p sigil-cli                            # script runs target/debug/sigil
-python3 scripts/oracle_compare.py tests/oracle/*.rosetta
+cargo build -p phero-cli                            # script runs target/debug/pherolang
+python3 scripts/rune/oracle_compare.py tests/rune/oracle/*.rosetta
 ```
 
 Requires JDK 21 + Maven. The script compiles the dumper itself (`mvn compile exec:java` in `tools/oracle-dumper`). First run downloads ~600 Maven jars (several minutes).
 
 ## Architecture
 
-Pipeline: `sigil-diag` (spans, diagnostics) → `sigil-syntax` (chumsky parser → spanned AST → `lower()` to `ModelFile`) → `phero-rune-model` (parser-independent IR mirroring Rune's Ecore metamodel, incl. `expr::Expr`) → `phero-rune-resolve` (Xtext-faithful scoping, `resolve()`, `canonical_json()`) → `sigil-cli` / `sigil-lsp`.
+Pipeline: `sigil-diag` (spans, diagnostics) → `sigil-syntax` (chumsky parser → spanned AST → `lower()` to `ModelFile`) → `phero-rune-model` (parser-independent IR mirroring Rune's Ecore metamodel, incl. `expr::Expr`) → `phero-rune-resolve` (Xtext-faithful scoping, `resolve()`, `canonical_json()`) → `phero-driver::rune` (the `pherolang check|ir` compile unit) / `sigil-lsp`.
 
 - Resolution is whole-workspace: `resolve(models)` takes all files at once because models are multi-file. The LSP re-parses/re-resolves everything on every change by design — don't "optimize" this into per-file caching.
 - Multi-file ingestion is public API: `phero_driver::workspace_imports::{discover_rosetta_files, rosetta_candidates}` (depth-capped walk, dot-entry/`target` skips, sorted-deterministic), the one walk since RN11. The CLI, `verify`, both language servers and the CDM harness go through it.
@@ -48,5 +48,5 @@ Pipeline: `sigil-diag` (spans, diagnostics) → `sigil-syntax` (chumsky parser �
 
 - Conformance corpus: `tests/conformance/<group>/<case>/*.rosetta` + `expected.json` (canonical resolved-model JSON). Case dirs are auto-discovered; a missing `expected.json` is written on first run (not a failure). `UPDATE_EXPECT=1` rewrites all. The spans test skips itself under `UPDATE_EXPECT` to avoid racing the corpus test.
 - Oracle fixtures: `tests/oracle/*.rosetta`. They must stay parseable by the *9.58.1* oracle — newer-main-only syntax (`func extends`, `[ingest ...]`, `as`/`as-key`, dispatch functions, single-letter names, …) crashes or misparses it. Cover such features with sigil-only conformance fixtures instead; the full caveat list is in `docs/compatibility.md`. Reverse drift also exists: sigil intentionally rejects 9.56-era synonym syntax the 9.58.1 oracle still accepts (18 CDM 6.7.0 files) — do not re-add it.
-- Acceptance criterion for parser/model/resolution changes: canonical JSON matches the Java oracle dump exactly, after the documented normalization in `scripts/oracle_compare.py`. When behaviour changes intentionally, update `expected.json` via `UPDATE_EXPECT=1` and adjust oracle fixtures/normalization together.
+- Acceptance criterion for parser/model/resolution changes: canonical JSON matches the Java oracle dump exactly, after the documented normalization in `scripts/rune/oracle_compare.py`. When behaviour changes intentionally, update `expected.json` via `UPDATE_EXPECT=1` and adjust oracle fixtures/normalization together.
 - Known gap: typeAlias conditions are parsed but dropped at lowering (issue #11).

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Differential test: compare `sigil model` against the Java oracle dumper.
+"""Differential test: compare `pherolang ir --exact` on Rune files against the
+Java oracle dumper (the former `sigil model`, retired in RN10).
 
 Usage:
     python3 scripts/rune/oracle_compare.py <fixture.rosetta>...
@@ -34,15 +35,15 @@ smaller batches would silently unresolve cross-batch references.
 
 Files that sigil cannot parse (9.56-era `[synonym ...]` syntax the
 newer-main vendored grammar dropped — reverse drift, see
-docs/compatibility.md) are discovered with `sigil check` and excluded from
+docs/compatibility.md) are discovered with `pherolang check` and excluded from
 the value comparison. Additional per-file exclusions live in CDM_SKIP_LIST
 below with an explicit reason string each; a bare glob is deliberately
 avoided. Both dumps are reduced by normalize_cdm() (shared normalize() plus
 CDM-specific reductions for the documented 9.58.1-vs-main divergences) and
 compared file by file; the run exits non-zero on any unskipped mismatch.
 
-Requires: JDK 21 + Maven (oracle side), a built sigil binary
-(`cargo build -p sigil-cli`), and the dumper compiled
+Requires: JDK 21 + Maven (oracle side), a built pherolang binary
+(`cargo build -p phero-cli`), and the dumper compiled
 (`mvn compile` in tools/rune-oracle-dumper).
 """
 
@@ -58,7 +59,7 @@ REPO = Path(__file__).resolve().parents[2]  # scripts/rune/ -> repo root
 DUMPER = REPO / "tools/rune-oracle-dumper"
 FIXTURES = REPO / "tests/rune/oracle"
 MULTI_SUFFIX = ".multi"
-SIGIL = REPO / "target/debug/sigil"
+PHEROLANG = REPO / "target/debug/pherolang"
 
 # ---- CDM differential (issue #10 Phase 2) ---------------------------------
 
@@ -91,8 +92,9 @@ def extract_json(text: str) -> dict:
 
 
 def run_sigil(files: list[str]) -> dict:
+    """The in-tree Rune model over exactly `files` (no pool discovery)."""
     out = subprocess.run(
-        [str(SIGIL), "model", *files],
+        [str(PHEROLANG), "ir", "--exact", *files],
         capture_output=True,
         text=True,
         check=True,
@@ -102,10 +104,10 @@ def run_sigil(files: list[str]) -> dict:
 
 def run_sigil_lenient(files: list[str]) -> dict:
     """Like run_sigil, but tolerates a non-zero exit code: over the CDM
-    corpus sigil exits 1 on resolution diagnostics while still emitting the
-    model JSON (only *parse* errors suppress the JSON)."""
+    corpus `pherolang ir` exits 1 on resolution diagnostics while still
+    emitting the model JSON (only *parse* errors suppress the JSON)."""
     out = subprocess.run(
-        [str(SIGIL), "model", *files],
+        [str(PHEROLANG), "ir", "--exact", *files],
         capture_output=True,
         text=True,
         check=False,
@@ -113,7 +115,7 @@ def run_sigil_lenient(files: list[str]) -> dict:
     try:
         return extract_json(out.stdout)
     except ValueError:
-        raise RuntimeError(f"sigil model produced no JSON:\n{out.stdout}\n{out.stderr}")
+        raise RuntimeError(f"pherolang ir produced no JSON:\n{out.stdout}\n{out.stderr}")
 
 
 def run_oracle(files: list[str]) -> dict:
@@ -422,13 +424,13 @@ def ensure_cdm_corpus() -> Path:
         print(f"oracle_compare: legacy CDM corpus not found at {corpus}; fetching",
               file=sys.stderr)
         subprocess.run(
-            [str(REPO / "scripts/fetch-cdm.sh"), CDM_VARIANT],
+            [str(REPO / "scripts/rune/fetch-cdm.sh"), CDM_VARIANT],
             check=True,
         )
     if not list(corpus.glob("*.rosetta")):
         print(
             "oracle_compare: no .rosetta files in "
-            f"{corpus}\n  fetch manually: scripts/fetch-cdm.sh {CDM_VARIANT}",
+            f"{corpus}\n  fetch manually: scripts/rune/fetch-cdm.sh {CDM_VARIANT}",
             file=sys.stderr,
         )
         sys.exit(2)
@@ -442,14 +444,24 @@ def cdm_compare() -> bool:
     # Discover what sigil cannot parse (reverse drift: 9.56-era synonym
     # syntax dropped from the newer-main vendored grammar — never "fix"
     # sigil for these, see docs/compatibility.md).
+    # `pherolang check` over several `.rosetta` files compiles them exactly,
+    # as one workspace, and renders each diagnostic as an ariadne block whose
+    # first line names the code (`E0500` is the Rune syntax error) and whose
+    # `╭─[ <file>:<line>:<col> ]` line names the file.
     check = subprocess.run(
-        [str(SIGIL), "check", *all_files], capture_output=True, text=True
+        [str(PHEROLANG), "check", *all_files], capture_output=True, text=True
     )
     parse_failures = {}
-    for line in check.stdout.splitlines():
-        match = re.match(r"^(.+?\.rosetta):\d+:\d+: error:", line)
-        if match:
-            parse_failures.setdefault(Path(match.group(1)).name, line)
+    pending = None
+    for line in (check.stdout + check.stderr).splitlines():
+        if "E0500" in line and pending is None:
+            pending = line.strip()
+            continue
+        if pending is not None:
+            match = re.search(r"\[ (.+?\.rosetta):\d+:\d+ \]", line)
+            if match:
+                parse_failures.setdefault(Path(match.group(1)).name, pending)
+                pending = None
     skipped = {name: CDM_SKIP_LIST[name] for name in CDM_SKIP_LIST
                if f"{corpus}/{name}" in all_files}
     compared = [

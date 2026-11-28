@@ -4,7 +4,7 @@
 [`lsp-server`](https://crates.io/crates/lsp-server) (rust-analyzer's sync
 scaffold) and [`lsp-types`](https://crates.io/crates/lsp-types). It reuses
 the sigil toolchain: `sigil-syntax` for parsing and `phero-rune-resolve` for
-name resolution, so editor diagnostics match `sigil check` exactly.
+name resolution, so editor diagnostics match `pherolang check` exactly.
 
 ## Running
 

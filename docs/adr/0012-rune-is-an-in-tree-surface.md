@@ -92,7 +92,7 @@ nobody uses.
 | `sigil-model` | `phero-rune-model` | RN11 (done) |
 | `sigil-resolve` | `phero-rune-resolve` | RN11 (done) |
 | `sigil-diag` | retired into `phero-parser` (span) and `phero-diagnostics` (record, codes) | RN8 |
-| `sigil-cli` | retired into `phero-cli` (`check`/`build`/`ir` on `.rosetta`) | RN10 |
+| `sigil-cli` | retired into `phero-cli` (`check`/`build`/`ir` on `.rosetta`) | RN10 (done) |
 | `sigil-lsp` | retired into `phero-lsp` (graph-snapshot serving) | RN15 |
 
 *Rationale.* ADR 0005 D3 already decided that one lexer family, one token

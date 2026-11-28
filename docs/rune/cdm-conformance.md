@@ -1,6 +1,6 @@
 # CDM conformance (golden corpus)
 
-The Java-oracle comparison (`tests/oracle/` + `scripts/oracle_compare.py`)
+The Java-oracle comparison (`tests/oracle/` + `scripts/rune/oracle_compare.py`)
 proves *semantic parity* on small fixtures. The CDM suite answers a
 different question: **can sigil digest the full published FINOS Common
 Domain Model?** — ~44k lines of real-world Rune written by other people,
@@ -21,16 +21,16 @@ changes to parse/resolve behaviour cannot slip through.
 | `MASTER_SHA` | `eb0eea955ef8409f034e1a9c28714d00a511a61a` | Phase 1 golden snapshot (this doc) |
 | `LEGACY_TAG` | `6.7.0` | Phase 2 reverse-drift study (older published CDM) |
 
-`MASTER_SHA` is defined in `scripts/fetch-cdm.sh` **and** mirrored as
-`MASTER_SHA` in `crates/sigil-cli/tests/cdm_conformance.rs` (the snapshot
+`MASTER_SHA` is defined in `scripts/rune/fetch-cdm.sh` **and** mirrored as
+`MASTER_SHA` in `crates/phero-driver/tests/rune_cdm.rs` (the snapshot
 records it, and the test refuses to compare across revisions).
 
 ## Fetch
 
 ```sh
-scripts/fetch-cdm.sh master            # pinned SHA, ~3 MB sparse checkout
-scripts/fetch-cdm.sh legacy            # LEGACY_TAG (or: scripts/fetch-cdm.sh legacy 6.7.0)
-scripts/fetch-cdm.sh master --force    # refetch / repair
+scripts/rune/fetch-cdm.sh master            # pinned SHA, ~3 MB sparse checkout
+scripts/rune/fetch-cdm.sh legacy            # LEGACY_TAG (or: scripts/rune/fetch-cdm.sh legacy 6.7.0)
+scripts/rune/fetch-cdm.sh master --force    # refetch / repair
 ```
 
 Default cache location is `<repo>/target/cdm-corpus/<master|legacy>`
@@ -44,7 +44,7 @@ into the corpus directory.
 ## Run
 
 ```sh
-cargo test -p sigil-cli --test cdm_conformance
+cargo test -p phero-driver --test rune_cdm
 ```
 
 Without the corpus the test prints a skip note and passes (so the normal
@@ -68,7 +68,7 @@ Regenerate deliberately after an intentional parser/resolver change or a
 re-pin:
 
 ```sh
-UPDATE_CDM_SNAPSHOT=1 cargo test -p sigil-cli --test cdm_conformance
+UPDATE_CDM_SNAPSHOT=1 cargo test -p phero-driver --test rune_cdm
 ```
 
 Review the diff: it is the exact behavioural footprint of the change over
@@ -77,10 +77,10 @@ that being the intent is a regression.
 
 ## Re-pinning on upstream movement
 
-1. Update `MASTER_SHA` in `scripts/fetch-cdm.sh` and in
-   `crates/sigil-cli/tests/cdm_conformance.rs`.
-2. `scripts/fetch-cdm.sh master --force`
-3. `UPDATE_CDM_SNAPSHOT=1 cargo test -p sigil-cli --test cdm_conformance`
+1. Update `MASTER_SHA` in `scripts/rune/fetch-cdm.sh` and in
+   `crates/phero-driver/tests/rune_cdm.rs`.
+2. `scripts/rune/fetch-cdm.sh master --force`
+3. `UPDATE_CDM_SNAPSHOT=1 cargo test -p phero-driver --test rune_cdm`
 4. Inspect the snapshot diff and commit it with a rationale.
 
 ## License / attribution
@@ -130,16 +130,16 @@ tools and comparing the two dumps per file.
 ### Invocation
 
 ```sh
-cargo build -p sigil-cli
-python3 scripts/oracle_compare.py --cdm       # alias: --cdm-legacy
+cargo build -p phero-cli
+python3 scripts/rune/oracle_compare.py --cdm       # alias: --cdm-legacy
 ```
 
 Requires JDK 21 + Maven (as for the fixture comparison). The runner
-(`scripts/oracle_compare.py`):
+(`scripts/rune/oracle_compare.py`):
 
-1. ensures the legacy corpus exists (invokes `scripts/fetch-cdm.sh
+1. ensures the legacy corpus exists (invokes `scripts/rune/fetch-cdm.sh
    legacy`; idempotent) and errors with fetch instructions otherwise;
-2. runs `sigil check` over all files and removes the parse failures from
+2. runs `pherolang check` over all files and removes the parse failures from
    the value comparison (reverse drift, below — it prints the exact set on
    every run);
 3. removes anything on the in-script skip list (`CDM_SKIP_LIST`, per-file
@@ -201,7 +201,7 @@ every run.
 
 ### Skip list
 
-`CDM_SKIP_LIST` in `scripts/oracle_compare.py` maps corpus file names to
+`CDM_SKIP_LIST` in `scripts/rune/oracle_compare.py` maps corpus file names to
 explicit reason strings, mirroring the oracle-version caveats in
 [docs/compatibility.md](compatibility.md). A bare glob is deliberately
 avoided. **It is empty today**: the divergences anticipated by the probe

@@ -10,7 +10,7 @@
     "nodes": 318,
     "edges": 491,
     "applications": 9,
-    "crates": 30
+    "crates": 29
   },
   "applications": [
     {
@@ -194,7 +194,6 @@
     "phero-testkit",
     "phero-verify",
     "phero-vocab",
-    "sigil-cli",
     "sigil-diag",
     "sigil-lsp",
     "sigil-syntax"
@@ -207,7 +206,7 @@
       "docs": {
         "path": "docs/LANGUAGE.md",
         "exists": true,
-        "bytes": 46068
+        "bytes": 46098
       },
       "example": {
         "path": "examples/support/support.mox",
@@ -270,7 +269,7 @@
       "docs": {
         "path": "docs/LANGUAGE.md",
         "exists": true,
-        "bytes": 46068
+        "bytes": 46098
       },
       "example": {
         "path": "examples/support/support.actor",
@@ -500,7 +499,7 @@
       "docs": {
         "path": "docs/LANGUAGE.md",
         "exists": true,
-        "bytes": 46068
+        "bytes": 46098
       },
       "example": {
         "path": "examples/pricing/pricing.rosetta",

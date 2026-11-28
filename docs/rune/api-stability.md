@@ -73,7 +73,7 @@ The serde attributes on the model types *are* the wire contract:
 
 ### The canonical JSON artifact (`sigil-model/1`)
 
-`sigil model <files...>` and `phero_rune_resolve::canonical_json` emit a single
+`pherolang ir --exact <files...>` and `phero_rune_resolve::canonical_json` emit a single
 JSON object with `"format": "sigil-model/1"` (constant defined at
 `crates/phero-rune-resolve/src/lib.rs`; the Java oracle dumper emits the
 same shape with the value `"sigil-model/1 (oracle)"`). Top-level keys:
@@ -103,7 +103,7 @@ Shape rules an embedder can rely on:
   produced by `Cardinality::to_constraint_string`).
 - `files` **includes the two builtin library files** (namespace
   `com.rosetta.model`); filter them out by namespace if you only want user
-  models — `scripts/oracle_compare.py` does exactly this in `normalize()`.
+  models — `scripts/rune/oracle_compare.py` does exactly this in `normalize()`.
 - `Schema.format` stays the **raw written string**; the in-scope enum is
   linked internally (`Schema.format_resolved`, skip-serialized, never in
   JSON).
@@ -265,7 +265,7 @@ These are documented divergences, not accidents; see
   at an alias (alias types are not inferred).
 - **Oracle 9.58.1 drift.** The Java oracle is the *published* 9.58.1
   artifact; current-main metamodel features have no counterpart there and
-  are normalized out of comparisons by `scripts/oracle_compare.py`:
+  are normalized out of comparisons by `scripts/rune/oracle_compare.py`:
   annotations on type aliases, `func extends` (`superFunction`), transform
   annotations (`transform`), and more — see "Oracle-version caveats" in
   compatibility.md. Fixtures for such features are sigil-only conformance
@@ -278,7 +278,7 @@ These are documented divergences, not accidents; see
   `tests/oracle/` fixture may use it.
 - **Multi-file scoping divergences** found by the `tests/oracle/*.multi/`
   fixtures (compared as one workspace on both sides, files sorted — see the
-  `scripts/oracle_compare.py` module docstring):
+  `scripts/rune/oracle_compare.py` module docstring):
   - *alias-as-prefix-only*: in 9.58.1 an import alias works only as a
     namespace prefix (`dep.Product`); a bare name reachable only through
     the aliased wildcard does not resolve there (comment in

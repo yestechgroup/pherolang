@@ -177,3 +177,47 @@ fn verify_refuses_a_rosetta_input_by_name() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+/// `ir --exact` is the former `sigil model`: over a conformance case's files
+/// it emits exactly the case's golden model (the harness adds only its
+/// `syntaxDiagnostics` key), so the oracle comparison can run on `pherolang`.
+#[test]
+fn ir_exact_reproduces_a_conformance_case_model() {
+    for case in ["model/basic", "resolution/errors"] {
+        let dir = workspace_root().join("tests/rune/conformance").join(case);
+        let mut files: Vec<String> = std::fs::read_dir(&dir)
+            .expect("case directory")
+            .filter_map(|entry| {
+                let name = entry.ok()?.file_name().to_string_lossy().into_owned();
+                name.ends_with(".rosetta").then_some(name)
+            })
+            .collect();
+        files.sort();
+        let output = pherolang()
+            .arg("ir")
+            .arg("--exact")
+            .args(&files)
+            .current_dir(&dir)
+            .output()
+            .expect("run ir --exact");
+        let model: serde_json::Value =
+            serde_json::from_slice(&output.stdout).expect("ir --exact emits the model");
+        let mut expected: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.join("expected.json")).expect("expected.json"),
+        )
+        .expect("golden JSON");
+        expected
+            .as_object_mut()
+            .expect("golden object")
+            .remove("syntaxDiagnostics");
+        assert_eq!(model, expected, "{case}");
+        let has_errors = model["diagnostics"]
+            .as_array()
+            .is_some_and(|diagnostics| diagnostics.iter().any(|d| d["severity"] == "error"));
+        assert_eq!(
+            output.status.success(),
+            !has_errors,
+            "{case}: a resolution error still emits the model, and exits 1"
+        );
+    }
+}

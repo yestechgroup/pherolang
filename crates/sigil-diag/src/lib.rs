@@ -4,8 +4,8 @@
 //! `phero_diagnostics::Severity`, and every code this toolchain emits is a
 //! `phero_diagnostics` registry constant (the `rune.*` bands). What remains
 //! here — `Span`, `SourceFile`, `line_col_in`, the `Diagnostic` record and its
-//! caret renderer — goes with its last users: the parser fold (RN9), the
-//! `sigil` binary's retirement (RN10) and `sigil-lsp`'s retirement (RN15).
+//! caret renderer — goes with its last user, `sigil-lsp` (RN15). The parser
+//! fold (RN9) and the `sigil` binary's retirement (RN10) are done.
 
 /// The workspace's one byte-offset span (`phero_parser::Span`, half-open):
 /// sigil's own struct is retired in favour of it (RN9, ADR 0012). Build one

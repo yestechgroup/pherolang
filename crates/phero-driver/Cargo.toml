@@ -37,3 +37,6 @@ dsntk-feel-parser = { workspace = true }
 
 [dev-dependencies]
 phero-testkit = { workspace = true }
+# The Rune conformance harness writes its goldens in the canonical key order
+# (`serde_json` `preserve_order` unifies workspace-wide; AGENTS.md).
+phero-backend-common = { workspace = true }
