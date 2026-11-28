@@ -84,9 +84,10 @@ mod tests {
             .filter(|reference| reference.context == ReferenceContext::IntentElement)
             .collect();
         assert_eq!(elements.len(), 5, "class, capability, event, view, case");
-        assert!(elements.iter().any(
-            |reference| reference.target_kinds == [kinds::CASE] && reference.name == "RefundDesk"
-        ));
+        assert!(elements
+            .iter()
+            .any(|reference| reference.target_kinds == [kinds::CASE]
+                && reference.name == "RefundDesk"));
         assert!(elements.iter().any(
             |reference| reference.target_kinds == [kinds::CLASS] && reference.name == "Ticket"
         ));
