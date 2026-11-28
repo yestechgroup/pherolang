@@ -10,13 +10,13 @@
       "formatVersion": 2,
       "kind": "cmmnModel",
       "path": "support.cmmn.json",
-      "sha256": "a40798a71597e4392aab0bb8b6baa74130c9859cf300bd294260edd9ccfc6892"
+      "sha256": "4c836754de2a443a4193520d6bf9c6899f45de5d9a1fa53dbbf9b6423950a230"
     },
     {
       "formatVersion": 3,
       "kind": "dddDesign",
       "path": "support.ddd.json",
-      "sha256": "221a9e4998261f397162da2a16bbb09334e7cb18cfb7ed10150efb838b4d154c"
+      "sha256": "7512d076ccebff3e142568cdfc15db582513a32bfad9c5499fdd50244af18dc7"
     },
     {
       "formatVersion": 2,
@@ -52,7 +52,7 @@
       "formatVersion": 2,
       "kind": "irModel",
       "path": null,
-      "sha256": "d883f1dd07303329ef1ffd6ebb39ac521cf8d9d82f6c476e36607caf4fae511e"
+      "sha256": "a9f7685deac03191bbd37cd9bc64d00ef6269107330cb3bd53c74a88fc207214"
     },
     {
       "formatVersion": 2,
@@ -596,7 +596,7 @@
     },
     {
       "path": "examples/support/support.cmmn",
-      "sha256": "db59aa68d119df84db9adaba9c3f42cc3bc011b80700b30391726a8f40e92670"
+      "sha256": "a9f4c2f6505b866d0681ec8fd119f69f49d2735b236ae2aa6fe145d10998b0d6"
     },
     {
       "path": "examples/support/support.ddd",
@@ -624,7 +624,7 @@
     },
     {
       "path": "examples/support/support.mox",
-      "sha256": "b86c0e76ea73115148d3f0fec913031b999739b1a4ec58dafa44d1db3b134dbe"
+      "sha256": "07a52cfedb5ce4d35a39360ce35fd83caf6f0149e20a7c5857e40a1fd3128890"
     },
     {
       "path": "examples/support/support.uc",
