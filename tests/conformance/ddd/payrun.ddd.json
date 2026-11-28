@@ -41,6 +41,11 @@
                   "name": "PayRunStateChanged"
                 }
               ],
+              "emission": {
+                "publication": "transactionalOutbox",
+                "delivery": "atLeastOnce",
+                "firing": "afterCommitOnOwningArm"
+              },
               "condition": "status == AwaitingApproval"
             }
           ]

@@ -16,7 +16,7 @@
       "formatVersion": 3,
       "kind": "dddDesign",
       "path": "support.ddd.json",
-      "sha256": "6db786da28575de9cefbadcb136e96aaa76308de649d8948b93600bc158ec8c5"
+      "sha256": "221a9e4998261f397162da2a16bbb09334e7cb18cfb7ed10150efb838b4d154c"
     },
     {
       "formatVersion": 2,
@@ -554,9 +554,39 @@
         "review": null,
         "status": "tested",
         "trigger": null
+      },
+      {
+        "claim": "Executable emissions are a closed producer contract ([epic #381](https://github.com/yestechgroup/pherolang/issues/381)): an `emits` entry's `on` arm names exactly the transition its operation binds (`E0409` without one, `E0410` on another trigger or machine qualifier); with the `.evt` contract supplied, its payload binds every event field exactly once — explicitly or by the implicit same-name parameter/own-record rule — with each binding typed to exactly the field's type (`E0411`–`E0414`); and every emitting operation, and only an emitting one, carries the fixed save/outbox block `{transactionalOutbox, atLeastOnce, afterCommitOnOwningArm}`, re-checked from the artifact alone",
+        "evidence": [
+          {
+            "kind": "code",
+            "pointer": "crates/phero-driver/src/ddd/emissions.rs:lower_emissions"
+          },
+          {
+            "kind": "code",
+            "pointer": "crates/phero-backend-ddd/src/contract.rs:check_emission_entry"
+          },
+          {
+            "kind": "test",
+            "pointer": "crates/phero-driver/tests/ddd_emissions.rs"
+          },
+          {
+            "kind": "test",
+            "pointer": "crates/phero-backend-ddd/tests/contract.rs"
+          },
+          {
+            "kind": "mutant",
+            "pointer": "tests/mutants/V19.patch"
+          }
+        ],
+        "id": "V19",
+        "mutantKilled": true,
+        "review": null,
+        "status": "tested",
+        "trigger": null
       }
     ],
-    "sha256": "d5d090717f4ae192ac55e2665cf7a8139f8a7a90c898cda386082a1eec917b0b",
+    "sha256": "2a069771090a0a53292bfacf2edcace59105a913901bf338b3ea37ecec2329ed",
     "source": "docs/verification/register.json"
   },
   "sources": [
@@ -570,7 +600,7 @@
     },
     {
       "path": "examples/support/support.ddd",
-      "sha256": "3e4e3e5aa2e9ae611d26b029a9b86a97f1bd4b14634430b57feafccdc0483c8b"
+      "sha256": "3b0b4ec4b2dc3f22d52012e452de2f11d119ccdfeebee2d5335c1668c6f86028"
     },
     {
       "path": "examples/support/support.deploy",
