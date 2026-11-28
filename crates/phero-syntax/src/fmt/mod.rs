@@ -184,7 +184,10 @@ mod dmn;
 mod evt;
 mod intents;
 mod mox;
+mod rune;
 mod uc;
+
+pub use rune::format_rune;
 
 /// A formatting failure: the source could not be tokenized.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -192,6 +195,12 @@ pub enum FormatError {
     /// The source contains a lex error; formatting refuses to guess.
     #[error("cannot format: {0}")]
     Lex(#[from] LexError),
+    /// A `.rosetta` source has a region the Rune lexer cannot tokenize.
+    #[error("cannot format: an invalid Rune character at byte {offset}")]
+    Rune {
+        /// The byte offset of the invalid region.
+        offset: usize,
+    },
 }
 
 /// Format a `.mox` source text, preserving comments verbatim.

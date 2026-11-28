@@ -15,3 +15,7 @@ chumsky = { workspace = true }
 thiserror = { workspace = true }
 phero-parser = { workspace = true }
 phero-strings = { workspace = true }
+
+[dev-dependencies]
+# The Rune formatter's whitespace-perturbation idempotence property (RN17).
+proptest = { workspace = true }

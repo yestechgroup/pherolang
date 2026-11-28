@@ -3005,6 +3005,7 @@ dependencies = [
  "logos 0.15.1",
  "phero-parser",
  "phero-strings",
+ "proptest",
  "thiserror",
 ]
 

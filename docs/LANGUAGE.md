@@ -344,8 +344,9 @@ resolving the namespaces it imports. `ir` emits the Rune model, the
 `sigil-model/1` JSON that the Rune conformance suite and the Java oracle pin.
 That artifact is a documented exception to the `phero-ir` wire rules: it has
 no `formatVersion`. Several `.rosetta` files given to `ir` together compile as
-exactly those files. There is no Rune formatter yet, so `pherolang fmt` skips
-`.rosetta` files in a directory and refuses one named on the command line.
+exactly those files. `pherolang fmt` formats `.rosetta` files too. The Rune formatter is
+line-preserving: it keeps every line break and the token sequence, and
+normalizes indentation (4 spaces), spacing within a line and blank lines.
 
 ```rosetta
 namespace pricing.model

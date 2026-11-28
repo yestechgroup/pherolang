@@ -29,7 +29,8 @@
 //! * **Strings**: `"…"` or `'…'` with backslash escapes, newlines allowed.
 //!   The payload is raw and the parser unescapes it.
 //! * **Comments**: `//` lines and non-nesting `/* … */` blocks. [`lex`] drops
-//!   them; [`lex_with_comments`] keeps them for the formatter (RN17).
+//!   them; [`lex_with_comments`] keeps them for the formatter
+//!   (`crate::fmt::format_rune`).
 //!
 //! Lexing is **total**: an unrecognized region becomes
 //! [`RuneToken::Error`], and the parser reports it.

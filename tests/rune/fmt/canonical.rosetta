@@ -1,0 +1,45 @@
+namespace fmt.canonical : <"The canonical Rune layout pherolang fmt keeps.">
+version "1.0.0"
+
+import fmt.shared.* as shared
+
+// A data type with attributes, annotations and a condition.
+type Trade extends shared.Event: <"A trade between two parties.">
+    [metadata key]
+    tradeDate date (1..1) <"The trade date.">
+    party Party (1..*)
+        [metadata reference]
+    notional number (0..1)
+
+    condition NotionalPositive: <"A notional, when present, is positive.">
+        if notional exists
+        then notional > 0
+
+choice Payload:
+    Trade
+    Party
+
+enum Side: <"The side of a trade.">
+    Buy displayName "buy"
+    Sell
+
+/* A block comment
+   that spans two lines. */
+func TotalNotional: <"Sum the notionals.">
+    inputs:
+        trades Trade (0..*)
+    output:
+        total number (1..1)
+
+    alias parties: trades -> party
+
+    set total:
+        trades
+            extract [ item -> notional ]
+            then sum
+
+annotation metadata: <"Metadata.">
+    key string (0..1)
+    reference string (0..1)
+
+typeAlias Notional: number(digits: 18, fractionalDigits: 2)

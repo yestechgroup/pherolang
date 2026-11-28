@@ -130,34 +130,41 @@ fn a_directory_check_includes_rosetta_files() {
 }
 
 #[test]
-fn fmt_refuses_a_named_rosetta_file_and_skips_one_in_a_directory() {
+fn fmt_formats_a_rosetta_file_in_place_and_check_then_passes() {
     let dir = rune_project();
     let main = dir.join("main.rosetta");
-    let named = pherolang()
+    std::fs::write(
+        &main,
+        "namespace demo.main\nimport demo.dep.*\n\ntype   Trade :\n\tleg   Leg ( 1..1 )\n",
+    )
+    .expect("write an unformatted file");
+    let check = pherolang()
         .args(["fmt", "--check", main.to_str().unwrap()])
         .output()
-        .expect("run fmt");
-    assert!(!named.status.success());
-    assert!(
-        String::from_utf8_lossy(&named.stderr).contains("no Rune (.rosetta) formatter yet"),
-        "{}",
-        String::from_utf8_lossy(&named.stderr)
-    );
+        .expect("run fmt --check");
+    assert!(!check.status.success(), "an unformatted file fails --check");
 
-    let before = std::fs::read_to_string(&main).unwrap();
-    let scanned = pherolang()
+    let format = pherolang()
         .args(["fmt", dir.to_str().unwrap()])
         .output()
         .expect("run fmt");
     assert!(
-        scanned.status.success(),
+        format.status.success(),
         "{}",
-        String::from_utf8_lossy(&scanned.stderr)
+        String::from_utf8_lossy(&format.stderr)
     );
     assert_eq!(
         std::fs::read_to_string(&main).unwrap(),
-        before,
-        "the .mox formatter never touches a .rosetta file"
+        "namespace demo.main\nimport demo.dep.*\n\ntype Trade:\n    leg Leg (1..1)\n"
+    );
+    let again = pherolang()
+        .args(["fmt", "--check", dir.to_str().unwrap()])
+        .output()
+        .expect("run fmt --check");
+    assert!(
+        again.status.success(),
+        "{}",
+        String::from_utf8_lossy(&again.stdout)
     );
 }
 
