@@ -242,22 +242,22 @@
       "docs": {
         "path": "docs/DDD.md",
         "exists": true,
-        "bytes": 135412
+        "bytes": 143967
       },
       "example": {
         "path": "examples/support/support.ddd",
         "exists": true,
-        "bytes": 4195
+        "bytes": 4279
       },
       "conformance": {
         "path": "tests/conformance/ddd",
         "exists": true,
-        "files": 27
+        "files": 28
       },
       "golden": {
         "path": "examples/artifacts/support.ddd.json",
         "exists": true,
-        "bytes": 23244
+        "bytes": 24697
       },
       "backends": [],
       "status": "validated"
@@ -332,7 +332,7 @@
       "docs": {
         "path": "docs/EVENTS.md",
         "exists": true,
-        "bytes": 26838
+        "bytes": 28104
       },
       "example": {
         "path": "examples/support/support.evt",

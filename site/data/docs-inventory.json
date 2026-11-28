@@ -25,8 +25,8 @@
       "slug": "ddd",
       "title": "DDD design DSL (.ddd)",
       "description": "A Sculptor-style domain-driven-design layer over `.mox` domain models. The",
-      "bytes": 135412,
-      "lines": 2286
+      "bytes": 143967,
+      "lines": 2440
     },
     {
       "path": "docs/DEPLOY.md",
@@ -43,8 +43,8 @@
       "slug": "diagnostics",
       "title": "Diagnostic codes",
       "description": "Every diagnostic a pherolang surface emits carries a stable string code. The codes live in one place — the `phero-diagnostics` crate — and this page is generated from that registry: a new code is a table row in `phero-diagnostics`, never a local constant. Two schemes are registered side by side: the numeric bands (`E####` errors, `W####` warnings, `X####` cross-surface integrity) are surface-local, human-facing codes the CLI prints, while the driver's camelCase names are payload-carrying LSP diagnostic codes (`phero_driver::DiagnosticCode`); both are first-class registry entries, cross-referenced by band. To allocate a code, claim (or find) your band in the ledger and add the constant plus its entry to the band module. Run `pherolang explain <code>` for one entry, or `pherolang explain --list` for everything.",
-      "bytes": 61853,
-      "lines": 220
+      "bytes": 65550,
+      "lines": 229
     },
     {
       "path": "docs/DMN.md",
@@ -70,8 +70,8 @@
       "slug": "events",
       "title": "Event contracts (.evt)",
       "description": "A transport-independent event-contract layer over `.mox` domain models. The",
-      "bytes": 26838,
-      "lines": 531
+      "bytes": 28104,
+      "lines": 552
     },
     {
       "path": "docs/EXPRESSIONS.md",
@@ -232,8 +232,8 @@
       "slug": "verification",
       "title": "Verification (proof-obligation register)",
       "description": "Phero Lang's formal-verification strategy follows",
-      "bytes": 35236,
-      "lines": 243
+      "bytes": 37250,
+      "lines": 245
     },
     {
       "path": "docs/VERSIONING.md",
