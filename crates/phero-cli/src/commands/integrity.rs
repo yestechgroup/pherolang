@@ -108,9 +108,10 @@ impl ImportPath {
     }
 }
 
-/// One artifact bucket of the union pass. `.uc`/`.cmmn` files contribute no
-/// artifact — the use case surfaces are consumers of the other buckets.
-/// The `.mox` domains, `.dmn` decisions, and `.intent` files feed the
+/// One artifact bucket of the union pass. `.uc` files contribute no
+/// artifact — the use case surface is a consumer of the other buckets; a
+/// `.cmmn` case feeds the case checks (`X0016`/`X0017`, pherolang#430) and
+/// joins the clustering through its imports. The `.mox` domains, `.dmn` decisions, and `.intent` files feed the
 /// **coverage** pass (issue pherolang#196), not the integrity checks
 /// (`check_integrity`'s own inputs stay the design/actor/event/deploy/flow
 /// buckets); `.mox` files also join the clustering as bridges between the
@@ -124,6 +125,7 @@ enum Bucket {
     Domain(phero_ir::Model),
     Decision(DmnModel),
     Intents(phero_ir::intents::IntentModel),
+    Cases(phero_ir::cmmn::CmmnModel),
 }
 
 /// Standalone check of one input through the shared pipeline: no project
@@ -169,11 +171,14 @@ fn check_contribution(file: &Path) -> anyhow::Result<Option<Contribution>> {
         // (issue pherolang#196), not the integrity checks.
         Artifact::Decision(model) => (Some(Bucket::Decision(model)), resolved(outcome.imports)),
         Artifact::Intents(model) => (Some(Bucket::Intents(model)), resolved(outcome.imports)),
-        // The use case surfaces are consumers of the other buckets, not
-        // check inputs (the `.uc`/`.cmmn` precedent): they compile — so a
-        // failure still re-reports — and contribute nothing.
-        // A Rune model (RN10) feeds no integrity check either.
-        Artifact::UseCase(_) | Artifact::Case(_) | Artifact::Rune(_) => return Ok(None),
+        // A case feeds the case checks and bridges the applications its
+        // imports reach (pherolang#430).
+        Artifact::Case(model) => (Some(Bucket::Cases(model)), resolved(outcome.imports)),
+        // The use case surface is a consumer of the other buckets, not a
+        // check input: it compiles — so a failure still re-reports — and
+        // contributes nothing. A Rune model (RN10) feeds no integrity check
+        // either.
+        Artifact::UseCase(_) | Artifact::Rune(_) => return Ok(None),
     };
     let source = std::fs::read_to_string(file)
         .map_err(|error| anyhow::anyhow!("cannot read {}: {error}", file.display()))?;
@@ -260,6 +265,7 @@ fn report_union_integrity(
         let mut domains = Vec::new();
         let mut decisions = Vec::new();
         let mut intents = Vec::new();
+        let mut cases = Vec::new();
         let mut intent_spans: BTreeMap<String, Vec<phero_driver::IntentLinkSite>> = BTreeMap::new();
         for &member in members {
             let contribution = &contributions[owners[member]];
@@ -286,6 +292,9 @@ fn report_union_integrity(
                 Some(Bucket::Intents(model)) => {
                     intents.push((contribution.path.clone(), model.clone()))
                 }
+                Some(Bucket::Cases(model)) => {
+                    cases.push((contribution.path.clone(), model.clone()))
+                }
                 None => {}
             }
             if !contribution.intent_spans.is_empty() {
@@ -298,6 +307,7 @@ fn report_union_integrity(
             && deploys.is_empty()
             && flows.is_empty()
             && intents.is_empty()
+            && cases.is_empty()
         {
             continue;
         }
@@ -305,7 +315,7 @@ fn report_union_integrity(
             .iter()
             .find_map(|(_, model)| model.application.as_ref().map(|app| app.name.clone()))
             .unwrap_or_else(|| "the application".to_string());
-        let mut diagnostics = check_integrity(&designs, &actors, &events, &deploys, &flows);
+        let mut diagnostics = check_integrity(&designs, &actors, &events, &deploys, &flows, &cases);
         diagnostics.extend(phero_driver::coverage::check_coverage(
             &intents,
             &intent_spans,
@@ -315,6 +325,7 @@ fn report_union_integrity(
             &flows,
             &designs,
             &decisions,
+            &cases,
             &application,
         ));
         for (path, group) in group_by_path(&diagnostics) {

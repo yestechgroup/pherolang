@@ -28,6 +28,12 @@ case RefundDesk {
         Ticket[1..1] ticket;
         /// The refund decision, once assessed.
         RefundDecision[0..1] decision;
+        /// The agent helping on the ticket, whose standing eligibility reads.
+        User[0..1] helper;
+        /// The refund amount requested, in cents.
+        int[1..1] requested_cents;
+        /// The decision layer's assessment, once it has run.
+        Assessment[0..1] assessment;
     }
     stage Assessment {
         entry on ticket.create;
@@ -45,13 +51,14 @@ case RefundDesk {
             required;
         }
         /// The desk's decision layer: the sibling decision model
-        /// (support.dmn) assesses the ticket once the service has run, and
-        /// its assessment lands in the `decision` case-file item the case
-        /// coordinates around.
+        /// (support.dmn) assesses the ticket, the helper, and the requested
+        /// amount once the service has run; its composed assessment lands
+        /// in the `assessment` case-file item, whose class shape the
+        /// service's output covers (rule 13).
         decision AssessAuthority {
             invokes RefundDecisions.AssessRefund;
-            inputs { ticket }
-            outputs { decision }
+            inputs { ticket helper requested_cents }
+            outputs { assessment }
             entry on AssessRefund.complete when (decision == null);
             required;
         }

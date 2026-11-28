@@ -2,7 +2,8 @@
 // requirement, fully covered — the coverage pass resolves every link against
 // this directory's compiled artifacts (the class from the domain, the
 // capability from the policy, the event from the contract, the view from the
-// flow, the decision from the decision model) and stays clean. The graph's
+// flow, the case from the case model, the decision from the decision model)
+// and stays clean. The graph's
 // traceability edges (issue pherolang#363) mirror those resolutions: one
 // `intent` node plus an `expresses`/`verifiedBy` edge per link.
 import "app.mox";
@@ -12,5 +13,6 @@ intent GRAPH-001 "A refund over the desk limit needs an approval." {
     element capability:RaiseRefund;
     element event:RefundRequested;
     element view:Intake;
+    element case:RefundDesk;
     check decision:RefundAssessment;
 }

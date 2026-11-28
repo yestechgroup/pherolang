@@ -283,7 +283,8 @@ mod tests {
             .iter()
             .filter(|reference| reference.context == ReferenceContext::ItemType)
             .collect();
-        assert_eq!(types.len(), 2);
+        // Ticket, RefundDecision, the primitive `int`, and Assessment.
+        assert_eq!(types.len(), 4);
         assert!(types.iter().all(
             |reference| reference.target_kinds == [kinds::CLASS, kinds::ENUM, kinds::DATATYPE]
         ));

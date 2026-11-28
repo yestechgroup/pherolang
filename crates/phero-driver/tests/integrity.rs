@@ -87,7 +87,7 @@ fn op_capability_declared_in_an_actor_model_passes() {
         &["AdjustTimecard"],
     )];
     let actors = vec![actors_model("model/core.actor", &["AdjustTimecard"], &[])];
-    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[]);
+    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "a capability the actor model declares must not be diagnosed: {diagnostics:?}"
@@ -110,7 +110,7 @@ fn unknown_op_capability_warns_on_the_design() {
         &["AdjustTimecard"],
         &["AdjustTimecard"],
     )];
-    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[]);
+    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[], &[]);
     assert_eq!(
         diagnostics.len(),
         1,
@@ -144,7 +144,7 @@ fn unknown_op_capability_without_any_actor_model_passes() {
         "AddTimecardItem",
         &["AdjustTimecard"],
     )];
-    let diagnostics = check_integrity(&designs, &[], &[], &[], &[]);
+    let diagnostics = check_integrity(&designs, &[], &[], &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "without actor artifacts there is nothing to resolve against: {diagnostics:?}"
@@ -163,7 +163,7 @@ fn capability_declared_by_a_second_actor_model_passes() {
         actors_model("model/time.actor", &[], &[]),
         actors_model("model/core.actor", &["AdjustTimecard"], &[]),
     ];
-    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[]);
+    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "the declared set pools across every provided actor model: {diagnostics:?}"
@@ -207,7 +207,7 @@ fn granted_capability_carried_by_an_operation_passes() {
         &["TerminateWorker"],
         &["TerminateWorker"],
     )];
-    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[]);
+    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "an op carries the granted capability: {diagnostics:?}"
@@ -226,7 +226,7 @@ fn granted_capability_carried_by_a_search_passes() {
         &["TerminateWorker"],
         &["TerminateWorker"],
     )];
-    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[]);
+    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "a search carries the granted capability: {diagnostics:?}"
@@ -242,7 +242,7 @@ fn granted_capability_carried_by_another_design_passes() {
         &["Punch"],
     )];
     let actors = vec![actors_model("model/core.actor", &["Punch"], &["Punch"])];
-    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[]);
+    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "carriers pool across every provided design: {diagnostics:?}"
@@ -265,7 +265,7 @@ fn granted_capability_with_no_carrier_warns_on_the_actor_file() {
         &["HireWorker", "TerminateWorker"],
         &["TerminateWorker"],
     )];
-    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[]);
+    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[], &[]);
     assert_eq!(
         diagnostics.len(),
         1,
@@ -310,7 +310,7 @@ fn delegated_capability_with_no_carrier_warns_like_a_grant() {
             blocks: vec![block],
         },
     )];
-    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[]);
+    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[], &[]);
     assert_eq!(
         diagnostics.len(),
         1,
@@ -333,7 +333,7 @@ fn declared_but_never_granted_capability_passes() {
         &[],
     )];
     let actors = vec![actors_model("model/core.actor", &["TerminateWorker"], &[])];
-    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[]);
+    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "a capability no grant hands out is out of scope: {diagnostics:?}"
@@ -349,7 +349,7 @@ fn granted_capability_without_any_design_passes() {
         &["TerminateWorker"],
         &["TerminateWorker"],
     )];
-    let diagnostics = check_integrity(&[], &actors, &[], &[], &[]);
+    let diagnostics = check_integrity(&[], &actors, &[], &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "without designs there is nothing to carry capabilities: {diagnostics:?}"
@@ -379,7 +379,7 @@ fn cedar_only_grant_entries_name_no_capability() {
             blocks: vec![block],
         },
     )];
-    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[]);
+    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "a cedar-verbatim entry names no capability: {diagnostics:?}"
@@ -424,7 +424,7 @@ fn action_bound_to_a_service_operation_passes() {
         &[],
     )];
     let flows = vec![flow_with_actions("model/time.ifml", &["ApproveTimecard"])];
-    let diagnostics = check_integrity(&designs, &[], &[], &[], &flows);
+    let diagnostics = check_integrity(&designs, &[], &[], &[], &flows, &[]);
     assert!(
         diagnostics.is_empty(),
         "the action binds to a declared operation: {diagnostics:?}"
@@ -443,7 +443,7 @@ fn action_with_no_matching_operation_errors_on_the_flow() {
         "model/time.ifml",
         &["Punch", "ApproveTimecard"],
     )];
-    let diagnostics = check_integrity(&designs, &[], &[], &[], &flows);
+    let diagnostics = check_integrity(&designs, &[], &[], &[], &flows, &[]);
     assert_eq!(
         diagnostics.len(),
         2,
@@ -473,7 +473,7 @@ fn action_can_bind_to_an_operation_of_any_design() {
         design_with_op("model/core.ddd", "WorkerService", "terminate", &[]),
     ];
     let flows = vec![flow_with_actions("model/ui.ifml", &["terminate"])];
-    let diagnostics = check_integrity(&designs, &[], &[], &[], &flows);
+    let diagnostics = check_integrity(&designs, &[], &[], &[], &flows, &[]);
     assert!(
         diagnostics.is_empty(),
         "action bindings pool across every provided design: {diagnostics:?}"
@@ -493,7 +493,7 @@ fn action_binding_matches_case_insensitively() {
         &[],
     )];
     let flows = vec![flow_with_actions("model/support.ifml", &["ApproveRefund"])];
-    let diagnostics = check_integrity(&designs, &[], &[], &[], &flows);
+    let diagnostics = check_integrity(&designs, &[], &[], &[], &flows, &[]);
     assert!(
         diagnostics.is_empty(),
         "PascalCase action ↔ camelCase operation is one verb: {diagnostics:?}"
@@ -510,7 +510,7 @@ fn action_matching_two_operations_errors_ambiguously() {
         design_with_op("model/core.ddd", "WorkerService", "submit", &[]),
     ];
     let flows = vec![flow_with_actions("model/ui.ifml", &["Submit"])];
-    let diagnostics = check_integrity(&designs, &[], &[], &[], &flows);
+    let diagnostics = check_integrity(&designs, &[], &[], &[], &flows, &[]);
     assert_eq!(
         diagnostics.len(),
         1,
@@ -540,7 +540,7 @@ fn unique_action_binding_still_passes() {
         design_with_op("model/core.ddd", "WorkerService", "cancel", &[]),
     ];
     let flows = vec![flow_with_actions("model/ui.ifml", &["Submit", "Cancel"])];
-    let diagnostics = check_integrity(&designs, &[], &[], &[], &flows);
+    let diagnostics = check_integrity(&designs, &[], &[], &[], &flows, &[]);
     assert!(
         diagnostics.is_empty(),
         "each action mirrors exactly one operation: {diagnostics:?}"
@@ -551,7 +551,7 @@ fn unique_action_binding_still_passes() {
 fn action_without_any_design_passes() {
     // No design artifacts: no op surface to bind against — silent.
     let flows = vec![flow_with_actions("model/time.ifml", &["ApproveTimecard"])];
-    let diagnostics = check_integrity(&[], &[], &[], &[], &flows);
+    let diagnostics = check_integrity(&[], &[], &[], &[], &flows, &[]);
     assert!(
         diagnostics.is_empty(),
         "without designs there is nothing to bind actions to: {diagnostics:?}"
@@ -598,7 +598,7 @@ fn consumer_matching_a_declared_component_passes() {
         "model/core.deploy",
         &["api", "notification_service"],
     )];
-    let diagnostics = check_integrity(&[], &[], &events, &deploys, &[]);
+    let diagnostics = check_integrity(&[], &[], &events, &deploys, &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "the consumer resolves to a declared component: {diagnostics:?}"
@@ -616,7 +616,7 @@ fn consumer_with_no_declared_component_errors_on_the_event_file() {
         "model/core.deploy",
         &["api", "audit"],
     )];
-    let diagnostics = check_integrity(&[], &[], &events, &deploys, &[]);
+    let diagnostics = check_integrity(&[], &[], &events, &deploys, &[], &[]);
     assert_eq!(
         diagnostics.len(),
         1,
@@ -649,7 +649,7 @@ fn consumer_resolves_against_any_application() {
         deploy_with_components("model/core.deploy", &["api"]),
         deploy_with_components("model/payroll.deploy", &["payroll_service"]),
     ];
-    let diagnostics = check_integrity(&[], &[], &events, &deploys, &[]);
+    let diagnostics = check_integrity(&[], &[], &events, &deploys, &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "consumers resolve against every provided application: {diagnostics:?}"
@@ -665,7 +665,7 @@ fn consumer_without_any_deploy_passes() {
         "workerEvents",
         "notification_service",
     )];
-    let diagnostics = check_integrity(&[], &[], &events, &[], &[]);
+    let diagnostics = check_integrity(&[], &[], &events, &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "without deploys there is nothing to resolve consumers against: {diagnostics:?}"
@@ -751,7 +751,7 @@ fn view_requires_resolves_to_a_declared_capability() {
         &["EnrollSelf"],
         None,
     )];
-    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows);
+    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows, &[]);
     assert!(
         diagnostics.is_empty(),
         "the requirement is a declared capability: {diagnostics:?}"
@@ -777,7 +777,7 @@ fn view_requires_resolves_to_a_declared_actor() {
         &["Agent"],
         None,
     )];
-    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows);
+    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows, &[]);
     assert!(
         diagnostics.is_empty(),
         "the requirement is a declared actor: {diagnostics:?}"
@@ -794,7 +794,7 @@ fn view_requires_unknown_name_errors_on_the_flow() {
         &["EnrollSelf", "Nonexistent"],
         None,
     )];
-    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows);
+    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows, &[]);
     assert_eq!(
         diagnostics.len(),
         1,
@@ -823,7 +823,7 @@ fn handler_requires_unknown_name_errors_on_the_flow() {
         &[],
         Some(&["Ghost"]),
     )];
-    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows);
+    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows, &[]);
     assert_eq!(
         diagnostics.len(),
         1,
@@ -839,7 +839,7 @@ fn handler_requires_unknown_name_errors_on_the_flow() {
 fn command_requires_unknown_name_errors_on_the_flow() {
     let actors = vec![actors_model("model/core.actor", &[], &[])];
     let flows = vec![flow_with_command("model/cli.ifml", "tickets", &["Ghost"])];
-    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows);
+    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows, &[]);
     assert_eq!(
         diagnostics.len(),
         1,
@@ -886,7 +886,7 @@ fn subcommand_requires_are_reached_recursively() {
         condition: None,
     });
     let flows = vec![("model/cli.ifml".to_string(), model)];
-    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows);
+    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows, &[]);
     assert_eq!(
         diagnostics.len(),
         1,
@@ -917,7 +917,7 @@ fn view_roles_resolves_to_a_declared_actor() {
         &[],
         None,
     )];
-    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows);
+    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows, &[]);
     assert!(
         diagnostics.is_empty(),
         "the role is a declared actor: {diagnostics:?}"
@@ -934,7 +934,7 @@ fn view_roles_unknown_actor_errors_on_the_flow() {
         &[],
         None,
     )];
-    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows);
+    let diagnostics = check_integrity(&[], &actors, &[], &[], &flows, &[]);
     assert_eq!(
         diagnostics.len(),
         1,
@@ -960,7 +960,7 @@ fn requires_and_roles_without_any_actors_pass() {
         flow_with_view("model/core.ifml", "Payroll", &["Manager"], &["Ghost"], None),
         flow_with_command("model/cli.ifml", "tickets", &["Ghost"]),
     ];
-    let diagnostics = check_integrity(&[], &[], &[], &[], &flows);
+    let diagnostics = check_integrity(&[], &[], &[], &[], &flows, &[]);
     assert!(
         diagnostics.is_empty(),
         "without actors there is nothing to resolve requires/roles against: {diagnostics:?}"
@@ -1010,7 +1010,7 @@ fn emitted_event_declared_in_an_event_contract_passes() {
         &["PayRunStateChanged"],
     )];
     let events = vec![events_model("model/payrun.evt", &["PayRunStateChanged"])];
-    let diagnostics = check_integrity(&designs, &[], &events, &[], &[]);
+    let diagnostics = check_integrity(&designs, &[], &events, &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "the emitted event is declared: {diagnostics:?}"
@@ -1026,7 +1026,7 @@ fn unknown_emitted_event_errors_on_the_design() {
         &["PayRunStateChanged", "Ghost"],
     )];
     let events = vec![events_model("model/payrun.evt", &["PayRunStateChanged"])];
-    let diagnostics = check_integrity(&designs, &[], &events, &[], &[]);
+    let diagnostics = check_integrity(&designs, &[], &events, &[], &[], &[]);
     assert_eq!(
         diagnostics.len(),
         1,
@@ -1063,7 +1063,7 @@ fn emitted_event_declared_by_a_second_contract_passes() {
         events_model("model/empty.evt", &[]),
         events_model("model/payrun.evt", &["PayRunStateChanged"]),
     ];
-    let diagnostics = check_integrity(&designs, &[], &events, &[], &[]);
+    let diagnostics = check_integrity(&designs, &[], &events, &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "the declared set pools across every provided contract: {diagnostics:?}"
@@ -1083,7 +1083,7 @@ fn duplicate_emission_is_one_emission() {
         &["PayRunStateChanged", "Ghost", "Ghost"],
     )];
     let events = vec![events_model("model/payrun.evt", &["PayRunStateChanged"])];
-    let diagnostics = check_integrity(&designs, &[], &events, &[], &[]);
+    let diagnostics = check_integrity(&designs, &[], &events, &[], &[], &[]);
     assert_eq!(
         diagnostics.len(),
         1,
@@ -1100,7 +1100,7 @@ fn duplicate_emission_is_one_emission() {
         "approve",
         &["PayRunStateChanged", "PayRunStateChanged"],
     )];
-    let diagnostics = check_integrity(&designs, &[], &events, &[], &[]);
+    let diagnostics = check_integrity(&designs, &[], &events, &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "a repeated declared emission passes once: {diagnostics:?}"
@@ -1117,7 +1117,7 @@ fn emitted_event_without_any_event_contract_passes() {
         "approve",
         &["PayRunStateChanged"],
     )];
-    let diagnostics = check_integrity(&designs, &[], &[], &[], &[]);
+    let diagnostics = check_integrity(&designs, &[], &[], &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "without event contracts there is nothing to resolve against: {diagnostics:?}"
@@ -1139,7 +1139,7 @@ fn declared_event_emitted_by_an_operation_passes() {
         &["PayRunStateChanged"],
     )];
     let events = vec![events_model("model/payrun.evt", &["PayRunStateChanged"])];
-    let diagnostics = check_integrity(&designs, &[], &events, &[], &[]);
+    let diagnostics = check_integrity(&designs, &[], &events, &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "an operation emits the declared event: {diagnostics:?}"
@@ -1158,7 +1158,7 @@ fn orphan_declared_event_errors_on_the_event_file() {
         "model/payrun.evt",
         &["PayRunStateChanged", "Orphan"],
     )];
-    let diagnostics = check_integrity(&designs, &[], &events, &[], &[]);
+    let diagnostics = check_integrity(&designs, &[], &events, &[], &[], &[]);
     assert_eq!(
         diagnostics.len(),
         1,
@@ -1195,7 +1195,7 @@ fn event_emitted_by_several_operations_passes_once() {
         DddModel::new().module(module),
     )];
     let events = vec![events_model("model/payrun.evt", &["PayRunStateChanged"])];
-    let diagnostics = check_integrity(&designs, &[], &events, &[], &[]);
+    let diagnostics = check_integrity(&designs, &[], &events, &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "any emitter satisfies coverage once: {diagnostics:?}"
@@ -1218,7 +1218,7 @@ fn channel_membership_does_not_satisfy_production() {
         "approve",
         &[],
     )];
-    let diagnostics = check_integrity(&designs, &[], &events, &[], &[]);
+    let diagnostics = check_integrity(&designs, &[], &events, &[], &[], &[]);
     assert_eq!(
         diagnostics.len(),
         1,
@@ -1235,7 +1235,7 @@ fn declared_event_without_any_design_passes() {
     // No design artifacts: there is no op surface to emit anything, so the
     // checker cannot judge — silent.
     let events = vec![events_model("model/payrun.evt", &["PayRunStateChanged"])];
-    let diagnostics = check_integrity(&[], &[], &events, &[], &[]);
+    let diagnostics = check_integrity(&[], &[], &events, &[], &[], &[]);
     assert!(
         diagnostics.is_empty(),
         "without designs there is nothing to emit events: {diagnostics:?}"
@@ -1287,6 +1287,14 @@ fn integrity_codes_are_registered() {
             phero_diagnostics::X_UNKNOWN_FLOW_REFERENCE,
             phero_diagnostics::Severity::Error,
         ),
+        (
+            phero_diagnostics::X_CASE_BACKEND_REJECTED,
+            phero_diagnostics::Severity::Warning,
+        ),
+        (
+            phero_diagnostics::X_CASE_ROLE_UNKNOWN_ACTOR,
+            phero_diagnostics::Severity::Warning,
+        ),
     ];
     for (code, severity) in cases {
         let entry = phero_diagnostics::lookup(code)
@@ -1330,6 +1338,158 @@ fn a_standalone_dto_artifact_passes_the_union_checks() {
     );
     let model = compilation.model.expect("artifact");
     assert_eq!(model.modules[0].designs[0].class, None);
-    let diagnostics = check_integrity(&[("library.ddd".to_string(), model)], &[], &[], &[], &[]);
+    let diagnostics = check_integrity(
+        &[("library.ddd".to_string(), model)],
+        &[],
+        &[],
+        &[],
+        &[],
+        &[],
+    );
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+// ---------------------------------------------------------------------------
+// The case checks (pherolang#430): constructs the reference case lowering
+// rejects (X0016) and case roles bound to unknown actors (X0017) — both
+// warnings, both silent without cases.
+// ---------------------------------------------------------------------------
+
+/// One case artifact: `path` → case `Desk` with a role bound to `actor`, a
+/// `Review` task, and an `Approve` milestone carrying `criterion`.
+fn case_model(
+    path: &str,
+    actor: &str,
+    criterion: phero_ir::cmmn::Criterion,
+) -> (String, phero_ir::cmmn::CmmnModel) {
+    use phero_ir::cmmn::{CaseDef, PlanItem, PlanItemKind, PlanningMode, Role, TaskDef};
+    let item = |name: &str, kind: PlanItemKind, entry: Vec<phero_ir::cmmn::Criterion>| PlanItem {
+        name: name.to_string(),
+        description: None,
+        kind,
+        entry,
+        exit: Vec::new(),
+        control: None,
+        planning: PlanningMode::None,
+        decision_task: None,
+    };
+    let mut model = phero_ir::cmmn::CmmnModel::new();
+    model.cases.push(CaseDef {
+        name: "Desk".to_string(),
+        description: None,
+        roles: vec![Role {
+            name: "triage".to_string(),
+            actor: Some(actor.to_string()),
+        }],
+        case_file: Vec::new(),
+        plan_items: vec![
+            item(
+                "Review",
+                PlanItemKind::Task(TaskDef {
+                    performer: Some("triage".to_string()),
+                }),
+                Vec::new(),
+            ),
+            item("Approve", PlanItemKind::Milestone, vec![criterion]),
+        ],
+    });
+    (path.to_string(), model)
+}
+
+fn on_review_complete(when: Option<&str>) -> phero_ir::cmmn::Criterion {
+    phero_ir::cmmn::Criterion {
+        on_parts: vec![phero_ir::cmmn::OnPart::Item {
+            item: "Review".to_string(),
+            event: phero_ir::cmmn::PlanItemTransition::Complete,
+        }],
+        when: when.map(str::to_string),
+    }
+}
+
+#[test]
+fn a_lowerable_case_passes_the_case_checks() {
+    let actors = vec![actors_model("model/core.actor", &[], &[])];
+    let cases = vec![case_model(
+        "model/desk.cmmn",
+        "Worker",
+        on_review_complete(Some("1 > 0")),
+    )];
+    let diagnostics = check_integrity(&[], &actors, &[], &[], &[], &cases);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
+fn an_event_on_part_warns_as_a_backend_rejection() {
+    let cases = vec![case_model(
+        "model/desk.cmmn",
+        "Worker",
+        phero_ir::cmmn::Criterion {
+            on_parts: vec![phero_ir::cmmn::OnPart::Event("RefundApproved".to_string())],
+            when: None,
+        },
+    )];
+    let diagnostics = check_integrity(&[], &[], &[], &[], &[], &cases);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    let (path, diagnostic) = &diagnostics[0];
+    assert_eq!(path, "model/desk.cmmn");
+    assert_eq!(diagnostic.severity, Severity::Warning);
+    assert_eq!(
+        diagnostic.message,
+        "X0016 criterion on plan item 'Approve' in case 'Desk' watches domain event \
+         'RefundApproved'; the reference case lowering rejects it"
+    );
+    assert_eq!(
+        diagnostic.help.as_deref(),
+        Some("the case engine reacts to plan-item and case-file transitions only")
+    );
+}
+
+#[test]
+fn a_plan_item_predicate_in_a_when_warns_as_a_backend_rejection() {
+    let cases = vec![case_model(
+        "model/desk.cmmn",
+        "Worker",
+        on_review_complete(Some("Review.complete && 1 > 0")),
+    )];
+    let diagnostics = check_integrity(&[], &[], &[], &[], &[], &cases);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(diagnostics[0].1.severity, Severity::Warning);
+    assert_eq!(
+        diagnostics[0].1.message,
+        "X0016 criterion on plan item 'Approve' in case 'Desk' references plan item \
+         'Review' in its when condition; the reference case lowering rejects it"
+    );
+}
+
+#[test]
+fn a_role_bound_to_an_unknown_actor_warns_on_the_case() {
+    let actors = vec![actors_model("model/core.actor", &[], &[])];
+    let cases = vec![case_model(
+        "model/desk.cmmn",
+        "Ghost",
+        on_review_complete(None),
+    )];
+    let diagnostics = check_integrity(&[], &actors, &[], &[], &[], &cases);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    let (path, diagnostic) = &diagnostics[0];
+    assert_eq!(path, "model/desk.cmmn");
+    assert_eq!(diagnostic.severity, Severity::Warning);
+    assert_eq!(
+        diagnostic.message,
+        "X0017 unknown actor 'Ghost' on role 'triage' in case 'Desk'"
+    );
+    assert_eq!(
+        diagnostic.help.as_deref(),
+        Some("the actor layer declares the actors: Actor, Worker")
+    );
+}
+
+#[test]
+fn case_role_actors_without_any_actor_model_pass() {
+    let cases = vec![case_model(
+        "model/desk.cmmn",
+        "Ghost",
+        on_review_complete(None),
+    )];
+    assert!(check_integrity(&[], &[], &[], &[], &[], &cases).is_empty());
 }

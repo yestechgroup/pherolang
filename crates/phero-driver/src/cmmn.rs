@@ -32,6 +32,19 @@ use phero_ir::{ActorModel, Multiplicity, TypeRef};
 use phero_syntax::ast as dsl;
 use phero_syntax::Span;
 
+use phero_diagnostics::cmmn::{
+    E_AMBIGUOUS_CASE_EVENT, E_AMBIGUOUS_EXECUTE_SERVICE, E_DECISION_INPUT_UNSUPPLIED,
+    E_DECISION_OUTPUT_UNMATCHED, E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE,
+    E_INVALID_CRITERION_CONDITION, E_MILESTONE_EXIT_CRITERIA, E_MISPLACED_CLAUSE,
+    E_MISSING_EXECUTE, E_MISSING_INVOKES, E_NON_BOOLEAN_CRITERION_CONDITION, E_UNKNOWN_CASE_EVENT,
+    E_UNKNOWN_DECISION_BINDING, E_UNKNOWN_DECISION_SERVICE, E_UNKNOWN_DESIGN_ALIAS,
+    E_UNKNOWN_EXECUTE_OPERATION, E_UNKNOWN_EXECUTE_SERVICE, E_UNKNOWN_ON_PART_SOURCE,
+    E_UNKNOWN_PERFORMER_ROLE, E_UNKNOWN_ROLE_ACTOR, E_UNKNOWN_TRANSITION,
+};
+use phero_diagnostics::dmn::{
+    E_AMBIGUOUS_SERVICE_VERSION, E_NO_USABLE_SERVICE_VERSION, E_PINNED_VERSION_NOT_AVAILABLE,
+};
+
 use crate::conditions::{
     check_condition, when_interior, ConditionSpanning, ConditionTriage, ConditionWording,
     LintWording, ParseErrorPolicy,
@@ -141,21 +154,29 @@ pub(crate) fn compile_cmmn_file(
     let mut case_names: Vec<(String, Span)> = Vec::new();
 
     for decl in &ast.cases {
-        // Rule 2 — case names are unique within the file.
-        engine_common::register_unique_declared(
-            &mut case_names,
-            &decl.name,
-            decl.span,
-            "case",
-            &mut local,
-        );
+        // Rule 2 — case names are unique within the file (the shared
+        // `register_unique_declared` shape, carrying the band's code).
+        if case_names.iter().any(|(seen, _)| *seen == decl.name) {
+            local.push(
+                Diagnostic::error(
+                    format!("{E_DUPLICATE_CASE} duplicate case '{}'", decl.name),
+                    Some(decl.span),
+                )
+                .with_help(format!("'{}' is already declared in this file", decl.name)),
+            );
+        } else {
+            case_names.push((decl.name.clone(), decl.span));
+        }
 
         // Rule 3 — roles: unique names, `.actor` bindings resolve.
         let mut roles: Vec<Role> = Vec::new();
         for role in &decl.roles {
             if roles.iter().any(|seen| seen.name == role.name) {
                 local.push(Diagnostic::error(
-                    format!("duplicate role '{}' in case '{}'", role.name, decl.name),
+                    format!(
+                        "{E_DUPLICATE_ROLE} duplicate role '{}' in case '{}'",
+                        role.name, decl.name
+                    ),
                     Some(role.span),
                 ));
                 continue;
@@ -170,7 +191,7 @@ pub(crate) fn compile_cmmn_file(
                     local.push(
                         Diagnostic::error(
                             format!(
-                                "unknown actor '{}' on role '{}' in case '{}'",
+                                "{E_UNKNOWN_ROLE_ACTOR} unknown actor '{}' on role '{}' in case '{}'",
                                 actor, role.name, decl.name
                             ),
                             Some(role.span),
@@ -198,7 +219,10 @@ pub(crate) fn compile_cmmn_file(
                 || case_file.iter().any(|seen| seen.name == item.name)
             {
                 local.push(Diagnostic::error(
-                    format!("duplicate name '{}' in case '{}'", item.name, decl.name),
+                    format!(
+                        "{E_DUPLICATE_CASE_NAME} duplicate name '{}' in case '{}'",
+                        item.name, decl.name
+                    ),
                     Some(item.span),
                 ));
             }
@@ -313,6 +337,7 @@ pub(crate) fn compile_cmmn_file(
                 source,
                 &roles,
                 &names,
+                &case_file,
                 &mut seen,
                 &designs_by_alias,
                 events,
@@ -367,9 +392,9 @@ fn last_segment(authored: &str) -> &str {
 }
 
 /// The decision-task diagnostics for a pinned reference (pherolang#154),
-/// exact-message mirrors of the `.ddd` decision-link codes (the CMMN side
-/// carries no numeric codes — its convention): the E0252/E0253/E0254
-/// failure shapes with the rule-17 help line, phrased on the task and
+/// carrying the shared decision-link pin codes: the E0252/E0253/E0254
+/// failure shapes (code included — one failure shape, one code, whichever
+/// surface carries the reference) with the rule-17 help line, phrased on the task and
 /// case the reference was declared in. A resolved or unknown reference
 /// carries no pin diagnostic here (the unknown-name shape is the
 /// caller's, unchanged).
@@ -388,7 +413,9 @@ fn decision_pin_diagnostics(
     };
     match resolution {
         crate::ddd::DecisionResolution::VersionMiss { available, .. } => vec![Diagnostic::error(
-            format!("decision service '{name}' is not provided at {pinned} {where_on}"),
+            format!(
+                "{E_PINNED_VERSION_NOT_AVAILABLE} decision service '{name}' is not provided at {pinned} {where_on}"
+            ),
             Some(clause.span),
         )
         .with_help(crate::ddd::available_versions_help(available))],
@@ -400,7 +427,7 @@ fn decision_pin_diagnostics(
                 .join(", ");
             vec![Diagnostic::error(
                 format!(
-                    "decision service '{name}' at version \"{version}\" is ambiguous \
+                    "{E_AMBIGUOUS_SERVICE_VERSION} decision service '{name}' at version \"{version}\" is ambiguous \
                      {where_on}: provided by {providers}"
                 ),
                 Some(clause.span),
@@ -412,7 +439,7 @@ fn decision_pin_diagnostics(
         }
         crate::ddd::DecisionResolution::NoUsableVersion => vec![Diagnostic::error(
             format!(
-                "decision service '{name}' declares no usable version {where_on} \
+                "{E_NO_USABLE_SERVICE_VERSION} decision service '{name}' declares no usable version {where_on} \
                  (pinned {pinned})"
             ),
             Some(clause.span),
@@ -505,6 +532,264 @@ fn decision_output_features(
     }
 }
 
+/// One value a decision task's bound inputs supply: its name, its type,
+/// and where it comes from (the case-file item itself, or a feature of a
+/// class-typed item).
+struct Supplied {
+    name: String,
+    ty: TypeRef,
+    source: String,
+}
+
+/// The shape of one service output: a single-output decision is a typed
+/// value; a multi-output decision is a record of typed components.
+enum OutputShape<'a> {
+    Single(&'a str, &'a TypeRef),
+    Record(&'a str, &'a [phero_ir::dmn::Output]),
+}
+
+/// `true` when a value of type `found` satisfies a slot of type
+/// `expected`: equal references, or two numeric primitives (FEEL has one
+/// `number` type, so the domain's integer and floating primitives all
+/// cross the boundary).
+fn binding_compatible(expected: &TypeRef, found: &TypeRef) -> bool {
+    match (expected, found) {
+        (TypeRef::Primitive(left), TypeRef::Primitive(right)) => {
+            left == right || (left.is_numeric() && right.is_numeric())
+        }
+        _ => expected == found,
+    }
+}
+
+/// A type's diagnostic spelling: the lowercase primitive (`int`, `string`)
+/// or the bare declared name (`Ticket`).
+fn type_label(ty: &TypeRef) -> String {
+    match ty {
+        TypeRef::Primitive(primitive) => format!("{primitive:?}").to_lowercase(),
+        TypeRef::Class { name, .. }
+        | TypeRef::Enum { name, .. }
+        | TypeRef::Datatype { name, .. }
+        | TypeRef::Interface { name, .. }
+        | TypeRef::Vocabulary { name, .. } => name.clone(),
+    }
+}
+
+/// The features of a class-typed reference, inherited ones included
+/// (supertypes first, each class once), from the case universe's domain
+/// index. Empty for every other type.
+fn class_features(ty: &TypeRef, types: &phero_expr::DomainTypes) -> Vec<phero_ir::Feature> {
+    fn walk(
+        package: &str,
+        name: &str,
+        types: &phero_expr::DomainTypes,
+        seen: &mut BTreeSet<(String, String)>,
+        out: &mut Vec<phero_ir::Feature>,
+    ) {
+        if !seen.insert((package.to_string(), name.to_string())) {
+            return;
+        }
+        let Some(info) = types.class(package, name) else {
+            return;
+        };
+        for parent in &info.extends {
+            if let TypeRef::Class { package, name } = parent {
+                walk(package, name, types, seen, out);
+            }
+        }
+        out.extend(info.features.iter().cloned());
+    }
+    let mut out = Vec::new();
+    if let TypeRef::Class { package, name } = ty {
+        walk(package, name, types, &mut BTreeSet::new(), &mut out);
+    }
+    out
+}
+
+/// Rule 13 (pherolang#430) — a resolved decision task's bindings agree with
+/// the service's declared types, structurally:
+///
+/// - **inputs** — every service input is supplied by a bound input item:
+///   an item of the same name, or a same-named feature of a class-typed
+///   item, of a compatible type ([`binding_compatible`]);
+/// - **outputs** — every bound output item matches one service output: a
+///   single-output decision of a compatible type, or a multi-output
+///   decision whose components cover the item class's features (every
+///   feature has a same-named, compatible component).
+///
+/// Unknown bindings (rule 11's E0606) and service inputs whose type the
+/// model does not declare are skipped — they were reported, or are not
+/// this rule's to judge.
+fn decision_binding_diagnostics(
+    item: &dsl::CmmnItemDecl,
+    clause: &dsl::CmmnInvoke,
+    case: &str,
+    case_file: &[CaseFileItem],
+    model: &DmnModel,
+    service: &phero_ir::dmn::DecisionService,
+    types: &phero_expr::DomainTypes,
+) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    let file_item = |name: &str| case_file.iter().find(|candidate| candidate.name == name);
+
+    // What the bound inputs supply.
+    let mut supplied: Vec<Supplied> = Vec::new();
+    for bound in &item.inputs {
+        let Some(file_item) = file_item(&bound.text) else {
+            continue;
+        };
+        supplied.push(Supplied {
+            name: file_item.name.clone(),
+            ty: file_item.ty.clone(),
+            source: format!("'{}'", file_item.name),
+        });
+        for feature in class_features(&file_item.ty, types) {
+            supplied.push(Supplied {
+                source: format!("'{}.{}'", file_item.name, feature.name),
+                name: feature.name,
+                ty: feature.type_,
+            });
+        }
+    }
+    for input in &service.inputs {
+        let expected = match model.inputs.iter().find(|declared| declared.name == *input) {
+            Some(declared) => &declared.type_ref,
+            None => match model
+                .decisions
+                .iter()
+                .find(|decision| decision.name == *input)
+                .filter(|decision| decision.outputs.len() == 1)
+            {
+                Some(decision) => &decision.outputs[0].type_ref,
+                None => continue,
+            },
+        };
+        let named: Vec<&Supplied> = supplied
+            .iter()
+            .filter(|value| value.name == *input)
+            .collect();
+        if named
+            .iter()
+            .any(|value| binding_compatible(expected, &value.ty))
+        {
+            continue;
+        }
+        let help = match named.first() {
+            Some(value) => format!(
+                "{} supplies '{input}' as {}, but the service expects {}",
+                value.source,
+                type_label(&value.ty),
+                type_label(expected)
+            ),
+            None => {
+                let candidates: BTreeSet<String> =
+                    supplied.iter().map(|value| value.name.clone()).collect();
+                match phero_diagnostics::did_you_mean_adaptive(input, &candidates) {
+                    Some(suggestion) => format!(
+                        "did you mean '{suggestion}'? bind a case-file item named '{input}' of \
+                         type {}, or one whose class has that feature",
+                        type_label(expected)
+                    ),
+                    None => format!(
+                        "bind a case-file item named '{input}' of type {}, or one whose class \
+                         has that feature",
+                        type_label(expected)
+                    ),
+                }
+            }
+        };
+        diagnostics.push(
+            Diagnostic::error(
+                format!(
+                    "{E_DECISION_INPUT_UNSUPPLIED} decision input '{input}' of service '{}' is \
+                     not supplied by the bound inputs on decision task '{}' in case '{case}'",
+                    service.name, item.name
+                ),
+                Some(clause.span),
+            )
+            .with_help(help),
+        );
+    }
+
+    // What the service outputs.
+    let shapes: Vec<OutputShape<'_>> = service
+        .outputs
+        .iter()
+        .filter_map(|output| {
+            model
+                .decisions
+                .iter()
+                .find(|decision| decision.name == *output)
+        })
+        .map(|decision| match decision.outputs.as_slice() {
+            [single] => OutputShape::Single(&decision.name, &single.type_ref),
+            components => OutputShape::Record(&decision.name, components),
+        })
+        .collect();
+    for bound in &item.outputs {
+        let Some(file_item) = file_item(&bound.text) else {
+            continue;
+        };
+        let features = class_features(&file_item.ty, types);
+        let matches = shapes.iter().any(|shape| match shape {
+            OutputShape::Single(_, ty) => binding_compatible(&file_item.ty, ty),
+            OutputShape::Record(_, components) => {
+                !features.is_empty()
+                    && features.iter().all(|feature| {
+                        components.iter().any(|component| {
+                            component.name == feature.name
+                                && binding_compatible(&feature.type_, &component.type_ref)
+                        })
+                    })
+            }
+        });
+        if matches {
+            continue;
+        }
+        let described: Vec<String> = shapes
+            .iter()
+            .map(|shape| match shape {
+                OutputShape::Single(name, ty) => format!("{name} ({})", type_label(ty)),
+                OutputShape::Record(name, components) => format!(
+                    "{name} {{{}}}",
+                    components
+                        .iter()
+                        .map(|component| format!(
+                            "{}: {}",
+                            component.name,
+                            type_label(&component.type_ref)
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            })
+            .collect();
+        let help = if described.is_empty() {
+            format!("service '{}' declares no outputs", service.name)
+        } else {
+            format!(
+                "the service outputs: {}; bind an item of a single output's type, or of a \
+                 class whose features a multi-output decision's components cover",
+                described.join(", ")
+            )
+        };
+        diagnostics.push(
+            Diagnostic::error(
+                format!(
+                    "{E_DECISION_OUTPUT_UNMATCHED} decision output '{}' ({}) on decision task \
+                     '{}' in case '{case}' matches no output of service '{}'",
+                    file_item.name,
+                    type_label(&file_item.ty),
+                    item.name,
+                    service.name
+                ),
+                Some(bound.span),
+            )
+            .with_help(help),
+        );
+    }
+    diagnostics
+}
+
 /// The did-you-mean help for an unknown case-file item reference: the
 /// rule-17 help shape over the case's case-file items.
 fn case_file_items_help(file_items: &[String], name: &str) -> String {
@@ -546,6 +831,7 @@ fn lower_plan_item(
     source: &str,
     roles: &[Role],
     names: &CaseNames,
+    case_file: &[CaseFileItem],
     seen: &mut Vec<String>,
     designs_by_alias: &[(&str, &DddModel)],
     events: &[(String, EventModel)],
@@ -560,7 +846,10 @@ fn lower_plan_item(
         seen,
         &item.name,
         item.span,
-        format!("duplicate name '{}' in case '{}'", item.name, case),
+        format!(
+            "{E_DUPLICATE_CASE_NAME} duplicate name '{}' in case '{}'",
+            item.name, case
+        ),
         None,
         local,
     );
@@ -569,7 +858,7 @@ fn lower_plan_item(
     if item.discretionary && matches!(item.kind, dsl::CmmnItemKind::Milestone) {
         local.push(Diagnostic::error(
             format!(
-                "plan item '{}' in case '{}' cannot be discretionary",
+                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot be discretionary",
                 item.name, case
             ),
             Some(item.span),
@@ -586,7 +875,7 @@ fn lower_plan_item(
         if !matches!(item.kind, dsl::CmmnItemKind::Task) {
             local.push(Diagnostic::error(
                 format!(
-                    "plan item '{}' in case '{}' cannot have a performer",
+                    "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot have a performer",
                     item.name, case
                 ),
                 Some(*span),
@@ -595,7 +884,7 @@ fn lower_plan_item(
             local.push(
                 Diagnostic::error(
                     format!(
-                        "unknown role '{}' on task '{}' in case '{}'",
+                        "{E_UNKNOWN_PERFORMER_ROLE} unknown role '{}' on task '{}' in case '{}'",
                         role, item.name, case
                     ),
                     Some(*span),
@@ -607,7 +896,7 @@ fn lower_plan_item(
     if execute.is_some() && !matches!(item.kind, dsl::CmmnItemKind::Service) {
         local.push(Diagnostic::error(
             format!(
-                "plan item '{}' in case '{}' cannot execute an operation",
+                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot execute an operation",
                 item.name, case
             ),
             Some(item.span),
@@ -621,7 +910,7 @@ fn lower_plan_item(
     if item.invokes.is_some() && !matches!(item.kind, dsl::CmmnItemKind::Decision) {
         local.push(Diagnostic::error(
             format!(
-                "plan item '{}' in case '{}' cannot invoke a decision service",
+                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot invoke a decision service",
                 item.name, case
             ),
             Some(item.span),
@@ -630,7 +919,7 @@ fn lower_plan_item(
     if !item.inputs.is_empty() && !matches!(item.kind, dsl::CmmnItemKind::Decision) {
         local.push(Diagnostic::error(
             format!(
-                "plan item '{}' in case '{}' cannot declare decision inputs",
+                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot declare decision inputs",
                 item.name, case
             ),
             Some(item.span),
@@ -639,7 +928,7 @@ fn lower_plan_item(
     if !item.outputs.is_empty() && !matches!(item.kind, dsl::CmmnItemKind::Decision) {
         local.push(Diagnostic::error(
             format!(
-                "plan item '{}' in case '{}' cannot declare decision outputs",
+                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot declare decision outputs",
                 item.name, case
             ),
             Some(item.span),
@@ -668,7 +957,7 @@ fn lower_plan_item(
                 local.push(
                     Diagnostic::error(
                         format!(
-                            "unknown {} '{}' on decision task '{}' in case '{}'",
+                            "{E_UNKNOWN_DECISION_BINDING} unknown {} '{}' on decision task '{}' in case '{}'",
                             name.0, name.1.text, item.name, case
                         ),
                         Some(name.1.span),
@@ -696,7 +985,7 @@ fn lower_plan_item(
                             local.push(
                                 Diagnostic::error(
                                     format!(
-                                        "unknown decision service '{}' on decision task '{}' in case '{}'",
+                                        "{E_UNKNOWN_DECISION_SERVICE} unknown decision service '{}' on decision task '{}' in case '{}'",
                                         name, item.name, case
                                     ),
                                     Some(clause.span),
@@ -704,6 +993,14 @@ fn lower_plan_item(
                                 .with_help(decision_services_help(name, decision_pool)),
                             );
                         }
+                    }
+                    // Rule 13 — the resolved service's declared input and
+                    // output types agree with the bound case-file items
+                    // (pherolang#430).
+                    crate::ddd::DecisionResolution::Resolved { model, service, .. } => {
+                        local.extend(decision_binding_diagnostics(
+                            item, clause, case, case_file, model, service, types,
+                        ));
                     }
                     other => local.extend(decision_pin_diagnostics(
                         clause, &item.name, case, name, other,
@@ -713,7 +1010,7 @@ fn lower_plan_item(
         } else {
             local.push(Diagnostic::error(
                 format!(
-                    "decision task '{}' in case '{}' does not declare an invokes clause",
+                    "{E_MISSING_INVOKES} decision task '{}' in case '{}' does not declare an invokes clause",
                     item.name, case
                 ),
                 Some(item.span),
@@ -744,7 +1041,10 @@ fn lower_plan_item(
                 None => {
                     local.push(
                         Diagnostic::error(
-                            format!("unknown design alias '{}' in case '{}'", clause.alias, case),
+                            format!(
+                                "{E_UNKNOWN_DESIGN_ALIAS} unknown design alias '{}' in case '{}'",
+                                clause.alias, case
+                            ),
                             Some(clause.span),
                         )
                         .with_help(format!(
@@ -764,7 +1064,7 @@ fn lower_plan_item(
                         0 => {
                             local.push(Diagnostic::error(
                                 format!(
-                                    "unknown service '{}' in design '{}' (case '{}')",
+                                    "{E_UNKNOWN_EXECUTE_SERVICE} unknown service '{}' in design '{}' (case '{}')",
                                     clause.service, clause.alias, case
                                 ),
                                 Some(clause.span),
@@ -778,7 +1078,7 @@ fn lower_plan_item(
                             {
                                 local.push(Diagnostic::error(
                                     format!(
-                                        "unknown operation '{}' on service '{}' in design '{}' (case '{}')",
+                                        "{E_UNKNOWN_EXECUTE_OPERATION} unknown operation '{}' on service '{}' in design '{}' (case '{}')",
                                         clause.operation, clause.service, clause.alias, case
                                     ),
                                     Some(clause.span),
@@ -788,7 +1088,7 @@ fn lower_plan_item(
                         _ => {
                             local.push(Diagnostic::error(
                                 format!(
-                                    "ambiguous service '{}' in design '{}' (case '{}')",
+                                    "{E_AMBIGUOUS_EXECUTE_SERVICE} ambiguous service '{}' in design '{}' (case '{}')",
                                     clause.service, clause.alias, case
                                 ),
                                 Some(clause.span),
@@ -801,7 +1101,7 @@ fn lower_plan_item(
         } else {
             local.push(Diagnostic::error(
                 format!(
-                    "service '{}' in case '{}' does not declare an execute binding",
+                    "{E_MISSING_EXECUTE} service '{}' in case '{}' does not declare an execute binding",
                     item.name, case
                 ),
                 Some(item.span),
@@ -818,7 +1118,7 @@ fn lower_plan_item(
     if matches!(item.kind, dsl::CmmnItemKind::Milestone) && !item.exit.is_empty() {
         local.push(Diagnostic::error(
             format!(
-                "milestone '{}' in case '{}' cannot have exit criteria",
+                "{E_MILESTONE_EXIT_CRITERIA} milestone '{}' in case '{}' cannot have exit criteria",
                 item.name, case
             ),
             Some(item.span),
@@ -850,7 +1150,7 @@ fn lower_plan_item(
                                 }
                                 None => local.push(Diagnostic::error(
                                     format!(
-                                        "unknown transition '{}' on case-file item '{}' in case '{}'",
+                                        "{E_UNKNOWN_TRANSITION} unknown transition '{}' on case-file item '{}' in case '{}'",
                                         word, part.source, case
                                     ),
                                     Some(part.span),
@@ -869,7 +1169,7 @@ fn lower_plan_item(
                                 }
                                 None => local.push(Diagnostic::error(
                                     format!(
-                                        "unknown transition '{}' on plan item '{}' in case '{}'",
+                                        "{E_UNKNOWN_TRANSITION} unknown transition '{}' on plan item '{}' in case '{}'",
                                         word, part.source, case
                                     ),
                                     Some(part.span),
@@ -879,7 +1179,7 @@ fn lower_plan_item(
                     } else {
                         local.push(Diagnostic::error(
                             format!(
-                                "unknown plan item or case-file item '{}' in case '{}'",
+                                "{E_UNKNOWN_ON_PART_SOURCE} unknown plan item or case-file item '{}' in case '{}'",
                                 part.source, case
                             ),
                             Some(part.span),
@@ -899,7 +1199,10 @@ fn lower_plan_item(
                         0 => {
                             local.push(
                                 Diagnostic::error(
-                                    format!("unknown event '{}' in case '{}'", part.source, case),
+                                    format!(
+                                        "{E_UNKNOWN_CASE_EVENT} unknown event '{}' in case '{}'",
+                                        part.source, case
+                                    ),
                                     Some(part.span),
                                 )
                                 .with_help(if events.is_empty() {
@@ -912,7 +1215,10 @@ fn lower_plan_item(
                         1 => on_parts.push(OnPart::Event(part.source.clone())),
                         _ => {
                             local.push(Diagnostic::error(
-                                format!("ambiguous event '{}' in case '{}'", part.source, case),
+                                format!(
+                                    "{E_AMBIGUOUS_CASE_EVENT} ambiguous event '{}' in case '{}'",
+                                    part.source, case
+                                ),
                                 Some(part.span),
                             ));
                         }
@@ -980,6 +1286,7 @@ fn lower_plan_item(
                 source,
                 roles,
                 names,
+                case_file,
                 seen,
                 designs_by_alias,
                 events,
@@ -1013,9 +1320,9 @@ fn check_when(
     let when_help = format!("in the `when` of plan item '{item}' in case '{case}'");
     let wording = ConditionWording {
         parse_errors: ParseErrorPolicy::Emit,
-        parse_prefix: "invalid criterion condition: ".to_string(),
+        parse_prefix: format!("{E_INVALID_CRITERION_CONDITION} invalid criterion condition: "),
         type_errors_raw: true,
-        boolean_prefix: "criterion condition ".to_string(),
+        boolean_prefix: format!("{E_NON_BOOLEAN_CRITERION_CONDITION} criterion condition "),
         lint: LintWording::Raw,
         parse_help: Some(when_help.clone()),
         typed_help: Some(when_help),

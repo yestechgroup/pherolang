@@ -603,9 +603,9 @@ const entries: LanguageEntry[] = [
     related: ['mox', 'actor', 'ddd', 'dmn', 'evt'],
     excerpt: languageExcerpt(
       'cmmn',
-      'The automated half of the assessment stage: a `service` item bound to a designed operation, a `decision` item invoking the sibling decision model’s `AssessRefund` service, and the discretionary finance approval.',
+      'The automated half of the assessment stage: a `service` item bound to a designed operation, and a `decision` item invoking the sibling decision model’s `AssessRefund` service with its inputs and output bound to case-file items.',
     ),
-    artifactLines: 56,
+    artifactLines: 104,
     artifactSummary:
       'One `CmmnModel`: cases with their roles, case file, plan items and sentries — the shape the CMMN backend lowers into a `CaseDefinition`.',
   },

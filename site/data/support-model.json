@@ -19,8 +19,8 @@
     "source": "site/data/graph.json",
     "generator": "site/scripts/render-graph.mjs",
     "graph": {
-      "nodes": 324,
-      "edges": 494,
+      "nodes": 330,
+      "edges": 509,
       "applications": 8
     },
     "excludedKinds": [
@@ -39,9 +39,9 @@
     },
     "perspectives": {
       "domain": {
-        "nodes": 20,
-        "edges": 23,
-        "groups": 4
+        "nodes": 23,
+        "edges": 25,
+        "groups": 5
       },
       "decisions": {
         "nodes": 10,
@@ -74,8 +74,8 @@
         "groups": 1
       },
       "cases": {
-        "nodes": 20,
-        "edges": 17,
+        "nodes": 23,
+        "edges": 27,
         "groups": 2
       },
       "intent": {
@@ -91,7 +91,7 @@
       "label": "Domain",
       "surface": "mox",
       "viewport": {
-        "width": 1616,
+        "width": 2020,
         "height": 352
       },
       "groups": [
@@ -101,13 +101,22 @@
           "x": 20,
           "y": 20,
           "w": 364,
-          "h": 138,
-          "count": 4
+          "h": 196,
+          "count": 5
+        },
+        {
+          "key": "nz.example.support.Assessment",
+          "label": "nz.example.support.Assessment",
+          "x": 424,
+          "y": 20,
+          "w": 364,
+          "h": 80,
+          "count": 2
         },
         {
           "key": "nz.example.support.RefundDecision",
           "label": "nz.example.support.RefundDecision",
-          "x": 424,
+          "x": 828,
           "y": 20,
           "w": 364,
           "h": 138,
@@ -116,7 +125,7 @@
         {
           "key": "nz.example.support.Ticket",
           "label": "nz.example.support.Ticket",
-          "x": 828,
+          "x": 1232,
           "y": 20,
           "w": 364,
           "h": 312,
@@ -125,7 +134,7 @@
         {
           "key": "nz.example.support.User",
           "label": "nz.example.support.User",
-          "x": 1232,
+          "x": 1636,
           "y": 20,
           "w": 364,
           "h": 138,
@@ -134,11 +143,23 @@
       ],
       "nodes": [
         {
+          "id": "class:support/support.mox#nz.example.support.Assessment",
+          "kind": "class",
+          "label": "Assessment",
+          "group": "nz.example.support",
+          "x": 20,
+          "y": 54,
+          "w": 176,
+          "h": 46,
+          "detail": "Assessment is a class declared in support/support.mox, with 2 connections shown in this view.",
+          "provenance": "support/support.mox"
+        },
+        {
           "id": "class:support/support.mox#nz.example.support.RefundDecision",
           "kind": "class",
           "label": "RefundDecision",
           "group": "nz.example.support",
-          "x": 20,
+          "x": 208,
           "y": 54,
           "w": 176,
           "h": 46,
@@ -150,8 +171,8 @@
           "kind": "class",
           "label": "Ticket",
           "group": "nz.example.support",
-          "x": 208,
-          "y": 54,
+          "x": 20,
+          "y": 112,
           "w": 176,
           "h": 46,
           "detail": "Ticket is a class declared in support/support.mox, with 12 connections shown in this view.",
@@ -162,7 +183,7 @@
           "kind": "class",
           "label": "User",
           "group": "nz.example.support",
-          "x": 20,
+          "x": 208,
           "y": 112,
           "w": 176,
           "h": 46,
@@ -174,11 +195,35 @@
           "kind": "enum",
           "label": "TicketState",
           "group": "nz.example.support",
-          "x": 208,
-          "y": 112,
+          "x": 20,
+          "y": 170,
           "w": 176,
           "h": 46,
           "detail": "TicketState is an enum declared in support/support.mox, with one connection shown in this view.",
+          "provenance": "support/support.mox"
+        },
+        {
+          "id": "feature:support/support.mox#nz.example.support.Assessment.eligible",
+          "kind": "feature",
+          "label": "eligible",
+          "group": "nz.example.support.Assessment",
+          "x": 424,
+          "y": 54,
+          "w": 176,
+          "h": 46,
+          "detail": "eligible is a feature declared in support/support.mox, with one connection shown in this view.",
+          "provenance": "support/support.mox"
+        },
+        {
+          "id": "feature:support/support.mox#nz.example.support.Assessment.reason",
+          "kind": "feature",
+          "label": "reason",
+          "group": "nz.example.support.Assessment",
+          "x": 612,
+          "y": 54,
+          "w": 176,
+          "h": 46,
+          "detail": "reason is a feature declared in support/support.mox, with one connection shown in this view.",
           "provenance": "support/support.mox"
         },
         {
@@ -186,7 +231,7 @@
           "kind": "feature",
           "label": "approved",
           "group": "nz.example.support.RefundDecision",
-          "x": 424,
+          "x": 828,
           "y": 54,
           "w": 176,
           "h": 46,
@@ -198,7 +243,7 @@
           "kind": "feature",
           "label": "cents",
           "group": "nz.example.support.RefundDecision",
-          "x": 612,
+          "x": 1016,
           "y": 54,
           "w": 176,
           "h": 46,
@@ -210,7 +255,7 @@
           "kind": "feature",
           "label": "decisionId",
           "group": "nz.example.support.RefundDecision",
-          "x": 424,
+          "x": 828,
           "y": 112,
           "w": 176,
           "h": 46,
@@ -222,7 +267,7 @@
           "kind": "feature",
           "label": "assignee",
           "group": "nz.example.support.Ticket",
-          "x": 828,
+          "x": 1232,
           "y": 54,
           "w": 176,
           "h": 46,
@@ -234,7 +279,7 @@
           "kind": "feature",
           "label": "internal",
           "group": "nz.example.support.Ticket",
-          "x": 1016,
+          "x": 1420,
           "y": 54,
           "w": 176,
           "h": 46,
@@ -246,7 +291,7 @@
           "kind": "feature",
           "label": "needsRefund",
           "group": "nz.example.support.Ticket",
-          "x": 828,
+          "x": 1232,
           "y": 112,
           "w": 176,
           "h": 46,
@@ -258,7 +303,7 @@
           "kind": "feature",
           "label": "refundCents",
           "group": "nz.example.support.Ticket",
-          "x": 1016,
+          "x": 1420,
           "y": 112,
           "w": 176,
           "h": 46,
@@ -270,7 +315,7 @@
           "kind": "feature",
           "label": "state",
           "group": "nz.example.support.Ticket",
-          "x": 828,
+          "x": 1232,
           "y": 170,
           "w": 176,
           "h": 46,
@@ -282,7 +327,7 @@
           "kind": "feature",
           "label": "ticketNo",
           "group": "nz.example.support.Ticket",
-          "x": 1016,
+          "x": 1420,
           "y": 170,
           "w": 176,
           "h": 46,
@@ -294,7 +339,7 @@
           "kind": "feature",
           "label": "title",
           "group": "nz.example.support.Ticket",
-          "x": 828,
+          "x": 1232,
           "y": 228,
           "w": 176,
           "h": 46,
@@ -306,7 +351,7 @@
           "kind": "operation",
           "label": "approveRefund",
           "group": "nz.example.support.Ticket",
-          "x": 1016,
+          "x": 1420,
           "y": 228,
           "w": 176,
           "h": 46,
@@ -318,7 +363,7 @@
           "kind": "operation",
           "label": "raiseRefund",
           "group": "nz.example.support.Ticket",
-          "x": 828,
+          "x": 1232,
           "y": 286,
           "w": 176,
           "h": 46,
@@ -330,7 +375,7 @@
           "kind": "feature",
           "label": "active",
           "group": "nz.example.support.User",
-          "x": 1232,
+          "x": 1636,
           "y": 54,
           "w": 176,
           "h": 46,
@@ -342,7 +387,7 @@
           "kind": "feature",
           "label": "assignedTickets",
           "group": "nz.example.support.User",
-          "x": 1420,
+          "x": 1824,
           "y": 54,
           "w": 176,
           "h": 46,
@@ -354,7 +399,7 @@
           "kind": "feature",
           "label": "name",
           "group": "nz.example.support.User",
-          "x": 1232,
+          "x": 1636,
           "y": 112,
           "w": 176,
           "h": 46,
@@ -366,7 +411,7 @@
           "kind": "feature",
           "label": "userId",
           "group": "nz.example.support.User",
-          "x": 1420,
+          "x": 1824,
           "y": 112,
           "w": 176,
           "h": 46,
@@ -384,6 +429,16 @@
           "from": "class:support/support.mox#nz.example.support.User",
           "to": "class:support/support.mox#nz.example.support.Ticket",
           "kind": "refers"
+        },
+        {
+          "from": "feature:support/support.mox#nz.example.support.Assessment.eligible",
+          "to": "class:support/support.mox#nz.example.support.Assessment",
+          "kind": "memberOf"
+        },
+        {
+          "from": "feature:support/support.mox#nz.example.support.Assessment.reason",
+          "to": "class:support/support.mox#nz.example.support.Assessment",
+          "kind": "memberOf"
         },
         {
           "from": "feature:support/support.mox#nz.example.support.RefundDecision.approved",
@@ -2343,7 +2398,7 @@
       "surface": "cmmn",
       "viewport": {
         "width": 808,
-        "height": 468
+        "height": 584
       },
       "groups": [
         {
@@ -2352,8 +2407,8 @@
           "x": 20,
           "y": 20,
           "w": 364,
-          "h": 428,
-          "count": 14
+          "h": 544,
+          "count": 17
         },
         {
           "key": "support",
@@ -2375,7 +2430,7 @@
           "y": 54,
           "w": 176,
           "h": 46,
-          "detail": "RefundDesk is a case declared in support/support.cmmn, with 13 connections shown in this view.",
+          "detail": "RefundDesk is a case declared in support/support.cmmn, with 16 connections shown in this view.",
           "provenance": "support/support.cmmn"
         },
         {
@@ -2387,7 +2442,7 @@
           "y": 54,
           "w": 176,
           "h": 46,
-          "detail": "ApproveRefund is a plan item declared in support/support.cmmn, with 2 connections shown in this view.",
+          "detail": "ApproveRefund is a plan item declared in support/support.cmmn, with 3 connections shown in this view.",
           "provenance": "support/support.cmmn"
         },
         {
@@ -2399,7 +2454,7 @@
           "y": 112,
           "w": 176,
           "h": 46,
-          "detail": "AssessAuthority is a plan item declared in support/support.cmmn, with one connection shown in this view.",
+          "detail": "AssessAuthority is a plan item declared in support/support.cmmn, with 2 connections shown in this view.",
           "provenance": "support/support.cmmn"
         },
         {
@@ -2411,7 +2466,7 @@
           "y": 112,
           "w": 176,
           "h": 46,
-          "detail": "AssessRefund is a plan item declared in support/support.cmmn, with one connection shown in this view.",
+          "detail": "AssessRefund is a plan item declared in support/support.cmmn, with 5 connections shown in this view.",
           "provenance": "support/support.cmmn"
         },
         {
@@ -2423,7 +2478,7 @@
           "y": 170,
           "w": 176,
           "h": 46,
-          "detail": "Assessment is a plan item declared in support/support.cmmn, with one connection shown in this view.",
+          "detail": "Assessment is a plan item declared in support/support.cmmn, with 2 connections shown in this view.",
           "provenance": "support/support.cmmn"
         },
         {
@@ -2435,7 +2490,7 @@
           "y": 170,
           "w": 176,
           "h": 46,
-          "detail": "CloseTicket is a plan item declared in support/support.cmmn, with 2 connections shown in this view.",
+          "detail": "CloseTicket is a plan item declared in support/support.cmmn, with 4 connections shown in this view.",
           "provenance": "support/support.cmmn"
         },
         {
@@ -2459,7 +2514,7 @@
           "y": 228,
           "w": 176,
           "h": 46,
-          "detail": "RefundSettled is a plan item declared in support/support.cmmn, with one connection shown in this view.",
+          "detail": "RefundSettled is a plan item declared in support/support.cmmn, with 3 connections shown in this view.",
           "provenance": "support/support.cmmn"
         },
         {
@@ -2471,7 +2526,19 @@
           "y": 286,
           "w": 176,
           "h": 46,
-          "detail": "ReviewTicket is a plan item declared in support/support.cmmn, with 2 connections shown in this view.",
+          "detail": "ReviewTicket is a plan item declared in support/support.cmmn, with 3 connections shown in this view.",
+          "provenance": "support/support.cmmn"
+        },
+        {
+          "id": "caseFileItem:support/support.cmmn#RefundDesk.assessment",
+          "kind": "caseFileItem",
+          "label": "assessment",
+          "group": "RefundDesk",
+          "x": 208,
+          "y": 286,
+          "w": 176,
+          "h": 46,
+          "detail": "assessment is a case-file item declared in support/support.cmmn, with one connection shown in this view.",
           "provenance": "support/support.cmmn"
         },
         {
@@ -2479,11 +2546,35 @@
           "kind": "caseFileItem",
           "label": "decision",
           "group": "RefundDesk",
-          "x": 208,
-          "y": 286,
+          "x": 20,
+          "y": 344,
           "w": 176,
           "h": 46,
-          "detail": "decision is a case-file item declared in support/support.cmmn, with one connection shown in this view.",
+          "detail": "decision is a case-file item declared in support/support.cmmn, with 2 connections shown in this view.",
+          "provenance": "support/support.cmmn"
+        },
+        {
+          "id": "caseFileItem:support/support.cmmn#RefundDesk.helper",
+          "kind": "caseFileItem",
+          "label": "helper",
+          "group": "RefundDesk",
+          "x": 208,
+          "y": 344,
+          "w": 176,
+          "h": 46,
+          "detail": "helper is a case-file item declared in support/support.cmmn, with one connection shown in this view.",
+          "provenance": "support/support.cmmn"
+        },
+        {
+          "id": "caseFileItem:support/support.cmmn#RefundDesk.requested_cents",
+          "kind": "caseFileItem",
+          "label": "requested_cents",
+          "group": "RefundDesk",
+          "x": 20,
+          "y": 402,
+          "w": 176,
+          "h": 46,
+          "detail": "requested_cents is a case-file item declared in support/support.cmmn, with one connection shown in this view.",
           "provenance": "support/support.cmmn"
         },
         {
@@ -2491,11 +2582,11 @@
           "kind": "caseFileItem",
           "label": "ticket",
           "group": "RefundDesk",
-          "x": 20,
-          "y": 344,
+          "x": 208,
+          "y": 402,
           "w": 176,
           "h": 46,
-          "detail": "ticket is a case-file item declared in support/support.cmmn, with one connection shown in this view.",
+          "detail": "ticket is a case-file item declared in support/support.cmmn, with 2 connections shown in this view.",
           "provenance": "support/support.cmmn"
         },
         {
@@ -2503,8 +2594,8 @@
           "kind": "caseRole",
           "label": "escalation",
           "group": "RefundDesk",
-          "x": 208,
-          "y": 344,
+          "x": 20,
+          "y": 460,
           "w": 176,
           "h": 46,
           "detail": "escalation is a case role declared in support/support.cmmn, with 2 connections shown in this view.",
@@ -2515,8 +2606,8 @@
           "kind": "caseRole",
           "label": "finance",
           "group": "RefundDesk",
-          "x": 20,
-          "y": 402,
+          "x": 208,
+          "y": 460,
           "w": 176,
           "h": 46,
           "detail": "finance is a case role declared in support/support.cmmn, with 2 connections shown in this view.",
@@ -2527,8 +2618,8 @@
           "kind": "caseRole",
           "label": "triage",
           "group": "RefundDesk",
-          "x": 208,
-          "y": 402,
+          "x": 20,
+          "y": 518,
           "w": 176,
           "h": 46,
           "detail": "triage is a case role declared in support/support.cmmn, with 3 connections shown in this view.",
@@ -2609,7 +2700,22 @@
       ],
       "edges": [
         {
+          "from": "caseFileItem:support/support.cmmn#RefundDesk.assessment",
+          "to": "case:support/support.cmmn#RefundDesk",
+          "kind": "memberOf"
+        },
+        {
           "from": "caseFileItem:support/support.cmmn#RefundDesk.decision",
+          "to": "case:support/support.cmmn#RefundDesk",
+          "kind": "memberOf"
+        },
+        {
+          "from": "caseFileItem:support/support.cmmn#RefundDesk.helper",
+          "to": "case:support/support.cmmn#RefundDesk",
+          "kind": "memberOf"
+        },
+        {
+          "from": "caseFileItem:support/support.cmmn#RefundDesk.requested_cents",
           "to": "case:support/support.cmmn#RefundDesk",
           "kind": "memberOf"
         },
@@ -2644,9 +2750,19 @@
           "kind": "assignedTo"
         },
         {
+          "from": "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
+          "to": "planItem:support/support.cmmn#RefundDesk.AssessRefund",
+          "kind": "triggeredBy"
+        },
+        {
           "from": "planItem:support/support.cmmn#RefundDesk.AssessAuthority",
           "to": "case:support/support.cmmn#RefundDesk",
           "kind": "memberOf"
+        },
+        {
+          "from": "planItem:support/support.cmmn#RefundDesk.AssessAuthority",
+          "to": "planItem:support/support.cmmn#RefundDesk.AssessRefund",
+          "kind": "triggeredBy"
         },
         {
           "from": "planItem:support/support.cmmn#RefundDesk.AssessRefund",
@@ -2654,19 +2770,39 @@
           "kind": "memberOf"
         },
         {
+          "from": "planItem:support/support.cmmn#RefundDesk.AssessRefund",
+          "to": "planItem:support/support.cmmn#RefundDesk.ReviewTicket",
+          "kind": "triggeredBy"
+        },
+        {
           "from": "planItem:support/support.cmmn#RefundDesk.Assessment",
           "to": "case:support/support.cmmn#RefundDesk",
           "kind": "memberOf"
         },
         {
+          "from": "planItem:support/support.cmmn#RefundDesk.Assessment",
+          "to": "caseFileItem:support/support.cmmn#RefundDesk.ticket",
+          "kind": "triggeredBy"
+        },
+        {
           "from": "planItem:support/support.cmmn#RefundDesk.CloseTicket",
           "to": "case:support/support.cmmn#RefundDesk",
           "kind": "memberOf"
         },
         {
           "from": "planItem:support/support.cmmn#RefundDesk.CloseTicket",
+          "to": "caseFileItem:support/support.cmmn#RefundDesk.decision",
+          "kind": "triggeredBy"
+        },
+        {
+          "from": "planItem:support/support.cmmn#RefundDesk.CloseTicket",
           "to": "caseRole:support/support.cmmn#RefundDesk.triage",
           "kind": "assignedTo"
+        },
+        {
+          "from": "planItem:support/support.cmmn#RefundDesk.CloseTicket",
+          "to": "planItem:support/support.cmmn#RefundDesk.RefundSettled",
+          "kind": "triggeredBy"
         },
         {
           "from": "planItem:support/support.cmmn#RefundDesk.Escalate",
@@ -2682,6 +2818,11 @@
           "from": "planItem:support/support.cmmn#RefundDesk.RefundSettled",
           "to": "case:support/support.cmmn#RefundDesk",
           "kind": "memberOf"
+        },
+        {
+          "from": "planItem:support/support.cmmn#RefundDesk.RefundSettled",
+          "to": "planItem:support/support.cmmn#RefundDesk.AssessRefund",
+          "kind": "triggeredBy"
         },
         {
           "from": "planItem:support/support.cmmn#RefundDesk.ReviewTicket",

@@ -40,6 +40,10 @@
         {
           "kind": "event",
           "name": "RefundApproved"
+        },
+        {
+          "kind": "planItem",
+          "name": "RefundDesk.AssessAuthority"
         }
       ],
       "checks": [

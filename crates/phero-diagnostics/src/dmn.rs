@@ -238,7 +238,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         band: DMN_BAND,
         severity: Severity::Error,
         title: "Pinned service version not available",
-        meaning: "`decision service '<name>' is not provided at version \"<pin>\" invoked by <context>` — the reference carries an exact `version \"X.Y.Z\"` pin (pherolang#154) and no provided model declares the service at that version. The help line names the versions the bucket's same-name candidates declare (empty when none of them carries a strict `X.Y.Z` `version` metadata). The same failure shape fires on a `.cmmn` decision task with an exact pin — the CMMN side carries no numeric codes.",
+        meaning: "`decision service '<name>' is not provided at version \"<pin>\" invoked by <context>` — the reference carries an exact `version \"X.Y.Z\"` pin (pherolang#154) and no provided model declares the service at that version. The help line names the versions the bucket's same-name candidates declare (empty when none of them carries a strict `X.Y.Z` `version` metadata). The same failure shape — and the same code — fires on a `.cmmn` decision task with an exact pin (`… on decision task '<task>' in case '<case>'`).",
         fix: "Pin a version a provided model declares (the help names them), import the model that declares it, or drop the pin.",
     },
     Entry {
@@ -246,7 +246,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         band: DMN_BAND,
         severity: Severity::Error,
         title: "Ambiguous service version",
-        meaning: "`decision service '<name>' at version \"<version>\" is ambiguous invoked by <context>: provided by '<path>', '<path>'` — two or more provided models declare the service at the same version (pherolang#154): for an exact pin, two candidates matching the pinned version; for `version compatible`, two candidates tying at the selected highest version. The message names every declaring model's path.",
+        meaning: "`decision service '<name>' at version \"<version>\" is ambiguous invoked by <context>: provided by '<path>', '<path>'` — two or more provided models declare the service at the same version (pherolang#154): for an exact pin, two candidates matching the pinned version; for `version compatible`, two candidates tying at the selected highest version. The message names every declaring model's path. A `.cmmn` decision task's pin carries the same code.",
         fix: "Keep one model per version in the provided bucket, or pin a version only one of them declares.",
     },
     Entry {
@@ -254,7 +254,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         band: DMN_BAND,
         severity: Severity::Error,
         title: "No usable service version",
-        meaning: "`decision service '<name>' declares no usable version invoked by <context>` — the reference carries a `version compatible` pin (pherolang#154) but none of the models providing the service declares a parseable `version` metadata (strict `X.Y.Z`, three numeric dot-separated parts); the models compile alone but cannot satisfy a compatibility selection.",
+        meaning: "`decision service '<name>' declares no usable version invoked by <context>` — the reference carries a `version compatible` pin (pherolang#154) but none of the models providing the service declares a parseable `version` metadata (strict `X.Y.Z`, three numeric dot-separated parts); the models compile alone but cannot satisfy a compatibility selection. A `.cmmn` decision task's pin carries the same code.",
         fix: "Give a providing model a strict \"X.Y.Z\" `version` metadata line, or pin an exact version.",
     },
     Entry {

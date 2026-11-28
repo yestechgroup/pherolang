@@ -35,6 +35,7 @@ use phero_diagnostics::integrity::{
     X_AMBIGUOUS_INTENT_LINK, X_DUPLICATE_INTENT_ID, X_INTENT_WITHOUT_CHECK,
     X_INTENT_WITHOUT_ELEMENT, X_UNKNOWN_INTENT_CHECK, X_UNKNOWN_INTENT_ELEMENT,
 };
+use phero_ir::cmmn::CmmnModel;
 use phero_ir::ddd::DddModel;
 use phero_ir::dmn::DmnModel;
 use phero_ir::events::EventModel;
@@ -70,6 +71,7 @@ impl Vocabulary {
         flows: &[(String, IfmlModel)],
         designs: &[(String, DddModel)],
         decisions: &[(String, DmnModel)],
+        cases: &[(String, CmmnModel)],
     ) -> Self {
         let mut vocab = Vocabulary {
             bare: BTreeMap::new(),
@@ -83,6 +85,8 @@ impl Vocabulary {
             IntentLinkKind::View,
             IntentLinkKind::Command,
             IntentLinkKind::Op,
+            IntentLinkKind::Case,
+            IntentLinkKind::PlanItem,
             IntentLinkKind::Invariant,
             IntentLinkKind::Decision,
         ] {
@@ -172,6 +176,25 @@ impl Vocabulary {
                 vocab.bare_names.insert(decision.name.clone());
             }
         }
+        // The case layer (pherolang#430): a case by its name, a plan item
+        // by its bare name or the qualified `<Case>.<Item>` (stages and
+        // their children alike — the artifact's plan-item graph is flat).
+        for (_, model) in cases {
+            for case in &model.cases {
+                vocab.register_bare(IntentLinkKind::Case, &case.name, case.name.clone());
+                vocab.bare_names.insert(case.name.clone());
+                for item in &case.plan_items {
+                    let qualified = format!("{}.{}", case.name, item.name);
+                    vocab.register_bare(IntentLinkKind::PlanItem, &item.name, qualified.clone());
+                    vocab
+                        .qualified
+                        .get_mut(&IntentLinkKind::PlanItem)
+                        .expect("the kind table exists")
+                        .insert(qualified);
+                    vocab.bare_names.insert(item.name.clone());
+                }
+            }
+        }
         vocab
     }
 
@@ -225,9 +248,10 @@ pub fn check_coverage(
     flows: &[(String, IfmlModel)],
     designs: &[(String, DddModel)],
     decisions: &[(String, DmnModel)],
+    cases: &[(String, CmmnModel)],
     application: &str,
 ) -> Vec<(String, Diagnostic)> {
-    let vocabulary = Vocabulary::build(domains, actors, events, flows, designs, decisions);
+    let vocabulary = Vocabulary::build(domains, actors, events, flows, designs, decisions, cases);
 
     // Rule X0014 — stable ids are application-unique: the first file that
     // declares an id owns it; every later declaration is the collision.
