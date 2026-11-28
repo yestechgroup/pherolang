@@ -1591,6 +1591,23 @@
       "kind": "memberOf"
     },
     {
+      "from": "planItem:app.cmmn#RefundDesk.ApproveRefund",
+      "to": "event:app.evt#app.RefundApproved",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "exit"
+      }
+    },
+    {
+      "from": "planItem:app.cmmn#RefundDesk.ApproveRefund",
+      "to": "planItem:app.cmmn#RefundDesk.AssessRefund",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "complete"
+      }
+    },
+    {
       "from": "planItem:app.cmmn#RefundDesk.AssessAuthority",
       "to": "decisionService:app.dmn#GraphDecisions.AssessRefund",
       "kind": "invokesDecision",
@@ -1604,6 +1621,15 @@
       "kind": "memberOf"
     },
     {
+      "from": "planItem:app.cmmn#RefundDesk.AssessAuthority",
+      "to": "planItem:app.cmmn#RefundDesk.AssessRefund",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "complete"
+      }
+    },
+    {
       "from": "planItem:app.cmmn#RefundDesk.AssessRefund",
       "to": "serviceOperation:app.ddd#GraphDesk.desk.TicketService.raiseRefund",
       "kind": "executes"
@@ -1614,14 +1640,41 @@
       "kind": "memberOf"
     },
     {
+      "from": "planItem:app.cmmn#RefundDesk.AssessRefund",
+      "to": "planItem:app.cmmn#RefundDesk.ReviewTicket",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "complete"
+      }
+    },
+    {
       "from": "planItem:app.cmmn#RefundDesk.Assessment",
       "to": "case:app.cmmn#RefundDesk",
       "kind": "memberOf"
     },
     {
+      "from": "planItem:app.cmmn#RefundDesk.Assessment",
+      "to": "caseFileItem:app.cmmn#RefundDesk.ticket",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "create"
+      }
+    },
+    {
       "from": "planItem:app.cmmn#RefundDesk.RefundSettled",
       "to": "case:app.cmmn#RefundDesk",
       "kind": "memberOf"
+    },
+    {
+      "from": "planItem:app.cmmn#RefundDesk.RefundSettled",
+      "to": "planItem:app.cmmn#RefundDesk.AssessRefund",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "complete"
+      }
     },
     {
       "from": "planItem:app.cmmn#RefundDesk.ReviewTicket",

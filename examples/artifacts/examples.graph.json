@@ -4319,6 +4319,15 @@
       "kind": "memberOf"
     },
     {
+      "from": "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
+      "to": "planItem:support/support.cmmn#RefundDesk.AssessRefund",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "complete"
+      }
+    },
+    {
       "from": "planItem:support/support.cmmn#RefundDesk.AssessAuthority",
       "to": "decisionService:support/support.dmn#RefundDecisions.AssessRefund",
       "kind": "invokesDecision",
@@ -4332,6 +4341,15 @@
       "kind": "memberOf"
     },
     {
+      "from": "planItem:support/support.cmmn#RefundDesk.AssessAuthority",
+      "to": "planItem:support/support.cmmn#RefundDesk.AssessRefund",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "complete"
+      }
+    },
+    {
       "from": "planItem:support/support.cmmn#RefundDesk.AssessRefund",
       "to": "serviceOperation:support/support.ddd#SupportDesk.desk.TicketService.raiseRefund",
       "kind": "executes"
@@ -4342,9 +4360,27 @@
       "kind": "memberOf"
     },
     {
+      "from": "planItem:support/support.cmmn#RefundDesk.AssessRefund",
+      "to": "planItem:support/support.cmmn#RefundDesk.ReviewTicket",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "complete"
+      }
+    },
+    {
       "from": "planItem:support/support.cmmn#RefundDesk.Assessment",
       "to": "case:support/support.cmmn#RefundDesk",
       "kind": "memberOf"
+    },
+    {
+      "from": "planItem:support/support.cmmn#RefundDesk.Assessment",
+      "to": "caseFileItem:support/support.cmmn#RefundDesk.ticket",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "create"
+      }
     },
     {
       "from": "planItem:support/support.cmmn#RefundDesk.CloseTicket",
@@ -4355,6 +4391,24 @@
       "from": "planItem:support/support.cmmn#RefundDesk.CloseTicket",
       "to": "case:support/support.cmmn#RefundDesk",
       "kind": "memberOf"
+    },
+    {
+      "from": "planItem:support/support.cmmn#RefundDesk.CloseTicket",
+      "to": "caseFileItem:support/support.cmmn#RefundDesk.decision",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "exit",
+        "transition": "create"
+      }
+    },
+    {
+      "from": "planItem:support/support.cmmn#RefundDesk.CloseTicket",
+      "to": "planItem:support/support.cmmn#RefundDesk.RefundSettled",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "occur"
+      }
     },
     {
       "from": "planItem:support/support.cmmn#RefundDesk.Escalate",
@@ -4370,6 +4424,15 @@
       "from": "planItem:support/support.cmmn#RefundDesk.RefundSettled",
       "to": "case:support/support.cmmn#RefundDesk",
       "kind": "memberOf"
+    },
+    {
+      "from": "planItem:support/support.cmmn#RefundDesk.RefundSettled",
+      "to": "planItem:support/support.cmmn#RefundDesk.AssessRefund",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "complete"
+      }
     },
     {
       "from": "planItem:support/support.cmmn#RefundDesk.ReviewTicket",

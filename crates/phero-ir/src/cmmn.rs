@@ -359,6 +359,21 @@ pub enum PlanItemTransition {
     Occur,
 }
 
+impl PlanItemTransition {
+    /// The wire (and source) spelling: `"complete"`, `"occur"`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PlanItemTransition::Create => "create",
+            PlanItemTransition::Enable => "enable",
+            PlanItemTransition::Start => "start",
+            PlanItemTransition::Complete => "complete",
+            PlanItemTransition::Terminate => "terminate",
+            PlanItemTransition::Fail => "fail",
+            PlanItemTransition::Occur => "occur",
+        }
+    }
+}
+
 /// The case-file transition an [`OnPart::CaseFile`] watches.
 ///
 /// Serializes as a bare camelCase string: `"create"`, `"update"`.
@@ -375,6 +390,19 @@ pub enum CaseFileTransition {
     AddChild,
     /// A child case-file item was removed.
     RemoveChild,
+}
+
+impl CaseFileTransition {
+    /// The wire (and source) spelling: `"create"`, `"addChild"`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CaseFileTransition::Create => "create",
+            CaseFileTransition::Update => "update",
+            CaseFileTransition::Delete => "delete",
+            CaseFileTransition::AddChild => "addChild",
+            CaseFileTransition::RemoveChild => "removeChild",
+        }
+    }
 }
 
 /// The planning mode of a [`PlanItem`]: how the item relates to runtime

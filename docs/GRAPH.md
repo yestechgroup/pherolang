@@ -314,6 +314,7 @@ actor.
 | `triggers` | serviceOperation → transition | `ambiguous` |
 | `throws` | serviceOperation/repositoryOperation → error | — (a prelude `throws` reference emits no edge: the prelude is implicit and has no node) |
 | `assignedTo` | planItem → caseRole | — |
+| `triggeredBy` | planItem → planItem, caseFileItem, event | `criterion` (`entry` / `exit`); `transition` (a dotted on-part's standard event or case-file transition); `ambiguous` — one edge per criterion on-part; a bare on-part resolves as an event of the application by last segment (pherolang#430) |
 | `provides` | decisionService → decision | — |
 | `usesProfile` | deployment → profile | — |
 | `deploys` | deployment → deployApplication | — |

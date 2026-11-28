@@ -42,6 +42,7 @@ case RefundDesk {
         discretionary task ApproveRefund {
             performer: finance;
             entry on AssessRefund.complete;
+            exit on RefundApproved;
         }
         milestone RefundSettled {
             entry on AssessRefund.complete;
