@@ -492,8 +492,8 @@ pub(crate) fn compile_sigil_imports(
         // help, because a resolution error's span is often in another file.
         let message = format!("{} {}", diagnostic.code, diagnostic.message);
         let mapped = match diagnostic.severity {
-            sigil_diag::Severity::Error => Diagnostic::error(message, span),
-            sigil_diag::Severity::Warning => Diagnostic::warning(message, span),
+            phero_diagnostics::Severity::Error => Diagnostic::error(message, span),
+            phero_diagnostics::Severity::Warning => Diagnostic::warning(message, span),
         }
         .with_help(format!("in {} (at {})", diagnostic.file, diagnostic.path));
         if mapped.is_error() {
@@ -624,21 +624,27 @@ fn not_provided(decl: &mox::ImportSchemaDecl) -> Diagnostic {
 /// Parses one pool candidate, mapping sigil's syntax diagnostics (spans are
 /// byte offsets into the rosetta text, like ours).
 pub(crate) fn parse_candidate(mox_path: &str, key: &str, text: &str) -> Candidate {
-    let source = sigil_diag::SourceFile::new(key.to_string(), text.to_string());
-    let (unit, diags) = sigil_syntax::parse(&source);
+    let (unit, diags) = phero_rune_resolve::syntax::parse(text);
     let diagnostics: Vec<(String, Diagnostic)> = diags
-        .iter()
+        .into_iter()
         .map(|diagnostic| {
-            let span = Span::from(diagnostic.span.start..diagnostic.span.end);
-            let message = format!("{} {}", diagnostic.code, diagnostic.message);
+            let message = format!(
+                "{} {}",
+                diagnostic.code.unwrap_or_default(),
+                diagnostic.message
+            );
             let mapped = match diagnostic.severity {
-                sigil_diag::Severity::Error => Diagnostic::error(message, Some(span)),
-                sigil_diag::Severity::Warning => Diagnostic::warning(message, Some(span)),
+                phero_diagnostics::Severity::Error => Diagnostic::error(message, diagnostic.span),
+                phero_diagnostics::Severity::Warning => {
+                    Diagnostic::warning(message, diagnostic.span)
+                }
             };
             (key.to_string(), mapped)
         })
         .collect();
-    let file = unit.as_ref().map(|unit| sigil_syntax::lower(key, unit));
+    let file = unit
+        .as_ref()
+        .map(|unit| phero_rune_resolve::syntax::lower(key, unit));
     Candidate {
         mox_path: mox_path.to_string(),
         key: key.to_string(),
@@ -1126,12 +1132,7 @@ impl<'a> Lowerer<'a> {
     /// trailing blank line and the artifact does not carry it. Interior
     /// indentation and whitespace are never reformatted, and the IR never
     /// parses the text (wire contract rule 15).
-    fn with_rosetta_body(
-        &self,
-        file: &ModelFile,
-        span: sigil_diag::Span,
-        operation: &mut ir::Operation,
-    ) {
+    fn with_rosetta_body(&self, file: &ModelFile, span: Span, operation: &mut ir::Operation) {
         if let Some(text) = self.texts.get(file.name.as_str()) {
             operation.bodies.insert(
                 "rosetta".to_string(),

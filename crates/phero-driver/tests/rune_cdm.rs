@@ -17,6 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use phero_rune_resolve::syntax::{self, SyntaxDiagnostic};
 use phero_rune_resolve::{resolve, ElementKind};
 
 /// The pinned CDM revision (see `scripts/rune/fetch-cdm.sh`); the snapshot must
@@ -55,7 +56,7 @@ fn load_files(
     paths: &[PathBuf],
 ) -> (
     Vec<phero_rune_model::ModelFile>,
-    Vec<sigil_syntax::Diagnostic>,
+    Vec<(String, SyntaxDiagnostic)>,
 ) {
     let mut models = Vec::new();
     let mut diagnostics = Vec::new();
@@ -63,11 +64,11 @@ fn load_files(
         let Ok(text) = std::fs::read_to_string(path) else {
             continue;
         };
-        let source = sigil_syntax::SourceFile::new(path_to_uri(path), text);
-        let (unit, diags) = sigil_syntax::parse(&source);
-        diagnostics.extend(diags);
+        let uri = path_to_uri(path);
+        let (unit, diags) = syntax::parse(&text);
+        diagnostics.extend(diags.into_iter().map(|d| (uri.clone(), d)));
         if let Some(unit) = unit {
-            models.push(sigil_syntax::lower(&source.name, &unit));
+            models.push(syntax::lower(&uri, &unit));
         }
     }
     (models, diagnostics)
@@ -137,8 +138,8 @@ fn analyse(corpus: &Path) -> serde_json::Value {
         } else {
             syntax_diagnostics
                 .iter()
-                .find(|d| d.file == uri)
-                .map(|d| d.code.to_string())
+                .find(|(file, _)| *file == uri)
+                .map(|(_, d)| d.code.unwrap_or_default().to_string())
                 .unwrap_or_else(|| "no-model".to_string())
         };
         parse_per_file.insert(name, status);
@@ -148,7 +149,11 @@ fn analyse(corpus: &Path) -> serde_json::Value {
         .filter(|s| s.as_str() == "ok")
         .count();
     let failed = parse_per_file.len() - ok;
-    let syntax_by_code = counts_by_code(syntax_diagnostics.iter().map(|d| d.code.to_string()));
+    let syntax_by_code = counts_by_code(
+        syntax_diagnostics
+            .iter()
+            .map(|(_, d)| d.code.unwrap_or_default().to_string()),
+    );
 
     let resolution = resolve(models);
     let mut resolution_per_file: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();

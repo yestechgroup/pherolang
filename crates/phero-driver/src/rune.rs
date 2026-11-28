@@ -175,8 +175,8 @@ pub fn compile_rune(
         let span = diagnostic.span.map(|span| Span::from(span.start..span.end));
         let message = format!("{} {}", diagnostic.code, diagnostic.message);
         let mapped = match diagnostic.severity {
-            sigil_diag::Severity::Error => Diagnostic::error(message, span),
-            sigil_diag::Severity::Warning => Diagnostic::warning(message, span),
+            phero_diagnostics::Severity::Error => Diagnostic::error(message, span),
+            phero_diagnostics::Severity::Warning => Diagnostic::warning(message, span),
         }
         .with_help(format!("at {}", diagnostic.path));
         diagnostics.push((diagnostic.file.clone(), mapped));

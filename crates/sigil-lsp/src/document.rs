@@ -54,7 +54,7 @@ impl Document {
     }
 
     /// LSP range for a byte span in this document.
-    pub fn range(&self, span: sigil_diag::Span, enc: PositionEncoding) -> Range {
+    pub fn range(&self, span: phero_syntax::Span, enc: PositionEncoding) -> Range {
         Range {
             start: self.line_index.position(&self.text, span.start, enc),
             end: self.line_index.position(&self.text, span.end, enc),

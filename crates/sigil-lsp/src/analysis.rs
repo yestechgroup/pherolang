@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use lsp_types::DiagnosticSeverity;
-use sigil_diag::SourceFile;
+use phero_diagnostics::Severity;
+use phero_rune_resolve::syntax::{self, SyntaxDiagnostic};
 
 use crate::document::Document;
 use crate::position::PositionEncoding;
@@ -13,9 +14,9 @@ use crate::position::PositionEncoding;
 /// invalidate resolution results in any other.
 pub struct Analysis {
     pub resolution: phero_rune_resolve::Resolution,
-    /// Syntax diagnostics per file (keyed by URI, i.e. the `SourceFile`
-    /// name used for parsing).
-    pub syntax: BTreeMap<String, Vec<sigil_diag::Diagnostic>>,
+    /// Syntax diagnostics per file (keyed by URI, the name used for
+    /// lowering).
+    pub syntax: BTreeMap<String, Vec<SyntaxDiagnostic>>,
     /// The built-in library's source text, keyed by `builtin:<file name>`,
     /// so hover/definition can map spans inside `com.rosetta.model` files.
     pub builtin_docs: BTreeMap<String, Document>,
@@ -31,19 +32,18 @@ impl Analysis {
     }
 
     pub fn compute(docs: &BTreeMap<String, Document>) -> Self {
-        let mut syntax = BTreeMap::new();
+        let mut syntax_diagnostics = BTreeMap::new();
         let mut models = Vec::new();
         for (uri, doc) in docs {
-            let source = SourceFile::new(uri.clone(), doc.text.clone());
-            let (unit, diags) = sigil_syntax::parse(&source);
-            syntax.insert(uri.clone(), diags);
+            let (unit, diags) = syntax::parse(&doc.text);
+            syntax_diagnostics.insert(uri.clone(), diags);
             if let Some(unit) = unit {
-                models.push(sigil_syntax::lower(uri, &unit));
+                models.push(syntax::lower(uri, &unit));
             }
         }
         Analysis {
             resolution: phero_rune_resolve::resolve(models),
-            syntax,
+            syntax: syntax_diagnostics,
             builtin_docs: builtin_documents(),
         }
     }
@@ -83,14 +83,16 @@ impl Analysis {
 }
 
 fn to_lsp(
-    d: &sigil_diag::Diagnostic,
+    d: &SyntaxDiagnostic,
     doc: &Document,
     encoding: PositionEncoding,
 ) -> lsp_types::Diagnostic {
     lsp_types::Diagnostic {
-        range: doc.range(d.span, encoding),
+        range: doc.range(d.span.unwrap_or_default(), encoding),
         severity: Some(severity(d.severity)),
-        code: Some(lsp_types::NumberOrString::String(d.code.to_string())),
+        code: d
+            .code
+            .map(|code| lsp_types::NumberOrString::String(code.to_string())),
         code_description: None,
         source: Some("sigil".to_string()),
         message: d.message.clone(),
@@ -100,10 +102,10 @@ fn to_lsp(
     }
 }
 
-fn severity(s: sigil_diag::Severity) -> DiagnosticSeverity {
+fn severity(s: Severity) -> DiagnosticSeverity {
     match s {
-        sigil_diag::Severity::Error => DiagnosticSeverity::ERROR,
-        sigil_diag::Severity::Warning => DiagnosticSeverity::WARNING,
+        Severity::Error => DiagnosticSeverity::ERROR,
+        Severity::Warning => DiagnosticSeverity::WARNING,
     }
 }
 

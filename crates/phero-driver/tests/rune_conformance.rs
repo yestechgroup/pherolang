@@ -6,8 +6,8 @@
 use std::path::{Path, PathBuf};
 
 use phero_rune_model::ModelFile;
+use phero_rune_resolve::syntax::{self, SyntaxDiagnostic};
 use phero_rune_resolve::{canonical_json, resolve};
-use sigil_diag::{Diagnostic, SourceFile};
 
 fn conformance_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -25,26 +25,21 @@ fn run_case(dir: &Path) -> Result<serde_json::Value, String> {
     paths.sort();
 
     let mut units = Vec::new();
-    let mut sources: Vec<SourceFile> = Vec::new();
-    let mut syntax_diagnostics: Vec<Diagnostic> = Vec::new();
+    let mut texts: Vec<(String, String)> = Vec::new();
+    let mut syntax_diagnostics: Vec<SyntaxDiagnostic> = Vec::new();
     for path in paths {
         let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
         let name = path.file_name().unwrap().to_string_lossy().to_string();
-        let file = SourceFile::new(name, text);
-        let (unit, diags) = sigil_syntax::parse(&file);
+        let (unit, diags) = syntax::parse(&text);
         syntax_diagnostics.extend(diags);
         if let Some(unit) = unit {
-            units.push(sigil_syntax::lower(&file.name, &unit));
+            units.push(syntax::lower(&name, &unit));
         }
-        sources.push(file);
+        texts.push((name, text));
     }
 
     let models: Vec<ModelFile> = units;
     let resolution = resolve(models);
-    let texts: Vec<(String, String)> = sources
-        .iter()
-        .map(|f| (f.name.clone(), f.text.clone()))
-        .collect();
     let mut value = canonical_json(&resolution, &texts);
     // Syntax diagnostics are rendered separately by the syntax test suite;
     // conformance cases focus on the semantic model.
@@ -54,7 +49,7 @@ fn run_case(dir: &Path) -> Result<serde_json::Value, String> {
             .map(|d| {
                 serde_json::json!({
                     "severity": d.severity.as_str(),
-                    "code": d.code,
+                    "code": d.code.unwrap_or_default(),
                     "message": d.message,
                 })
             })
@@ -159,11 +154,10 @@ fn error_case_expected_spans_point_at_source() {
     )
     .unwrap();
 
-    let source = sigil_diag::SourceFile::new("case.rosetta", text.clone());
     let offset = text
         .find("Unknown")
         .expect("Unknown reference in case.rosetta");
-    let (line, column) = source.line_col(offset);
+    let (line, column) = syntax::line_col(&text, offset);
 
     let diag = expected["diagnostics"]
         .as_array()

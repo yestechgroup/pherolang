@@ -12,17 +12,15 @@ description = "Language server (LSP) for the Rune (.rosetta) DSL"
 crossbeam-channel = "0.5"
 lsp-server = "0.10"
 lsp-types = "0.97"
+phero-diagnostics = { workspace = true }
 phero-syntax = { workspace = true }
 phero-driver = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-sigil-diag = { workspace = true }
-sigil-syntax = { workspace = true }
 phero-rune-model = { workspace = true }
 phero-rune-resolve = { workspace = true }
 
 [dev-dependencies]
-phero-diagnostics = { workspace = true }
 criterion = { workspace = true }
 proptest = { workspace = true }
 

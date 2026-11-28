@@ -10,7 +10,7 @@
     "nodes": 324,
     "edges": 506,
     "applications": 9,
-    "crates": 29
+    "crates": 27
   },
   "applications": [
     {
@@ -195,9 +195,7 @@
     "phero-testkit",
     "phero-verify",
     "phero-vocab",
-    "sigil-diag",
-    "sigil-lsp",
-    "sigil-syntax"
+    "sigil-lsp"
   ],
   "surfaces": [
     {

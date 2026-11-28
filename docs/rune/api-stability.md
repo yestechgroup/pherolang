@@ -19,7 +19,7 @@ AST, not the LSP internals.
 | Resolution | `phero_rune_resolve::resolve`, `Resolution`, `ElementId`, `ElementKind` | **stable** (semantics below) |
 | Multi-file ingestion | `phero_driver::workspace_imports::{discover_rosetta_files, rosetta_candidates}` | **stable** (walk rules below) |
 | Expression traversal | `phero_rune_model::expr::{ExprVisitor, walk, ExprFamily, Expr::family}` | **stable** (protocol below) |
-| Parser AST (`sigil_syntax::ast`), lowering internals | — | *not* stable |
+| Parser AST (`phero_syntax::rune::ast`), lowering internals | — | *not* stable |
 | LSP internals, CLI arg parsing, bench data, conformance fixture JSONs | — | *not* stable (fixtures are test artifacts, not API) |
 
 Everything marked **stable** is documented against the current source; the
@@ -32,8 +32,8 @@ The crate docs say it directly (`crates/phero-rune-model/src/lib.rs`): the
 model mirrors the Rune Ecore metamodel (`com.regnosys.rosetta`,
 `...rosetta.simple`) rather than the surface grammar, knows nothing about
 chumsky or the parser, and "this crate is the compatibility boundary for the
-rest of the toolchain". `sigil-syntax` ASTs are *lowered* into these types;
-`phero-rune-resolve` fills in the `resolved` fields. An embedder can build
+rest of the toolchain". `phero_syntax::rune` ASTs are *lowered* into these
+types (by `phero_rune_resolve::syntax::lower`); `phero-rune-resolve` fills in the `resolved` fields. An embedder can build
 `ModelFile`s itself and call `phero_rune_resolve::resolve` without touching the
 parser at all.
 

@@ -2,14 +2,13 @@
 //! a value of the in-scope `SerializationFormat` enumeration (shadowing
 //! respected, mirroring the transform-ref scope).
 
+use phero_rune_resolve::syntax;
 use phero_rune_resolve::{canonical_json, resolve};
-use sigil_diag::SourceFile;
 
 fn resolved(src: &str) -> serde_json::Value {
-    let source = SourceFile::new("test.rosetta", src.to_string());
-    let (unit, syntax) = sigil_syntax::parse(&source);
-    assert!(syntax.is_empty(), "{syntax:?}");
-    let model = sigil_syntax::lower("test.rosetta", &unit.unwrap());
+    let (unit, errors) = syntax::parse(src);
+    assert!(errors.is_empty(), "{errors:?}");
+    let model = syntax::lower("test.rosetta", &unit.unwrap());
     let resolution = resolve(vec![model]);
     canonical_json(&resolution, &[("test.rosetta".into(), src.to_string())])
 }
@@ -96,9 +95,8 @@ namespace test.format.resolved
 
 schema S XML <"valid">
 "#;
-    let source = SourceFile::new("test.rosetta", src.to_string());
-    let (unit, _) = sigil_syntax::parse(&source);
-    let model = sigil_syntax::lower("test.rosetta", &unit.unwrap());
+    let (unit, _) = syntax::parse(src);
+    let model = syntax::lower("test.rosetta", &unit.unwrap());
     let resolution = resolve(vec![model]);
     let schema = resolution
         .files

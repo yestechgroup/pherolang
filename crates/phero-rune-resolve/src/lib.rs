@@ -24,9 +24,13 @@
 //! cross-file invalidation keyed on the whole pool, which is what the
 //! RN15 graph snapshot provides. Revisit when RN15 serves `.rosetta`.
 
+mod lower;
+pub mod syntax;
+
+use phero_diagnostics::Severity;
+use phero_parser::Span;
 use phero_rune_model::{ModelFile, SemanticElement, TypeRef};
 use serde::Serialize;
-use sigil_diag::{Severity, Span};
 
 /// The namespace of Rune's built-in library, implicitly wildcard-imported
 /// into every model.
@@ -240,13 +244,12 @@ pub fn builtin_files() -> Vec<ModelFile> {
         ("basictypes.rosetta", BUILTIN_BASIC_TYPES),
         ("annotations.rosetta", BUILTIN_ANNOTATIONS),
     ] {
-        let source = sigil_diag::SourceFile::new(name, text);
-        let (unit, diags) = sigil_syntax::parse(&source);
+        let (unit, diags) = syntax::parse(text);
         if !diags.is_empty() || unit.is_none() {
             // Builtins must parse; failure is a programming error.
             panic!("builtin model {name} failed to parse: {diags:?}");
         }
-        files.push(sigil_syntax::lower(name, &unit.unwrap()));
+        files.push(syntax::lower(name, &unit.unwrap()));
     }
     files
 }
@@ -2367,8 +2370,8 @@ pub fn canonical_json(resolution: &Resolution, sources: &[(String, String)]) -> 
         .map(|d| {
             let located = d.span.and_then(|span| {
                 let text = &sources.iter().find(|(n, _)| *n == d.file)?.1;
-                let (start_line, start_column) = sigil_diag::line_col_in(text, span.start);
-                let (end_line, end_column) = sigil_diag::line_col_in(text, span.end);
+                let (start_line, start_column) = syntax::line_col(text, span.start);
+                let (end_line, end_column) = syntax::line_col(text, span.end);
                 Some((start_line, start_column, end_line, end_column))
             });
             json!({
@@ -2396,13 +2399,11 @@ pub fn canonical_json(resolution: &Resolution, sources: &[(String, String)]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sigil_diag::SourceFile;
 
     fn resolution_for(text: &str) -> Resolution {
-        let source = SourceFile::new("test.rosetta", text);
-        let (unit, syntax) = sigil_syntax::parse(&source);
-        assert!(syntax.is_empty(), "{syntax:?}");
-        resolve(vec![sigil_syntax::lower("test.rosetta", &unit.unwrap())])
+        let (unit, errors) = syntax::parse(text);
+        assert!(errors.is_empty(), "{errors:?}");
+        resolve(vec![syntax::lower("test.rosetta", &unit.unwrap())])
     }
 
     fn codes(res: &Resolution) -> Vec<(&'static str, String)> {
@@ -2498,10 +2499,9 @@ type Trade:
     fn unknown_type_diagnostic_points_at_reference() {
         let text = "namespace test\n\ntype Foo:\n    attr Unknown (1..1)\n";
         let offset = text.find("Unknown").unwrap();
-        let source = SourceFile::new("test.rosetta", text);
-        let (unit, syntax) = sigil_syntax::parse(&source);
-        assert!(syntax.is_empty(), "{syntax:?}");
-        let resolution = resolve(vec![sigil_syntax::lower("test.rosetta", &unit.unwrap())]);
+        let (unit, errors) = syntax::parse(text);
+        assert!(errors.is_empty(), "{errors:?}");
+        let resolution = resolve(vec![syntax::lower("test.rosetta", &unit.unwrap())]);
 
         let diag = resolution
             .diagnostics
@@ -2704,19 +2704,18 @@ impl Resolution {
 #[cfg(test)]
 mod lsp_support_tests {
     use super::*;
-    use sigil_diag::SourceFile;
 
     fn resolution() -> Resolution {
-        let base = SourceFile::new(
+        let base = (
             "base.rosetta",
             "namespace test\n\ntype Party:\n    name string (1..1)\n",
         );
-        let main = SourceFile::new("main.rosetta", "namespace test\n\nimport test.Party\n\ntype Trade:\n    party Party (1..1)\n    [metadata id]\n");
+        let main = ("main.rosetta", "namespace test\n\nimport test.Party\n\ntype Trade:\n    party Party (1..1)\n    [metadata id]\n");
         let mut models = Vec::new();
-        for f in [&base, &main] {
-            let (unit, diags) = sigil_syntax::parse(f);
+        for (name, text) in [base, main] {
+            let (unit, diags) = syntax::parse(text);
             assert!(diags.is_empty(), "{diags:?}");
-            models.push(sigil_syntax::lower(&f.name.clone(), &unit.unwrap()));
+            models.push(syntax::lower(name, &unit.unwrap()));
         }
         resolve(models)
     }

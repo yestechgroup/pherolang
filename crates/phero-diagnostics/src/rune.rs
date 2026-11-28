@@ -1,7 +1,7 @@
 //! The Rune (`.rosetta`) bands (ADR 0012 D5, issue pherolang#399):
 //!
-//! - `rune.syntax` `E0500`–`E0519`: the Rune parser (`sigil-syntax`, which
-//!   folds into `phero_syntax::rune` in RN9);
+//! - `rune.syntax` `E0500`–`E0519`: the Rune parser (`phero_syntax::rune`,
+//!   reported through `phero_rune_resolve::syntax`);
 //! - `rune.resolve` `E0520`–`E0579`: name resolution and scoping
 //!   (`phero-rune-resolve`);
 //! - `rune.lints` `W0580`–`W0599`: resolution warnings.

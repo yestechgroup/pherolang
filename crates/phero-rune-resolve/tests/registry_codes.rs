@@ -1,12 +1,13 @@
 //! Every diagnostic code the Rune toolchain emits is a `phero_diagnostics`
-//! registry constant (ADR 0012 D5, RN8): no `sigil-*` source may spell a
+//! registry constant (ADR 0012 D5, RN8): no Rune crate source (`phero-rune-*`,
+//! and the staged `sigil-*` crates while they last) may spell a
 //! code as a string literal, so a code can never drift from the registry or
 //! collide with another band again.
 
 use std::path::{Path, PathBuf};
 
 /// Literals the guard tolerates. Empty: the unreachable `W0001` skip went
-/// with the scannerless parser (RN9), so no `sigil-*` source spells a code.
+/// with the scannerless parser (RN9), so no Rune crate source spells a code.
 const ALLOWED: &[(&str, &str)] = &[];
 
 fn crates_dir() -> PathBuf {
@@ -45,13 +46,14 @@ fn code_literals(text: &str) -> Vec<String> {
 }
 
 #[test]
-fn no_sigil_source_spells_a_diagnostic_code_as_a_literal() {
+fn no_rune_source_spells_a_diagnostic_code_as_a_literal() {
     let crates = crates_dir();
     let mut offenders = Vec::new();
     for entry in std::fs::read_dir(&crates).expect("readable crates dir") {
         let krate = entry.expect("dir entry").path();
         let name = krate.file_name().unwrap().to_string_lossy().into_owned();
-        if !name.starts_with("sigil-") || !krate.join("src").is_dir() {
+        let rune_crate = name.starts_with("sigil-") || name.starts_with("phero-rune-");
+        if !rune_crate || !krate.join("src").is_dir() {
             continue;
         }
         let mut files = Vec::new();

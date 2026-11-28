@@ -10,8 +10,8 @@ use std::collections::HashMap;
 use phero_rune_model::{
     Attribute, EnumValue, SemanticElement, TransformAnnotation, TransformRefTarget, TypeRef,
 };
-use sigil_diag::Span;
-use sigil_syntax::ast::{Element, SourceUnit};
+use phero_rune_resolve::syntax::ast::{Element, SourceUnit};
+use phero_syntax::Span;
 
 use crate::document::Document;
 use crate::position::PositionEncoding;
@@ -92,9 +92,8 @@ fn range_of(doc: &Document, span: Span, enc: PositionEncoding) -> lsp_types::Ran
     doc.range(span, enc)
 }
 
-pub(crate) fn parse_unit(uri: &str, text: &str) -> Option<SourceUnit> {
-    let source = sigil_diag::SourceFile::new(uri, text.to_string());
-    sigil_syntax::parse(&source).0
+pub(crate) fn parse_unit(_uri: &str, text: &str) -> Option<SourceUnit> {
+    phero_rune_resolve::syntax::parse(text).0
 }
 
 // ---- model traversal -------------------------------------------------------
@@ -794,7 +793,7 @@ fn element_symbol(
 }
 
 fn attribute_symbol(
-    attr: &sigil_syntax::ast::AttributeDef,
+    attr: &phero_rune_resolve::syntax::ast::AttributeDef,
     doc: &Document,
     text: &str,
     enc: PositionEncoding,

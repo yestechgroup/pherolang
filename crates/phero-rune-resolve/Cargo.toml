@@ -10,14 +10,17 @@ description = "Name resolution and scoping for the Rune DSL"
 
 [dependencies]
 phero-diagnostics = { workspace = true }
-sigil-diag = { workspace = true }
-sigil-syntax = { workspace = true }
+phero-parser = { workspace = true }
+phero-syntax = { workspace = true }
 phero-rune-model = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }
+# The model's round-trip property test (`tests/roundtrip.rs`) lives here, the
+# one crate that has both the model and the parser.
+proptest = { workspace = true }
 
 # The parse -> lower -> resolve -> canonical JSON pipeline; never in the gate.
 [[bench]]

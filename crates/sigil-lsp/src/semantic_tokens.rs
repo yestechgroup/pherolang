@@ -56,7 +56,7 @@ use phero_rune_model::{
     AnnotationRef, Attribute, ModelFile, SemanticElement, TransformRefTarget, TypeRef,
 };
 use phero_rune_resolve::{ElementId, ElementKind, Resolution};
-use sigil_diag::Span;
+use phero_syntax::Span;
 
 use crate::features;
 use crate::position::{LineIndex, PositionEncoding};

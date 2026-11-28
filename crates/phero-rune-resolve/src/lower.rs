@@ -1,14 +1,15 @@
 //! Lowering: convert the parser AST into the parser-independent semantic
-//! model in `phero-rune-model`.
+//! model in `phero-rune-model`. It lives here, not in the model crate, so
+//! the model stays parser-free (it is the compatibility boundary).
 
-use crate::ast::{
+use phero_rune_model as m;
+use phero_syntax::rune::ast::{
     AnnotationDecl as AstAnnotation, AttributeDef, DataDef, DocReference as AstDocReference,
     Element, EnumDef, QualifiableType as AstQualifiableType, TypeAliasDef, TypeCall,
     TypeCallArgumentValue,
 };
-use phero_rune_model as m;
 /// Lower one parsed file into a `ModelFile`.
-pub fn lower(file_name: &str, unit: &crate::ast::SourceUnit) -> m::ModelFile {
+pub fn lower(file_name: &str, unit: &phero_syntax::rune::ast::SourceUnit) -> m::ModelFile {
     m::ModelFile {
         name: file_name.to_string(),
         namespace: unit.namespace.name.0.clone(),
@@ -102,9 +103,11 @@ fn lower_element(element: &Element) -> Option<m::SemanticElement> {
                 .iter()
                 .map(|t| m::TransformAnnotation {
                     kind: match t.kind {
-                        crate::ast::TransformKind::Ingest => m::TransformKind::Ingest,
-                        crate::ast::TransformKind::Enrich => m::TransformKind::Enrich,
-                        crate::ast::TransformKind::Projection => m::TransformKind::Projection,
+                        phero_syntax::rune::ast::TransformKind::Ingest => m::TransformKind::Ingest,
+                        phero_syntax::rune::ast::TransformKind::Enrich => m::TransformKind::Enrich,
+                        phero_syntax::rune::ast::TransformKind::Projection => {
+                            m::TransformKind::Projection
+                        }
                     },
                     reference: t.reference.as_ref().map(|r| r.name.0.clone()),
                     reference_span: t.reference.as_ref().map(|r| r.span).unwrap_or_default(),
@@ -165,9 +168,9 @@ fn lower_element(element: &Element) -> Option<m::SemanticElement> {
                     .collect(),
             },
             timing: match r.timing {
-                crate::ast::ReportTiming::RealTime => m::ReportTiming::RealTime,
-                crate::ast::ReportTiming::T(n) => m::ReportTiming::T(n),
-                crate::ast::ReportTiming::Asatp => m::ReportTiming::Asatp,
+                phero_syntax::rune::ast::ReportTiming::RealTime => m::ReportTiming::RealTime,
+                phero_syntax::rune::ast::ReportTiming::T(n) => m::ReportTiming::T(n),
+                phero_syntax::rune::ast::ReportTiming::Asatp => m::ReportTiming::Asatp,
             },
             input_type: lower_type_call(&r.input_type),
             eligibility_rules: r
@@ -245,7 +248,7 @@ fn lower_element(element: &Element) -> Option<m::SemanticElement> {
     })
 }
 
-fn lower_named_ref(name: String, span: sigil_diag::Span) -> m::NamedRef {
+fn lower_named_ref(name: String, span: phero_parser::Span) -> m::NamedRef {
     m::NamedRef {
         name,
         resolved: None,
@@ -253,7 +256,7 @@ fn lower_named_ref(name: String, span: sigil_diag::Span) -> m::NamedRef {
     }
 }
 
-fn lower_rule_refs(rules: &[crate::ast::RuleReference]) -> Vec<m::RuleReference> {
+fn lower_rule_refs(rules: &[phero_syntax::rune::ast::RuleReference]) -> Vec<m::RuleReference> {
     rules
         .iter()
         .map(|r| m::RuleReference {
@@ -264,7 +267,7 @@ fn lower_rule_refs(rules: &[crate::ast::RuleReference]) -> Vec<m::RuleReference>
         .collect()
 }
 
-fn lower_operation(o: &crate::ast::OperationDef) -> m::Operation {
+fn lower_operation(o: &phero_syntax::rune::ast::OperationDef) -> m::Operation {
     m::Operation {
         definition: o.definition.clone(),
         add: o.add,
@@ -356,8 +359,10 @@ fn lower_attribute(a: &AttributeDef) -> m::Attribute {
         cardinality: m::Cardinality {
             min: a.cardinality.min,
             max: match a.cardinality.max {
-                crate::ast::CardinalityMax::Finite(max) => m::CardinalityMax::Finite(max),
-                crate::ast::CardinalityMax::Unbounded => m::CardinalityMax::Unbounded,
+                phero_syntax::rune::ast::CardinalityMax::Finite(max) => {
+                    m::CardinalityMax::Finite(max)
+                }
+                phero_syntax::rune::ast::CardinalityMax::Unbounded => m::CardinalityMax::Unbounded,
             },
         },
         definition: a.definition.clone(),
@@ -375,7 +380,7 @@ fn lower_attribute(a: &AttributeDef) -> m::Attribute {
     }
 }
 
-fn lower_parameter(p: &crate::ast::TypeParameter) -> m::TypeParameter {
+fn lower_parameter(p: &phero_syntax::rune::ast::TypeParameter) -> m::TypeParameter {
     m::TypeParameter {
         name: p.name.clone(),
         type_ref: lower_type_call(&p.type_call),
@@ -405,7 +410,7 @@ fn lower_type_call(tc: &TypeCall) -> m::TypeRef {
     }
 }
 
-fn lower_annotations(annos: &[crate::ast::AnnotationRef]) -> Vec<m::AnnotationRef> {
+fn lower_annotations(annos: &[phero_syntax::rune::ast::AnnotationRef]) -> Vec<m::AnnotationRef> {
     annos
         .iter()
         .map(|a| m::AnnotationRef {
@@ -417,11 +422,15 @@ fn lower_annotations(annos: &[crate::ast::AnnotationRef]) -> Vec<m::AnnotationRe
                 .map(|q| m::AnnotationQualifier {
                     name: q.name.clone(),
                     qualifier_value: match &q.value {
-                        crate::ast::QualifierValue::Str(s) => m::QualifierValue::Str(s.clone()),
-                        crate::ast::QualifierValue::Path(p) => m::QualifierValue::Path {
-                            data: p.data.0.clone(),
-                            attributes: p.attributes.clone(),
-                        },
+                        phero_syntax::rune::ast::QualifierValue::Str(s) => {
+                            m::QualifierValue::Str(s.clone())
+                        }
+                        phero_syntax::rune::ast::QualifierValue::Path(p) => {
+                            m::QualifierValue::Path {
+                                data: p.data.0.clone(),
+                                attributes: p.attributes.clone(),
+                            }
+                        }
                     },
                 })
                 .collect(),
@@ -453,7 +462,7 @@ fn lower_docs(docs: &[AstDocReference]) -> Vec<m::DocReference> {
         .collect()
 }
 
-fn lower_path(path: &crate::ast::AnnotationPath) -> Vec<String> {
+fn lower_path(path: &phero_syntax::rune::ast::AnnotationPath) -> Vec<String> {
     let mut steps = Vec::new();
     if path.starts_with_item {
         steps.push("item".to_string());
@@ -471,12 +480,12 @@ fn lower_path(path: &crate::ast::AnnotationPath) -> Vec<String> {
 // ---- expressions -----------------------------------------------------------
 
 /// Lower a parsed expression into the parser-independent IR.
-pub fn lower_expression(e: &crate::ast::SpannedExpr) -> m::expr::Expr {
-    use crate::ast::{
+pub fn lower_expression(e: &phero_syntax::rune::ast::SpannedExpr) -> m::expr::Expr {
+    use m::expr as x;
+    use phero_syntax::rune::ast::{
         AstArithOp, AstCmpOp, AstEqOp, AstExistsMod, AstFunctionalOp, AstLogicOp, AstNecessity,
         ExprKind,
     };
-    use m::expr as x;
 
     match &e.kind {
         ExprKind::Boolean(value) => x::Expr::BooleanLiteral { value: *value },
@@ -700,10 +709,10 @@ pub fn lower_expression(e: &crate::ast::SpannedExpr) -> m::expr::Expr {
                 .iter()
                 .map(|case| x::SwitchCase {
                     guard: case.guard.as_ref().map(|guard| match guard {
-                        crate::ast::AstSwitchGuard::Literal(expr) => {
+                        phero_syntax::rune::ast::AstSwitchGuard::Literal(expr) => {
                             x::SwitchGuard::Literal(Box::new(lower_expression(expr)))
                         }
-                        crate::ast::AstSwitchGuard::Reference(name) => {
+                        phero_syntax::rune::ast::AstSwitchGuard::Reference(name) => {
                             x::SwitchGuard::Reference(name.0.clone())
                         }
                     }),
@@ -763,15 +772,17 @@ pub fn lower_expression(e: &crate::ast::SpannedExpr) -> m::expr::Expr {
     }
 }
 
-fn lower_card_mod(mod_: Option<crate::ast::AstCardinalityMod>) -> m::expr::CardinalityModifier {
+fn lower_card_mod(
+    mod_: Option<phero_syntax::rune::ast::AstCardinalityMod>,
+) -> m::expr::CardinalityModifier {
     match mod_ {
         None => m::expr::CardinalityModifier::None,
-        Some(crate::ast::AstCardinalityMod::Any) => m::expr::CardinalityModifier::Any,
-        Some(crate::ast::AstCardinalityMod::All) => m::expr::CardinalityModifier::All,
+        Some(phero_syntax::rune::ast::AstCardinalityMod::Any) => m::expr::CardinalityModifier::Any,
+        Some(phero_syntax::rune::ast::AstCardinalityMod::All) => m::expr::CardinalityModifier::All,
     }
 }
 
-fn lower_condition(c: &crate::ast::ConditionDef) -> m::Condition {
+fn lower_condition(c: &phero_syntax::rune::ast::ConditionDef) -> m::Condition {
     m::Condition {
         name: c.name.clone(),
         definition: c.definition.clone(),
@@ -784,9 +795,7 @@ fn lower_condition(c: &crate::ast::ConditionDef) -> m::Condition {
 
 #[cfg(test)]
 mod tests {
-    use sigil_diag::SourceFile;
-
-    use crate::parse;
+    use crate::syntax::parse;
 
     #[test]
     fn doc_reference_for_path_is_lowered() {
@@ -797,8 +806,7 @@ mod tests {
                    type Product:\n\
                    \tproductId string (1..1)\n\
                    \t\t[docReference for item->>productId CFTC Part45 S1 \"S1\" rationale \"why\" provision \"p\" reportedField]\n";
-        let file = SourceFile::new("t.rosetta", src);
-        let (unit, diags) = parse(&file);
+        let (unit, diags) = parse(src);
         assert!(diags.is_empty(), "{diags:?}");
         let model = super::lower("t.rosetta", unit.as_ref().unwrap());
         let doc = match model

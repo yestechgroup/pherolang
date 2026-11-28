@@ -8,7 +8,7 @@
 //! the EBNF below is the condensed, normative form of what this parser
 //! accepts. Resolution and the semantic model live in `phero-rune-resolve` and
 //! `phero-rune-model`; lowering this AST into that model is
-//! `sigil_syntax::lower`.
+//! `phero_rune_resolve::syntax::lower`.
 //!
 //! Rune has its own token enum ([`lexer::RuneToken`]) rather than rows in the
 //! shared `.mox`-family token table, for the reasons ADR 0013 records. It
@@ -128,7 +128,7 @@
 //! - **Partial units.** [`RuneParseResult::ast`] is the unit of every element
 //!   that parsed. It is `None` only when the header fails or the nesting
 //!   budget is exceeded. Callers that must not lower a broken file (the
-//!   `sigil_syntax::parse` shim) drop the unit whenever there are errors.
+//!   all-or-nothing `phero_rune_resolve::syntax::parse`) drop the unit whenever there are errors.
 //! - **Nesting budget.** Input nested more than [`MAX_NESTING_DEPTH`] (256)
 //!   brackets deep is refused before parsing, with one error and no unit.
 

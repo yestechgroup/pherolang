@@ -14,9 +14,15 @@ use std::hint::black_box;
 use std::path::PathBuf;
 
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
+use phero_diagnostics::Severity;
 use phero_rune_model::ModelFile;
-use sigil_diag::{Severity, SourceFile};
-use sigil_syntax::ast::SourceUnit;
+use phero_rune_resolve::syntax::{self, ast::SourceUnit};
+
+/// One bench fixture: its name and text.
+struct SourceFile {
+    name: String,
+    text: String,
+}
 
 fn data(rel: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -31,7 +37,10 @@ fn read_files(rels: &[&str]) -> Vec<SourceFile> {
             let path = data(rel);
             let text = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("cannot read {path:?}: {e}"));
-            SourceFile::new(*rel, text)
+            SourceFile {
+                name: (*rel).to_string(),
+                text,
+            }
         })
         .collect()
 }
@@ -39,7 +48,7 @@ fn read_files(rels: &[&str]) -> Vec<SourceFile> {
 fn clean_units(files: &[SourceFile]) -> Vec<(String, SourceUnit)> {
     let mut units = Vec::new();
     for file in files {
-        let (unit, diags) = sigil_syntax::parse(file);
+        let (unit, diags) = syntax::parse(&file.text);
         assert!(
             diags.iter().all(|d| d.severity != Severity::Error),
             "bench fixture {} must parse without errors: {diags:?}",
@@ -60,7 +69,7 @@ fn clean_units(files: &[SourceFile]) -> Vec<(String, SourceUnit)> {
 fn clean_models(units: &[(String, SourceUnit)], clean_resolve: bool) -> Vec<ModelFile> {
     let models: Vec<ModelFile> = units
         .iter()
-        .map(|(name, unit)| sigil_syntax::lower(name, unit))
+        .map(|(name, unit)| syntax::lower(name, unit))
         .collect();
     if clean_resolve {
         let resolution = phero_rune_resolve::resolve(models.clone());
@@ -87,7 +96,7 @@ fn bench_stage(c: &mut Criterion, group: &str, rels: &[&str], clean_resolve: boo
         b.iter(|| {
             let units: Vec<_> = black_box(&files)
                 .iter()
-                .filter_map(|f| sigil_syntax::parse(f).0)
+                .filter_map(|f| syntax::parse(&f.text).0)
                 .collect();
             black_box(units)
         })
@@ -98,7 +107,7 @@ fn bench_stage(c: &mut Criterion, group: &str, rels: &[&str], clean_resolve: boo
             |units| {
                 let models: Vec<_> = units
                     .iter()
-                    .map(|(name, unit)| sigil_syntax::lower(name, unit))
+                    .map(|(name, unit)| syntax::lower(name, unit))
                     .collect();
                 black_box(models)
             },
@@ -117,8 +126,8 @@ fn bench_stage(c: &mut Criterion, group: &str, rels: &[&str], clean_resolve: boo
             let models: Vec<ModelFile> = black_box(&files)
                 .iter()
                 .filter_map(|f| {
-                    let (unit, _) = sigil_syntax::parse(f);
-                    unit.map(|u| sigil_syntax::lower(&f.name, &u))
+                    let (unit, _) = syntax::parse(&f.text);
+                    unit.map(|u| syntax::lower(&f.name, &u))
                 })
                 .collect();
             let resolution = phero_rune_resolve::resolve(models);

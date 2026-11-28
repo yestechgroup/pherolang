@@ -15,7 +15,7 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `driver.domain` | E0300–E0349 | phero-driver .mox domain-surface checks | error | E0302 |
 | `driver.ddd` | E0350–E0449 | phero-driver `.ddd` lifecycle checks | error | E0417 |
 | `driver.intent` | E0450–E0499 | phero-driver `.intent` surface checks | error | E0455 |
-| `rune.syntax` | E0500–E0519 | the Rune (`.rosetta`) parser (`sigil-syntax`) | error | E0501 |
+| `rune.syntax` | E0500–E0519 | the Rune (`.rosetta`) parser (`phero_syntax::rune`) | error | E0501 |
 | `rune.resolve` | E0520–E0579 | Rune name resolution (`phero-rune-resolve`) | error | E0527 |
 | `rune.lints` | W0580–W0599 | Rune resolution warnings (`phero-rune-resolve`) | warning | W0581 |
 | `driver.cmmn` | E0600–E0649 | phero-driver `.cmmn` case-management checks | error | E0623 |

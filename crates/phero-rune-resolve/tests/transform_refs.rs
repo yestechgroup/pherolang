@@ -2,14 +2,13 @@
 //! resolve to a `Schema` element or a `SerializationFormat` enum literal
 //! (`SchemaOrFormat` scope, Rosetta.xtext:185); `[enrich]` has no reference.
 
+use phero_rune_resolve::syntax;
 use phero_rune_resolve::{canonical_json, resolve};
-use sigil_diag::SourceFile;
 
 fn resolved_json(src: &str) -> serde_json::Value {
-    let source = SourceFile::new("test.rosetta", src.to_string());
-    let (unit, syntax) = sigil_syntax::parse(&source);
-    assert!(syntax.is_empty(), "{syntax:?}");
-    let model = sigil_syntax::lower("test.rosetta", &unit.unwrap());
+    let (unit, errors) = syntax::parse(src);
+    assert!(errors.is_empty(), "{errors:?}");
+    let model = syntax::lower("test.rosetta", &unit.unwrap());
     let resolution = resolve(vec![model]);
     canonical_json(&resolution, &[("test.rosetta".into(), src.to_string())])
 }
