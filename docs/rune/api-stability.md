@@ -158,12 +158,13 @@ pub fn resolve(user_files: Vec<ModelFile>) -> Resolution
 ## 3. Multi-file ingestion: `phero_driver::workspace_imports`
 
 Since RN11 there is one `.rosetta` discovery walk, shared by the `pherolang`
-CLI (`import sigil` candidates, `verify`'s source closure), `phero-lsp`, the
-staged `sigil-lsp` workspace scan and the CDM harness. It lives in the
+CLI (`import sigil` candidates, `verify`'s source closure), `phero-lsp`
+(`.rosetta` pools, RN15) and the CDM harness. It lives in the
 driver's host-side filesystem bridge, `crates/phero-driver/src/workspace_imports.rs`.
 The former `sigil_syntax::project` module is gone: `load_user_files` was used
 only by the CDM harness, which now parses its discovered files itself, and the
-unencoded `path_to_uri` moved to `sigil_lsp::world`, its one owner.
+unencoded `path_to_uri` went with `sigil-lsp` (RN15): `phero-lsp` builds
+percent-encoded URIs with `Uri::from_file_path`.
 
 `discover_rosetta_files(roots: &[PathBuf]) -> Vec<PathBuf>`:
 

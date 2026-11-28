@@ -275,15 +275,18 @@ capabilities:
   **rename** (bidirectionally consistent: renaming a feature rewrites the
   opposite mentions on the other side)
 
-Example client config (VS Code `settings.json`):
+One server, `pherolang lsp`, serves every surface, `.rosetta` included. For
+VS Code, the extension in [`editors/vscode`](editors/vscode/README.md) starts
+it; its settings (`settings.json`):
 
 ```json
 {
-  "mox.server.path": "/path/to/pherolang",
-  "mox.server.args": ["lsp"],
-  "mox.server.languages": ["mox"]
+  "pherolang.server.path": "/path/to/pherolang",
+  "pherolang.server.args": ["lsp"]
 }
 ```
+
+Other editors: [docs/EDITORS.md](docs/EDITORS.md).
 
 ## Vocabularies
 

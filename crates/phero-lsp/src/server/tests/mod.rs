@@ -22,5 +22,6 @@ mod machine_refs;
 mod references;
 mod rename;
 mod rosetta;
+mod rune;
 mod semantic_tokens;
 mod symbol;

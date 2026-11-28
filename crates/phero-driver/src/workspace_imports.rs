@@ -193,6 +193,86 @@ pub fn rosetta_candidates(named: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The compile pool of one `.rosetta` file: the file itself, then its
+/// [`rosetta_candidates`], each keyed by `path.display()` (the key
+/// `crate::rune::compile_rune` names files by). The host supplies the text
+/// through `read`, so an editor's unsaved buffer wins over the disk; a file
+/// `read` cannot supply is left out.
+pub fn rosetta_pool(named: &Path, read: impl Fn(&Path) -> Option<String>) -> Vec<(String, String)> {
+    std::iter::once(named.to_path_buf())
+        .chain(rosetta_candidates(named))
+        .filter_map(|path| read(&path).map(|text| (path.display().to_string(), text)))
+        .collect()
+}
+
+/// The `.rosetta` files a `.mox` compile's `import sigil` lowering read, as
+/// the graph's import list (RN14): every named file, plus each pool
+/// candidate whose namespace is one of the lowered `packages`. With these
+/// imports the `.mox` and its Rune files are one application, which the
+/// `lowersFrom` edge and application-scoped resolution need.
+///
+/// `sources` are the compiled `.mox` files' `(path, text)` pairs; `read`
+/// supplies a candidate's text (the CLI reads disk, the editor prefers an
+/// open buffer).
+pub fn sigil_graph_imports<'a>(
+    sources: &[(String, String)],
+    packages: impl IntoIterator<Item = &'a str>,
+    read: impl Fn(&Path) -> Option<String>,
+) -> Vec<String> {
+    let packages: std::collections::BTreeSet<&str> = packages.into_iter().collect();
+    let mut imports = std::collections::BTreeSet::new();
+    for (path, text) in sources {
+        let Some(ast) = phero_syntax::parse(text).ast else {
+            continue;
+        };
+        let directory = crate::engine_common::dir_of(Path::new(path));
+        for declaration in &ast.declarations {
+            let phero_syntax::ast::Decl::ImportSchema(import) = declaration else {
+                continue;
+            };
+            if import.kind != phero_syntax::ast::ImportKind::Sigil {
+                continue;
+            }
+            let named = directory.join(&import.path);
+            imports.insert(named.display().to_string());
+            for candidate in rosetta_candidates(&named) {
+                let lowered = read(&candidate).and_then(|text| {
+                    let unit = phero_syntax::rune::parse_rune(&text).ast?;
+                    Some(packages.contains(unit.namespace.name.0.as_str()))
+                });
+                if lowered == Some(true) {
+                    imports.insert(candidate.display().to_string());
+                }
+            }
+        }
+    }
+    imports.into_iter().collect()
+}
+
+/// The graph imports of a compiled `.rosetta` file (RN14): the other user
+/// files of its resolved closure, which are the model's `files[].name`
+/// entries that are pool keys but not the named files. Builtins are never
+/// pool keys, so they never appear.
+pub fn rune_closure_imports(
+    model: &serde_json::Value,
+    pool: &[(String, String)],
+    named: &[String],
+) -> Vec<String> {
+    model["files"]
+        .as_array()
+        .map(|entries| {
+            entries
+                .iter()
+                .filter_map(|entry| entry["name"].as_str())
+                .filter(|name| {
+                    pool.iter().any(|(key, _)| key == name) && !named.iter().any(|own| own == name)
+                })
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Collects the import content for one source whose **driver key** differs
 /// from its disk location — the LSP case: documents key by URI, imports
 /// resolve relative to the file on disk. The bundle is gathered from disk

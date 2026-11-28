@@ -207,7 +207,11 @@ fn compile_domains(files: &[PathBuf], ctx: &mut CompileContext<'_>) -> Compiled 
         return Ok(None);
     };
     let ok = sources.iter().map(|(path, _)| path.clone()).collect();
-    let imports = sigil_graph_imports(&sources, &model);
+    let imports = phero_driver::workspace_imports::sigil_graph_imports(
+        &sources,
+        model.packages.iter().map(|package| package.name.as_str()),
+        |path| std::fs::read_to_string(path).ok(),
+    );
     let artifact = Artifact::Domain(model);
     if let [file] = files {
         ctx.store(file, &artifact);
@@ -225,49 +229,6 @@ fn compile_domains(files: &[PathBuf], ctx: &mut CompileContext<'_>) -> Compiled 
         imports,
         intent_spans: Vec::new(),
     }))
-}
-
-/// The `.rosetta` files a `.mox` compile lowered through `import sigil` (RN14):
-/// each named import, plus every pool candidate whose namespace the model
-/// lowered into a synthetic package. They join the `.mox`'s application in
-/// the graph, so a lowered class can point at its Rune source (`lowersFrom`).
-fn sigil_graph_imports(sources: &[(String, String)], model: &phero_ir::Model) -> Vec<String> {
-    let packages: std::collections::BTreeSet<&str> = model
-        .packages
-        .iter()
-        .map(|package| package.name.as_str())
-        .collect();
-    let mut imports = std::collections::BTreeSet::new();
-    for (path, text) in sources {
-        let Some(ast) = phero_syntax::parse(text).ast else {
-            continue;
-        };
-        let directory = Path::new(path)
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or(Path::new("."))
-            .to_path_buf();
-        for declaration in &ast.declarations {
-            let phero_syntax::ast::Decl::ImportSchema(import) = declaration else {
-                continue;
-            };
-            if import.kind != phero_syntax::ast::ImportKind::Sigil {
-                continue;
-            }
-            let named = directory.join(&import.path);
-            imports.insert(named.display().to_string());
-            for candidate in phero_driver::workspace_imports::rosetta_candidates(&named) {
-                let lowered = std::fs::read_to_string(&candidate).ok().and_then(|text| {
-                    let unit = phero_syntax::rune::parse_rune(&text).ast?;
-                    Some(packages.contains(unit.namespace.name.0.as_str()))
-                });
-                if lowered == Some(true) {
-                    imports.insert(candidate.display().to_string());
-                }
-            }
-        }
-    }
-    imports.into_iter().collect()
 }
 
 /// The `.ifml` pipeline. Warnings (the `ifml.lints` band) render but never
@@ -646,20 +607,7 @@ fn compile_rune_files(files: &[PathBuf], ctx: &mut CompileContext<'_>) -> Compil
     };
     // The other user files of the resolved closure, so Rune files that import
     // each other share an application in the graph (RN14).
-    let imports: Vec<String> = model["files"]
-        .as_array()
-        .map(|entries| {
-            entries
-                .iter()
-                .filter_map(|entry| entry["name"].as_str())
-                .filter(|name| {
-                    rune.pool.iter().any(|(key, _)| key == name)
-                        && !named.iter().any(|own| own == name)
-                })
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
+    let imports = phero_driver::workspace_imports::rune_closure_imports(&model, &rune.pool, &named);
     let artifact = Artifact::Rune(model);
     if let [file] = files {
         ctx.store(file, &artifact);

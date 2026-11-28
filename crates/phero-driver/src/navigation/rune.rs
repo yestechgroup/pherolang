@@ -75,10 +75,30 @@ impl Tokens<'_> {
     /// The span of the last segment of the dotted name that follows the
     /// `namespace` keyword inside `within`.
     fn namespace_name(&self, within: Span) -> Option<Span> {
-        let mut tokens = self
+        let tokens = self
             .inside(within)
             .skip_while(|(token, _)| *token != RuneToken::Ident(("namespace", false)))
             .skip(1);
+        Self::dotted_tail(tokens)
+    }
+
+    /// The span of the last segment of the dotted name a reference node
+    /// starts with: an attribute's type call (`a.b.T(args)` names `T`), a
+    /// super type, or an annotation use (`[metadata scheme]` names
+    /// `metadata`). This is the written name a rename replaces, so type
+    /// arguments, qualifiers and brackets stay untouched.
+    fn reference_name(&self, within: Span) -> Option<Span> {
+        let tokens = self
+            .inside(within)
+            .skip_while(|(token, _)| matches!(token, RuneToken::Punct("[")));
+        Self::dotted_tail(tokens)
+    }
+
+    /// The last identifier of the `Ident (. Ident)*` run at the start of
+    /// `tokens`, without an escape's `^`.
+    fn dotted_tail<'t>(
+        mut tokens: impl Iterator<Item = &'t (RuneToken<'t>, Span)>,
+    ) -> Option<Span> {
         let mut last = None;
         loop {
             match tokens.next() {
@@ -262,14 +282,19 @@ impl Walk<'_> {
         }
     }
 
+    /// Records a reference whose node spans `within`; the reference span is
+    /// the written name's last segment ([`Tokens::reference_name`]). A node
+    /// with no recoverable name records nothing.
     fn reference(
         &mut self,
         target_kinds: &'static [&'static str],
         name: String,
-        span: Span,
+        within: Span,
         context: ReferenceContext,
     ) {
-        self.index.push_reference(target_kinds, name, span, context);
+        if let Some(span) = self.tokens.reference_name(within) {
+            self.index.push_reference(target_kinds, name, span, context);
+        }
     }
 }
 
@@ -351,6 +376,25 @@ mod tests {
         assert!(contexts.contains(&(ReferenceContext::RuneExtends, "Base")));
         assert!(contexts.contains(&(ReferenceContext::RuneAttributeType, "E")));
         assert!(contexts.contains(&(ReferenceContext::RuneAnnotation, "metadata")));
+    }
+
+    #[test]
+    fn reference_spans_cover_the_written_name_only() {
+        let source = "namespace a\n\ntype T:\n    n number(digits: 3) (1..1) [metadata scheme]\n    q a.T (0..1)\n";
+        let index = rune_index(source);
+        let written: Vec<(&str, &str)> = index
+            .references
+            .iter()
+            .map(|reference| {
+                (
+                    reference.name.as_str(),
+                    &source[reference.span.start..reference.span.end],
+                )
+            })
+            .collect();
+        assert!(written.contains(&("number", "number")), "{written:?}");
+        assert!(written.contains(&("metadata", "metadata")), "{written:?}");
+        assert!(written.contains(&("a.T", "T")), "{written:?}");
     }
 
     #[test]

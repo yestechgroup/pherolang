@@ -61,8 +61,8 @@
       "slug": "editors",
       "title": "Editors and the language server",
       "description": "`pherolang lsp` serves a language server over **stdin/stdout** — the standard",
-      "bytes": 4648,
-      "lines": 121
+      "bytes": 5741,
+      "lines": 146
     },
     {
       "path": "docs/EVENTS.md",
@@ -97,8 +97,8 @@
       "slug": "graph",
       "title": "The unified semantic graph",
       "description": "`pherolang graph build` compiles a tree of model files into **one queryable,",
-      "bytes": 66870,
-      "lines": 1052
+      "bytes": 69476,
+      "lines": 1081
     },
     {
       "path": "docs/HIGHLIGHTING.md",

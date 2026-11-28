@@ -12,13 +12,14 @@ use salsa::Setter as _;
 use tower_lsp_server::ls_types::*;
 use tower_lsp_server::{Client, LanguageServer};
 
-use crate::position::PositionMap;
+use crate::position::{PositionEncoding, PositionMap};
 
 mod graph;
 mod ifml;
 mod mox;
 mod pipeline;
 mod rosetta;
+mod rune;
 mod semantic_tokens;
 #[cfg(test)]
 mod tests;
@@ -132,6 +133,9 @@ pub struct PheroBackend {
     /// The `import sigil` content diagnostics published on `.rosetta`
     /// URIs, per owning `.mox` document (pherolang#398).
     rosetta_diagnostics: Mutex<rosetta::RosettaDiagnostics>,
+    /// The position encoding `initialize` negotiated (RN15): UTF-8 when the
+    /// client offers it, UTF-16 otherwise, and UTF-16 before `initialize`.
+    encoding: std::sync::OnceLock<PositionEncoding>,
 }
 
 impl PheroBackend {
@@ -157,7 +161,19 @@ impl PheroBackend {
             compile_count,
             semantic_cache: Mutex::new(HashMap::new()),
             rosetta_diagnostics: Mutex::new(rosetta::RosettaDiagnostics::default()),
+            encoding: std::sync::OnceLock::new(),
         }
+    }
+
+    /// The negotiated position encoding (UTF-16 until `initialize`).
+    pub(super) fn encoding(&self) -> PositionEncoding {
+        self.encoding.get().copied().unwrap_or_default()
+    }
+
+    /// A position map over `text` in the negotiated encoding — the one way
+    /// the server converts positions (RN15).
+    pub(super) fn positions(&self, text: &str) -> PositionMap {
+        PositionMap::with_encoding(text, self.encoding())
     }
 
     /// Drops the cached graph snapshot: the open-document set or one
@@ -167,16 +183,25 @@ impl PheroBackend {
     }
 }
 
-/// The exact capability set pherolang declares.
-fn capabilities() -> ServerCapabilities {
+/// The exact capability set pherolang declares, positions counted in
+/// `encoding`.
+fn capabilities(encoding: PositionEncoding) -> ServerCapabilities {
     ServerCapabilities {
-        text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
+        position_encoding: Some(encoding.kind()),
+        // Ranged edits are applied in order against the text the previous
+        // one left (RN15, sigil-lsp's sync).
+        text_document_sync: Some(TextDocumentSyncCapability::Kind(
+            TextDocumentSyncKind::INCREMENTAL,
+        )),
         completion_provider: Some(CompletionOptions {
-            trigger_characters: Some(vec![".".to_string()]),
+            // `[` and space are `.rosetta`'s (annotation names, attribute
+            // types, RN15); the other surfaces ignore them.
+            trigger_characters: Some(vec![".".to_string(), "[".to_string(), " ".to_string()]),
             ..CompletionOptions::default()
         }),
         hover_provider: Some(HoverProviderCapability::Simple(true)),
         document_symbol_provider: Some(OneOf::Left(true)),
+        workspace_symbol_provider: Some(OneOf::Left(true)),
         code_action_provider: Some(CodeActionProviderCapability::Options(CodeActionOptions {
             code_action_kinds: Some(vec![CodeActionKind::QUICKFIX]),
             ..CodeActionOptions::default()
@@ -200,13 +225,17 @@ fn capabilities() -> ServerCapabilities {
 impl LanguageServer for PheroBackend {
     async fn initialize(
         &self,
-        _params: InitializeParams,
+        params: InitializeParams,
     ) -> tower_lsp_server::jsonrpc::Result<InitializeResult> {
+        // UTF-8 when the client offers it, else the protocol's UTF-16; the
+        // first `initialize` fixes it for the session.
+        let encoding = *self
+            .encoding
+            .get_or_init(|| PositionEncoding::negotiate(&params.capabilities));
         Ok(InitializeResult {
-            capabilities: capabilities(),
-            // Absent = the LSP default UTF-16 offsets — exactly what
-            // `position.rs`'s `PositionMap` computes. The clangd UTF-8
-            // extension stays off.
+            capabilities: capabilities(encoding),
+            // The standard `positionEncoding` capability carries the
+            // choice; the clangd `offsetEncoding` extension stays off.
             offset_encoding: None,
             server_info: None,
         })
@@ -243,15 +272,27 @@ impl LanguageServer for PheroBackend {
 
     async fn did_change(&self, params: DidChangeTextDocumentParams) {
         let uri = params.text_document.uri;
-        let Some(change) = params.content_changes.into_iter().last() else {
+        if params.content_changes.is_empty() {
             return;
-        };
+        }
         {
             let mut documents = self.documents.lock().unwrap();
             let Some(document) = documents.get_mut(&uri) else {
                 return;
             };
-            document.text = change.text;
+            // Changes apply in order, each ranged one against the text the
+            // previous left; a range-less change replaces the whole text.
+            for change in params.content_changes {
+                match change.range {
+                    Some(range) => {
+                        let span = self.positions(&document.text).span_for(range);
+                        document
+                            .text
+                            .replace_range(span.start..span.end, &change.text);
+                    }
+                    None => document.text = change.text,
+                }
+            }
             let version = params.text_document.version;
             document.version = version;
             if let Some(file) = &mut document.file {
@@ -321,7 +362,7 @@ impl LanguageServer for PheroBackend {
         let Some(document) = documents.get(&uri) else {
             return Ok(None);
         };
-        let map = PositionMap::new(&document.text);
+        let map = self.positions(&document.text);
         let end = map.position_for(document.text.len());
         if formatted == document.text {
             return Ok(None);
@@ -373,7 +414,7 @@ impl LanguageServer for PheroBackend {
             surface,
             phero_highlight::HighlightOptions::default(),
         );
-        let tokens = semantic_tokens::encode(&text, &result.spans);
+        let tokens = semantic_tokens::encode(&text, &result.spans, self.encoding());
         self.semantic_cache
             .lock()
             .unwrap()
@@ -481,10 +522,43 @@ impl LanguageServer for PheroBackend {
                 return Ok(Some(hover));
             }
         }
-        let hover = self
-            .graph_snapshot(&uri)
-            .and_then(|snapshot| graph_hover(&snapshot, &uri, position));
+        let snapshot = self.graph_snapshot(&uri);
+        let hover = snapshot
+            .as_ref()
+            .and_then(|snapshot| graph_hover(snapshot, &uri, position));
+        if hover.is_none() && surface_for(&uri) == DocumentSurface::Known(SurfaceKind::Rune) {
+            // A reference into the Rune built-in library has no node, but
+            // still hovers from the resolver (RN15).
+            let builtin = snapshot
+                .as_ref()
+                .and_then(|snapshot| reference_at(snapshot, &uri, position))
+                .and_then(|(written, annotation)| {
+                    let state = self.rune_state(&uri)?;
+                    rune::builtin_hover(
+                        state.compilation.resolution.as_deref()?,
+                        &state.key,
+                        &written,
+                        annotation,
+                    )
+                });
+            return Ok(builtin.map(|value| Hover {
+                contents: HoverContents::Markup(MarkupContent {
+                    kind: MarkupKind::Markdown,
+                    value,
+                }),
+                range: None,
+            }));
+        }
         Ok(hover)
+    }
+
+    async fn symbol(
+        &self,
+        params: WorkspaceSymbolParams,
+    ) -> tower_lsp_server::jsonrpc::Result<Option<WorkspaceSymbolResponse>> {
+        Ok(Some(WorkspaceSymbolResponse::Flat(
+            self.workspace_symbols(&params.query),
+        )))
     }
 
     #[allow(deprecated)] // `DocumentSymbol::deprecated` must be set explicitly
@@ -539,10 +613,28 @@ impl LanguageServer for PheroBackend {
     ) -> tower_lsp_server::jsonrpc::Result<Option<CompletionResponse>> {
         let uri = params.text_document_position.text_document.uri;
         let position = params.text_document_position.position;
+        let surface = surface_for(&uri);
+        if surface == DocumentSurface::Known(SurfaceKind::Rune) {
+            return Ok(self.rune_completion(&uri, position));
+        }
+        // `[` and space trigger `.rosetta` completion only.
+        let rune_trigger = params
+            .context
+            .as_ref()
+            .and_then(|context| context.trigger_character.as_deref())
+            .is_some_and(|trigger| trigger == "[" || trigger == " ");
+        if rune_trigger {
+            return Ok(None);
+        }
         if let Some(response) =
             self.with_ifml(&uri, |snapshot| ifml_completions(snapshot, position))
         {
             return Ok(Some(response));
+        }
+        // The navigation index's completions are `.mox`'s alone; another
+        // surface must not be offered `.mox` keywords.
+        if surface != DocumentSurface::Known(SurfaceKind::Mox) {
+            return Ok(None);
         }
         let items = self.with_navigation(&uri, |map, index| {
             let text = map.text();
@@ -705,7 +797,14 @@ impl LanguageServer for PheroBackend {
                 }
             }
         }
-        if !is_identifier(&params.new_name) {
+        if surface_for(&uri) == DocumentSurface::Known(SurfaceKind::Rune) {
+            // A Rune name has its own shape and keyword list (RN15).
+            if let Err(message) = rune::validate_new_name(&params.new_name) {
+                return Err(tower_lsp_server::jsonrpc::Error::invalid_params(format!(
+                    "cannot rename: {message}"
+                )));
+            }
+        } else if !is_identifier(&params.new_name) {
             return Err(tower_lsp_server::jsonrpc::Error::invalid_params(
                 "invalid identifier",
             ));

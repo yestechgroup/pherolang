@@ -180,7 +180,7 @@ async fn change_file(
 // --- request helpers -------------------------------------------------------
 
 /// The position of `needle`'s `nth` occurrence, advanced `into` characters.
-fn position(text: &str, needle: &str, nth: usize, into: usize) -> Position {
+pub(super) fn position(text: &str, needle: &str, nth: usize, into: usize) -> Position {
     let (line, character) = pos_of(text, needle, nth);
     Position {
         line,
@@ -190,7 +190,14 @@ fn position(text: &str, needle: &str, nth: usize, into: usize) -> Position {
 
 /// The location of the name `len` characters long inside `needle`'s `nth`
 /// occurrence of `text`.
-fn location(text: &str, uri: &Uri, needle: &str, nth: usize, into: usize, len: usize) -> Location {
+pub(super) fn location(
+    text: &str,
+    uri: &Uri,
+    needle: &str,
+    nth: usize,
+    into: usize,
+    len: usize,
+) -> Location {
     let start = position(text, needle, nth, into);
     Location {
         uri: uri.clone(),
@@ -204,7 +211,7 @@ fn location(text: &str, uri: &Uri, needle: &str, nth: usize, into: usize, len: u
     }
 }
 
-async fn definition(
+pub(super) async fn definition(
     service: &mut LspService<PheroBackend>,
     uri: &Uri,
     position: Position,
@@ -230,7 +237,7 @@ async fn definition(
     Some(serde_json::from_value(value).expect("a Location"))
 }
 
-async fn hover(
+pub(super) async fn hover(
     service: &mut LspService<PheroBackend>,
     uri: &Uri,
     position: Position,
@@ -260,7 +267,7 @@ async fn hover(
     }
 }
 
-async fn references(
+pub(super) async fn references(
     service: &mut LspService<PheroBackend>,
     uri: &Uri,
     position: Position,
@@ -289,7 +296,7 @@ async fn references(
 }
 
 /// The rename answer: the workspace edit, or the refusal message.
-async fn rename(
+pub(super) async fn rename(
     service: &mut LspService<PheroBackend>,
     uri: &Uri,
     position: Position,
@@ -313,7 +320,7 @@ async fn rename(
     body.map_err(|error| error.message.into_owned())
 }
 
-async fn document_symbols(
+pub(super) async fn document_symbols(
     service: &mut LspService<PheroBackend>,
     uri: &Uri,
 ) -> Vec<DocumentSymbol> {
@@ -338,7 +345,7 @@ async fn document_symbols(
 }
 
 /// The file name of a location's URI.
-fn file_name(location: &Location) -> String {
+pub(super) fn file_name(location: &Location) -> String {
     location
         .uri
         .path()
@@ -1967,6 +1974,129 @@ async fn ifml_refresh_definition_lands_on_the_component() {
     );
 }
 
+// --- `.rosetta` rows (RN15) ---------------------------------------------------
+
+/// Opens `main.rosetta` of a fresh Rune scratch directory; `base.rosetta`
+/// stays on disk, in the same pool.
+async fn open_rune_main(
+    tag: &str,
+) -> (
+    super::rune::RuneScratch,
+    LspService<PheroBackend>,
+    tower_lsp_server::ClientSocket,
+) {
+    let scratch = super::rune::RuneScratch::new(tag);
+    let (mut service, mut socket) = initialized_service().await;
+    super::rune::open_rune(
+        &mut service,
+        &mut socket,
+        &scratch.uri("main.rosetta"),
+        super::rune::RUNE_MAIN,
+    )
+    .await;
+    (scratch, service, socket)
+}
+
+#[tokio::test]
+async fn rune_attribute_type_definition_lands_on_the_type() {
+    use super::rune::{RUNE_BASE, RUNE_MAIN};
+    let (scratch, mut service, _socket) = open_rune_main("rune-type").await;
+    let found = definition(
+        &mut service,
+        &scratch.uri("main.rosetta"),
+        position(RUNE_MAIN, "buyer Party", 0, 7),
+    )
+    .await
+    .expect("the attribute type resolves");
+    assert_eq!(
+        found,
+        location(
+            RUNE_BASE,
+            &scratch.uri("base.rosetta"),
+            "type Party",
+            0,
+            5,
+            5
+        )
+    );
+}
+
+#[tokio::test]
+async fn rune_attribute_type_definition_lands_on_the_enum() {
+    use super::rune::{RUNE_BASE, RUNE_MAIN};
+    let (scratch, mut service, _socket) = open_rune_main("rune-enum").await;
+    let found = definition(
+        &mut service,
+        &scratch.uri("main.rosetta"),
+        position(RUNE_MAIN, "role Role", 0, 6),
+    )
+    .await
+    .expect("the attribute type resolves");
+    assert_eq!(
+        found,
+        location(
+            RUNE_BASE,
+            &scratch.uri("base.rosetta"),
+            "enum Role",
+            0,
+            5,
+            4
+        )
+    );
+}
+
+#[tokio::test]
+async fn rune_extends_definition_lands_on_the_super_type() {
+    use super::rune::RUNE_MAIN;
+    let (scratch, mut service, _socket) = open_rune_main("rune-extends").await;
+    let main = scratch.uri("main.rosetta");
+    let found = definition(
+        &mut service,
+        &main,
+        position(RUNE_MAIN, "extends Trade", 0, 9),
+    )
+    .await
+    .expect("the super type resolves");
+    assert_eq!(found, location(RUNE_MAIN, &main, "type Trade", 0, 5, 5));
+}
+
+#[tokio::test]
+async fn rune_annotation_definition_lands_on_the_annotation() {
+    use super::rune::{RUNE_BASE, RUNE_MAIN};
+    let (scratch, mut service, _socket) = open_rune_main("rune-annotation").await;
+    let found = definition(
+        &mut service,
+        &scratch.uri("main.rosetta"),
+        position(RUNE_MAIN, "[tagged note]", 0, 2),
+    )
+    .await
+    .expect("the annotation resolves");
+    assert_eq!(
+        found,
+        location(
+            RUNE_BASE,
+            &scratch.uri("base.rosetta"),
+            "annotation tagged",
+            0,
+            11,
+            6
+        )
+    );
+}
+
+#[tokio::test]
+async fn rune_builtin_reference_has_no_definition_site() {
+    use super::rune::RUNE_MAIN;
+    let (scratch, mut service, _socket) = open_rune_main("rune-builtin").await;
+    let found = definition(
+        &mut service,
+        &scratch.uri("main.rosetta"),
+        position(RUNE_MAIN, "quantity int", 0, 10),
+    )
+    .await;
+    assert_eq!(found, None, "a built-in type has no file");
+}
+
 // --- the matrix self-check ------------------------------------------------
 
 /// Every test the `docs/GRAPH.md` definition-target table names.
@@ -2020,6 +2150,11 @@ const DEFINITION_MATRIX_TESTS: &[&str] = &[
     "dmn_emits_definition_lands_on_the_evt_event",
     "dmn_input_type_definition_lands_on_the_mox_class",
     "mox_inline_actor_grant_definition_lands_on_the_capability",
+    "rune_attribute_type_definition_lands_on_the_type",
+    "rune_attribute_type_definition_lands_on_the_enum",
+    "rune_extends_definition_lands_on_the_super_type",
+    "rune_annotation_definition_lands_on_the_annotation",
+    "rune_builtin_reference_has_no_definition_site",
 ];
 
 /// The `docs/GRAPH.md` definition-target table and this file agree: every

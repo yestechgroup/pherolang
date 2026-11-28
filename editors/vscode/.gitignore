@@ -1,3 +1,5 @@
 # Copied from site/packages/highlighting by sync-grammar.mjs (generated).
 /syntaxes/
-/language-configuration.json
+/language-configurations/
+/node_modules/
+*.vsix

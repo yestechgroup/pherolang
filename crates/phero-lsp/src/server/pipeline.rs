@@ -58,6 +58,15 @@ pub(super) struct IfmlSnapshot {
     /// The union of imported `.mox` domains — feature completions resolve
     /// against it. `None` when the flow imports no domains.
     pub(super) domains: Option<phero_ir::Model>,
+    /// The session's negotiated position encoding (RN15).
+    pub(super) encoding: crate::position::PositionEncoding,
+}
+
+impl IfmlSnapshot {
+    /// A position map over `text` in the session's encoding.
+    pub(super) fn positions(&self, text: &str) -> PositionMap {
+        PositionMap::with_encoding(text, self.encoding)
+    }
 }
 
 impl PheroBackend {
@@ -83,7 +92,7 @@ impl PheroBackend {
         let Some((surface, text, file)) = snapshot else {
             return;
         };
-        let map = PositionMap::new(&text);
+        let map = self.positions(&text);
         let lsp_diagnostics = match surface {
             DocumentSurface::Known(SurfaceKind::Mox) => {
                 let Some(file) = file else {
@@ -247,12 +256,10 @@ impl PheroBackend {
             | DocumentSurface::Known(SurfaceKind::Uc)
             | DocumentSurface::Known(SurfaceKind::Cmmn)
             | DocumentSurface::Known(SurfaceKind::Intent) => self.snapshot_diagnostics(uri),
-            // An open `.rosetta` publishes the diagnostics an importing
-            // `.mox` routed to it (pherolang#398) rather than clearing them.
-            // Its own pool compile in the editor is RN15.
-            DocumentSurface::Known(SurfaceKind::Rune) => {
-                self.rosetta_diagnostics.lock().unwrap().union_for(uri)
-            }
+            // A `.rosetta` publishes its own pool compile (RN15) merged with
+            // the diagnostics an importing `.mox` routed to it
+            // (pherolang#398), so neither clobbers the other.
+            DocumentSurface::Known(SurfaceKind::Rune) => self.rune_publish_set(uri),
             DocumentSurface::Other => Vec::new(),
         };
         self.client
@@ -269,11 +276,37 @@ impl PheroBackend {
             .lock()
             .unwrap()
             .replace_owner(owner, fresh);
-        for (file, diagnostics) in touched {
+        for (file, _) in touched {
+            let diagnostics = self.rune_publish_set(&file);
             self.client
                 .publish_diagnostics(file, diagnostics, None)
                 .await;
         }
+    }
+
+    /// The one diagnostics set a `.rosetta` URI publishes (RN15): its own
+    /// pool compile from the graph snapshot while the document is open,
+    /// then the `import sigil` diagnostics importing `.mox` documents routed
+    /// to it, without a `(range, message)` repeat. Both publish paths use
+    /// this merge. An unopened file publishes the routed set alone, as
+    /// before RN15, so closing a `.mox` clears what it owned.
+    pub(super) fn rune_publish_set(&self, uri: &Uri) -> Vec<Diagnostic> {
+        let open = self.documents.lock().unwrap().contains_key(uri);
+        let mut merged = if open {
+            self.snapshot_diagnostics(uri)
+        } else {
+            Vec::new()
+        };
+        let routed = self.rosetta_diagnostics.lock().unwrap().union_for(uri);
+        for diagnostic in routed {
+            let repeated = merged.iter().any(|existing| {
+                existing.range == diagnostic.range && existing.message == diagnostic.message
+            });
+            if !repeated {
+                merged.push(diagnostic);
+            }
+        }
+        merged
     }
 
     /// Compiles one open `.ifml` document: its import tree is gathered
@@ -326,6 +359,7 @@ impl PheroBackend {
                 compilation,
                 file_urls,
                 domains: domain_union,
+                encoding: self.encoding(),
             }),
             diagnostics,
         )
@@ -469,7 +503,12 @@ impl PheroBackend {
         let open = {
             let documents = self.documents.lock().unwrap();
             documents.iter().find_map(|(open_uri, document)| {
-                if document.surface != DocumentSurface::Known(SurfaceKind::Mox) {
+                // The surfaces whose text another compile reads by path: a
+                // `.mox` domain, and a `.rosetta` pool file (RN15).
+                if !matches!(
+                    document.surface,
+                    DocumentSurface::Known(SurfaceKind::Mox | SurfaceKind::Rune)
+                ) {
                     return None;
                 }
                 let open_path = open_uri.to_file_path()?;
@@ -914,7 +953,7 @@ impl PheroBackend {
     ) -> Option<T> {
         let documents = self.documents.lock().unwrap();
         let document = documents.get(uri)?;
-        let map = PositionMap::new(&document.text);
+        let map = self.positions(&document.text);
         let index = NavigationIndex::build_or_empty(&document.text);
         f(&map, &index)
     }

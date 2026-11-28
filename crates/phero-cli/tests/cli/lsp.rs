@@ -54,7 +54,8 @@ fn lsp_subcommand_speaks_framed_json_rpc_over_stdio() {
     let worker = std::thread::spawn(move || {
         let initialize = serde_json::json!({
             "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": {"capabilities": {}},
+            // RN15: a client offering UTF-8 gets it.
+            "params": {"capabilities": {"general": {"positionEncodings": ["utf-16", "utf-8"]}}},
         });
         write_framed(&mut stdin, &initialize.to_string());
         let initialize_response: serde_json::Value =
@@ -87,6 +88,10 @@ fn lsp_subcommand_speaks_framed_json_rpc_over_stdio() {
     assert!(
         initialize_response["result"]["capabilities"].is_object(),
         "initialize must return capabilities: {initialize_response}"
+    );
+    assert_eq!(
+        initialize_response["result"]["capabilities"]["positionEncoding"], "utf-8",
+        "the negotiated encoding is advertised: {initialize_response}"
     );
     assert_eq!(shutdown_response["id"], 2);
     assert!(
