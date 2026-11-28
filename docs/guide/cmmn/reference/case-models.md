@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/cmmn/overview.md]
 related: [docs/guide/cmmn/concepts/cases-and-plan-items.md, docs/guide/cmmn/concepts/omg-cmmn-conformance.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-11-28
 ---
 
 # Case models
