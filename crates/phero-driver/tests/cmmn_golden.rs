@@ -1081,7 +1081,7 @@ fn a_pinned_decision_task_lowers_its_pin() {
 }
 
 /// The exact-message mirrors of the three pin failure modes, with the
-/// rule-17 help shape. The CMMN side carries no numeric codes.
+/// rule-17 help shape — carrying the shared pin codes E0252–E0254.
 #[test]
 fn pinned_decision_task_failures_mirror_the_pin_codes() {
     // Exact pin to a version no model declares (the E0252 shape).
@@ -1100,7 +1100,7 @@ fn pinned_decision_task_failures_mirror_the_pin_codes() {
     let (_, diagnostic) = &compilation.diagnostics[0];
     assert_eq!(
         diagnostic.message,
-        "decision service 'LoanAssessmentService' is not provided at version \"1.4.9\" \
+        "E0252 decision service 'LoanAssessmentService' is not provided at version \"1.4.9\" \
          on decision task 'assess' in case 'Underwriting'"
     );
     assert_eq!(
@@ -1124,7 +1124,7 @@ fn pinned_decision_task_failures_mirror_the_pin_codes() {
     let (_, diagnostic) = &compilation.diagnostics[0];
     assert_eq!(
         diagnostic.message,
-        "decision service 'LoanAssessmentService' at version \"2.0.0\" is ambiguous \
+        "E0253 decision service 'LoanAssessmentService' at version \"2.0.0\" is ambiguous \
          on decision task 'assess' in case 'Underwriting': provided by 'lending.dmn', \
          'lending-2.dmn'"
     );
@@ -1151,7 +1151,7 @@ fn pinned_decision_task_failures_mirror_the_pin_codes() {
     let (_, diagnostic) = &compilation.diagnostics[0];
     assert_eq!(
         diagnostic.message,
-        "decision service 'LoanAssessmentService' declares no usable version on \
+        "E0254 decision service 'LoanAssessmentService' declares no usable version on \
          decision task 'assess' in case 'Underwriting' (pinned version compatible)"
     );
     assert_eq!(
@@ -1176,7 +1176,7 @@ fn pinned_decision_task_failures_mirror_the_pin_codes() {
     let (_, diagnostic) = &compilation.diagnostics[0];
     assert_eq!(
         diagnostic.message,
-        "decision service 'LoanAssessmentService' is not provided at version \"draft-3\" \
+        "E0252 decision service 'LoanAssessmentService' is not provided at version \"draft-3\" \
          on decision task 'assess' in case 'Underwriting'"
     );
 }

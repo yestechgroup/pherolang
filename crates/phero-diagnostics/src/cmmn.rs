@@ -1,0 +1,249 @@
+//! The `driver.cmmn` band: `E0600`–`E0649`, the `.cmmn` case-management
+//! surface's checks (`crates/phero-driver/src/cmmn.rs`, the rules on
+//! `phero_driver::compile_cmmn_str`; pherolang#430, epic #424 CM6). Every
+//! check prefixes its code onto the diagnostic message (`E0617 unknown
+//! event …`); the text after the code is the pre-registry message,
+//! unchanged.
+//!
+//! Three `.cmmn` diagnostic families deliberately carry no code from this
+//! band:
+//!
+//! - a decision task's **version-pin** failures reuse the shared
+//!   decision-link pin codes `E0252`–`E0254` (`dmn.check`) — one failure
+//!   shape, one code, whichever surface carries the reference;
+//! - diagnostics a shared helper emits for every artifact surface — the
+//!   five-bucket import provision, case-file type resolution through the
+//!   domain namespace, and the checker's raw type errors and guard lints
+//!   inside a `when` — keep the shared wording of every surface that
+//!   calls them.
+//!
+//! Claim a new code by adding a documented constant plus an `Entry` to
+//! `ENTRIES`.
+
+use crate::{Entry, Severity};
+
+/// The band's registry id ([`crate::all`] entries reference it).
+pub const CMMN_BAND: &str = "driver.cmmn";
+
+/// `duplicate case '<name>'`.
+pub const E_DUPLICATE_CASE: &str = "E0600";
+/// `duplicate role '<role>' in case '<case>'`.
+pub const E_DUPLICATE_ROLE: &str = "E0601";
+/// `duplicate name '<name>' in case '<case>'` — plan items and case-file
+/// items share one namespace per case.
+pub const E_DUPLICATE_CASE_NAME: &str = "E0602";
+/// `unknown actor '<actor>' on role '<role>' in case '<case>'`.
+pub const E_UNKNOWN_ROLE_ACTOR: &str = "E0603";
+/// `plan item '<item>' in case '<case>' cannot <be discretionary / have a
+/// performer / execute an operation / invoke a decision service / declare
+/// decision inputs / declare decision outputs>`.
+pub const E_MISPLACED_CLAUSE: &str = "E0604";
+/// `unknown role '<role>' on task '<task>' in case '<case>'`.
+pub const E_UNKNOWN_PERFORMER_ROLE: &str = "E0605";
+/// `unknown <input/output> '<name>' on decision task '<task>' in case
+/// '<case>'`.
+pub const E_UNKNOWN_DECISION_BINDING: &str = "E0606";
+/// `unknown decision service '<name>' on decision task '<task>' in case
+/// '<case>'`.
+pub const E_UNKNOWN_DECISION_SERVICE: &str = "E0607";
+/// `decision task '<task>' in case '<case>' does not declare an invokes
+/// clause`.
+pub const E_MISSING_INVOKES: &str = "E0608";
+/// `unknown design alias '<alias>' in case '<case>'`.
+pub const E_UNKNOWN_DESIGN_ALIAS: &str = "E0609";
+/// `unknown service '<service>' in design '<alias>' (case '<case>')`.
+pub const E_UNKNOWN_EXECUTE_SERVICE: &str = "E0610";
+/// `unknown operation '<op>' on service '<service>' in design '<alias>'
+/// (case '<case>')`.
+pub const E_UNKNOWN_EXECUTE_OPERATION: &str = "E0611";
+/// `ambiguous service '<service>' in design '<alias>' (case '<case>')`.
+pub const E_AMBIGUOUS_EXECUTE_SERVICE: &str = "E0612";
+/// `service '<item>' in case '<case>' does not declare an execute binding`.
+pub const E_MISSING_EXECUTE: &str = "E0613";
+/// `milestone '<item>' in case '<case>' cannot have exit criteria`.
+pub const E_MILESTONE_EXIT_CRITERIA: &str = "E0614";
+/// `unknown transition '<word>' on <case-file item / plan item> '<name>'
+/// in case '<case>'`.
+pub const E_UNKNOWN_TRANSITION: &str = "E0615";
+/// `unknown plan item or case-file item '<name>' in case '<case>'`.
+pub const E_UNKNOWN_ON_PART_SOURCE: &str = "E0616";
+/// `unknown event '<event>' in case '<case>'`.
+pub const E_UNKNOWN_CASE_EVENT: &str = "E0617";
+/// `ambiguous event '<event>' in case '<case>'`.
+pub const E_AMBIGUOUS_CASE_EVENT: &str = "E0618";
+/// `invalid criterion condition: <error>`.
+pub const E_INVALID_CRITERION_CONDITION: &str = "E0619";
+/// `criterion condition must be boolean, found <type>`.
+pub const E_NON_BOOLEAN_CRITERION_CONDITION: &str = "E0620";
+
+/// The band's registry entries, in code order.
+pub(crate) const ENTRIES: &[Entry] = &[
+    Entry {
+        code: E_DUPLICATE_CASE,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Duplicate case",
+        meaning: "`duplicate case '<name>'` — two `case` declarations in one `.cmmn` file share a name (rule 2); case names are unique within the file.",
+        fix: "Rename one of the cases.",
+    },
+    Entry {
+        code: E_DUPLICATE_ROLE,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Duplicate case role",
+        meaning: "`duplicate role '<role>' in case '<case>'` — the case's `roles` block declares the same role twice (rule 3).",
+        fix: "Remove or rename the repeated role.",
+    },
+    Entry {
+        code: E_DUPLICATE_CASE_NAME,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Duplicate case member name",
+        meaning: "`duplicate name '<name>' in case '<case>'` — plan items (stages included) and case-file items share one namespace per case (rules 4–5), so every criterion on-part resolves to exactly one member.",
+        fix: "Rename the plan item or the case-file item.",
+    },
+    Entry {
+        code: E_UNKNOWN_ROLE_ACTOR,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown role actor",
+        meaning: "`unknown actor '<actor>' on role '<role>' in case '<case>'` — a role's `as` binding names an actor no provided `.actor` model declares (rule 3). The help says whether any `.actor` model was provided.",
+        fix: "Import the `.actor` file that declares the actor, or fix the spelling.",
+    },
+    Entry {
+        code: E_MISPLACED_CLAUSE,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Clause on the wrong plan-item kind",
+        meaning: "`plan item '<item>' in case '<case>' cannot <be discretionary / have a performer / execute an operation / invoke a decision service / declare decision inputs / declare decision outputs>` — the clause parses anywhere but belongs to one kind (rules 6, 7, 8, 11): only tasks carry a performer, only services execute, only decision tasks invoke and bind, and a milestone is never discretionary. A stray clause is a diagnosed error, never a silent drop.",
+        fix: "Move the clause to a plan item of the kind it belongs to, or change the item's kind.",
+    },
+    Entry {
+        code: E_UNKNOWN_PERFORMER_ROLE,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown performer role",
+        meaning: "`unknown role '<role>' on task '<task>' in case '<case>'` — a task's `performer:` names a role the case's `roles` block does not declare (rule 6).",
+        fix: "Declare the role in the case's `roles` block, or fix the spelling.",
+    },
+    Entry {
+        code: E_UNKNOWN_DECISION_BINDING,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown decision-task binding",
+        meaning: "`unknown <input/output> '<name>' on decision task '<task>' in case '<case>'` — a decision task's `inputs`/`outputs` list names something that is not a case-file item of the same case (rule 11). The help suggests a close case-file item or lists the declared ones.",
+        fix: "Bind a declared case-file item, or declare it in the case's `case_file` block.",
+    },
+    Entry {
+        code: E_UNKNOWN_DECISION_SERVICE,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown decision service",
+        meaning: "`unknown decision service '<name>' on decision task '<task>' in case '<case>'` — the `invokes` clause resolves by its last segment union-wide against the provided `.dmn` models' services and no model declares it (rule 11). Validated only when decision models are provided.",
+        fix: "Import the `.dmn` model that declares the service, or fix the spelling (the help suggests a close name).",
+    },
+    Entry {
+        code: E_MISSING_INVOKES,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Decision task without invokes",
+        meaning: "`decision task '<task>' in case '<case>' does not declare an invokes clause` — every decision task names the decision service it evaluates (rule 11).",
+        fix: "Add `invokes <Model>.<Service>;` to the decision task.",
+    },
+    Entry {
+        code: E_UNKNOWN_DESIGN_ALIAS,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown design alias",
+        meaning: "`unknown design alias '<alias>' in case '<case>'` — an `execute` binding's first segment names no aliased `.ddd` import (rule 7).",
+        fix: "Add `import \"<design>.ddd\" as <alias>` to the imports, or fix the alias.",
+    },
+    Entry {
+        code: E_UNKNOWN_EXECUTE_SERVICE,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown executed service",
+        meaning: "`unknown service '<service>' in design '<alias>' (case '<case>')` — the aliased design declares no application service of that name (rule 7).",
+        fix: "Name a service the design declares, or fix the spelling.",
+    },
+    Entry {
+        code: E_UNKNOWN_EXECUTE_OPERATION,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown executed operation",
+        meaning: "`unknown operation '<op>' on service '<service>' in design '<alias>' (case '<case>')` — the service resolves but declares no operation of that name (rule 7).",
+        fix: "Name an operation the service declares, or fix the spelling.",
+    },
+    Entry {
+        code: E_AMBIGUOUS_EXECUTE_SERVICE,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Ambiguous executed service",
+        meaning: "`ambiguous service '<service>' in design '<alias>' (case '<case>')` — two modules of the aliased design declare a service of that name, so the binding names no single operation (rule 7).",
+        fix: "Rename one of the services in the design.",
+    },
+    Entry {
+        code: E_MISSING_EXECUTE,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Service without execute",
+        meaning: "`service '<item>' in case '<case>' does not declare an execute binding` — every service plan item names the `.ddd` service operation it runs (rule 7).",
+        fix: "Add `execute <Alias>.<Service>.<operation>;` to the service.",
+    },
+    Entry {
+        code: E_MILESTONE_EXIT_CRITERIA,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Milestone with exit criteria",
+        meaning: "`milestone '<item>' in case '<case>' cannot have exit criteria` — a milestone occurs once its entry criteria hold; it has no active phase to exit (rule 9).",
+        fix: "Remove the `exit` criteria, or model the work as a task or stage.",
+    },
+    Entry {
+        code: E_UNKNOWN_TRANSITION,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown on-part transition",
+        meaning: "`unknown transition '<word>' on <case-file item / plan item> '<name>' in case '<case>'` — a dotted on-part's event word is not in the watched member's vocabulary (rule 9): plan items `create`/`enable`/`start`/`complete`/`terminate`/`fail`/`occur`, case-file items `create`/`update`/`delete`/`addChild`/`removeChild`.",
+        fix: "Use a transition of the member's vocabulary.",
+    },
+    Entry {
+        code: E_UNKNOWN_ON_PART_SOURCE,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown on-part source",
+        meaning: "`unknown plan item or case-file item '<name>' in case '<case>'` — a dotted on-part names no member of the case's shared namespace (rule 9).",
+        fix: "Name a declared plan item or case-file item, or fix the spelling.",
+    },
+    Entry {
+        code: E_UNKNOWN_CASE_EVENT,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown on-part event",
+        meaning: "`unknown event '<event>' in case '<case>'` — a bare on-part names an event no imported `.evt` contract declares (rule 9). The help says whether any `.evt` model was provided.",
+        fix: "Import the `.evt` file that declares the event, or fix the spelling.",
+    },
+    Entry {
+        code: E_AMBIGUOUS_CASE_EVENT,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Ambiguous on-part event",
+        meaning: "`ambiguous event '<event>' in case '<case>'` — two imported `.evt` contracts declare an event of that name, so the bare on-part names no single event (rule 9).",
+        fix: "Import only one contract declaring the event, or rename one of them.",
+    },
+    Entry {
+        code: E_INVALID_CRITERION_CONDITION,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Invalid criterion condition",
+        meaning: "`invalid criterion condition: <error>` — a criterion's `when (...)` if-part does not parse as a phero-expr expression (rule 10). The help names the plan item and case.",
+        fix: "Fix the expression syntax (see docs/EXPRESSIONS.md).",
+    },
+    Entry {
+        code: E_NON_BOOLEAN_CRITERION_CONDITION,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Non-boolean criterion condition",
+        meaning: "`criterion condition must be boolean, found <type>` — a criterion's `when (...)` types against the synthetic case universe (rule 10) but not as a boolean.",
+        fix: "Make the condition a boolean expression (compare, or test a plan item's transition predicate).",
+    },
+];

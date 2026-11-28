@@ -124,6 +124,13 @@ fn compile_cmmn_with(
 ///
 /// # Validation rules
 ///
+/// Every rule-2-through-11 message below carries its `driver.cmmn` registry
+/// code as a prefix (`E0600`–`E0649`, `crates/phero-diagnostics/src/cmmn.rs`;
+/// pherolang#430) — the shapes quoted here are the text after the code. A
+/// pinned decision task's failures carry the shared pin codes
+/// `E0252`–`E0254`; the shared import (rule 1), type-resolution (rule 4),
+/// and raw checker type-error/lint wordings stay uncoded.
+///
 /// 1. **Imports** — every `import` must name a provided artifact of any
 ///    surface (`imported file "<path>" was not provided`); only design
 ///    imports may take an alias (`import "<path>" is not a design; only

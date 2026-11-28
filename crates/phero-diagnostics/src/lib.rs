@@ -47,6 +47,7 @@
 
 use std::sync::LazyLock;
 
+pub mod cmmn;
 pub mod ddd;
 pub mod dmn;
 pub mod domain;
@@ -60,6 +61,7 @@ pub mod record;
 pub mod rune;
 pub mod suggest;
 
+pub use cmmn::*;
 pub use ddd::*;
 pub use dmn::*;
 pub use domain::*;
@@ -160,6 +162,7 @@ const BAND_ENTRIES: &[&[Entry]] = &[
     ddd::ENTRIES,
     intents::ENTRIES,
     rune::ENTRIES,
+    cmmn::ENTRIES,
 ];
 
 /// All registered entries, flattened once.
@@ -270,6 +273,13 @@ const BANDS: &[Band] = &[
         owner: "Rune resolution warnings (`phero-rune-resolve`)",
         severity_note: "warning",
         next_free: "W0581",
+    },
+    Band {
+        id: "driver.cmmn",
+        range: "E0600–E0649",
+        owner: "phero-driver `.cmmn` case-management checks",
+        severity_note: "error",
+        next_free: "E0621",
     },
 ];
 
