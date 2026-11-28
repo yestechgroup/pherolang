@@ -126,7 +126,7 @@ fn the_flagship_receipt_reports_the_register_and_its_closure() {
     );
     assert_eq!(receipt["register"]["reviewedAt"], "2026-11-14");
     let rows = receipt["register"]["rows"].as_array().expect("rows");
-    assert_eq!(rows.len(), 18, "V1..V18 are all reported");
+    assert_eq!(rows.len(), 19, "V1..V19 are all reported");
     assert_eq!(rows[0]["id"], "V1");
     for row in rows {
         let status = row["status"].as_str().expect("status");
