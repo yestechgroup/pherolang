@@ -88,7 +88,7 @@ nobody uses.
 
 | Today | Becomes | Issue |
 |---|---|---|
-| `sigil-syntax` | the `phero_syntax::rune` module (`parse_rune`, later `format_rune`) | RN9, RN17 |
+| `sigil-syntax` | the `phero_syntax::rune` module (`parse_rune`), and `phero_syntax::fmt::format_rune` | RN9, RN17 (done) |
 | `sigil-model` | `phero-rune-model` | RN11 (done) |
 | `sigil-resolve` | `phero-rune-resolve` | RN11 (done) |
 | `sigil-diag` | retired into `phero-parser` (span) and `phero-diagnostics` (record, codes) | RN8 |

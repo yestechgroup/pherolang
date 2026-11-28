@@ -304,6 +304,11 @@ impl LanguageServer for PheroBackend {
                     DocumentSurface::Known(SurfaceKind::Dmn) => {
                         phero_syntax::format_dmn(&document.text).ok()
                     }
+                    // RN17: a `.rosetta` with an unlexable region yields no
+                    // edit.
+                    DocumentSurface::Known(SurfaceKind::Rune) => {
+                        phero_syntax::format_rune(&document.text).ok()
+                    }
                     _ => None,
                 },
                 None => None,

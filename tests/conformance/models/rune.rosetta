@@ -1,0 +1,27 @@
+
+
+namespace   fmt.model :   <"A deliberately unformatted Rune model (the formatter's source).">
+version "1.0.0"
+// A data type, indented with tabs.
+type   Instrument :	<  "A tradable instrument." >   
+	symbol    string ( 1 .. 1 )   <"The ticker symbol.">   
+	   price number (0 ..1)
+
+
+
+	condition PricePositive :
+	  if price exists
+	  then price > 0   
+
+enum   Venue :
+  Lit   displayName   "lit"
+          Dark
+
+  // A function with its inputs one level too shallow.
+func Quote :   <"Quote an instrument.">
+  inputs:
+  instrument Instrument ( 1..1 )
+  output:
+  quoted number (1..1)
+  set quoted :
+      instrument -> price

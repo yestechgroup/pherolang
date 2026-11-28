@@ -63,7 +63,7 @@ pub use ast::{
 };
 pub use fmt::{
     format, format_actors, format_cmmn, format_ddd, format_deploy, format_dmn, format_evt,
-    format_intents, format_usecases, FormatError,
+    format_intents, format_rune, format_usecases, FormatError,
 };
 pub use lexer::{lex, lex_with_comments, Comment, CommentKind, LexError, Token};
 pub use parser::{
