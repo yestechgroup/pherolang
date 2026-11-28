@@ -11,6 +11,7 @@ intent REFUND-001 "A refund above the desk's auto-approval limit is decided by a
 intent REFUND-002 "A raised refund is always assessed before money moves." {
     element op:TicketService.raiseRefund;
     element event:RefundApproved;
+    element planItem:RefundDesk.AssessAuthority;
     check decision:RefundAssessment;
 }
 

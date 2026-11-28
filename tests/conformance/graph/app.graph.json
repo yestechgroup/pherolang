@@ -1547,6 +1547,11 @@
     },
     {
       "from": "intent:app.intent#GRAPH-001",
+      "to": "case:app.cmmn#RefundDesk",
+      "kind": "expresses"
+    },
+    {
+      "from": "intent:app.intent#GRAPH-001",
       "to": "class:app.mox#nz.example.graph.Ticket",
       "kind": "expresses"
     },

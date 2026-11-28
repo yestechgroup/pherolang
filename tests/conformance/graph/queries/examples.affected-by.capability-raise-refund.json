@@ -244,6 +244,26 @@
       "via": "memberOf"
     },
     {
+      "id": "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
+      "kind": "planItem",
+      "name": "RefundDesk.ApproveRefund",
+      "file": "support/support.cmmn",
+      "application": "SupportDesk",
+      "depth": 3,
+      "parent": "planItem:support/support.cmmn#RefundDesk.AssessRefund",
+      "via": "triggeredBy"
+    },
+    {
+      "id": "planItem:support/support.cmmn#RefundDesk.AssessAuthority",
+      "kind": "planItem",
+      "name": "RefundDesk.AssessAuthority",
+      "file": "support/support.cmmn",
+      "application": "SupportDesk",
+      "depth": 3,
+      "parent": "planItem:support/support.cmmn#RefundDesk.AssessRefund",
+      "via": "triggeredBy"
+    },
+    {
       "id": "planItem:support/support.cmmn#RefundDesk.CloseTicket",
       "kind": "planItem",
       "name": "RefundDesk.CloseTicket",
@@ -252,6 +272,16 @@
       "depth": 3,
       "parent": "caseRole:support/support.cmmn#RefundDesk.triage",
       "via": "assignedTo"
+    },
+    {
+      "id": "planItem:support/support.cmmn#RefundDesk.RefundSettled",
+      "kind": "planItem",
+      "name": "RefundDesk.RefundSettled",
+      "file": "support/support.cmmn",
+      "application": "SupportDesk",
+      "depth": 3,
+      "parent": "planItem:support/support.cmmn#RefundDesk.AssessRefund",
+      "via": "triggeredBy"
     },
     {
       "id": "planItem:support/support.cmmn#RefundDesk.ReviewTicket",
@@ -302,16 +332,6 @@
       "depth": 4,
       "parent": "module:support/support.ddd#SupportDesk.desk",
       "via": "memberOf"
-    },
-    {
-      "id": "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
-      "kind": "planItem",
-      "name": "RefundDesk.ApproveRefund",
-      "file": "support/support.cmmn",
-      "application": "SupportDesk",
-      "depth": 4,
-      "parent": "caseRole:support/support.cmmn#RefundDesk.finance",
-      "via": "assignedTo"
     },
     {
       "id": "planItem:support/support.cmmn#RefundDesk.Escalate",

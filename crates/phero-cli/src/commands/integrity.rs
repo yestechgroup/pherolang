@@ -325,6 +325,7 @@ fn report_union_integrity(
             &flows,
             &designs,
             &decisions,
+            &cases,
             &application,
         ));
         for (path, group) in group_by_path(&diagnostics) {

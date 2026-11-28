@@ -104,6 +104,8 @@ pub(crate) fn intent_link_targets(kind: IntentLinkKind) -> &'static [&'static st
         IntentLinkKind::View => &[kinds::VIEW],
         IntentLinkKind::Command => &[kinds::COMMAND],
         IntentLinkKind::Op => &[kinds::SERVICE_OPERATION],
+        IntentLinkKind::Case => &[kinds::CASE],
+        IntentLinkKind::PlanItem => &[kinds::PLAN_ITEM],
         IntentLinkKind::Decision => &[kinds::DECISION],
     }
 }

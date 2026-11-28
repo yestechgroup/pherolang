@@ -4192,6 +4192,11 @@
     },
     {
       "from": "intent:support/support.intent#REFUND-002",
+      "to": "planItem:support/support.cmmn#RefundDesk.AssessAuthority",
+      "kind": "expresses"
+    },
+    {
+      "from": "intent:support/support.intent#REFUND-002",
       "to": "serviceOperation:support/support.ddd#SupportDesk.desk.TicketService.raiseRefund",
       "kind": "expresses"
     },

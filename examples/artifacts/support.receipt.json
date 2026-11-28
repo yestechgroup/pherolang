@@ -46,7 +46,7 @@
       "formatVersion": 1,
       "kind": "intentModel",
       "path": "support.intent.json",
-      "sha256": "730b0bb8429075e107a57fbed9748c1369ab7ed4982b8224cd248c05eafc8f76"
+      "sha256": "725a3e33b89359f966a01d9082db19acfd79ff693ad7662c39d722af51951d4a"
     },
     {
       "formatVersion": 2,
@@ -620,7 +620,7 @@
     },
     {
       "path": "examples/support/support.intent",
-      "sha256": "f87eeb95c5c63e68ce694611f9f87decb3a245b846965243ff9067254b0a0340"
+      "sha256": "0e63516b226c35813c4f2af48802d2f0c05e1cbb54c516199796a3f06ac9c2d2"
     },
     {
       "path": "examples/support/support.mox",
