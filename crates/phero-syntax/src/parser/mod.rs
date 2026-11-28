@@ -254,7 +254,11 @@
 //! invokes_clause    := "invokes" invokes_entry ("," invokes_entry)*
 //! invokes_entry     := qualified_name version_pin?
 //! version_pin       := "version" ("compatible" | string)
-//! emits_clause      := "emits" name ("," name)*
+//! emits_clause      := "emits" emits_entry ("," emits_entry)*
+//! emits_entry       := name emits_arm? payload_block?
+//! emits_arm         := "on" name ("." name)?
+//! payload_block     := "{" payload_binding+ "}"
+//! payload_binding   := name "=" raw_expr ";"
 //! transition_clause := "transition" name ("." name)?
 //! throws_clause     := "throws" name ("," name)*
 //! design_decl       := "abstract"? stereotype name design_flag*
@@ -343,10 +347,15 @@
 //!   `invokes` names
 //!   the decision services the operation invokes (the `.dmn` dimension,
 //!   loosely coupled to the decision surface), `emits` names the events
-//!   the operation produces, loosely coupled to the `.evt` layer — the
-//!   `.ddd` compile has no event bucket, so existence/coverage resolve in
-//!   the union integrity pass (`phero_driver::check_integrity`,
-//!   `docs/DDD.md`). `transition` is the delegated operation's explicit
+//!   the operation produces, resolved against the provided `.evt` contracts
+//!   (rule 23; without them existence/coverage resolve in the union
+//!   integrity pass, `phero_driver::check_integrity`, `docs/DDD.md`). An
+//!   entry may carry an `on <Trigger>` arm (`on` is the lexer keyword; the
+//!   spelling mirrors `transition`) naming the transition that owns the
+//!   fact, and a `{ field = <expr>; ... }` payload block binding the event's
+//!   fields — at least one binding, the assignment form only (epic
+//!   pherolang#381). Both stay inside the `emits` position, so the clause
+//!   order is unchanged. `transition` is the delegated operation's explicit
 //!   transition binding (issue pherolang#176): `transition Submit` or, in a
 //!   multi-machine module, `transition PayRunStatus.Reverse` — the
 //!   qualifier is the machine's **enum type name** (machine declarations

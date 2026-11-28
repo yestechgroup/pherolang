@@ -160,14 +160,81 @@ fn conformance_design_matches_golden_artifact() {
 
 #[test]
 fn conformance_timesheet_matches_golden_artifact() {
-    let model = compile_fixture(TIMESHEET_DESIGN_PATH, TIMESHEET_DOMAIN_PATH);
+    let model = compile_timesheet_with_events();
     // The pherolang#176/#180 wire fields carry the fixture's bindings.
     let submit = &model.modules[0].services[0].operations[0];
     let transition = submit.transition.as_ref().expect("the transition binding");
     assert_eq!(transition.trigger, "Submit");
     assert_eq!(transition.machine.as_deref(), Some("PayRunStatus"));
     assert_eq!(submit.condition_paths.len(), 2);
+    // The epic pherolang#381 producer-lowering inputs: the resolved contract,
+    // the owning arm, the explicit and implicit payload bindings, and the
+    // fixed outbox block — the one spec a downstream producer consumes.
+    let approve = &model.modules[0].services[0].operations[1];
+    assert_eq!(
+        approve.emission,
+        Some(phero_ir::ddd::EmissionContract::outbox())
+    );
+    let posted = &approve.emitted_refs[0];
+    assert_eq!(posted.contract.as_deref(), Some(TIMESHEET_EVENTS_KEY));
+    assert_eq!(
+        posted.arm.as_ref().map(|arm| arm.trigger.as_str()),
+        Some("Approve")
+    );
+    assert_eq!(posted.payload.len(), 2);
+    let reverse = &model.modules[0].services[0].operations[2].emitted_refs[0];
+    assert_eq!(
+        reverse
+            .payload
+            .iter()
+            .map(|binding| binding.source)
+            .collect::<Vec<_>>(),
+        [
+            phero_ir::ddd::BindingSource::Explicit,
+            phero_ir::ddd::BindingSource::Implicit
+        ]
+    );
     assert_golden_artifact(model, TIMESHEET_ARTIFACT_PATH, TIMESHEET_DESIGN_PATH);
+}
+
+/// The `.evt` contract's provided identity: the import as written, so the
+/// golden's `contract` stays machine-independent.
+const TIMESHEET_EVENTS_KEY: &str = "timesheet.evt";
+
+/// The timesheet design compiled with its `.evt` contract (epic
+/// pherolang#381) — the host's events bucket, keyed by the import as
+/// written.
+fn compile_timesheet_with_events() -> phero_ir::ddd::DddModel {
+    let domain_absolute = fixture_path(TIMESHEET_DOMAIN_PATH);
+    let domain = std::fs::read_to_string(&domain_absolute).expect("read timesheet.mox");
+    let domain_key = domain_absolute.to_str().expect("utf-8 path").to_string();
+    let events_source =
+        std::fs::read_to_string(fixture_path("tests/conformance/ddd/timesheet.evt"))
+            .expect("read timesheet.evt");
+    let evt = phero_driver::compile_evt_str(
+        fixture_path("tests/conformance/ddd/timesheet.evt")
+            .to_str()
+            .expect("utf-8 path"),
+        &events_source,
+        &phero_driver::CompileInputs::from_domains(&[(domain_key.clone(), domain.clone())]),
+    );
+    let events = evt
+        .model
+        .unwrap_or_else(|| panic!("timesheet.evt must compile: {:?}", evt.diagnostics));
+    let design_absolute = fixture_path(TIMESHEET_DESIGN_PATH);
+    let source = std::fs::read_to_string(&design_absolute).expect("read timesheet.ddd");
+    let compilation = compile_ddd_str(
+        design_absolute.to_str().expect("utf-8 path"),
+        &source,
+        &phero_driver::CompileInputs::from_domains(&[(domain_key, domain)])
+            .with_events(vec![(TIMESHEET_EVENTS_KEY.to_string(), events)]),
+    );
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "conformance design must compile clean: {:?}",
+        compilation.diagnostics
+    );
+    compilation.model.expect("design artifact lowered")
 }
 
 /// The pherolang#179 child-operation fixture: the `children PayRun` blocks lower

@@ -71,9 +71,36 @@
               ],
               "emittedRefs": [
                 {
-                  "name": "OrderPlaced"
+                  "name": "OrderPlaced",
+                  "payload": [
+                    {
+                      "field": "orderNo",
+                      "expr": "self.orderNo",
+                      "source": "explicit"
+                    },
+                    {
+                      "field": "customer",
+                      "expr": "forCustomer.name",
+                      "source": "explicit"
+                    },
+                    {
+                      "field": "currency",
+                      "expr": "self.currency",
+                      "source": "explicit"
+                    },
+                    {
+                      "field": "total",
+                      "expr": "self.total ?: 0",
+                      "source": "explicit"
+                    }
+                  ]
                 }
-              ]
+              ],
+              "emission": {
+                "publication": "transactionalOutbox",
+                "delivery": "atLeastOnce",
+                "firing": "afterCommitOnOwningArm"
+              }
             },
             {
               "name": "cancelOrder",
@@ -104,7 +131,12 @@
                 {
                   "name": "OrderCancelled"
                 }
-              ]
+              ],
+              "emission": {
+                "publication": "transactionalOutbox",
+                "delivery": "atLeastOnce",
+                "firing": "afterCommitOnOwningArm"
+              }
             },
             {
               "name": "shipLine",
@@ -142,7 +174,12 @@
                 {
                   "name": "OrderLineShipped"
                 }
-              ]
+              ],
+              "emission": {
+                "publication": "transactionalOutbox",
+                "delivery": "atLeastOnce",
+                "firing": "afterCommitOnOwningArm"
+              }
             },
             {
               "name": "addToCart",

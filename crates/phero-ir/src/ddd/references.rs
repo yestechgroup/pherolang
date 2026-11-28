@@ -97,6 +97,22 @@ pub struct EventRef {
     /// the contract was supplied at compile time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contract: Option<String>,
+    /// The arm that owns the fact (epic pherolang#381, EV2): `emits
+    /// <Event> on <Trigger>` scopes the emission to the operation's bound
+    /// transition, spelled exactly as authored. `None` means the event fires
+    /// on every committed save of the operation. Additive; omitted when
+    /// unscoped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arm: Option<crate::ddd::TransitionRef>,
+    /// The resolved payload bindings, one per event field (epic
+    /// pherolang#381): every field the producer serializes, with the
+    /// expression that fills it. When [`Self::contract`] is present the list
+    /// is complete (explicit bindings plus the implicit same-name ones, in
+    /// the event's field order); when it is absent the design was compiled
+    /// without its `.evt` contract and the list carries the explicit
+    /// bindings only. Additive; omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub payload: Vec<PayloadBinding>,
 }
 
 impl EventRef {
@@ -105,6 +121,8 @@ impl EventRef {
         Self {
             name: name.into(),
             contract: None,
+            arm: None,
+            payload: Vec::new(),
         }
     }
 
@@ -113,6 +131,59 @@ impl EventRef {
         self.contract = contract;
         self
     }
+
+    /// Chainable setter for the owning arm (epic pherolang#381, EV2).
+    pub fn with_arm(mut self, arm: Option<crate::ddd::TransitionRef>) -> Self {
+        self.arm = arm;
+        self
+    }
+
+    /// Chainable setter for the resolved payload bindings (epic
+    /// pherolang#381).
+    pub fn with_payload(mut self, payload: Vec<PayloadBinding>) -> Self {
+        self.payload = payload;
+        self
+    }
+}
+
+/// One payload binding of an [`EventRef`]: the event field and the
+/// phero-expr text that fills it, typed by the driver in the operation's
+/// scope (its parameters and, for a repository delegation, the own record
+/// bound as `self`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PayloadBinding {
+    /// The event field name, as the `.evt` contract declares it.
+    pub field: String,
+    /// The binding expression: the authored text for an explicit binding;
+    /// the parameter name or `self.<feature>` for an implicit one.
+    pub expr: String,
+    /// Whether the source wrote the binding or the compiler completed it.
+    pub source: BindingSource,
+}
+
+impl PayloadBinding {
+    /// Creates a payload binding.
+    pub fn new(field: impl Into<String>, expr: impl Into<String>, source: BindingSource) -> Self {
+        Self {
+            field: field.into(),
+            expr: expr.into(),
+            source,
+        }
+    }
+}
+
+/// The provenance of a [`PayloadBinding`].
+///
+/// Serializes as the bare lowercase string `"explicit"` / `"implicit"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BindingSource {
+    /// Written in the emission's payload block.
+    Explicit,
+    /// Completed by the compiler from a same-name operation parameter or a
+    /// stored feature of the own record.
+    Implicit,
 }
 
 /// A resolved decision reference: the identity behind one

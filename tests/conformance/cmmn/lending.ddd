@@ -4,7 +4,7 @@ application Lending {
     base lending
     module lending {
         service CreditAssessmentService {
-            CreditAssessmentResult assess() capability AssessCredit emits FinancialStatementsReceived, LoanApplicationSubmitted;
+            CreditAssessmentResult assess(FinancialStatements statements, Borrower borrower) capability AssessCredit emits FinancialStatementsReceived, LoanApplicationSubmitted;
         }
     }
 }

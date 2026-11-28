@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/ddd/overview.md, docs/guide/ddd/reference/designs.md]
 related: [docs/guide/ddd/how-to/write-an-operation-body.md, docs/guide/ddd/reference/state-machines.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-11-28
 ---
 
 # Services and operations
@@ -39,8 +39,15 @@ service <Name> {
 `<clauses>` appear in one canonical order:
 
 ```text
-capability <a, b>?  invokes <decision.service, …>?  emits <A, B>?
+capability <a, b>?  invokes <decision.service, …>?  emits <entry, …>?
 transition <Trigger>?  throws <Error, …>?  when (<condition>)?
+```
+
+Each `emits` entry is an event name with an optional owning transition and an
+optional payload block:
+
+```text
+<Event> (on <Trigger>)? ({ <entry> = <expression>; … })?
 ```
 
 ## Semantics
@@ -63,6 +70,19 @@ transition <Trigger>?  throws <Error, …>?  when (<condition>)?
 - **`transition` fires a machine edge.** Only a delegation to a repository's
   `save` may carry it, and the trigger must belong to the machine bound to that
   repository's design.
+- **`emits` declares the events an operation produces.** Each emitting
+  operation is a producer with a fixed contract: its events are recorded in
+  the same transaction as the save, published after commit, and delivered at
+  least once.
+- **`on <Trigger>` scopes an event to the transition that owns it.** The
+  event fires only when the save takes that transition; an entry without `on`
+  fires on every committed save.
+- **The payload fills every entry the event declares.** A payload block binds
+  entries explicitly; an entry it leaves out binds to the operation parameter of the
+  same name, or else to the same-named feature of the operation's own record
+  (`self`: the delegated repository's class, a body's receiver class, or the
+  class a declared operation returns). Each binding's type must equal the
+  entry's declared type exactly; coalesce an optional source with `?:`.
 - **A body is orchestration-only.** `let`, `let … else error …`, assignment to
   a loaded local's feature path, `guard … else error …`, `if`/`else`, and
   `return`. Loops, local or compound reassignment, collection mutation,
@@ -78,8 +98,16 @@ transition <Trigger>?  throws <Error, …>?  when (<condition>)?
   (`E0359`); every other statement must be in the subset (`E0360`).
 - A declared repository operation takes `throws? when?` only — it cannot carry
   capabilities, invocations, emissions, or a transition binding.
+- `on` must name the trigger the operation's own `transition` binds
+  (`E0409`, `E0410`).
+- A payload entry is bound once (`E0412`), must exist on the event (`E0411`),
+  must have a source (`E0413`), and must have the declared type (`E0414`).
+  Entry matching needs the event contract; without it, the written bindings
+  are still type-checked.
+- An event appears once per `emits` clause (`E0416`).
 - `protected` keeps an operation off the public surface; it is a leading
-  modifier only.
+  modifier only. A protected operation that emits warns (`E0415`): no
+  exposed path reaches its events.
 - A capability granted on a **non-root** aggregate member warns; capabilities
   on roots, values, and undesignated classes stay silent.
 
@@ -102,7 +130,7 @@ application SupportDesk {
                 let saved = self.save(ticket);
                 return true;
             }
-            resolve => TicketRepository.save transition Resolve;
+            resolve => TicketRepository.save emits TicketResolved on Resolve transition Resolve;
         }
 
         entity Ticket repository TicketRepository {
@@ -123,7 +151,9 @@ application SupportDesk {
 
 `resolveTicket` loads, guards, changes, saves, and returns. `resolve` delegates
 to the repository's `save` and binds the machine's `Resolve` edge, so the
-delegation and the lifecycle cannot drift apart.
+delegation and the lifecycle cannot drift apart. Its `TicketResolved` event
+fires only on that edge, and its `ticketNo` and `state` entries bind to the
+saved ticket's features of the same names.
 
 ## Diagnostics
 
@@ -138,6 +168,10 @@ delegation and the lifecycle cannot drift apart.
 | `E0360` | A statement outside the orchestration subset, or a body that does not type. |
 | `E0373` | A raised or thrown error is not in the visible vocabulary. |
 | `E0377` | A delegation throws a narrower set than its target. |
+| `E0409`, `E0410` | An `on` arm on an operation without a transition, or naming a trigger the operation does not fire. |
+| `E0411`–`E0414` | A payload binding names an unknown entry, binds one twice, leaves one without a source, or has the wrong type. |
+| `E0415` | (warning) A protected operation emits events. |
+| `E0416` | The same event appears twice in one `emits` clause. |
 
 ## Compatibility
 
@@ -145,6 +179,9 @@ delegation and the lifecycle cannot drift apart.
   re-resolve a name.
 - A body compiles into a checked statement list; the artifact carries the
   error vocabulary and the transition binding alongside it.
+- Every emitting operation carries the producer contract in the artifact:
+  each event's owning transition, the complete payload bindings, and the
+  fixed transactional-outbox, at-least-once delivery semantics.
 - Capabilities are validated against actor policies when the host provides
   them; a design compiled without policies is not silently treated as
   authorized.

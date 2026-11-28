@@ -231,6 +231,12 @@ pub struct ServiceOperation {
     /// omitted when the emitted-event list is empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub emitted_refs: Vec<EventRef>,
+    /// The producer contract of the operation's emissions (epic
+    /// pherolang#381, EV3): present exactly when [`Self::emits`] is
+    /// non-empty, and always [`EmissionContract::outbox`] — the fixed
+    /// save/outbox semantics. Additive; omitted when nothing is emitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emission: Option<EmissionContract>,
     /// Decision-service names this operation invokes (the `invokes`
     /// clause; the [`crate::dmn::DmnModel`] dimension); loosely coupled,
     /// not validated at the wire layer — the `.ddd` decisions entry point
@@ -318,6 +324,7 @@ impl ServiceOperation {
             capability_refs: Vec::new(),
             emits: Vec::new(),
             emitted_refs: Vec::new(),
+            emission: None,
             invokes: Vec::new(),
             decision_refs: Vec::new(),
             decision_pins: Vec::new(),
@@ -393,6 +400,77 @@ impl ServiceOperation {
     pub fn with_body_receiver(mut self, body_receiver: Option<String>) -> Self {
         self.body_receiver = body_receiver;
         self
+    }
+}
+
+/// The publication policy of an [`EmissionContract`]: the event rows are
+/// written to an outbox inside the aggregate save's transaction.
+///
+/// Serializes as `"transactionalOutbox"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PublicationPolicy {
+    /// Written in the same transaction as the save; nothing is published
+    /// when the save rolls back.
+    TransactionalOutbox,
+}
+
+/// The delivery guarantee of an [`EmissionContract`].
+///
+/// Serializes as `"atLeastOnce"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DeliveryGuarantee {
+    /// Every committed event reaches the channel at least once; consumers
+    /// deduplicate.
+    AtLeastOnce,
+}
+
+/// The firing point of an [`EmissionContract`].
+///
+/// Serializes as `"afterCommitOnOwningArm"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FiringPoint {
+    /// Published after the save commits; an arm-scoped entry
+    /// ([`EventRef::arm`]) only when the save took that transition, an
+    /// unscoped entry on every committed save.
+    AfterCommitOnOwningArm,
+}
+
+/// The fixed save/outbox producer contract of an emitting
+/// [`ServiceOperation`] (epic pherolang#381, EV3), modelled on
+/// [`crate::ddd::ValueSemantics`]:
+///
+/// ```json
+/// {"publication":"transactionalOutbox","delivery":"atLeastOnce",
+///  "firing":"afterCommitOnOwningArm"}
+/// ```
+///
+/// Every emitting operation the compiler lowers carries exactly
+/// [`EmissionContract::outbox`]; the artifact contract
+/// (`phero-backend-ddd`) refuses any other block, a block without
+/// emissions, and emissions without the block. The materialization (the
+/// outbox table, the relay) stays downstream.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmissionContract {
+    /// Always [`PublicationPolicy::TransactionalOutbox`].
+    pub publication: PublicationPolicy,
+    /// Always [`DeliveryGuarantee::AtLeastOnce`].
+    pub delivery: DeliveryGuarantee,
+    /// Always [`FiringPoint::AfterCommitOnOwningArm`].
+    pub firing: FiringPoint,
+}
+
+impl EmissionContract {
+    /// The one producer contract every emitting operation carries.
+    pub fn outbox() -> Self {
+        Self {
+            publication: PublicationPolicy::TransactionalOutbox,
+            delivery: DeliveryGuarantee::AtLeastOnce,
+            firing: FiringPoint::AfterCommitOnOwningArm,
+        }
     }
 }
 

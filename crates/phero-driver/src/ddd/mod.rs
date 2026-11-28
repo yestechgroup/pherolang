@@ -29,6 +29,7 @@ mod child_ops;
 mod conditions;
 mod designs;
 mod dtos;
+mod emissions;
 mod errors;
 mod fingerprint;
 mod graph;
@@ -411,6 +412,7 @@ pub(crate) fn compile_ddd_file(
             expr_context.as_ref(),
             &design_prep,
             &error_table,
+            events,
             &mut registries,
         );
         local.extend(stage_diags);

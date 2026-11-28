@@ -1412,7 +1412,7 @@ fn service_op_emits_clause_parses() {
         approve
             .emits
             .iter()
-            .map(|name| name.text.as_str())
+            .map(|emit| emit.event.text.as_str())
             .collect::<Vec<_>>(),
         vec!["PayRunStateChanged", "PayRunSubmitted"]
     );
@@ -1433,7 +1433,7 @@ fn service_op_emits_clause_parses() {
         delegated
             .emits
             .iter()
-            .map(|name| name.text.as_str())
+            .map(|emit| emit.event.text.as_str())
             .collect::<Vec<_>>(),
         vec!["PayRunStateChanged"]
     );
@@ -1557,7 +1557,7 @@ fn transition_clause_parses() {
     let post = &service.operations[2];
     assert!(post.is_protected);
     assert_eq!(post.capabilities[0].text, "PostPayRun");
-    assert_eq!(post.emits[0].text, "PayRunPosted");
+    assert_eq!(post.emits[0].event.text, "PayRunPosted");
     let bound = post.transition.as_ref().expect("the transition binding");
     assert_eq!(bound.trigger.text, "Post");
     assert!(bound.machine.is_none());
@@ -1739,7 +1739,7 @@ fn emits_word_stays_contextual() {
     let delegation = delegated.delegation.as_ref().unwrap();
     assert_eq!(delegation.target.full_name(), "entity");
     assert_eq!(delegation.operation.text, "emits");
-    assert_eq!(delegated.emits[0].text, "emits");
+    assert_eq!(delegated.emits[0].event.text, "emits");
 }
 
 #[test]
@@ -4024,4 +4024,119 @@ fn query_clause_words_are_contextual_identifiers() {
         "the sort keys named after clause words survive, got:\n{formatted}"
     );
     assert_eq!(fmt_ddd(&formatted), formatted);
+}
+
+// --- executable emissions (epic pherolang#381) -------------------------------
+
+const EMIT_ENTRIES: &str = r#"import "timesheet.mox";
+
+application Timesheet {
+    base nz.example.timesheet
+    module payroll {
+        service PayRunService {
+            post => PayRunRepository.save emits PayRunPosted on PayRunStatus.Post { total = self.total ?: 0; status = self.status; }, PayRunSaved transition PayRunStatus.Post;
+            reverse => PayRunRepository.save emits PayRunReversed on Reverse transition Reverse;
+        }
+    }
+}
+"#;
+
+#[test]
+fn emits_entries_parse_their_arm_and_payload() {
+    let result = parse_ddd(EMIT_ENTRIES);
+    assert!(
+        result.errors.is_empty(),
+        "unexpected errors: {:?}",
+        result.errors
+    );
+    let file = result.ast.expect("expected an AST");
+    let service = &expect_module(&file, "payroll").services[0];
+    let post = &service.operations[0];
+    assert_eq!(post.emits.len(), 2);
+
+    let posted = &post.emits[0];
+    assert_eq!(posted.event.text, "PayRunPosted");
+    let arm = posted.arm.as_ref().expect("arm");
+    assert_eq!(arm.trigger.text, "Post");
+    assert_eq!(
+        arm.machine.as_ref().map(|m| m.text.as_str()),
+        Some("PayRunStatus")
+    );
+    assert_eq!(span_text(EMIT_ENTRIES, arm.span), "on PayRunStatus.Post");
+    assert_eq!(posted.payload.len(), 2);
+    assert_eq!(posted.payload[0].field.text, "total");
+    assert_eq!(
+        span_text(EMIT_ENTRIES, posted.payload[0].expr).trim(),
+        "self.total ?: 0"
+    );
+    assert_eq!(posted.payload[1].field.text, "status");
+    assert_eq!(
+        span_text(EMIT_ENTRIES, posted.span),
+        "PayRunPosted on PayRunStatus.Post { total = self.total ?: 0; status = self.status; }"
+    );
+
+    let saved = &post.emits[1];
+    assert_eq!(saved.event.text, "PayRunSaved");
+    assert!(saved.arm.is_none());
+    assert!(saved.payload.is_empty());
+    assert_eq!(
+        post.transition.as_ref().map(|t| t.trigger.text.as_str()),
+        Some("Post")
+    );
+
+    let reverse = &service.operations[1];
+    let arm = reverse.emits[0].arm.as_ref().expect("arm");
+    assert_eq!(arm.trigger.text, "Reverse");
+    assert!(arm.machine.is_none());
+}
+
+#[test]
+fn an_empty_payload_block_is_refused() {
+    let result = parse_ddd("application A { module M { service S { boolean f() emits E {}; } } }");
+    assert!(
+        result.errors.iter().any(|error| error
+            .message
+            .contains("a payload block binds at least one field")),
+        "expected the empty-block error, got {:?}",
+        result.errors
+    );
+}
+
+#[test]
+fn the_selection_shorthand_is_refused_in_a_payload_block() {
+    let result =
+        parse_ddd("application A { module M { service S { boolean f() emits E { total; }; } } }");
+    assert!(
+        result
+            .errors
+            .iter()
+            .any(|error| error.message.contains("expected a payload binding")),
+        "expected the payload-binding error, got {:?}",
+        result.errors
+    );
+}
+
+#[test]
+fn an_arm_requires_a_trigger_name() {
+    let result = parse_ddd("application A { module M { service S { boolean f() emits E on; } } }");
+    assert!(
+        result
+            .errors
+            .iter()
+            .any(|error| error.message.contains("`on` requires a trigger name")),
+        "expected the arm error, got {:?}",
+        result.errors
+    );
+}
+
+#[test]
+fn emits_entries_format_canonically_and_idempotently() {
+    // The canonical source re-emits byte-identically; a respaced source
+    // normalizes to it (one space inside the braces, verbatim expressions).
+    assert_eq!(fmt_ddd(EMIT_ENTRIES), EMIT_ENTRIES);
+    let respaced = EMIT_ENTRIES.replace(
+        "{ total = self.total ?: 0; status = self.status; }",
+        "{total=self.total ?: 0;\n status   =  self.status ;}",
+    );
+    assert_eq!(fmt_ddd(&respaced), EMIT_ENTRIES);
 }

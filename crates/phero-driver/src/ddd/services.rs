@@ -12,7 +12,8 @@ use phero_diagnostics::dmn::{
     E_UNKNOWN_INJECTED_SERVICE, E_UNKNOWN_INVOKED_SERVICE, E_UNKNOWN_OPERATION_EMITTED_EVENT,
 };
 use phero_ir::ddd::{
-    DddParam, DecisionPin, Delegation, ErrorRef, Service, ServiceOperation, TransitionRef,
+    DddParam, DddTypeRef, DecisionPin, Delegation, EmissionContract, ErrorRef, Service,
+    ServiceOperation, TransitionRef,
 };
 use phero_ir::dmn::VersionPin;
 use phero_syntax::ast as dsl;
@@ -20,6 +21,7 @@ use phero_syntax::ast as dsl;
 use crate::diagnostic::Diagnostic;
 use crate::lower::DomainPackage;
 
+use super::emissions::{lower_emissions, EmissionScope};
 use super::errors::ErrorTable;
 use super::*;
 
@@ -860,6 +862,7 @@ pub(crate) fn lower_module_services<'a>(
     expr_context: Option<&phero_expr::TypeContext>,
     prep: &DesignPrep,
     error_table: &ErrorTable,
+    events: &[(String, phero_ir::events::EventModel)],
     registries: &mut Registries<'a>,
 ) -> (Vec<Service>, Vec<Diagnostic>) {
     let mut local: Vec<Diagnostic> = Vec::new();
@@ -933,16 +936,23 @@ pub(crate) fn lower_module_services<'a>(
             // resolves in rule 23 when the bucket is provided, coverage in
             // the union integrity pass). Each name queues an emission
             // check beside its lowering.
-            let emits: Vec<String> = op.emits.iter().map(|name| name.text.clone()).collect();
-            for name in &op.emits {
+            let emits: Vec<String> = op
+                .emits
+                .iter()
+                .map(|emit| emit.event.text.clone())
+                .collect();
+            for emit in &op.emits {
                 registries.emission_checks.push(EmissionCheck {
                     context: format!(
                         "operation '{}' of service '{}'",
                         op.name.text, service.name.text
                     ),
-                    name,
+                    name: &emit.event,
                 });
             }
+            // The producer contract (EV3, epic pherolang#381): every emitting
+            // operation carries the one fixed save/outbox block.
+            let emission = (!emits.is_empty()).then(EmissionContract::outbox);
             // The invoked decision services lower as their last segment
             // (the resolution universe's spelling — rule 17); the pinned
             // entries also lower their `version` pins (pherolang#154), each
@@ -1019,6 +1029,31 @@ pub(crate) fn lower_module_services<'a>(
                     ),
                     None => (None, None),
                 };
+                // The emissions (EV2 + payload, epic pherolang#381): the own
+                // record is the delegation target repository's designed class
+                // (the transition pin when one resolved).
+                let target_name = delegation.target.full_name();
+                let own_record = pin.or_else(|| {
+                    repository_scopes
+                        .iter()
+                        .find(|scope| scope.name == target_name)
+                        .map(|scope| &scope.class)
+                });
+                let emitted_refs = lower_emissions(
+                    op,
+                    op.transition.as_ref(),
+                    transition.is_some(),
+                    &EmissionScope {
+                        source: design_source,
+                        label: &op_context,
+                        params: &[],
+                        own_record,
+                        union,
+                        context: expr_context,
+                        events,
+                    },
+                    &mut local,
+                );
                 let self_class = pin.or(service_self.as_ref());
                 let condition_text_out = op
                     .condition
@@ -1066,7 +1101,8 @@ pub(crate) fn lower_module_services<'a>(
                     // post-pass fills them (`ddd::links`).
                     capability_refs: Vec::new(),
                     emits,
-                    emitted_refs: Vec::new(),
+                    emitted_refs,
+                    emission,
                     invokes,
                     decision_refs: Vec::new(),
                     decision_pins,
@@ -1177,6 +1213,44 @@ pub(crate) fn lower_module_services<'a>(
                         ),
                     );
                 }
+                // The emissions (epic pherolang#381): a declared operation
+                // binds no transition; its own record is a body's `=>`
+                // receiver class, else the single-valued domain class it
+                // returns — the record the operation produces.
+                let returned_class = match (&return_type, &return_multiplicity) {
+                    (
+                        Some(DddTypeRef::Domain(phero_ir::TypeRef::Class { package, name })),
+                        mult,
+                    ) if !mult.as_ref().is_some_and(|m| m.is_many()) => {
+                        Some((package.clone(), name.clone()))
+                    }
+                    _ => None,
+                };
+                let receiver_class = op
+                    .body_receiver
+                    .as_ref()
+                    .and_then(|receiver| {
+                        repository_scopes
+                            .iter()
+                            .find(|scope| scope.name == receiver.text)
+                            .map(|scope| &scope.class)
+                    })
+                    .or(returned_class.as_ref());
+                let emitted_refs = lower_emissions(
+                    op,
+                    None,
+                    false,
+                    &EmissionScope {
+                        source: design_source,
+                        label: &op_context,
+                        params: &params,
+                        own_record: receiver_class,
+                        union,
+                        context: expr_context,
+                        events,
+                    },
+                    &mut local,
+                );
                 operations.push(ServiceOperation {
                     name: op.name.text.clone(),
                     return_type,
@@ -1190,7 +1264,8 @@ pub(crate) fn lower_module_services<'a>(
                     // post-pass fills them (`ddd::links`).
                     capability_refs: Vec::new(),
                     emits,
-                    emitted_refs: Vec::new(),
+                    emitted_refs,
+                    emission,
                     invokes,
                     decision_refs: Vec::new(),
                     decision_pins,

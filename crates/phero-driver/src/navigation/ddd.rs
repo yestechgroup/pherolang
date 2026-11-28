@@ -136,13 +136,23 @@ fn module_index(index: &mut SurfaceIndex, application: &str, module: &DddModule)
             for invoke in &operation.invokes {
                 decision_reference(index, invoke);
             }
-            for event in &operation.emits {
+            for emit in &operation.emits {
                 index.push_reference(
                     &[kinds::EVENT],
-                    event.text.clone(),
-                    event.span,
+                    emit.event.text.clone(),
+                    emit.event.span,
                     ReferenceContext::Emits,
                 );
+                // The `on <Trigger>` arm (epic pherolang#381) names the same
+                // transition the `transition` clause does.
+                if let Some(arm) = &emit.arm {
+                    index.push_reference(
+                        &[kinds::TRANSITION],
+                        arm.trigger.text.clone(),
+                        arm.trigger.span,
+                        ReferenceContext::Transition,
+                    );
+                }
             }
             if let Some(binding) = &operation.transition {
                 index.push_reference(
@@ -481,6 +491,37 @@ application Support {
                 .references_to(kinds::EVENT, "support.TicketRaised")
                 .len(),
             1
+        );
+    }
+
+    #[test]
+    fn an_emission_arm_is_a_transition_reference() {
+        let source = r#"
+application Payroll {
+    module payroll {
+        service PayRunService {
+            post => PayRunRepository.save emits PayRunPosted on PayRunStatus.Post { total = self.total; } transition PayRunStatus.Post;
+        }
+    }
+}
+"#;
+        let index = ddd_index(source);
+        let triggers: Vec<_> = index
+            .references
+            .iter()
+            .filter(|reference| reference.context == ReferenceContext::Transition)
+            .collect();
+        // The `on` arm and the `transition` clause both name the trigger.
+        assert_eq!(triggers.len(), 2);
+        assert!(triggers.iter().all(|reference| reference.name == "Post"));
+        assert!(triggers
+            .iter()
+            .all(|reference| reference.target_kinds == [kinds::TRANSITION]));
+        let first = triggers[0].span;
+        assert_eq!(&source[first.start..first.end], "Post");
+        assert!(
+            first.start < triggers[1].span.start,
+            "the arm precedes the clause"
         );
     }
 

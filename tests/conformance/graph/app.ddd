@@ -14,9 +14,9 @@ application GraphDesk {
             boolean readTicket(String ticketNo) capability ReadTicket;
             boolean updateTicket(String ticketNo) capability UpdateTicket;
             boolean resolveTicket(String ticketNo) capability ResolveTicket;
-            Ticket raiseTicket(String title) emits TicketRaised;
-            boolean raiseRefund(String ticketNo, int cents) capability RaiseRefund emits RefundRequested;
-            boolean approveRefund(String ticketNo, int cents, User approver) capability ApproveRefund emits RefundApproved;
+            Ticket raiseTicket(String title) emits TicketRaised { title = self.title; };
+            boolean raiseRefund(String ticketNo, int cents) capability RaiseRefund emits RefundRequested { refundCents = cents; };
+            boolean approveRefund(String ticketNo, int cents, User approver) capability ApproveRefund emits RefundApproved { refundCents = cents; };
             Ticket[] listTickets();
             findTicket => TicketRepository.findById;
         }

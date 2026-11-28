@@ -59,22 +59,24 @@ pub(crate) fn ddd_capabilities<'src>(
         })
 }
 
-/// The `emits <Event> (, <Event>)*` clause of a service operation: the
+/// The `emits <entry> (, <entry>)*` clause of a service operation: the
 /// events the operation produces. The `emits` keyword is contextual (the
 /// [`ddd::EMITS`] identifier, not a lexer token), so an operation may be
 /// named `emits` and an emitted event may be named `emits` — the keyword
 /// position is unambiguous. The clause is committed once the keyword
 /// matched: a missing name list is a syntax error (with recovery), not a
-/// failed alternative. Names are loosely coupled: the `.ddd` compile has
-/// no `.evt` bucket, so existence/coverage resolve in the union integrity
-/// pass.
-pub(crate) fn ddd_emits<'src>() -> impl Parser<'src, Tokens<'src>, Vec<Name>, MoxExtra<'src>> + Clone
-{
+/// failed alternative. Each entry is an event name, an optional `on
+/// <Trigger>` arm (EV2, epic pherolang#381; `on` is the lexer keyword),
+/// and an optional `{ field = <expr>; ... }` payload block. Names resolve
+/// against the provided `.evt` contracts (rule 23); without them,
+/// existence/coverage resolve in the union integrity pass.
+pub(crate) fn ddd_emits<'src>(
+) -> impl Parser<'src, Tokens<'src>, Vec<DddEmit>, MoxExtra<'src>> + Clone {
     ddd_keyword(ddd::EMITS)
-        .ignore_then(name().or_not())
+        .ignore_then(ddd_emit_entry().or_not())
         .then(
             kw(Token::Comma)
-                .ignore_then(name())
+                .ignore_then(ddd_emit_entry())
                 .repeated()
                 .collect::<Vec<_>>(),
         )
@@ -87,6 +89,89 @@ pub(crate) fn ddd_emits<'src>() -> impl Parser<'src, Tokens<'src>, Vec<Name>, Mo
                 ));
             }
             first.into_iter().chain(rest).collect::<Vec<_>>()
+        })
+}
+
+/// One `emits` entry: `<Event> (on <Trigger> | on <EnumType>.<Trigger>)?
+/// payload_block?`.
+fn ddd_emit_entry<'src>() -> impl Parser<'src, Tokens<'src>, DddEmit, MoxExtra<'src>> + Clone {
+    let arm = kw(Token::On)
+        .ignore_then(name().or_not())
+        .then(kw(Token::Dot).ignore_then(name()).or_not())
+        .map_with(|(first, second), e| (first, second, e.span()))
+        .validate(|(first, second, span), _e, emitter| match (first, second) {
+            (Some(qualifier), Some(trigger)) => DddTransitionRef {
+                trigger,
+                machine: Some(qualifier),
+                span,
+            },
+            (Some(trigger), None) => DddTransitionRef {
+                trigger,
+                machine: None,
+                span,
+            },
+            (None, _) => {
+                emitter.emit(Rich::custom(span, "`on` requires a trigger name"));
+                DddTransitionRef {
+                    trigger: Name {
+                        text: String::new(),
+                        span,
+                        escaped: false,
+                    },
+                    machine: None,
+                    span,
+                }
+            }
+        });
+    let binding = name()
+        .then_ignore(kw(Token::Eq))
+        .then(ddd_raw_expr())
+        .map_with(|(field, expr), e| DddPayloadBinding {
+            field,
+            expr,
+            span: e.span(),
+        });
+    let junk = {
+        let first = select! { t if !matches!(t, Token::RBrace) => () };
+        let rest = select! {
+            t if !matches!(t, Token::RBrace | Token::Ident(_) | Token::IdentEscaped(_)) => ()
+        };
+        first
+            .ignore_then(rest.repeated().ignored())
+            .validate(|(), e, emitter| {
+                emitter.emit(Rich::custom(
+                    e.span(),
+                    "expected a payload binding (`field = <expression>;`)",
+                ));
+            })
+    };
+    let payload = kw(Token::LBrace)
+        .ignore_then(
+            binding
+                .map(Some)
+                .or(junk.to(None))
+                .repeated()
+                .collect::<Vec<_>>(),
+        )
+        .then_ignore(kw(Token::RBrace))
+        .map_with(|entries, e| (entries, e.span()))
+        .validate(|(entries, span), _e, emitter| {
+            if entries.is_empty() {
+                emitter.emit(Rich::custom(
+                    span,
+                    "a payload block binds at least one field; omit the empty block",
+                ));
+            }
+            entries.into_iter().flatten().collect::<Vec<_>>()
+        });
+    name()
+        .then(arm.or_not())
+        .then(payload.or_not())
+        .map_with(|((event, arm), payload), e| DddEmit {
+            event,
+            arm,
+            payload: payload.unwrap_or_default(),
+            span: e.span(),
         })
 }
 

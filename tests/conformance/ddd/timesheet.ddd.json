@@ -80,6 +80,48 @@
                 },
                 "operation": "save"
               },
+              "emits": [
+                "PayRunApproved",
+                "PayRunSaved"
+              ],
+              "emittedRefs": [
+                {
+                  "name": "PayRunApproved",
+                  "contract": "timesheet.evt",
+                  "arm": {
+                    "trigger": "Approve",
+                    "machine": "PayRunStatus"
+                  },
+                  "payload": [
+                    {
+                      "field": "status",
+                      "expr": "self.status",
+                      "source": "implicit"
+                    },
+                    {
+                      "field": "total",
+                      "expr": "self.total",
+                      "source": "implicit"
+                    }
+                  ]
+                },
+                {
+                  "name": "PayRunSaved",
+                  "contract": "timesheet.evt",
+                  "payload": [
+                    {
+                      "field": "total",
+                      "expr": "self.total",
+                      "source": "implicit"
+                    }
+                  ]
+                }
+              ],
+              "emission": {
+                "publication": "transactionalOutbox",
+                "delivery": "atLeastOnce",
+                "firing": "afterCommitOnOwningArm"
+              },
               "transition": {
                 "trigger": "Approve",
                 "machine": "PayRunStatus"
@@ -95,6 +137,35 @@
                   "module": "payroll"
                 },
                 "operation": "save"
+              },
+              "emits": [
+                "PayRunReversed"
+              ],
+              "emittedRefs": [
+                {
+                  "name": "PayRunReversed",
+                  "contract": "timesheet.evt",
+                  "arm": {
+                    "trigger": "Reverse"
+                  },
+                  "payload": [
+                    {
+                      "field": "reversedTotal",
+                      "expr": "self.total",
+                      "source": "explicit"
+                    },
+                    {
+                      "field": "status",
+                      "expr": "self.status",
+                      "source": "implicit"
+                    }
+                  ]
+                }
+              ],
+              "emission": {
+                "publication": "transactionalOutbox",
+                "delivery": "atLeastOnce",
+                "firing": "afterCommitOnOwningArm"
               },
               "transition": {
                 "trigger": "Reverse",

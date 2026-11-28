@@ -16,8 +16,8 @@ application SupportDesk {
             inject TicketRepository;
             inject TicketSearch;
             Ticket raise(NewTicket draft) emits TicketRaised;
-            boolean raiseRefund(String ticketNo, int cents) capability RaiseRefund emits RefundRequested;
-            boolean approveRefund(String ticketNo, int cents, User approver) capability ApproveRefund emits RefundApproved;
+            boolean raiseRefund(String ticketNo, int cents) capability RaiseRefund emits RefundRequested { refundCents = cents; };
+            boolean approveRefund(String ticketNo, int cents, User approver) capability ApproveRefund emits RefundApproved { refundCents = cents; };
             Ticket[] listTickets();
             Ticket getTicket(String ticketNo);
             TicketSummary summarizeTicket(String ticketNo);
@@ -34,7 +34,7 @@ application SupportDesk {
                 let saved = self.save(ticket);
                 return true;
             }
-            boolean resolveTicket(String ticketNo) capability ResolveTicket emits TicketResolved;
+            boolean resolveTicket(String ticketNo) capability ResolveTicket emits TicketResolved { state = TicketState.Resolved; };
             protected close => TicketRepository.delete;
             findTickets => TicketSearch.search;
         }

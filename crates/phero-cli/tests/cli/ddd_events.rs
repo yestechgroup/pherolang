@@ -12,7 +12,7 @@ import "desk.evt";
 application Desk {
     module desk {
         service TicketService {
-            boolean raiseRefund(String ticketNo, int cents) emits RefundRequested;
+            boolean raiseRefund(String ticketNo, int cents) emits RefundRequested { refundCents = cents; };
         }
     }
 }

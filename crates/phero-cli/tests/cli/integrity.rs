@@ -24,7 +24,7 @@ fn union_ddd(capability: Option<&str>) -> String {
         .map(|c| format!(" capability {c}"))
         .unwrap_or_default();
     format!(
-        "import \"app.mox\";\n\napplication App {{\n    module desk {{\n        service TicketService {{\n            Ticket hire(){clause} emits OrderPlaced;\n        }}\n    }}\n}}\n"
+        "import \"app.mox\";\n\napplication App {{\n    module desk {{\n        service TicketService {{\n            Ticket hire(String orderId){clause} emits OrderPlaced;\n        }}\n    }}\n}}\n"
     )
 }
 

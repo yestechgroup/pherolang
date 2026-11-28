@@ -397,14 +397,53 @@ impl<'src> Formatter<'src> {
     /// re-emitting in scan order is the canonical order). `emits` is a
     /// contextual word — an ordinary identifier everywhere else — so the
     /// scan matches the [`ddd::EMITS`] identifier, not a keyword token.
-    /// Repository operations never take the clause.
+    /// Repository operations never take the clause. Each entry's optional
+    /// `on <Trigger>` arm and `{ field = <expr>; ... }` payload block (epic
+    /// pherolang#381) stay inline: one space inside the braces, each binding
+    /// expression re-emitted verbatim.
     pub(crate) fn scan_ddd_emits(&mut self) {
         if !self.take_if(|token| matches!(token, Token::Ident(ddd::EMITS))) {
             return;
         }
-        self.take_name();
+        self.scan_ddd_emit_entry();
         while self.take_if(|token| matches!(token, Token::Comma)) {
-            self.take_name();
+            self.scan_ddd_emit_entry();
+        }
+    }
+
+    /// One `emits` entry: the event name, then the optional arm and payload.
+    fn scan_ddd_emit_entry(&mut self) {
+        self.take_name();
+        if self.take_if(|token| matches!(token, Token::On)) {
+            self.scan_qname();
+        }
+        if !self.take_if(|token| matches!(token, Token::LBrace)) {
+            return;
+        }
+        loop {
+            match self.peek_tok() {
+                None => break,
+                Some(Token::RBrace) => {
+                    self.advance();
+                    break;
+                }
+                Some(Token::Ident(_) | Token::IdentEscaped(_))
+                    if matches!(self.peek_tok_nth(1), Some(Token::Eq)) =>
+                {
+                    self.take_name();
+                    self.advance();
+                    self.scan_raw_expr_verbatim_until_semicolon();
+                }
+                Some(_) => {
+                    self.advance();
+                    self.scan_junk_until(|token| {
+                        matches!(
+                            token,
+                            Token::RBrace | Token::Ident(_) | Token::IdentEscaped(_)
+                        )
+                    });
+                }
+            }
         }
     }
 

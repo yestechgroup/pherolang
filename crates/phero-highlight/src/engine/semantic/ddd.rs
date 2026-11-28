@@ -97,8 +97,18 @@ fn walk_service_op(ctx: &mut Ctx, operation: &DddServiceOp) {
     for decision in &operation.invokes {
         walk_decision_ref(ctx, decision);
     }
-    for event in &operation.emits {
-        ctx.push(event.span, HighlightClass::Type);
+    for emit in &operation.emits {
+        ctx.push(emit.event.span, HighlightClass::Type);
+        if let Some(arm) = &emit.arm {
+            if let Some(machine) = &arm.machine {
+                ctx.push(machine.span, HighlightClass::Type);
+            }
+            ctx.push(arm.trigger.span, HighlightClass::Constant);
+        }
+        for binding in &emit.payload {
+            ctx.push(binding.field.span, HighlightClass::Property);
+            ctx.expression(binding.expr);
+        }
     }
     for error in &operation.throws {
         ctx.push(error.span, HighlightClass::Type);
