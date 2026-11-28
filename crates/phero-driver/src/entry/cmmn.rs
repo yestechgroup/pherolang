@@ -124,7 +124,7 @@ fn compile_cmmn_with(
 ///
 /// # Validation rules
 ///
-/// Every rule-2-through-11 message below carries its `driver.cmmn` registry
+/// Every rule-2-through-13 message below carries its `driver.cmmn` registry
 /// code as a prefix (`E0600`–`E0649`, `crates/phero-diagnostics/src/cmmn.rs`;
 /// pherolang#430) — the shapes quoted here are the text after the code. A
 /// pinned decision task's failures carry the shared pin codes
@@ -187,6 +187,17 @@ fn compile_cmmn_with(
 ///     case-file item of the same case (`unknown input '<n>' on decision
 ///     task '<t>' in case '<c>'`, `unknown output ...` likewise) with the
 ///     did-you-mean help over the case's case-file items.
+/// 13. **Decision-binding types** (pherolang#430) — once the service
+///     resolves, every service input is supplied by a bound input item (an
+///     item of the same name, or a same-named feature of a class-typed
+///     item) of a compatible type (`decision input '<i>' of service '<s>'
+///     is not supplied by the bound inputs on decision task '<t>' in case
+///     '<c>'`), and every bound output item matches one service output — a
+///     single-output decision of a compatible type, or a multi-output
+///     decision whose components cover the item class's features
+///     (`decision output '<o>' (<T>) on decision task '<t>' in case '<c>'
+///     matches no output of service '<s>'`). Compatible is equal types,
+///     any two numeric primitives agreeing.
 ///
 /// Diagnostics are ordered deterministically: the case file's parse
 /// diagnostics first, then the import errors, then each domain's own

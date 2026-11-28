@@ -33,8 +33,9 @@ use phero_syntax::ast as dsl;
 use phero_syntax::Span;
 
 use phero_diagnostics::cmmn::{
-    E_AMBIGUOUS_CASE_EVENT, E_AMBIGUOUS_EXECUTE_SERVICE, E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME,
-    E_DUPLICATE_ROLE, E_INVALID_CRITERION_CONDITION, E_MILESTONE_EXIT_CRITERIA, E_MISPLACED_CLAUSE,
+    E_AMBIGUOUS_CASE_EVENT, E_AMBIGUOUS_EXECUTE_SERVICE, E_DECISION_INPUT_UNSUPPLIED,
+    E_DECISION_OUTPUT_UNMATCHED, E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE,
+    E_INVALID_CRITERION_CONDITION, E_MILESTONE_EXIT_CRITERIA, E_MISPLACED_CLAUSE,
     E_MISSING_EXECUTE, E_MISSING_INVOKES, E_NON_BOOLEAN_CRITERION_CONDITION, E_UNKNOWN_CASE_EVENT,
     E_UNKNOWN_DECISION_BINDING, E_UNKNOWN_DECISION_SERVICE, E_UNKNOWN_DESIGN_ALIAS,
     E_UNKNOWN_EXECUTE_OPERATION, E_UNKNOWN_EXECUTE_SERVICE, E_UNKNOWN_ON_PART_SOURCE,
@@ -336,6 +337,7 @@ pub(crate) fn compile_cmmn_file(
                 source,
                 &roles,
                 &names,
+                &case_file,
                 &mut seen,
                 &designs_by_alias,
                 events,
@@ -530,6 +532,264 @@ fn decision_output_features(
     }
 }
 
+/// One value a decision task's bound inputs supply: its name, its type,
+/// and where it comes from (the case-file item itself, or a feature of a
+/// class-typed item).
+struct Supplied {
+    name: String,
+    ty: TypeRef,
+    source: String,
+}
+
+/// The shape of one service output: a single-output decision is a typed
+/// value; a multi-output decision is a record of typed components.
+enum OutputShape<'a> {
+    Single(&'a str, &'a TypeRef),
+    Record(&'a str, &'a [phero_ir::dmn::Output]),
+}
+
+/// `true` when a value of type `found` satisfies a slot of type
+/// `expected`: equal references, or two numeric primitives (FEEL has one
+/// `number` type, so the domain's integer and floating primitives all
+/// cross the boundary).
+fn binding_compatible(expected: &TypeRef, found: &TypeRef) -> bool {
+    match (expected, found) {
+        (TypeRef::Primitive(left), TypeRef::Primitive(right)) => {
+            left == right || (left.is_numeric() && right.is_numeric())
+        }
+        _ => expected == found,
+    }
+}
+
+/// A type's diagnostic spelling: the lowercase primitive (`int`, `string`)
+/// or the bare declared name (`Ticket`).
+fn type_label(ty: &TypeRef) -> String {
+    match ty {
+        TypeRef::Primitive(primitive) => format!("{primitive:?}").to_lowercase(),
+        TypeRef::Class { name, .. }
+        | TypeRef::Enum { name, .. }
+        | TypeRef::Datatype { name, .. }
+        | TypeRef::Interface { name, .. }
+        | TypeRef::Vocabulary { name, .. } => name.clone(),
+    }
+}
+
+/// The features of a class-typed reference, inherited ones included
+/// (supertypes first, each class once), from the case universe's domain
+/// index. Empty for every other type.
+fn class_features(ty: &TypeRef, types: &phero_expr::DomainTypes) -> Vec<phero_ir::Feature> {
+    fn walk(
+        package: &str,
+        name: &str,
+        types: &phero_expr::DomainTypes,
+        seen: &mut BTreeSet<(String, String)>,
+        out: &mut Vec<phero_ir::Feature>,
+    ) {
+        if !seen.insert((package.to_string(), name.to_string())) {
+            return;
+        }
+        let Some(info) = types.class(package, name) else {
+            return;
+        };
+        for parent in &info.extends {
+            if let TypeRef::Class { package, name } = parent {
+                walk(package, name, types, seen, out);
+            }
+        }
+        out.extend(info.features.iter().cloned());
+    }
+    let mut out = Vec::new();
+    if let TypeRef::Class { package, name } = ty {
+        walk(package, name, types, &mut BTreeSet::new(), &mut out);
+    }
+    out
+}
+
+/// Rule 13 (pherolang#430) — a resolved decision task's bindings agree with
+/// the service's declared types, structurally:
+///
+/// - **inputs** — every service input is supplied by a bound input item:
+///   an item of the same name, or a same-named feature of a class-typed
+///   item, of a compatible type ([`binding_compatible`]);
+/// - **outputs** — every bound output item matches one service output: a
+///   single-output decision of a compatible type, or a multi-output
+///   decision whose components cover the item class's features (every
+///   feature has a same-named, compatible component).
+///
+/// Unknown bindings (rule 11's E0606) and service inputs whose type the
+/// model does not declare are skipped — they were reported, or are not
+/// this rule's to judge.
+fn decision_binding_diagnostics(
+    item: &dsl::CmmnItemDecl,
+    clause: &dsl::CmmnInvoke,
+    case: &str,
+    case_file: &[CaseFileItem],
+    model: &DmnModel,
+    service: &phero_ir::dmn::DecisionService,
+    types: &phero_expr::DomainTypes,
+) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    let file_item = |name: &str| case_file.iter().find(|candidate| candidate.name == name);
+
+    // What the bound inputs supply.
+    let mut supplied: Vec<Supplied> = Vec::new();
+    for bound in &item.inputs {
+        let Some(file_item) = file_item(&bound.text) else {
+            continue;
+        };
+        supplied.push(Supplied {
+            name: file_item.name.clone(),
+            ty: file_item.ty.clone(),
+            source: format!("'{}'", file_item.name),
+        });
+        for feature in class_features(&file_item.ty, types) {
+            supplied.push(Supplied {
+                source: format!("'{}.{}'", file_item.name, feature.name),
+                name: feature.name,
+                ty: feature.type_,
+            });
+        }
+    }
+    for input in &service.inputs {
+        let expected = match model.inputs.iter().find(|declared| declared.name == *input) {
+            Some(declared) => &declared.type_ref,
+            None => match model
+                .decisions
+                .iter()
+                .find(|decision| decision.name == *input)
+                .filter(|decision| decision.outputs.len() == 1)
+            {
+                Some(decision) => &decision.outputs[0].type_ref,
+                None => continue,
+            },
+        };
+        let named: Vec<&Supplied> = supplied
+            .iter()
+            .filter(|value| value.name == *input)
+            .collect();
+        if named
+            .iter()
+            .any(|value| binding_compatible(expected, &value.ty))
+        {
+            continue;
+        }
+        let help = match named.first() {
+            Some(value) => format!(
+                "{} supplies '{input}' as {}, but the service expects {}",
+                value.source,
+                type_label(&value.ty),
+                type_label(expected)
+            ),
+            None => {
+                let candidates: BTreeSet<String> =
+                    supplied.iter().map(|value| value.name.clone()).collect();
+                match phero_diagnostics::did_you_mean_adaptive(input, &candidates) {
+                    Some(suggestion) => format!(
+                        "did you mean '{suggestion}'? bind a case-file item named '{input}' of \
+                         type {}, or one whose class has that feature",
+                        type_label(expected)
+                    ),
+                    None => format!(
+                        "bind a case-file item named '{input}' of type {}, or one whose class \
+                         has that feature",
+                        type_label(expected)
+                    ),
+                }
+            }
+        };
+        diagnostics.push(
+            Diagnostic::error(
+                format!(
+                    "{E_DECISION_INPUT_UNSUPPLIED} decision input '{input}' of service '{}' is \
+                     not supplied by the bound inputs on decision task '{}' in case '{case}'",
+                    service.name, item.name
+                ),
+                Some(clause.span),
+            )
+            .with_help(help),
+        );
+    }
+
+    // What the service outputs.
+    let shapes: Vec<OutputShape<'_>> = service
+        .outputs
+        .iter()
+        .filter_map(|output| {
+            model
+                .decisions
+                .iter()
+                .find(|decision| decision.name == *output)
+        })
+        .map(|decision| match decision.outputs.as_slice() {
+            [single] => OutputShape::Single(&decision.name, &single.type_ref),
+            components => OutputShape::Record(&decision.name, components),
+        })
+        .collect();
+    for bound in &item.outputs {
+        let Some(file_item) = file_item(&bound.text) else {
+            continue;
+        };
+        let features = class_features(&file_item.ty, types);
+        let matches = shapes.iter().any(|shape| match shape {
+            OutputShape::Single(_, ty) => binding_compatible(&file_item.ty, ty),
+            OutputShape::Record(_, components) => {
+                !features.is_empty()
+                    && features.iter().all(|feature| {
+                        components.iter().any(|component| {
+                            component.name == feature.name
+                                && binding_compatible(&feature.type_, &component.type_ref)
+                        })
+                    })
+            }
+        });
+        if matches {
+            continue;
+        }
+        let described: Vec<String> = shapes
+            .iter()
+            .map(|shape| match shape {
+                OutputShape::Single(name, ty) => format!("{name} ({})", type_label(ty)),
+                OutputShape::Record(name, components) => format!(
+                    "{name} {{{}}}",
+                    components
+                        .iter()
+                        .map(|component| format!(
+                            "{}: {}",
+                            component.name,
+                            type_label(&component.type_ref)
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            })
+            .collect();
+        let help = if described.is_empty() {
+            format!("service '{}' declares no outputs", service.name)
+        } else {
+            format!(
+                "the service outputs: {}; bind an item of a single output's type, or of a \
+                 class whose features a multi-output decision's components cover",
+                described.join(", ")
+            )
+        };
+        diagnostics.push(
+            Diagnostic::error(
+                format!(
+                    "{E_DECISION_OUTPUT_UNMATCHED} decision output '{}' ({}) on decision task \
+                     '{}' in case '{case}' matches no output of service '{}'",
+                    file_item.name,
+                    type_label(&file_item.ty),
+                    item.name,
+                    service.name
+                ),
+                Some(bound.span),
+            )
+            .with_help(help),
+        );
+    }
+    diagnostics
+}
+
 /// The did-you-mean help for an unknown case-file item reference: the
 /// rule-17 help shape over the case's case-file items.
 fn case_file_items_help(file_items: &[String], name: &str) -> String {
@@ -571,6 +831,7 @@ fn lower_plan_item(
     source: &str,
     roles: &[Role],
     names: &CaseNames,
+    case_file: &[CaseFileItem],
     seen: &mut Vec<String>,
     designs_by_alias: &[(&str, &DddModel)],
     events: &[(String, EventModel)],
@@ -732,6 +993,14 @@ fn lower_plan_item(
                                 .with_help(decision_services_help(name, decision_pool)),
                             );
                         }
+                    }
+                    // Rule 13 — the resolved service's declared input and
+                    // output types agree with the bound case-file items
+                    // (pherolang#430).
+                    crate::ddd::DecisionResolution::Resolved { model, service, .. } => {
+                        local.extend(decision_binding_diagnostics(
+                            item, clause, case, case_file, model, service, types,
+                        ));
                     }
                     other => local.extend(decision_pin_diagnostics(
                         clause, &item.name, case, name, other,
@@ -1017,6 +1286,7 @@ fn lower_plan_item(
                 source,
                 roles,
                 names,
+                case_file,
                 seen,
                 designs_by_alias,
                 events,

@@ -179,6 +179,16 @@ fn reproducers() -> Vec<(&'static str, String, &'static str)> {
             case("task T {}\nmilestone M {\n entry on T.complete when (1);\n}"),
             "criterion condition must be boolean, found",
         ),
+        (
+            E_DECISION_INPUT_UNSUPPLIED,
+            case("case_file {\n Assessment[0..1] a;\n}\ndecision D {\n invokes LoanAssessmentService;\n inputs { a }\n}"),
+            "decision input 'amount' of service 'LoanAssessmentService' is not supplied by the bound inputs on decision task 'D' in case 'C'",
+        ),
+        (
+            E_DECISION_OUTPUT_UNMATCHED,
+            case("case_file {\n Application[1..1] app;\n}\ndecision D {\n invokes LoanAssessmentService;\n inputs { app }\n outputs { app }\n}"),
+            "decision output 'app' (Application) on decision task 'D' in case 'C' matches no output of service 'LoanAssessmentService'",
+        ),
     ]
 }
 

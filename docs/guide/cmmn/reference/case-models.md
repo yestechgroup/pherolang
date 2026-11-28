@@ -40,6 +40,9 @@ case RefundDesk {
     case_file {
         Ticket[1..1] ticket;
         RefundDecision[0..1] decision;
+        User[0..1] helper;
+        int[1..1] requested_cents;
+        Assessment[0..1] assessment;
     }
     discretionary task Escalate {
         performer: finance;
@@ -52,8 +55,8 @@ case RefundDesk {
     }
     decision AssessAuthority {
         invokes RefundDecisions.AssessRefund version compatible;
-        inputs { ticket }
-        outputs { decision }
+        inputs { ticket helper requested_cents }
+        outputs { assessment }
         entry on AssessRefund.complete;
     }
     stage Assessment {
@@ -134,6 +137,17 @@ resolves by its last segment — `RefundDecisions.AssessRefund` and
 The optional `inputs { … }` and `outputs { … }` lists name case-file items of
 the same case; they state which material the service reads and which item
 receives its result. A decision task takes no performer.
+
+**The bindings agree with the service's types.** When the decision model is
+provided, the compiler checks the lists structurally. Every input the service
+declares must be supplied by a bound item of the same name, or by a same-named
+feature of a bound item's class, with a compatible type — `ticket`,
+`helper`, and `requested_cents` above. Every bound output item must match one
+of the service's outputs: a single-output decision of the item's type, or a
+multi-output decision whose named outputs cover every feature of the item's
+class — `assessment` above, an `Assessment { eligible, reason }` the service's
+`RefundAssessment` covers. Compatible means the same type, with any two numbers
+agreeing.
 
 **Criteria are sentries.** An entry criterion makes an item available; an exit
 criterion ends it. Each on-part names something that happens:
@@ -245,17 +259,19 @@ and suggests the declared ones.
 
 ## Diagnostics
 
-`.cmmn` findings carry no numeric diagnostic codes. Each message names the case
+Every `.cmmn` finding carries a numeric code from the `E0600`–`E0649` range,
+and `pherolang explain <code>` describes it. Each message names the case
 and the item it concerns, and where a declared set exists the help line suggests
 from it — a role, a case-file item, or a decision service. The recurring shapes
 are the unknown role, the unknown type, the service task without a binding, the
-exit criterion on a milestone, the non-boolean `when` condition, and the
-unknown decision service.
+exit criterion on a milestone, the non-boolean `when` condition, the unknown
+decision service, and the decision input or output whose type disagrees with
+the service (`E0621`, `E0622`).
 
-An unsatisfiable decision-service version pin reports the same message as
-`E0252` — `decision service '<name>' is not provided at version "<pin>" invoked
-by <context>` — with the versions the provided models declare in its help line.
-The `E0252` row in the diagnostic registry documents that shape.
+An unsatisfiable decision-service version pin reports the same code and
+message shape as an application operation's pin — `E0252 decision service
+'<name>' is not provided at version "<pin>" …` — with the versions the provided
+models declare in its help line.
 
 ## Compatibility
 
@@ -279,6 +295,6 @@ Two constructs the language accepts are rejected by that consumer, also with
 named errors: a bare domain-event on-part, because the engine's on-parts are
 plan-item and case-file transitions only, and a plan-item predicate inside a
 `when` condition, because the engine evaluates the if-part against the case file
-alone. A third documented limit is that the binding between `inputs`/`outputs`
-and a decision service's declared types is by name: there is no type-agreement
-check, because the runtime that executes the service owns the value mapping.
+alone. `pherolang check` warns about both before generation (`X0016`). The
+compiler checks that a decision task's bindings agree with the service's types;
+the runtime that executes the service still owns the value mapping itself.

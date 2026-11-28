@@ -38,3 +38,11 @@ class RefundDecision {
     readonly int cents
     readonly boolean approved
 }
+
+/// The automated refund assessment a case keeps on file: the shape of the
+/// decision layer's composed output (support.dmn's RefundAssessment
+/// components), so the case's decision task binds it structurally.
+class Assessment {
+    boolean eligible
+    String reason
+}

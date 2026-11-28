@@ -75,6 +75,12 @@ pub const E_AMBIGUOUS_CASE_EVENT: &str = "E0618";
 pub const E_INVALID_CRITERION_CONDITION: &str = "E0619";
 /// `criterion condition must be boolean, found <type>`.
 pub const E_NON_BOOLEAN_CRITERION_CONDITION: &str = "E0620";
+/// `decision input '<input>' of service '<service>' is not supplied by the
+/// bound inputs on decision task '<task>' in case '<case>'`.
+pub const E_DECISION_INPUT_UNSUPPLIED: &str = "E0621";
+/// `decision output '<item>' (<type>) on decision task '<task>' in case
+/// '<case>' matches no output of service '<service>'`.
+pub const E_DECISION_OUTPUT_UNMATCHED: &str = "E0622";
 
 /// The band's registry entries, in code order.
 pub(crate) const ENTRIES: &[Entry] = &[
@@ -245,5 +251,21 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Non-boolean criterion condition",
         meaning: "`criterion condition must be boolean, found <type>` — a criterion's `when (...)` types against the synthetic case universe (rule 10) but not as a boolean.",
         fix: "Make the condition a boolean expression (compare, or test a plan item's transition predicate).",
+    },
+    Entry {
+        code: E_DECISION_INPUT_UNSUPPLIED,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Decision input not supplied",
+        meaning: "`decision input '<input>' of service '<service>' is not supplied by the bound inputs on decision task '<task>' in case '<case>'` — the decision task's bindings are checked structurally against the resolved service (rule 13, pherolang#430): every service input must be supplied by a bound input item of the same name, or by a same-named feature of a class-typed bound item, with a compatible type (equal types; any two numeric primitives agree, FEEL having one `number`). The help names a same-named value of the wrong type, or a close candidate.",
+        fix: "Bind a case-file item that supplies the input (by name, or through a feature of its class), or fix the item's type.",
+    },
+    Entry {
+        code: E_DECISION_OUTPUT_UNMATCHED,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Decision output unmatched",
+        meaning: "`decision output '<item>' (<type>) on decision task '<task>' in case '<case>' matches no output of service '<service>'` — every bound output item must match one service output (rule 13, pherolang#430): a single-output decision of a compatible type, or a multi-output decision whose named components cover every feature of the item's class (same name, compatible type). The help lists the service's outputs with their types.",
+        fix: "Type the case-file item to match a service output — a class whose features the decision's components cover — or bind a different item.",
     },
 ];

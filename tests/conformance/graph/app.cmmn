@@ -17,6 +17,10 @@ case RefundDesk {
         Ticket[1..1] ticket;
         /// The refund decision, once assessed.
         RefundDecision[0..1] decision;
+        /// The refund amount requested, in cents.
+        int[1..1] requested_cents;
+        /// The decision model's assessment, once it has run.
+        Assessment[0..1] assessment;
     }
     stage Assessment {
         entry on ticket.create;
@@ -33,8 +37,8 @@ case RefundDesk {
         /// The decision layer the case consults.
         decision AssessAuthority {
             invokes GraphDecisions.AssessRefund;
-            inputs { ticket }
-            outputs { decision }
+            inputs { ticket requested_cents }
+            outputs { assessment }
             entry on AssessRefund.complete when (decision == null);
             required;
         }
