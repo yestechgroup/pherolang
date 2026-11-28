@@ -491,7 +491,7 @@ use phero_testkit::fixtures;
 /// surface's own actor/capability nodes); `support.ifml` is the interaction
 /// flow, compiled through the support stack like the other artifact
 /// surfaces.
-const SURFACES: [(&str, &str); 13] = [
+const SURFACES: [(&str, &str); 15] = [
     (fixtures::SUPPORT_ACTOR, fixtures::SUPPORT_MOX),
     (fixtures::SUPPORT_DDD, fixtures::SUPPORT_MOX),
     (fixtures::SUPPORT_EVT, fixtures::SUPPORT_MOX),
@@ -505,6 +505,10 @@ const SURFACES: [(&str, &str); 13] = [
     (fixtures::ACTORS_MOX, ""),
     (fixtures::PAYRUN_DDD, fixtures::PAYRUN_MOX),
     (fixtures::CHILDOPS_DDD, fixtures::CHILDOPS_MOX),
+    // `.rosetta` (RN14): pricing covers functions, basic covers choices,
+    // enums and an `override` attribute.
+    ("examples/pricing/pricing.rosetta", ""),
+    ("tests/conformance/sigil/basic.rosetta", ""),
 ];
 
 #[test]

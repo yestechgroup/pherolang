@@ -68,18 +68,13 @@
     {
       "id": "pricing/pricing.mox",
       "files": [
-        "pricing/pricing.mox"
+        "pricing/pricing.mox",
+        "pricing/pricing.rosetta"
       ],
       "packages": [
         "com.rosetta.model",
         "nz.example.pricing",
         "pricing.model"
-      ]
-    },
-    {
-      "id": "pricing/pricing.rosetta",
-      "files": [
-        "pricing/pricing.rosetta"
       ]
     },
     {
@@ -2310,7 +2305,49 @@
       "kind": "file",
       "name": "pricing/pricing.rosetta",
       "file": "pricing/pricing.rosetta",
-      "application": "pricing/pricing.rosetta"
+      "application": "pricing/pricing.mox"
+    },
+    {
+      "id": "runeAttribute:pricing/pricing.rosetta#pricing.model.Instrument.symbol",
+      "kind": "runeAttribute",
+      "name": "pricing.model.Instrument.symbol",
+      "file": "pricing/pricing.rosetta",
+      "application": "pricing/pricing.mox"
+    },
+    {
+      "id": "runeFunction:pricing/pricing.rosetta#pricing.model.isActive",
+      "kind": "runeFunction",
+      "name": "pricing.model.isActive",
+      "file": "pricing/pricing.rosetta",
+      "application": "pricing/pricing.mox"
+    },
+    {
+      "id": "runeFunction:pricing/pricing.rosetta#pricing.model.priceQuote",
+      "kind": "runeFunction",
+      "name": "pricing.model.priceQuote",
+      "file": "pricing/pricing.rosetta",
+      "application": "pricing/pricing.mox"
+    },
+    {
+      "id": "runeFunction:pricing/pricing.rosetta#pricing.model.spread",
+      "kind": "runeFunction",
+      "name": "pricing.model.spread",
+      "file": "pricing/pricing.rosetta",
+      "application": "pricing/pricing.mox"
+    },
+    {
+      "id": "runeNamespace:pricing/pricing.rosetta#pricing.model",
+      "kind": "runeNamespace",
+      "name": "pricing.model",
+      "file": "pricing/pricing.rosetta",
+      "application": "pricing/pricing.mox"
+    },
+    {
+      "id": "runeType:pricing/pricing.rosetta#pricing.model.Instrument",
+      "kind": "runeType",
+      "name": "pricing.model.Instrument",
+      "file": "pricing/pricing.rosetta",
+      "application": "pricing/pricing.mox"
     },
     {
       "id": "class:shapes/shapes.mox#nz.example.shapes.Animal",
@@ -2857,6 +2894,11 @@
       "attributes": {
         "feature": "lead"
       }
+    },
+    {
+      "from": "class:pricing/pricing.mox#pricing.model.Instrument",
+      "to": "runeType:pricing/pricing.rosetta#pricing.model.Instrument",
+      "kind": "lowersFrom"
     },
     {
       "from": "class:shapes/shapes.mox#nz.example.shapes.Cat",
@@ -4058,6 +4100,11 @@
       "kind": "memberOf"
     },
     {
+      "from": "file:pricing/pricing.mox#pricing/pricing.mox",
+      "to": "file:pricing/pricing.rosetta#pricing/pricing.rosetta",
+      "kind": "imports"
+    },
+    {
       "from": "file:shop/ecommerce.evt#shop/ecommerce.evt",
       "to": "file:shop/ecommerce.mox#shop/ecommerce.mox",
       "kind": "imports"
@@ -4734,6 +4781,11 @@
     {
       "from": "repositoryOperation:support/support.ddd#SupportDesk.desk.TicketRepository.save",
       "to": "repository:support/support.ddd#SupportDesk.desk.TicketRepository",
+      "kind": "memberOf"
+    },
+    {
+      "from": "runeAttribute:pricing/pricing.rosetta#pricing.model.Instrument.symbol",
+      "to": "runeType:pricing/pricing.rosetta#pricing.model.Instrument",
       "kind": "memberOf"
     },
     {

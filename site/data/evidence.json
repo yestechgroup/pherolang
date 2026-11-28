@@ -7,9 +7,9 @@
   },
   "counts": {
     "surfaces": 11,
-    "nodes": 324,
-    "edges": 506,
-    "applications": 9,
+    "nodes": 330,
+    "edges": 509,
+    "applications": 8,
     "crates": 29
   },
   "applications": [
@@ -65,12 +65,7 @@
     {
       "id": "pricing/pricing.mox",
       "files": [
-        "pricing/pricing.mox"
-      ]
-    },
-    {
-      "id": "pricing/pricing.rosetta",
-      "files": [
+        "pricing/pricing.mox",
         "pricing/pricing.rosetta"
       ]
     },
@@ -118,6 +113,10 @@
       "planItem": 8,
       "repository": 4,
       "repositoryOperation": 24,
+      "runeAttribute": 1,
+      "runeFunction": 3,
+      "runeNamespace": 1,
+      "runeType": 1,
       "search": 2,
       "service": 3,
       "serviceOperation": 29,
@@ -144,11 +143,12 @@
       "extends": 4,
       "forbids": 1,
       "forwardsTo": 4,
-      "imports": 23,
+      "imports": 24,
       "injects": 3,
       "invokesAction": 6,
       "invokesDecision": 1,
-      "memberOf": 218,
+      "lowersFrom": 1,
+      "memberOf": 219,
       "navigates": 4,
       "on": 5,
       "opaqueGrant": 1,

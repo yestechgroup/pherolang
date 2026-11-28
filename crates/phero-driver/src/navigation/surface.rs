@@ -241,6 +241,15 @@ pub enum ReferenceContext {
     /// A `check <kind>:<name>;` link — the model-native check that verifies
     /// the requirement.
     IntentCheck,
+
+    // --- `.rosetta` -------------------------------------------------------
+    /// An attribute's type call (a type, choice-option, annotation or
+    /// function attribute).
+    RuneAttributeType,
+    /// A type's or enum's `extends <Super>`.
+    RuneExtends,
+    /// A `[<annotation> …]` use.
+    RuneAnnotation,
 }
 
 impl ReferenceContext {
@@ -310,6 +319,9 @@ impl ReferenceContext {
             Self::IfmlData => "ifml-data",
             Self::IntentElement => "intent-element",
             Self::IntentCheck => "intent-check",
+            Self::RuneAttributeType => "rune-attribute-type",
+            Self::RuneExtends => "rune-extends",
+            Self::RuneAnnotation => "rune-annotation",
         }
     }
 }

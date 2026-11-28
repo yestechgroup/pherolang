@@ -94,6 +94,12 @@ in the component (so it rides in `applications[].files`), and its module
 members are merged into the root's one design artifact — never a separate
 design application. `applications[].files` and `.packages` are sorted.
 
+A `.mox` that `import sigil`s Rune files is in one application with them
+(RN14): its outcome's imports are the named `.rosetta` files plus the pool
+files of the namespace closure its lowering read. A `.rosetta` file's
+imports are the other user files of its own resolved closure, so Rune files
+that import each other's namespaces cluster too.
+
 ## The `pherolang graph build` command
 
 ```sh
@@ -235,6 +241,14 @@ design-bearing components take their authored names — `Orders` and
 | `deployComponent` | `.deploy` component | `<App>.<Component>` |
 | `deployProfile` | `.deploy` profile | `<Profile>` |
 | `deployment` | `.deploy` deployment | `<App>.<Deployment>` |
+| `runeNamespace` | `.rosetta` namespace (one per file) | `<namespace>` |
+| `runeType` | `.rosetta` `type`, `choice`, `typeAlias`, `basicType`, `recordType` | `<namespace>.<Type>` |
+| `runeEnum` | `.rosetta` `enum` | `<namespace>.<Enum>` |
+| `runeEnumValue` | `.rosetta` enum value | `<namespace>.<Enum>.<VALUE>` |
+| `runeAttribute` | attribute of a `.rosetta` type or annotation, and a choice option (named by its type) | `<namespace>.<Type>.<attribute>` |
+| `runeFunction` | `.rosetta` `func` and `library function` | `<namespace>.<function>` |
+| `runeRule` | `.rosetta` reporting or eligibility rule | `<namespace>.<Rule>` |
+| `runeAnnotation` | `.rosetta` `annotation` declaration | `<namespace>.<annotation>` |
 | `platformCapability` | one word of the `.deploy` closed target-capability vocabulary a component's `requires` clause names (no model file declares it — see [Platform capabilities](#platform-capabilities-pherolang262)) | the word as written (`longRunningProcess`) |
 
 A `.ddd` DTO boundary (DD3) is a `dto` node when it is a projection or a
@@ -271,6 +285,16 @@ actor.
 - **No invention.** A word outside the vocabulary gets no node and no
   edge — the deploy compiler already reported it as an unknown capability.
 
+### Rune nodes (RN14)
+
+The Rune nodes are read from the file's own `files[]` entry of its
+`sigil-model/1` artifact, so the graph never re-parses. Reports are
+anonymous and emit no node; rule sources, schemas, bodies, corpora,
+segments, meta types and the `com.rosetta.model` builtins are not nodes
+either. The class, enum or datatype an `import sigil` lowered keeps its
+`.mox` node and links to its Rune source with `lowersFrom`, so `affected-by`
+on a Rune type reaches the lowered class and everything that uses it.
+
 ## Edges (v1)
 
 **Direction convention: `from` depends on / references / is owned by
@@ -281,11 +305,12 @@ actor.
 | kind | from → to | attributes |
 |---|---|---|
 | `imports` | importer file → imported file | — |
-| `memberOf` | member → owner symbol | — |
-| `extends` | class/actor → parent | — |
+| `memberOf` | member → owner symbol (a Rune attribute or enum value → its element) | — |
+| `extends` | class/actor/Rune type or enum → parent | — |
+| `lowersFrom` | `.mox` class/enum/datatype lowered by `import sigil` → its `runeType`/`runeEnum` (same qualified name, same application) | — |
 | `contains` / `refers` | class → class | `feature` |
 | `opposite` | feature → opposite feature | `feature` |
-| `typeOf` | feature/op/event/case item/participant/op output → type node | `field`, `role=return\|param` |
+| `typeOf` | feature/op/event/case item/participant/op output/Rune attribute → type node (a Rune builtin has no node, so no edge) | `field`, `role=return\|param` |
 | `on` | capability → class | — |
 | `carries` | serviceOperation/search → capability | — |
 | `permits` / `forbids` | actor → capability | `effect`, `when`, `sessionKind`, `obligations` |
@@ -719,8 +744,8 @@ parse.
 - The seven artifact surfaces implement `SurfaceIndex` with
   `actors_index`/`ddd_index`/`evt_index`/`deploy_index`/`uc_index`/
   `cmmn_index`/`dmn_index`, `.intent` adds `intents_index`, and `.mox` and
-  `.ifml` project through `mox_index`/`ifml_surface` (below), completing the
-  ten.
+  `.ifml` project through `mox_index`/`ifml_surface` (below), and `.rosetta`
+  adds `rune_index` (RN14), completing the eleven.
 - Definitions are the graph's `(kind, name)` node keys, derived through
   `graph::ids` — the one naming source (`ids.rs` is `pub(crate)` for exactly
   this, and the emitters share `deploy_component_name`, `deployment_name`,
@@ -745,6 +770,12 @@ parse.
   mentions, the on-part source), and `.deploy`
   (`DeployBindingDecl.reference_span`, the string's contents inside the
   quotes). All additive fields — no format or golden change.
+- `rune_index(source)` runs over the parser's recovered AST and recovers
+  each name span as the identifier token inside its node's span, by binary
+  search over the sorted token table. Its definitions mirror the graph's
+  Rune nodes through `ids::rune_element_kind` and `ids::rune_name`; its
+  references are attribute type calls (`rune-attribute-type`), `extends`
+  (`rune-extends`) and annotation uses (`rune-annotation`).
 - `.mox` and `.ifml` keep their richer tables (`NavigationIndex`: typed
   reference targets, `DefId`s, `opposite` ends; `IfmlIndex`: module uses,
   nested interaction sites) as their reference and outline source.
@@ -759,10 +790,12 @@ parse.
 **The anti-drift gate** is
 `every_indexed_definition_maps_to_exactly_one_graph_node` plus
 `span_slices_equal_the_written_name` in
-`crates/phero-driver/tests/navigation.rs`, over **all ten** surfaces of the
+`crates/phero-driver/tests/navigation.rs`, over **all eleven** indexed surfaces: the ten of the
 `examples/support/support.*` stack (plus
 `tests/conformance/models/actors.mox` for inline actors and the two
-conformance designs). Exactly three node kinds are excluded, each naming a
+conformance designs), and `.rosetta` through
+`examples/pricing/pricing.rosetta` and `tests/conformance/sigil/basic.rosetta`
+(15 rows). Exactly three node kinds are excluded, each naming a
 fact a source-only index cannot know: the `file` node (a display path), the
 `.ifml` `flow` node (the file stem), and the `.deploy` `platformCapability`
 node (one word of the driver's closed target vocabulary — see [platform
