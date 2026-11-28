@@ -7,8 +7,8 @@
   },
   "counts": {
     "surfaces": 11,
-    "nodes": 318,
-    "edges": 491,
+    "nodes": 324,
+    "edges": 506,
     "applications": 9,
     "crates": 29
   },
@@ -88,10 +88,10 @@
       "bkm": 3,
       "capability": 5,
       "case": 1,
-      "caseFileItem": 2,
+      "caseFileItem": 5,
       "caseRole": 3,
       "channel": 4,
-      "class": 20,
+      "class": 21,
       "command": 4,
       "component": 7,
       "datatype": 3,
@@ -107,7 +107,7 @@
       "enum": 3,
       "error": 1,
       "event": 7,
-      "feature": 66,
+      "feature": 68,
       "file": 22,
       "flow": 3,
       "inputData": 11,
@@ -140,7 +140,7 @@
       "emits": 8,
       "excludes": 2,
       "executes": 1,
-      "expresses": 9,
+      "expresses": 10,
       "extends": 4,
       "forbids": 1,
       "forwardsTo": 4,
@@ -148,7 +148,7 @@
       "injects": 3,
       "invokesAction": 6,
       "invokesDecision": 1,
-      "memberOf": 213,
+      "memberOf": 218,
       "navigates": 4,
       "on": 5,
       "opaqueGrant": 1,
@@ -162,7 +162,8 @@
       "requires": 6,
       "subscribes": 8,
       "throws": 1,
-      "typeOf": 59,
+      "triggeredBy": 7,
+      "typeOf": 61,
       "usesProfile": 2,
       "verifiedBy": 5
     }
@@ -211,7 +212,7 @@
       "example": {
         "path": "examples/support/support.mox",
         "exists": true,
-        "bytes": 948
+        "bytes": 1221
       },
       "conformance": {
         "path": "tests/conformance/models",
@@ -242,22 +243,22 @@
       "docs": {
         "path": "docs/DDD.md",
         "exists": true,
-        "bytes": 135412
+        "bytes": 143967
       },
       "example": {
         "path": "examples/support/support.ddd",
         "exists": true,
-        "bytes": 4195
+        "bytes": 4279
       },
       "conformance": {
         "path": "tests/conformance/ddd",
         "exists": true,
-        "files": 27
+        "files": 28
       },
       "golden": {
         "path": "examples/artifacts/support.ddd.json",
         "exists": true,
-        "bytes": 23244
+        "bytes": 24697
       },
       "backends": [],
       "status": "validated"
@@ -332,7 +333,7 @@
       "docs": {
         "path": "docs/EVENTS.md",
         "exists": true,
-        "bytes": 26838
+        "bytes": 28104
       },
       "example": {
         "path": "examples/support/support.evt",
@@ -386,12 +387,12 @@
       "docs": {
         "path": "docs/CMMN.md",
         "exists": true,
-        "bytes": 15044
+        "bytes": 17069
       },
       "example": {
         "path": "examples/support/support.cmmn",
         "exists": true,
-        "bytes": 3069
+        "bytes": 3471
       },
       "conformance": {
         "path": "tests/conformance/cmmn",
@@ -401,7 +402,7 @@
       "golden": {
         "path": "examples/artifacts/support.cmmn.json",
         "exists": true,
-        "bytes": 6526
+        "bytes": 7890
       },
       "backends": [
         {
@@ -472,12 +473,12 @@
       "docs": {
         "path": "docs/INTENTS.md",
         "exists": true,
-        "bytes": 4647
+        "bytes": 4738
       },
       "example": {
         "path": "examples/support/support.intent",
         "exists": true,
-        "bytes": 818
+        "bytes": 867
       },
       "conformance": {
         "path": "tests/conformance/intents",
@@ -487,7 +488,7 @@
       "golden": {
         "path": "examples/artifacts/support.intent.json",
         "exists": true,
-        "bytes": 1891
+        "bytes": 1989
       },
       "backends": [],
       "status": "validated"

@@ -3,7 +3,7 @@
   "pheroVersion": "0.4.0",
   "domainFingerprint": {
     "algorithm": "sha256",
-    "value": "79c172b43d32ed3c8ff26000e0efbc995f7fc898b13ff815db25eababae981a5",
+    "value": "df67505161960083662ad54240be525f8768c5aefe70c8b9e35db1e0060ab7fc",
     "packages": [
       "nz.example.support"
     ]
@@ -59,7 +59,12 @@
                 {
                   "name": "TicketRaised"
                 }
-              ]
+              ],
+              "emission": {
+                "publication": "transactionalOutbox",
+                "delivery": "atLeastOnce",
+                "firing": "afterCommitOnOwningArm"
+              }
             },
             {
               "name": "raiseRefund",
@@ -96,9 +101,21 @@
               ],
               "emittedRefs": [
                 {
-                  "name": "RefundRequested"
+                  "name": "RefundRequested",
+                  "payload": [
+                    {
+                      "field": "refundCents",
+                      "expr": "cents",
+                      "source": "explicit"
+                    }
+                  ]
                 }
-              ]
+              ],
+              "emission": {
+                "publication": "transactionalOutbox",
+                "delivery": "atLeastOnce",
+                "firing": "afterCommitOnOwningArm"
+              }
             },
             {
               "name": "approveRefund",
@@ -145,9 +162,21 @@
               ],
               "emittedRefs": [
                 {
-                  "name": "RefundApproved"
+                  "name": "RefundApproved",
+                  "payload": [
+                    {
+                      "field": "refundCents",
+                      "expr": "cents",
+                      "source": "explicit"
+                    }
+                  ]
                 }
-              ]
+              ],
+              "emission": {
+                "publication": "transactionalOutbox",
+                "delivery": "atLeastOnce",
+                "firing": "afterCommitOnOwningArm"
+              }
             },
             {
               "name": "listTickets",
@@ -418,9 +447,21 @@
               ],
               "emittedRefs": [
                 {
-                  "name": "TicketResolved"
+                  "name": "TicketResolved",
+                  "payload": [
+                    {
+                      "field": "state",
+                      "expr": "TicketState.Resolved",
+                      "source": "explicit"
+                    }
+                  ]
                 }
-              ]
+              ],
+              "emission": {
+                "publication": "transactionalOutbox",
+                "delivery": "atLeastOnce",
+                "firing": "afterCommitOnOwningArm"
+              }
             },
             {
               "name": "close",

@@ -358,6 +358,49 @@
               "isReadOnly": true
             }
           ]
+        },
+        {
+          "name": "Assessment",
+          "description": "The automated refund assessment a case keeps on file: the shape of the\ndecision layer's composed output (support.dmn's RefundAssessment\ncomponents), so the case's decision task binds it structurally.",
+          "extends": [],
+          "features": [
+            {
+              "id": 0,
+              "name": "eligible",
+              "kind": "attribute",
+              "type": {
+                "type": "primitive",
+                "value": "boolean"
+              },
+              "multiplicity": {
+                "lower": 1,
+                "upper": {
+                  "finite": 1
+                }
+              },
+              "isDerived": false,
+              "isId": false,
+              "isReadOnly": false
+            },
+            {
+              "id": 1,
+              "name": "reason",
+              "kind": "attribute",
+              "type": {
+                "type": "primitive",
+                "value": "string"
+              },
+              "multiplicity": {
+                "lower": 1,
+                "upper": {
+                  "finite": 1
+                }
+              },
+              "isDerived": false,
+              "isId": false,
+              "isReadOnly": false
+            }
+          ]
         }
       ]
     }
