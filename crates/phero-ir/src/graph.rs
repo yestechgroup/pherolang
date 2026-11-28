@@ -291,6 +291,24 @@ pub mod kinds {
     /// Node: a declared `.intent` requirement — the stable id is the name
     /// (`REFUND-001`), application-unique across the intent artifacts.
     pub const INTENT: &str = "intent";
+    /// Node: a Rune (`.rosetta`) namespace, named by its qualified name.
+    pub const RUNE_NAMESPACE: &str = "runeNamespace";
+    /// Node: a Rune data type: `type`, `choice`, `typeAlias`, `basicType` or
+    /// `recordType`, named `<namespace>.<Name>`.
+    pub const RUNE_TYPE: &str = "runeType";
+    /// Node: a Rune `enum`.
+    pub const RUNE_ENUM: &str = "runeEnum";
+    /// Node: a Rune enum value, named `<namespace>.<Enum>.<Value>`.
+    pub const RUNE_ENUM_VALUE: &str = "runeEnumValue";
+    /// Node: a Rune attribute of a type, choice or annotation, named
+    /// `<namespace>.<Owner>.<attribute>`.
+    pub const RUNE_ATTRIBUTE: &str = "runeAttribute";
+    /// Node: a Rune `func` or `library function`.
+    pub const RUNE_FUNCTION: &str = "runeFunction";
+    /// Node: a Rune reporting or eligibility `rule`.
+    pub const RUNE_RULE: &str = "runeRule";
+    /// Node: a Rune `annotation` declaration.
+    pub const RUNE_ANNOTATION: &str = "runeAnnotation";
     /// Node: a `.ddd` application design.
     pub const DESIGN_APPLICATION: &str = "designApplication";
     /// Node: a `.ddd` module.
@@ -462,6 +480,11 @@ pub mod kinds {
     /// Edge: intent → the model-native check that verifies it (a `check`
     /// link: the invariant-bearing class, or a decision).
     pub const VERIFIED_BY: &str = "verifiedBy";
+    /// Edge: a `.mox` class, enum or datatype that `import sigil` lowered →
+    /// the Rune element it was lowered from (RN14). The edge points at the
+    /// source, so a change to the Rune element reaches the synthetic class
+    /// and everything that uses it.
+    pub const LOWERS_FROM: &str = "lowersFrom";
 }
 
 #[cfg(test)]
@@ -616,6 +639,14 @@ mod tests {
             (kinds::DEPLOY_COMPONENT, "deployComponent"),
             (kinds::DEPLOY_PROFILE, "deployProfile"),
             (kinds::DEPLOYMENT, "deployment"),
+            (kinds::RUNE_NAMESPACE, "runeNamespace"),
+            (kinds::RUNE_TYPE, "runeType"),
+            (kinds::RUNE_ENUM, "runeEnum"),
+            (kinds::RUNE_ENUM_VALUE, "runeEnumValue"),
+            (kinds::RUNE_ATTRIBUTE, "runeAttribute"),
+            (kinds::RUNE_FUNCTION, "runeFunction"),
+            (kinds::RUNE_RULE, "runeRule"),
+            (kinds::RUNE_ANNOTATION, "runeAnnotation"),
         ];
         for (constant, expected) in nodes {
             assert_eq!(constant, expected);
@@ -662,6 +693,7 @@ mod tests {
             (kinds::PROVIDES, "provides"),
             (kinds::USES_PROFILE, "usesProfile"),
             (kinds::DEPLOYS, "deploys"),
+            (kinds::LOWERS_FROM, "lowersFrom"),
         ];
         for (constant, expected) in edges {
             assert!(constant

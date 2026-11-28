@@ -928,3 +928,62 @@ fn query_fail_on_findings_exits_1_only_with_findings() {
         );
     }
 }
+
+/// RN14 (pherolang#405): a `.mox` and the `.rosetta` files its `import sigil`
+/// reads are one application, the lowered class links back to its Rune type
+/// with `lowersFrom`, and so a change to the Rune type reaches the synthetic
+/// class and the `.actor` capability granted on it.
+#[test]
+fn affected_by_a_rune_type_reaches_the_lowered_class_and_its_capability() {
+    let directory = workspace_root().join("tests/conformance/sigil");
+    let directory = directory.to_str().expect("utf-8 path");
+    let build = run_build(&[directory]);
+    let graph = read_graph(&build);
+    let application = |file: &str| {
+        graph
+            .applications
+            .iter()
+            .find(|application| application.files.iter().any(|f| f == file))
+            .map(|application| application.id.clone())
+    };
+    assert_eq!(application("basic.rosetta"), application("basic.mox"));
+    assert!(graph.edges.iter().any(|edge| edge.kind == "lowersFrom"
+        && edge.from == "class:basic.mox#phero.sigil.fixture.Instrument"
+        && edge.to == "runeType:basic.rosetta#phero.sigil.fixture.Instrument"));
+
+    let mut query = pherolang()
+        .args([
+            "graph",
+            "query",
+            "-",
+            "affected-by",
+            "runeType:basic.rosetta#phero.sigil.fixture.Instrument",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn pherolang graph query");
+    {
+        use std::io::Write;
+        query
+            .stdin
+            .take()
+            .expect("stdin")
+            .write_all(&build.stdout)
+            .expect("write the artifact");
+    }
+    let envelope = parsed(&query.wait_with_output().expect("query output"));
+    let ids: Vec<&str> = envelope["results"]
+        .as_array()
+        .expect("results")
+        .iter()
+        .map(|node| node["id"].as_str().expect("id"))
+        .collect();
+    for expected in [
+        "class:basic.mox#phero.sigil.fixture.Instrument",
+        "capability:pair.actor#Trading.SuspendInstrument",
+    ] {
+        assert!(ids.contains(&expected), "missing {expected}: {ids:?}");
+    }
+}

@@ -77,6 +77,37 @@ pub(crate) fn lower_camel(name: &str) -> String {
 // the spanned navigation indexes (`crate::navigation`) derive the same names
 // through these helpers, so a naming rule is written down exactly once.
 
+/// The graph node kind of a Rune element, by its `sigil-model/1` `kind`
+/// (`Data`, `Enumeration`, …), or `None` for an element the graph does not
+/// emit (an anonymous report, and the rule-source / schema / body / corpus /
+/// segment / meta-type declarations). The graph emitter (`graph::rune`) and
+/// the span index (`navigation::rune`) both classify through this one table.
+pub(crate) fn rune_element_kind(model_kind: &str) -> Option<&'static str> {
+    Some(match model_kind {
+        "Data" | "Choice" | "TypeAlias" | "BasicType" | "RecordType" => kinds::RUNE_TYPE,
+        "Enumeration" => kinds::RUNE_ENUM,
+        "Function" | "LibraryFunction" => kinds::RUNE_FUNCTION,
+        "Rule" => kinds::RUNE_RULE,
+        "Annotation" => kinds::RUNE_ANNOTATION,
+        _ => return None,
+    })
+}
+
+/// Whether a Rune element of this `sigil-model/1` kind emits its
+/// `attributes` as `runeAttribute` nodes (types, choices and annotations).
+pub(crate) fn rune_kind_has_attributes(model_kind: &str) -> bool {
+    matches!(model_kind, "Data" | "Choice" | "Annotation")
+}
+
+/// The node name of a Rune declaration: its namespace, then the element (and
+/// member) names (`pricing.model` + `Instrument` + `symbol` →
+/// `pricing.model.Instrument.symbol`).
+pub(crate) fn rune_name(namespace: &str, parts: &[&str]) -> String {
+    let mut segments = vec![namespace];
+    segments.extend_from_slice(parts);
+    qualify(&segments)
+}
+
 /// The node name of a policy actor: `<Block>.<Actor>`.
 pub(crate) fn actor_name(block: &str, actor: &str) -> String {
     qualify(&[block, actor])

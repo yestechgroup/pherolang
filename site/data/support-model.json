@@ -19,9 +19,9 @@
     "source": "site/data/graph.json",
     "generator": "site/scripts/render-graph.mjs",
     "graph": {
-      "nodes": 318,
-      "edges": 491,
-      "applications": 9
+      "nodes": 324,
+      "edges": 494,
+      "applications": 8
     },
     "excludedKinds": [
       "file"

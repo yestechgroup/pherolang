@@ -470,6 +470,13 @@ fn build_graph(files: Vec<PathBuf>, out: Option<PathBuf>) -> anyhow::Result<Exit
                         });
                     }
                 }
+                // A Rune artifact covers the file's whole resolved closure:
+                // the graph takes the file's own entry, keyed by the path it
+                // was compiled under.
+                let artifact = match artifact {
+                    Artifact::Rune(model) => Artifact::Rune(rune_entry(&model, file)),
+                    other => other,
+                };
                 push(&mut inputs, display, path, imports, artifact);
             }
             Ok(None) => failed += 1,
@@ -486,6 +493,17 @@ fn build_graph(files: Vec<PathBuf>, out: Option<PathBuf>) -> anyhow::Result<Exit
         return Ok(ExitCode::FAILURE);
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// The `files[]` entry of a `sigil-model/1` artifact that `file` compiled to
+/// (`Null` when it is absent, which emits only the file node).
+fn rune_entry(model: &serde_json::Value, file: &Path) -> serde_json::Value {
+    let key = file.display().to_string();
+    model["files"]
+        .as_array()
+        .and_then(|files| files.iter().find(|entry| entry["name"] == key.as_str()))
+        .cloned()
+        .unwrap_or(serde_json::Value::Null)
 }
 
 /// Files the typed artifact into its surface bucket.
@@ -527,12 +545,9 @@ fn push(
         Artifact::Intents(model) => inputs
             .intents
             .push(GraphFile::new(display, path, imports, model)),
-        // A Rune file is a host fact in the graph (RN10): its file node only.
-        Artifact::Rune(_) => inputs.rune_files.push(GraphFragment {
-            display,
-            path,
-            imports,
-        }),
+        Artifact::Rune(model) => inputs
+            .runes
+            .push(GraphFile::new(display, path, imports, model)),
     }
 }
 

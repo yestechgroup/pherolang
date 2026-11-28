@@ -59,6 +59,7 @@ mod evt;
 mod ifml;
 mod intents;
 mod mox;
+mod rune;
 pub mod surface;
 #[cfg(test)]
 mod test_support;
@@ -75,6 +76,7 @@ pub use intents::intents_index;
 pub use mox::{
     mox_index, DefId, Definition, FeatureSymbolKind, Lookup, NavigationIndex, Reference, SymbolKind,
 };
+pub use rune::rune_index;
 pub use surface::{
     IndexedDefinition, IndexedReference, ReferenceContext, SurfaceIndex, SurfaceLookup,
 };

@@ -17,10 +17,10 @@
 //!   into a graph once and shared through a `OnceLock`.
 //! * [`surface_index`] — the per-surface span table, selected by extension.
 //! * [`assert_definitions_match_graph`] — the one anti-drift assertion
-//!   between a span table and the graph's node table. The two documented
-//!   exclusions (a compiled file's `file` node and an `.ifml` flow's `flow`
-//!   node — both named by host facts a source-only index cannot know) are
-//!   stated in [`graph_definition_keys`], once.
+//!   between a span table and the graph's node table. The three documented
+//!   exclusions (a compiled file's `file` node, an `.ifml` flow's `flow`
+//!   node, and a `.deploy` `platformCapability` node — none has a written
+//!   declaration site) are stated in [`graph_definition_keys`], once.
 //! * [`copy_fixture_tree`]/[`copy_fixture_files`] — the LSP's temp-copy of
 //!   the conformance fixture directory.
 //!
@@ -588,6 +588,9 @@ pub fn single_file_graph(display: &str, domain: &str) -> GraphModel {
         return fixture_graph().clone();
     }
     let source = fixture(display);
+    if display.ends_with(".rosetta") {
+        return rune_graph(display, &source);
+    }
     if display.ends_with(".mox") {
         let path = disk(display).display().to_string();
         let compilation =
@@ -641,6 +644,45 @@ pub fn single_file_graph(display: &str, domain: &str) -> GraphModel {
     build(&inputs)
 }
 
+/// The graph of one `.rosetta` file, compiled with its namespace closure
+/// over the `.rosetta` files of its directory (the CLI's pool).
+fn rune_graph(display: &str, source: &str) -> GraphModel {
+    let directory = disk(display).parent().expect("a directory").to_path_buf();
+    let mut pool: Vec<(String, String)> = vec![(display.to_string(), source.to_string())];
+    let mut siblings: Vec<_> = std::fs::read_dir(&directory)
+        .expect("a readable directory")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "rosetta")
+        })
+        .filter(|path| *path != disk(display))
+        .collect();
+    siblings.sort();
+    for path in siblings {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            pool.push((path.display().to_string(), text));
+        }
+    }
+    let compilation = phero_driver::rune::compile_rune(
+        &[display],
+        &pool,
+        phero_driver::rune::RuneSelection::Closure,
+    );
+    let model = compilation
+        .model
+        .unwrap_or_else(|| panic!("{display} must compile: {:?}", compilation.diagnostics));
+    let entry = model["files"]
+        .as_array()
+        .and_then(|files| files.iter().find(|file| file["name"] == display))
+        .cloned()
+        .unwrap_or_else(|| panic!("{display} has no file entry"));
+    let mut inputs = GraphInputs::default();
+    inputs.runes.push(graph_file(display, entry));
+    build(&inputs)
+}
+
 // --- The span tables ---------------------------------------------------------
 
 /// The surface's spanned index, built from the fixture's source text, plus
@@ -660,6 +702,7 @@ pub fn surface_index(display: &str) -> (String, SurfaceIndex) {
         Some("dmn") => phero_driver::navigation::dmn_index(&source, display),
         Some("intent") => phero_driver::navigation::intents_index(&source),
         Some("mox") => phero_driver::navigation::mox_index(&source),
+        Some("rosetta") => phero_driver::navigation::rune_index(&source),
         Some("ifml") => {
             let (model, index) = phero_ifml::parse_ifml_indexed(&source)
                 .unwrap_or_else(|error| panic!("{display} must parse: {error:?}"));

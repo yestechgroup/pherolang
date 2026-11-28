@@ -67,6 +67,7 @@ pub mod index;
 mod intents;
 pub mod query;
 mod resolve;
+mod rune;
 mod usecases;
 
 pub use analytics::{AnalyticsEnvelope, AnalyticsError};
@@ -162,10 +163,10 @@ pub struct GraphInputs {
     /// of its own, but it is a file in the application, so its file node,
     /// import edges, and `applications[].files` membership are emitted.
     pub design_fragments: Vec<GraphFragment>,
-    /// `.rosetta` Rune files (RN10): host facts only, like a fragment. A
-    /// Rune file is a `file` node in its application; its element nodes and
-    /// edges are RN14.
-    pub rune_files: Vec<GraphFragment>,
+    /// `.rosetta` Rune files (RN14): each file's own entry of its
+    /// `sigil-model/1` artifact (one element of the model's `files`, never
+    /// the closure or the builtins).
+    pub runes: Vec<GraphFile<serde_json::Value>>,
 }
 
 /// One `.ddd` fragment as the graph builder sees it (DD8, issue
@@ -277,7 +278,7 @@ pub fn build(inputs: &GraphInputs) -> GraphModel {
     let (files, offsets, applications) = cluster(inputs);
     builder.files = files;
     let at = |offset: usize, index: usize| offset + index;
-    let [domain_base, actors_base, design_base, events_base, deploy_base, flow_base, use_case_base, case_base, decision_base, intent_base] =
+    let [domain_base, actors_base, design_base, events_base, deploy_base, flow_base, use_case_base, case_base, decision_base, intent_base, rune_base] =
         offsets;
 
     // Pass A0 — the deployment platform-capability vocabulary's nodes, one
@@ -291,7 +292,7 @@ pub fn build(inputs: &GraphInputs) -> GraphModel {
     // DD8: a `.ddd` fragment owns a file node (its declarations live in the
     // root artifact, but the file still participates in the application and
     // the import graph).
-    for fragment in inputs.design_fragments.iter().chain(&inputs.rune_files) {
+    for fragment in &inputs.design_fragments {
         if let Some(file) = builder.files.iter().find(|file| file.path == fragment.path) {
             builder.add_node(ids::file_node(&file.display, &file.application));
         }
@@ -343,6 +344,10 @@ pub fn build(inputs: &GraphInputs) -> GraphModel {
         let reference = builder.files[at(intent_base, index)].clone();
         intents::nodes(&mut builder, &reference, &file.model);
     }
+    for (index, file) in inputs.runes.iter().enumerate() {
+        let reference = builder.files[at(rune_base, index)].clone();
+        rune::nodes(&mut builder, &reference, &file.model);
+    }
 
     // Pass B — edges, resolving only through the completed node table.
     for (index, file) in inputs.domains.iter().enumerate() {
@@ -385,6 +390,10 @@ pub fn build(inputs: &GraphInputs) -> GraphModel {
         let reference = builder.files[at(intent_base, index)].clone();
         intents::edges(&mut builder, &reference, &file.model);
     }
+    for (index, file) in inputs.runes.iter().enumerate() {
+        let reference = builder.files[at(rune_base, index)].clone();
+        rune::edges(&mut builder, &reference, &file.model);
+    }
     let import_edges = import_edges(&builder);
     for edge in import_edges {
         builder.add_edge(edge);
@@ -397,11 +406,11 @@ pub fn build(inputs: &GraphInputs) -> GraphModel {
 /// Clusters every input file into import-connected applications and returns
 /// the indexed files with their application ids, the per-bucket offsets into
 /// that flat list, and the wire applications.
-fn cluster(inputs: &GraphInputs) -> (Vec<FileRef>, [usize; 10], Vec<GraphApplication>) {
+fn cluster(inputs: &GraphInputs) -> (Vec<FileRef>, [usize; 11], Vec<GraphApplication>) {
     let mut files: Vec<FileRef> = Vec::new();
     // The buckets are appended in this order; each offset is its first file's
     // index in the flat list.
-    let mut offsets = [0usize; 10];
+    let mut offsets = [0usize; 11];
     let mut next = 0usize;
     for (slot, length) in offsets.iter_mut().zip([
         inputs.domains.len(),
@@ -414,6 +423,7 @@ fn cluster(inputs: &GraphInputs) -> (Vec<FileRef>, [usize; 10], Vec<GraphApplica
         inputs.cases.len(),
         inputs.decisions.len(),
         inputs.intents.len(),
+        inputs.runes.len(),
     ]) {
         *slot = next;
         next += length;
@@ -457,7 +467,10 @@ fn cluster(inputs: &GraphInputs) -> (Vec<FileRef>, [usize; 10], Vec<GraphApplica
     for file in &inputs.intents {
         push(&file.display, &file.path, &file.imports);
     }
-    for fragment in inputs.design_fragments.iter().chain(&inputs.rune_files) {
+    for file in &inputs.runes {
+        push(&file.display, &file.path, &file.imports);
+    }
+    for fragment in &inputs.design_fragments {
         push(&fragment.display, &fragment.path, &fragment.imports);
     }
 
