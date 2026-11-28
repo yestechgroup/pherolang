@@ -652,11 +652,12 @@ documented empty-form limitation shared by every standalone artifact.
 `phero_driver::check_integrity` (issue #114, register row **V12**) is the
 cross-surface pass `pherolang check <dir>` hosts after the per-file checks: a
 pure function over path-tagged artifact buckets
-(`DddModel`/`ActorModel`/`EventModel`/`DeployModel`/`IfmlModel`) that
+(`DddModel`/`ActorModel`/`EventModel`/`DeployModel`/`IfmlModel`/`CmmnModel`) that
 publishes no artifact of its own. Every diagnostic is span-less (the wire
 artifacts are span-free by contract) and tags the owning file; the code
 table — messages, severities, help — is generated into
-[DIAGNOSTICS.md](DIAGNOSTICS.md) (`driver.integrity`, `X0001`–`X0008`;
+[DIAGNOSTICS.md](DIAGNOSTICS.md) (`driver.integrity`, `X0001`–`X0008` and
+`X0015`–`X0017`;
 `pherolang explain X0006` resolves one).
 
 | code | check | severity |
@@ -669,6 +670,9 @@ table — messages, severities, help — is generated into
 | `X0006` | that action binding is unambiguous | error |
 | `X0007` | every `.evt` subscription consumer names a declared deploy component | error |
 | `X0008` | every `.ifml` `requires:`/`roles:` name resolves against the actor layer | error |
+| `X0015` | every field an emission payload binds is declared by the event | error |
+| `X0016` | a case criterion the reference case lowering rejects — a bare event on-part, or a `when` naming a plan item (pherolang#430) | warning |
+| `X0017` | every case role's `as` actor is declared by the application's actor layer (pherolang#430) | warning |
 
 The two capability checks are **warnings since pherolang#128**: their joins
 resolve at compile time with spans (`unknownCapability`; the actor engine's
@@ -680,7 +684,8 @@ so a host compiling one surface never sees these diagnostics.
 **Pools follow the application, not the directory.** The pass runs over one
 import-connected application at a time (the same union-find relation as the
 [graph's applications](#applications)): a `.mox` file is a bridge node,
-`.deploy`/`.uc`/`.cmmn` contribute no bucket, and unrelated applications in
+`.uc` contributes no bucket (a `.cmmn` case feeds `X0016`/`X0017` and
+bridges the applications its imports reach), and unrelated applications in
 one checked tree never cross-check. The intent **coverage pass**
 (`X0009`–`X0014`, issue #196) rides the same phase: the `.mox` domains,
 `.dmn` decisions, and `.intent` artifacts feed it per application (see

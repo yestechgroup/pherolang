@@ -434,6 +434,7 @@ fn integrity_unknown_capability_help_lists_declared() {
         &[],
         &[],
         &[],
+        &[],
     );
     let diagnostic = one_diagnostic(&diagnostics, "unknown capability 'Zzz'");
     assert_eq!(

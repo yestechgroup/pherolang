@@ -10,7 +10,7 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `ifml.check` | E0100–E0149 | phero-ifml typed checker | error | E0112 |
 | `ifml.lints` | W0150–W0199 | phero-ifml lints | warning | W0155 |
 | `driver.payload` | camelCase names | phero-driver DiagnosticCode | error | n/a |
-| `driver.integrity` | X0001–X0099 | phero-driver integrity pass | error | X0016 |
+| `driver.integrity` | X0001–X0099 | phero-driver integrity pass | error | X0018 |
 | `dmn.check` | E0200–E0299 | phero-driver .dmn surface and .ddd decision/event links | error | E0256 |
 | `driver.domain` | E0300–E0349 | phero-driver .mox domain-surface checks | error | E0302 |
 | `driver.ddd` | E0350–E0449 | phero-driver `.ddd` lifecycle checks | error | E0417 |
@@ -88,6 +88,8 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `X0013` | error | Ambiguous intent link | `'<name>' matches several '<kind>' targets in application '<app>': <a>, <b>` — a bare link name binds to more than one element or check of the requested kind across the application's artifacts. The coverage pass refuses to guess a target, so the traceability edge would be a lie. | Qualify the name (a dotted `package.Class` path for a class, or rename one of the colliding elements). |
 | `X0014` | error | Duplicate intent id across files | `duplicate intent id '<id>' across '<file-a>' and '<file-b>'` — two intent artifacts of one application declare the same stable id. The id is the traceability key (#196); within one file the surface check already refuses it (`E0451`), this is the cross-file collision. | Renumber one file's intent so ids stay unique across the application. |
 | `X0015` | error | Emission payload does not match the event | `payload of emission '<event>' on operation '<op>' of service '<service>' binds unknown field '<field>'` — the design was compiled without its `.evt` contracts, so its payload carries explicit bindings only; joined against the application's event union, every bound field must be one the event declares. Coverage and types need the domain and are the bucketed compile's checks (`E0413`, `E0414`). | Fix the field name, or declare the field on the event in its `.evt` contract. |
+| `X0016` | warning | Case construct the reference lowering rejects | `criterion on plan item '<item>' in case '<case>' watches domain event '<event>'; the reference case lowering rejects it` (or `references plan item '<reference>' in its when condition`) — the case compiles, but the reference lowering to the case engine (`phero-backend-cmmn`) names it as a generate-time rejection: the engine's on-parts are plan-item and case-file transitions only, and its if-parts evaluate against the case-file scope alone. The lint surfaces the engine gap before generation (pherolang#430). | Watch a plan-item or case-file transition instead (a domain event reaches the case through the case file), and express plan-item state as an on-part rather than a `when` predicate. |
+| `X0017` | warning | Case role bound to an unknown actor | `unknown actor '<actor>' on role '<role>' in case '<case>'` — joined against the application's actor layer, the role's `as` binding names no declared actor. The compile-time join is the language error (`E0603`); this union-pass finding is the lint channel for hosts that gather artifacts without compiling. Silent when the application has no actor artifacts. | Declare the actor in an actors block of the application, or bind the role to a declared actor. |
 
 ## Band `dmn.check` (E0200–E0299)
 

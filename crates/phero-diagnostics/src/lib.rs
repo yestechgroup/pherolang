@@ -223,7 +223,7 @@ const BANDS: &[Band] = &[
         range: "X0001–X0099",
         owner: "phero-driver integrity pass",
         severity_note: "error",
-        next_free: "X0016",
+        next_free: "X0018",
     },
     Band {
         id: "dmn.check",
