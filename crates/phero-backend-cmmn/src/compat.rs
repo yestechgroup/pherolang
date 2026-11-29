@@ -81,7 +81,9 @@ fn change(rule: &'static str, impact: Impact, detail: String) -> Change {
 }
 
 fn is_required(item: &PlanItem) -> bool {
-    item.control.as_ref().is_some_and(|control| control.required)
+    item.control
+        .as_ref()
+        .is_some_and(|control| control.required)
 }
 
 fn kind_label(kind: &PlanItemKind) -> &'static str {
@@ -113,7 +115,11 @@ pub fn classify(old: &CaseDef, new: &CaseDef) -> Classification {
 /// CV1 — plan items.
 fn plan_items(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
     for item in &old.plan_items {
-        match new.plan_items.iter().find(|candidate| candidate.name == item.name) {
+        match new
+            .plan_items
+            .iter()
+            .find(|candidate| candidate.name == item.name)
+        {
             None => changes.push(change(
                 "CV1",
                 Impact::Breaking,
@@ -149,7 +155,11 @@ fn plan_items(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
         }
     }
     for item in &new.plan_items {
-        if old.plan_items.iter().any(|candidate| candidate.name == item.name) {
+        if old
+            .plan_items
+            .iter()
+            .any(|candidate| candidate.name == item.name)
+        {
             continue;
         }
         let (impact, what) = if is_required(item) {
@@ -160,11 +170,7 @@ fn plan_items(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
         changes.push(change(
             "CV1",
             impact,
-            format!(
-                "new {what}{} '{}'",
-                kind_label(&item.kind),
-                item.name
-            ),
+            format!("new {what}{} '{}'", kind_label(&item.kind), item.name),
         ));
     }
 }
@@ -180,16 +186,27 @@ fn on_parts_key(criterion: &Criterion) -> String {
 /// change to them is breaking.
 fn criteria(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
     for item in &old.plan_items {
-        let Some(next) = new.plan_items.iter().find(|candidate| candidate.name == item.name) else {
+        let Some(next) = new
+            .plan_items
+            .iter()
+            .find(|candidate| candidate.name == item.name)
+        else {
             continue;
         };
         for criterion in &item.entry {
             let key = on_parts_key(criterion);
-            match next.entry.iter().find(|candidate| on_parts_key(candidate) == key) {
+            match next
+                .entry
+                .iter()
+                .find(|candidate| on_parts_key(candidate) == key)
+            {
                 None => changes.push(change(
                     "CV2",
                     Impact::Breaking,
-                    format!("an entry criterion of '{}' was removed (tightened)", item.name),
+                    format!(
+                        "an entry criterion of '{}' was removed (tightened)",
+                        item.name
+                    ),
                 )),
                 Some(candidate) if candidate.when == criterion.when => {}
                 Some(candidate) if candidate.when.is_none() => changes.push(change(
@@ -212,11 +229,18 @@ fn criteria(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
         }
         for criterion in &next.entry {
             let key = on_parts_key(criterion);
-            if !item.entry.iter().any(|candidate| on_parts_key(candidate) == key) {
+            if !item
+                .entry
+                .iter()
+                .any(|candidate| on_parts_key(candidate) == key)
+            {
                 changes.push(change(
                     "CV2",
                     Impact::Additive,
-                    format!("'{}' gained an alternative entry criterion (relaxed)", item.name),
+                    format!(
+                        "'{}' gained an alternative entry criterion (relaxed)",
+                        item.name
+                    ),
                 ));
             }
         }
@@ -233,7 +257,11 @@ fn criteria(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
 /// CV3 — the case file.
 fn case_file(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
     for item in &old.case_file {
-        match new.case_file.iter().find(|candidate| candidate.name == item.name) {
+        match new
+            .case_file
+            .iter()
+            .find(|candidate| candidate.name == item.name)
+        {
             None => changes.push(change(
                 "CV3",
                 Impact::Breaking,
@@ -258,7 +286,11 @@ fn case_file(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
         }
     }
     for item in &new.case_file {
-        if old.case_file.iter().any(|candidate| candidate.name == item.name) {
+        if old
+            .case_file
+            .iter()
+            .any(|candidate| candidate.name == item.name)
+        {
             continue;
         }
         let impact = if item.multiplicity.lower == 0 {
@@ -285,7 +317,11 @@ fn case_file(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
 /// CV4 — roles and performers.
 fn roles(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
     for role in &old.roles {
-        match new.roles.iter().find(|candidate| candidate.name == role.name) {
+        match new
+            .roles
+            .iter()
+            .find(|candidate| candidate.name == role.name)
+        {
             None => changes.push(change(
                 "CV4",
                 Impact::Breaking,
@@ -310,7 +346,11 @@ fn roles(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
         }
     }
     for item in &old.plan_items {
-        let Some(next) = new.plan_items.iter().find(|candidate| candidate.name == item.name) else {
+        let Some(next) = new
+            .plan_items
+            .iter()
+            .find(|candidate| candidate.name == item.name)
+        else {
             continue;
         };
         if let (PlanItemKind::Task(before), PlanItemKind::Task(after)) = (&item.kind, &next.kind) {
@@ -329,7 +369,11 @@ fn roles(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
 /// consumer wires running work by them).
 fn bindings(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
     for item in &old.plan_items {
-        let Some(next) = new.plan_items.iter().find(|candidate| candidate.name == item.name) else {
+        let Some(next) = new
+            .plan_items
+            .iter()
+            .find(|candidate| candidate.name == item.name)
+        else {
             continue;
         };
         if let (PlanItemKind::Service(before), PlanItemKind::Service(after)) =
@@ -346,8 +390,14 @@ fn bindings(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
                 ));
             }
         }
-        let before = item.decision_task.as_ref().map(|binding| (&binding.invokes, &binding.pin));
-        let after = next.decision_task.as_ref().map(|binding| (&binding.invokes, &binding.pin));
+        let before = item
+            .decision_task
+            .as_ref()
+            .map(|binding| (&binding.invokes, &binding.pin));
+        let after = next
+            .decision_task
+            .as_ref()
+            .map(|binding| (&binding.invokes, &binding.pin));
         if before != after {
             changes.push(change(
                 "CV5",
@@ -387,8 +437,14 @@ pub fn check_versions(classification: &Classification) -> Option<VersionViolatio
         return None;
     }
     let parsed = (
-        classification.old_version.as_deref().and_then(parse_version),
-        classification.new_version.as_deref().and_then(parse_version),
+        classification
+            .old_version
+            .as_deref()
+            .and_then(parse_version),
+        classification
+            .new_version
+            .as_deref()
+            .and_then(parse_version),
     );
     match parsed {
         (Some(old), Some(new)) if new.0 > old.0 => None,

@@ -11,7 +11,10 @@ fn lending() -> CaseDef {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let text = std::fs::read_to_string(root.join("tests/conformance/cmmn/lending.cmmn.json"))
         .expect("lending artifact");
-    let mut case = CmmnModel::from_json(&text).expect("deserialize").cases.remove(0);
+    let mut case = CmmnModel::from_json(&text)
+        .expect("deserialize")
+        .cases
+        .remove(0);
     case.version = Some("1.0.0".to_string());
     case
 }
@@ -149,7 +152,11 @@ fn cv6_a_breaking_change_needs_a_major_bump() {
     new.version = Some("1.1.0".to_string());
     let violation = check_versions(&classify(&old, &new)).expect("CV6");
     assert_eq!(violation.rule, "CV6");
-    assert!(violation.message.contains("1.0.0 -> 1.1.0"), "{}", violation.message);
+    assert!(
+        violation.message.contains("1.0.0 -> 1.1.0"),
+        "{}",
+        violation.message
+    );
 
     new.version = Some("2.0.0".to_string());
     assert_eq!(check_versions(&classify(&old, &new)), None);
@@ -169,5 +176,8 @@ fn cv7_a_breaking_change_between_unversioned_definitions_is_refused() {
     old.version = None;
     let mut new = old.clone();
     new.plan_items.push(milestone("Audited", true));
-    assert_eq!(check_versions(&classify(&old, &new)).expect("CV7").rule, "CV7");
+    assert_eq!(
+        check_versions(&classify(&old, &new)).expect("CV7").rule,
+        "CV7"
+    );
 }

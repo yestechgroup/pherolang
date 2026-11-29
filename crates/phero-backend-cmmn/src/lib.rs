@@ -81,7 +81,6 @@
 //! (`sentry_<item>_entry_<n>` / `crit_<item>_entry_<n>`, `exit_<n>`
 //! likewise). Regenerating the same artifact always yields the same bytes.
 
-
 pub mod compat;
 use std::collections::BTreeMap;
 

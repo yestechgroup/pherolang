@@ -4,6 +4,7 @@
     {
       "name": "RefundDesk",
       "description": "A refund-desk case: the work coordinated around one support ticket\nthat needs money back.",
+      "version": "1.0.0",
       "roles": [
         {
           "name": "triage",

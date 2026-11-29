@@ -152,7 +152,11 @@ fn artifact_check_against_classifies_case_compatibility() {
         ])
         .output()
         .expect("run pherolang artifact check");
-    assert!(same.status.success(), "{}", String::from_utf8_lossy(&same.stderr));
+    assert!(
+        same.status.success(),
+        "{}",
+        String::from_utf8_lossy(&same.stderr)
+    );
     assert_eq!(
         String::from_utf8_lossy(&same.stdout),
         format!(

@@ -59,9 +59,8 @@ pub(crate) fn check(
                     }
                 }
                 if let Some(old_cases) = &old_cases {
-                    let new_cases = cases_of(kind, &text).map_err(|message| {
-                        anyhow::anyhow!("{}: {message}", file.display())
-                    })?;
+                    let new_cases = cases_of(kind, &text)
+                        .map_err(|message| anyhow::anyhow!("{}: {message}", file.display()))?;
                     if !report_compatibility(file, old_cases, &new_cases) {
                         failed = true;
                         continue;
@@ -167,7 +166,11 @@ fn report_compatibility(
     let version = |version: &Option<String>| version.clone().unwrap_or_else(|| "-".to_string());
     for case in new {
         let Some(previous) = old.iter().find(|candidate| candidate.name == case.name) else {
-            println!("case {} (new, {}): additive", case.name, version(&case.version));
+            println!(
+                "case {} (new, {}): additive",
+                case.name,
+                version(&case.version)
+            );
             continue;
         };
         let classification = classify(previous, case);
@@ -182,7 +185,12 @@ fn report_compatibility(
             version(&case.version)
         );
         for change in &classification.changes {
-            println!("  {} {}: {}", change.rule, change.impact.label(), change.detail);
+            println!(
+                "  {} {}: {}",
+                change.rule,
+                change.impact.label(),
+                change.detail
+            );
         }
         if let Some(violation) = check_versions(&classification) {
             eprintln!(
@@ -197,7 +205,11 @@ fn report_compatibility(
     }
     for case in old {
         if !new.iter().any(|candidate| candidate.name == case.name) {
-            println!("case {} {} -> (removed): breaking", case.name, version(&case.version));
+            println!(
+                "case {} {} -> (removed): breaking",
+                case.name,
+                version(&case.version)
+            );
             eprintln!(
                 "error: {}: case '{}' was removed; running instances have no definition (CV1)",
                 file.display(),
