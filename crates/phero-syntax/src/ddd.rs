@@ -75,6 +75,10 @@ pub(crate) const INVARIANT: &str = "invariant";
 /// The canonical `children <Class> { ... }` child-operation block keyword
 /// (DD4, issue pherolang#301; formerly `extend`).
 pub(crate) const CHILDREN: &str = "children";
+/// The `case "<path>";` module member (CM1, issue pherolang#425): the
+/// module **owns** the `.cmmn` cases of that file, compiled inside the
+/// design with the application's own designs in scope (ADR 0014).
+pub(crate) const CASE: &str = "case";
 /// The `repository <name> { ... }` keyword of a design declaration.
 pub(crate) const REPOSITORY: &str = "repository";
 /// The `inject <name>;` keyword of a service body.

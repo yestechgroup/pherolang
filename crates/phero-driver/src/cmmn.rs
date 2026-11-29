@@ -23,7 +23,7 @@ use std::collections::BTreeSet;
 use phero_ir::cmmn::{
     CaseDef, CaseFileItem, CaseFileTransition, CmmnModel, ControlRules, Criterion,
     DecisionTaskBinding, OnPart, PlanItem, PlanItemKind, PlanItemTransition, PlanningMode, Role,
-    ServiceDef, StageBody, TaskDef,
+    OperationRef, ServiceDef, StageBody, TaskDef,
 };
 use phero_ir::ddd::DddModel;
 use phero_ir::dmn::DmnModel;
@@ -184,9 +184,11 @@ pub(crate) fn compile_cmmn_file(
             let mut lowered = Role {
                 name: role.name.clone(),
                 actor: None,
+                actor_ref: None,
             };
             if let Some(actor) = &role.actor {
                 lowered.actor = Some(actor.clone());
+                lowered.actor_ref = actor_ref(actor, actors);
                 if !engine_common::actor_known(actor, actors) {
                     local.push(
                         Diagnostic::error(
@@ -227,11 +229,13 @@ pub(crate) fn compile_cmmn_file(
                 ));
             }
             let ty = lower::resolve_ddd_type(&item.type_ref, &packages, None, &mut local);
+            let design = case_design_ref(&ty, designs);
             case_file.push(CaseFileItem {
                 name: item.name.clone(),
                 description: item.description.clone(),
                 ty,
                 multiplicity: ir_multiplicity(item.multiplicity.as_ref()),
+                design,
             });
         }
 
@@ -946,6 +950,7 @@ fn lower_plan_item(
     // name must be a declared case-file item of the same case (the
     // execute-binding existence bar).
     let mut lowered_decision: Option<DecisionTaskBinding> = None;
+    let mut invokes_ref: Option<phero_ir::ddd::DecisionRef> = None;
     if matches!(item.kind, dsl::CmmnItemKind::Decision) {
         for name in item
             .inputs
@@ -997,7 +1002,18 @@ fn lower_plan_item(
                     // Rule 13 — the resolved service's declared input and
                     // output types agree with the bound case-file items
                     // (pherolang#430).
-                    crate::ddd::DecisionResolution::Resolved { model, service, .. } => {
+                    crate::ddd::DecisionResolution::Resolved {
+                        model,
+                        service,
+                        path,
+                    } => {
+                        // The resolved companion (CM1): the shared
+                        // decision-reference shape the `.ddd` links carry.
+                        let mut reference = phero_ir::ddd::DecisionRef::new(name);
+                        reference.contract = Some(path.to_string());
+                        reference.version =
+                            crate::ddd::declared_version(model).map(str::to_string);
+                        invokes_ref = Some(reference);
                         local.extend(decision_binding_diagnostics(
                             item, clause, case, case_file, model, service, types,
                         ));
@@ -1025,12 +1041,14 @@ fn lower_plan_item(
                 .map(crate::ddd::lower_version_pin),
             inputs: item.inputs.iter().map(|name| name.text.clone()).collect(),
             outputs: item.outputs.iter().map(|name| name.text.clone()).collect(),
+            invokes_ref,
         });
     }
 
     // Rule 7 — the execute binding resolves through the aliased design
     // (the use-case `realizes` rule), and every service must carry one.
     let mut lowered_execute: Option<String> = None;
+    let mut execute_ref: Option<OperationRef> = None;
     if matches!(item.kind, dsl::CmmnItemKind::Service) {
         if let Some(clause) = &execute {
             let reference = format!("{}.{}.{}", clause.alias, clause.service, clause.operation);
@@ -1071,11 +1089,14 @@ fn lower_plan_item(
                             ));
                         }
                         1 => {
-                            if !services[0]
+                            if services[0]
                                 .operations
                                 .iter()
                                 .any(|operation| operation.name == clause.operation)
                             {
+                                execute_ref =
+                                    operation_ref(design, &clause.service, &clause.operation);
+                            } else {
                                 local.push(Diagnostic::error(
                                     format!(
                                         "{E_UNKNOWN_EXECUTE_OPERATION} unknown operation '{}' on service '{}' in design '{}' (case '{}')",
@@ -1243,6 +1264,7 @@ fn lower_plan_item(
         }),
         dsl::CmmnItemKind::Service => PlanItemKind::Service(ServiceDef {
             execute: lowered_execute.unwrap_or_default(),
+            execute_ref,
         }),
         // A decision task lowers as a performer-less task carrying the
         // `decision_task` binding — the kind vocabulary stays at four
@@ -1351,4 +1373,58 @@ fn ir_multiplicity(multiplicity: Option<&dsl::Multiplicity>) -> Multiplicity {
     let (lower, upper) =
         engine_common::multiplicity_bounds(&multiplicity.kind, |_, value| value as u32);
     Multiplicity { lower, upper }
+}
+
+/// The resolved companion of a role's actor binding (CM1, pherolang#425):
+/// the first actor block declaring the actor, across the provided models in
+/// order. `None` when no provided model declares it (the unknown-actor
+/// error has already fired, or no models were provided).
+fn actor_ref(actor: &str, actors: &[(String, ActorModel)]) -> Option<phero_ir::cmmn::ActorRef> {
+    actors
+        .iter()
+        .flat_map(|(_, model)| &model.blocks)
+        .find(|block| block.actors.iter().any(|declared| declared.name == actor))
+        .map(|block| phero_ir::cmmn::ActorRef::new(actor, block.name.clone()))
+}
+
+/// The design shaping a case-file item's class (CM1, pherolang#425): the
+/// first non-DTO design across the supplied designs (for an owned case, the
+/// owning application first) whose resolved class is the item's type.
+fn case_design_ref(
+    ty: &TypeRef,
+    designs: &[(String, DddModel)],
+) -> Option<phero_ir::cmmn::CaseDesignRef> {
+    if !matches!(ty, TypeRef::Class { .. }) {
+        return None;
+    }
+    designs.iter().find_map(|(_, model)| {
+        model.modules.iter().find_map(|module| {
+            module
+                .designs
+                .iter()
+                .filter(|design| design.stereotype != phero_ir::ddd::Stereotype::Dto)
+                .find(|design| design.type_ref.as_ref() == Some(ty))
+                .map(|design| phero_ir::cmmn::CaseDesignRef {
+                    module: module.name.clone(),
+                    stereotype: design.stereotype,
+                    aggregate_root: design.is_aggregate_root,
+                })
+        })
+    })
+}
+
+/// The resolved companion of an `execute` binding (CM1, pherolang#425): the
+/// service's declaration identity (`<Application>.<module>.<Service>`, the
+/// [`phero_ir::ddd::TargetRef`] spelling) plus the operation. Called only
+/// once the binding resolved to exactly one service carrying the operation.
+fn operation_ref(design: &DddModel, service: &str, operation: &str) -> Option<OperationRef> {
+    let module = design
+        .modules
+        .iter()
+        .find(|module| module.services.iter().any(|candidate| candidate.name == service))?;
+    let qualified = match &design.application {
+        Some(application) => format!("{}.{}.{service}", application.name, module.name),
+        None => format!("{}.{service}", module.name),
+    };
+    Some(OperationRef::new(qualified, module.name.clone(), operation))
 }

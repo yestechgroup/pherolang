@@ -99,6 +99,7 @@ pub fn check_contract(model: &DddModel) -> Vec<Violation> {
     validate_error_vocabulary(model, &registry, &mut violations);
     validate_modules(model, application_name, &registry, &mut violations);
     validate_aggregate_and_invariants(model, &mut violations);
+    crate::cases::validate_owned_cases(model, application_name, &mut violations);
     violations
 }
 
@@ -2341,6 +2342,18 @@ fn check_decision_ref(
             ));
         }
     }
+}
+
+/// The decision-reference check for an owned case's decision task (CM1): the
+/// case carries the authored qualified name, the companion its last segment
+/// (the rule-17 spelling).
+pub(crate) fn check_decision_ref_for_case(
+    violations: &mut Vec<Violation>,
+    path: &str,
+    authored: &str,
+    resolved: &DecisionRef,
+) {
+    check_decision_ref(violations, path, last_segment(authored), resolved);
 }
 
 fn kind_label(kind: TargetKind) -> &'static str {

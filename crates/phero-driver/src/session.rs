@@ -125,7 +125,7 @@ parse_output!(
 
 /// Maps `phero-syntax` parse errors onto driver diagnostics: each error
 /// becomes a `Diagnostic::error` carrying its message and byte-offset span.
-fn parse_error_diagnostics(errors: Vec<phero_syntax::ParseError>) -> Vec<Diagnostic> {
+pub(crate) fn parse_error_diagnostics(errors: Vec<phero_syntax::ParseError>) -> Vec<Diagnostic> {
     errors
         .into_iter()
         .map(|error| Diagnostic::error(error.message, Some(error.span)))

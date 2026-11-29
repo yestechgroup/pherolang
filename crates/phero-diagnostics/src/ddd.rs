@@ -318,6 +318,14 @@ pub const E_EMIT_NO_RUNTIME_SURFACE: &str = "E0415";
 /// `operation '<op>' of service '<service>' emits '<event>' twice` — an
 /// event appears at most once in one `emits` clause.
 pub const E_EMIT_DUPLICATE: &str = "E0416";
+/// `owned case file "<path>" was not provided` — a module's `case
+/// "<path>";` member names a `.cmmn` file the host did not supply (CM1,
+/// issue pherolang#425).
+pub const E_OWNED_CASE_NOT_PROVIDED: &str = "E0417";
+/// `case file "<path>" cannot be imported` — a `.ddd` file imports a
+/// `.cmmn` file; a design owns its cases through a module `case` member
+/// instead (CM1, ADR 0014).
+pub const E_CASE_IMPORT: &str = "E0418";
 
 pub(crate) const ENTRIES: &[Entry] = &[
     Entry {
@@ -847,5 +855,21 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Duplicate emission",
         meaning: "`operation '<op>' of service '<service>' emits '<event>' twice` — an event appears at most once in one `emits` clause; its arm and payload are a single declaration.",
         fix: "Merge the entries into one.",
+    },
+    Entry {
+        code: E_OWNED_CASE_NOT_PROVIDED,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Owned case not provided",
+        meaning: "`owned case file \"<path>\" was not provided` — a module's `case \"<path>\";` member names a `.cmmn` file the host did not supply. The path resolves relative to the file that declares the member, like an import.",
+        fix: "Correct the path, or create the case file next to the declaring `.ddd` file.",
+    },
+    Entry {
+        code: E_CASE_IMPORT,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Case file imported",
+        meaning: "`case file \"<path>\" cannot be imported` — a `.ddd` application owns its cases; it never imports them. An import would make the design depend on the case while the case's `execute` bindings depend on the design (ADR 0014).",
+        fix: "Replace the import with a `case \"<path>\";` member inside the module that owns the case.",
     },
 ];

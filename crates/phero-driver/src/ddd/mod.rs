@@ -77,7 +77,8 @@ use values::{check_value_semantics, value_semantics};
 // so the two surfaces share one version-pin semantics. The module stays
 // private; these items are the crate-wide seam.
 pub(crate) use services::{
-    available_versions_help, lower_version_pin, resolve_decision_service, DecisionResolution,
+    available_versions_help, declared_version, lower_version_pin, resolve_decision_service,
+    DecisionResolution,
 };
 
 // The capability-noun classification the actor join reads (pherolang#144):
@@ -634,6 +635,26 @@ fn check_design_imports(
         if import.path.ends_with(".ddd") {
             // A design fragment is provided as a pre-parsed source by
             // `compile_ddd_app_str`; it is never a domain (DD8).
+            continue;
+        }
+        if import.path.ends_with(".cmmn") {
+            // A design owns its cases through a module `case` member, never
+            // an import (CM1, ADR 0014): the case's `execute` bindings
+            // depend on the design, so an import would be a cycle.
+            import_diagnostics.push(
+                Diagnostic::error(
+                    format!(
+                        "{} case file \"{}\" cannot be imported",
+                        phero_diagnostics::ddd::E_CASE_IMPORT,
+                        import.path
+                    ),
+                    Some(import.span),
+                )
+                .with_help(format!(
+                    "declare `case \"{}\";` inside the module that owns the case",
+                    import.path
+                )),
+            );
             continue;
         }
         if import.path.ends_with(".dmn") {

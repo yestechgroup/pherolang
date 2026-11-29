@@ -14,3 +14,4 @@ file per decision, `NNNN-kebab-case-title.md`; the status line is the index.
 | [0011](0011-documentation-quality-standard.md) | Documentation quality is a normative, hard-enforced standard | Accepted | 2026-11-21 |
 | [0012](0012-rune-is-an-in-tree-surface.md) | Rune (`.rosetta`) is an in-tree surface; sigil comes into the monorepo | Accepted | 2026-11-28 |
 | [0013](0013-rune-keeps-its-own-token-enum.md) | Rune keeps its own token enum inside phero-syntax (amends 0005 D3 for Rune) | Accepted | 2026-11-28 |
+| [0014](0014-ddd-applications-own-their-cases.md) | A `.ddd` application owns its `.cmmn` cases | Accepted | 2026-11-29 |

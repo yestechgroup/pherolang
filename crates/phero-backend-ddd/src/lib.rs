@@ -11,7 +11,10 @@
 //!   every `value` design, absent on every `entity`/`dto`), and the DTO
 //!   boundary (a `dto` design's `dtoShape`, its `class`/`typeRef` agreement
 //!   with the shape source, member payloads, and every `DddTypeRef::Dto`
-//!   resolving to a declared boundary). A hand-edited or truncated artifact
+//!   resolving to a declared boundary), and the owned cases (CM1: every
+//!   service task's `executeRef` names an operation of this artifact; role,
+//!   plan-item, case-file, and design references close inside it). A
+//!   hand-edited or truncated artifact
 //!   fails with a [`Violation`] naming the JSON path.
 //! * [`canonical_json`] / [`canonical_json_string`] serialize the artifact
 //!   with a canonical (alphabetical) key order through
@@ -26,6 +29,7 @@
 //! [`pherolang artifact check`]: https://github.com/yestechgroup/pherolang
 
 mod canonical;
+mod cases;
 mod contract;
 
 pub use canonical::{canonical_json, canonical_json_string};

@@ -2011,6 +2011,72 @@ nothing into the domain union.
 
 ---
 
+## Owned cases (CM1)
+
+A design module **owns** the `.cmmn` cases that coordinate work around its
+aggregates (issue [#425](https://github.com/yestechgroup/pherolang/issues/425),
+[ADR 0014](adr/0014-ddd-applications-own-their-cases.md)). A `case` member
+names the case file; the path resolves relative to the file that declares
+the member, the import rule — so a fragment may own cases that sit next to
+it:
+
+```
+module desk {
+    service TicketService {
+        boolean raiseRefund(String ticketNo, int cents) capability RaiseRefund;
+    }
+    entity Ticket root repository TicketRepository { findById; save; }
+    case "refund.cmmn";
+}
+```
+
+The design compiles first; then each owned case compiles through the
+ordinary `.cmmn` engine (every rule in [CMMN.md](CMMN.md) applies) with the
+**owning application first in its design bucket**. The case keeps its own
+`import "<root>.ddd" as <alias>`, which binds the alias to the application
+under compilation instead of a recompile — the case-imports-design /
+design-owns-case cycle is broken by construction, and the same source still
+compiles standalone against a pre-compiled design. A host provides the raw
+case sources through `CompileInputs::with_cases`, keyed by resolved path.
+
+| Code | When |
+|---|---|
+| `E0417` | a `case "<path>";` member names a file the host did not provide (spanned at the member, in the declaring file's coordinates) |
+| `E0418` | a `.ddd` file `import`s a `.cmmn` file — a design owns cases, it never imports them |
+
+An owned case is judged against the design it lives in: a design error
+blocks the artifact before the cases run, and any case error (tagged with
+the case file's path) discards the artifact.
+
+### Wire shape
+
+Owned cases land under their module as a sparse `cases` list — omitted when
+empty, so a case-less design is byte-identical. Each entry is the
+`.cmmn` case-artifact shape plus the member it came from:
+
+```json
+"cases": [
+  {
+    "source": "refund.cmmn",
+    "case": { "name": "Refund", "roles": [...], "caseFile": [...], "planItems": [...] }
+  }
+]
+```
+
+Every reference a consumer acts on carries its resolved companion:
+`executeRef` (`{service: "<App>.<module>.<Service>", module, operation}` —
+the `TargetRef` spelling), `invokesRef` (the shared `DecisionRef`),
+`actorRef` (`{name, declaredIn}`), and a case-file item's `design`
+(`{module, stereotype, aggregateRoot?}`). `pherolang artifact check` /
+`phero_backend_ddd::check_contract` re-check them from the artifact alone:
+every owned service task carries an `executeRef` naming an operation of this
+very artifact, and role, plan-item, case-file, and design references close
+inside it. `domainFingerprint` is unchanged — it pairs the domain shape, and
+the cases ride inside the design. `phero-backend-cmmn` is the reference
+lowering of a `CaseDef` into the cmmn-rs engine definition.
+
+---
+
 ## CLI usage
 
 ```

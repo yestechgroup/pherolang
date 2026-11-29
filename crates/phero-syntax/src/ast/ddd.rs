@@ -70,6 +70,10 @@ pub struct DddModule {
     /// source order (issue pherolang#179). Several blocks may target one
     /// class; the driver merges them onto that class's design.
     pub extends: Vec<DddExtend>,
+    /// The module's owned `.cmmn` case files (`case "<path>";`, CM1 —
+    /// issue pherolang#425, ADR 0014), in source order. Each path resolves
+    /// relative to the declaring file, the import rule.
+    pub cases: Vec<DddCaseRef>,
     /// Span of the whole declaration, `module` keyword included.
     pub span: Span,
 }
@@ -359,6 +363,17 @@ pub const PRELUDE_ERRORS: [(&str, &[(&str, &str)]); 2] = [
 /// `true` when the prelude declares the given error name (DD7).
 pub fn is_prelude_error(name: &str) -> bool {
     PRELUDE_ERRORS.iter().any(|(prelude, _)| *prelude == name)
+}
+
+/// A `case "<path>";` module member (CM1, issue pherolang#425): the module
+/// owns the `.cmmn` cases declared in that file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DddCaseRef {
+    /// The case file path, as written (resolved relative to the declaring
+    /// file).
+    pub path: String,
+    /// Span of the whole member, `case` keyword included.
+    pub span: Span,
 }
 
 /// A module-level `children <Class> { ... }` block (issue pherolang#179):

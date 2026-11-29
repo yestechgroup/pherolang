@@ -285,6 +285,24 @@ backend lowers a decision task exactly like a service task
 the key a decision-task executor registry resolves) and leaves the
 input/output mapping to that registry; it invents no engine fields.
 
+## Owned cases
+
+A `.ddd` module may **own** a case file through a `case "<path>";` member
+(CM1, [ADR 0014](adr/0014-ddd-applications-own-their-cases.md)): the design
+compile runs this surface's engine over the file with the owning application
+first in the design bucket, so `import "<root>.ddd" as <alias>` binds the
+application being compiled and `execute <alias>.Service.op` resolves against
+it with no recompile. The case lands in the design artifact under its module
+(`modules[].cases[]`) — see [DDD.md](DDD.md#owned-cases-cm1) for the wire
+shape and the artifact-only contract. The same source keeps compiling
+standalone with `compile_cmmn_str`.
+
+In both modes the artifact carries a **resolved companion** beside every
+reference a consumer acts on, sparse (omitted when the reference did not
+join a supplied artifact): `executeRef` on a service task, `invokesRef` on a
+decision task, `actorRef` on a role, and `design` on a case-file item whose
+class a supplied design shapes.
+
 ## Tooling
 
 ```sh

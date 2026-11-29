@@ -2499,10 +2499,24 @@ pub(crate) fn ddd_extend_decl<'src>(
     })
 }
 
+/// The `case "<path>";` module member (CM1, issue pherolang#425, ADR 0014):
+/// the module owns the `.cmmn` cases of that file.
+pub(crate) fn ddd_case_ref<'src>(
+) -> impl Parser<'src, Tokens<'src>, DddCaseRef, MoxExtra<'src>> + Clone {
+    ddd_keyword(ddd::CASE)
+        .ignore_then(string_lit())
+        .then_ignore(kw(Token::Other(';')))
+        .map_with(|path, e| DddCaseRef {
+            path,
+            span: e.span(),
+        })
+}
+
 /// One member of a `module` body.
 #[derive(Clone)]
 pub(crate) enum DddModuleMember {
     Error(DddErrorDecl),
+    Case(DddCaseRef),
     Service(DddService),
     Design(Box<DddDesign>),
     Search(Box<DddSearch>),
@@ -2534,6 +2548,7 @@ pub(crate) fn ddd_module_member<'src>(
         ddd_design_decl().map(|design| DddModuleMember::Design(Box::new(design))),
         ddd_search_decl().map(|search| DddModuleMember::Search(Box::new(search))),
         ddd_extend_decl().map(DddModuleMember::Extend),
+        ddd_case_ref().map(DddModuleMember::Case),
     ))
     .map(Some)
     .or(junk_ddd_module_member().to(None))
@@ -2553,6 +2568,7 @@ pub(crate) fn ddd_module_decl<'src>(
             let mut designs = Vec::new();
             let mut searches = Vec::new();
             let mut extends = Vec::new();
+            let mut cases = Vec::new();
             let mut problems = Vec::new();
             let mut saw_member = false;
             for member in members {
@@ -2578,6 +2594,10 @@ pub(crate) fn ddd_module_decl<'src>(
                         saw_member = true;
                         extends.push(extend);
                     }
+                    Some(DddModuleMember::Case(case)) => {
+                        saw_member = true;
+                        cases.push(case);
+                    }
                     None => {}
                 }
             }
@@ -2589,6 +2609,7 @@ pub(crate) fn ddd_module_decl<'src>(
                     designs,
                     searches,
                     extends,
+                    cases,
                     span: e.span(),
                 },
                 problems,
