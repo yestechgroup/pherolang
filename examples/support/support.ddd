@@ -3,7 +3,8 @@
 // (entity with a scaffolded repository, an immutable refund decision, and a
 // full-text search projection) plus its transport boundaries — a standalone
 // input DTO and a projected read-side summary — while the people module
-// mirrors the user register as a read-side DTO.
+// mirrors the user register as a read-side DTO. The desk module owns the
+// refund-desk case (support.cmmn), which travels inside the design artifact.
 import "support.mox";
 
 application SupportDesk {
@@ -95,6 +96,9 @@ application SupportDesk {
             }
             capability ReadTicket
         }
+        /// The refund-desk work around a ticket (CM1, ADR 0014): the desk
+        /// module owns the case, so the design artifact carries it.
+        case "support.cmmn";
     }
     module people {
         /// The user register is read through this projection only.

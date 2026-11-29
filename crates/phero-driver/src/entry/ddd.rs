@@ -820,9 +820,21 @@ fn attach_owned_cases(
     let Some(design) = model.as_ref() else {
         return;
     };
+    // The owner first, then the bundle's designs and the cases' own imported
+    // designs; actors, contracts, and decision models union the bundle's
+    // buckets with the cases' own (first key wins).
+    let extra = inputs.case_buckets();
     let mut designs: Vec<(String, phero_ir::ddd::DddModel)> =
         vec![(root_path.to_string(), design.clone())];
     designs.extend(inputs.designs().iter().cloned());
+    union_keyed(&mut designs, &extra.designs);
+    let mut actors: Vec<(String, phero_ir::ActorModel)> =
+        inputs.actors().unwrap_or_default().to_vec();
+    union_keyed(&mut actors, &extra.actors);
+    let mut events = inputs.events().to_vec();
+    union_keyed(&mut events, &extra.events);
+    let mut decisions = inputs.decisions().to_vec();
+    union_keyed(&mut decisions, &extra.decisions);
     let files = domain_files(db, inputs.domains());
     let mut owned: Vec<(String, phero_ir::ddd::OwnedCase)> = Vec::new();
     let mut failed = false;
@@ -859,9 +871,9 @@ fn attach_owned_cases(
             &parse_diagnostics,
             &lowered.domain_units,
             &designs,
-            inputs.actors().unwrap_or_default(),
-            inputs.events(),
-            inputs.decisions(),
+            &actors,
+            &events,
+            &decisions,
         );
         for entry in case_diagnostics {
             failed |= entry.1.is_error();
@@ -896,6 +908,18 @@ fn attach_owned_cases(
             {
                 target.cases.push(case);
             }
+        }
+    }
+}
+
+/// Appends the entries of `extra` whose key `into` does not already carry.
+fn union_keyed<T: Clone>(into: &mut Vec<(String, T)>, extra: &[(String, T)]) {
+    for (key, value) in extra {
+        if !into
+            .iter()
+            .any(|(existing, _)| crate::import_matches(existing, "", key))
+        {
+            into.push((key.clone(), value.clone()));
         }
     }
 }

@@ -199,6 +199,10 @@ impl PheroBackend {
                     // (the dmn-table posture). A miss is simply not
                     // provided; the driver's E0403 names the written path.
                     .with_machines(gather_machines(&root_path, &root_text, &gathered.fragments));
+                // The owned cases (CM1): the same closure every host
+                // gathers; their import failures degrade to the driver's
+                // own diagnostics.
+                let inputs = gathered.with_owned_cases(inputs);
                 phero_driver::compile_ddd_app_str(&root_path, &root_text, &fragments, &inputs)
                     .diagnostics
                     .iter()
@@ -700,7 +704,7 @@ impl PheroBackend {
                     source: source.clone(),
                 })
                 .collect();
-            let inputs = domain_inputs(&gathered.domains);
+            let inputs = gathered.with_owned_cases(domain_inputs(&gathered.domains));
             let compilation = phero_driver::compile_ddd_app_str(&key, &text, &fragments, &inputs);
             if let Some(model) = compilation.model {
                 models.push((key, model));

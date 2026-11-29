@@ -2037,7 +2037,15 @@ ordinary `.cmmn` engine (every rule in [CMMN.md](CMMN.md) applies) with the
 under compilation instead of a recompile — the case-imports-design /
 design-owns-case cycle is broken by construction, and the same source still
 compiles standalone against a pre-compiled design. A host provides the raw
-case sources through `CompileInputs::with_cases`, keyed by resolved path.
+case sources through `CompileInputs::with_cases`, keyed by resolved path —
+every in-tree host (the CLI's `check`/`build`/`ir`/`verify`, the LSP, and the
+downstream `.uc`/`.cmmn`/`.deploy` importers) gathers them through the one
+closure `phero_driver::project::gather_ddd_app_imports`, which also compiles
+each case's own `.actor`/`.evt`/`.dmn`/other-design imports (`case_buckets`,
+the owning root dropped) and hands both over with
+`DddAppImports::with_owned_cases`. A `.deploy` component binding a cased
+module needs no `.deploy` change: the design it imports already carries its
+cases.
 
 | Code | When |
 |---|---|

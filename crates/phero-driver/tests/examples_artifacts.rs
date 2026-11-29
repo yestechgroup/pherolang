@@ -148,7 +148,11 @@ fn compile_ddd(stem: &str) -> phero_ir::ddd::DddModel {
     let compilation = phero_driver::compile_ddd_str(
         path.to_str().expect("utf-8 example path"),
         &source,
-        &phero_driver::CompileInputs::from_domains(&[(domain_path, domain)]),
+        &phero_testkit::with_owned_cases(
+            path.to_str().expect("utf-8 example path"),
+            &source,
+            phero_driver::CompileInputs::from_domains(&[(domain_path, domain)]),
+        ),
     );
     assert_clean(&format!("{stem}.ddd"), &compilation.diagnostics);
     compilation
@@ -250,8 +254,12 @@ fn support_ddd_capabilities_validate_against_the_actor_model() {
     let compilation = phero_driver::compile_ddd_str(
         path.to_str().expect("utf-8 example path"),
         &source,
-        &phero_driver::CompileInputs::from_domains(&[(domain_path, domain)])
-            .with_actors([("support/support.actor".to_string(), actors)]),
+        &phero_testkit::with_owned_cases(
+            path.to_str().expect("utf-8 example path"),
+            &source,
+            phero_driver::CompileInputs::from_domains(&[(domain_path, domain)])
+                .with_actors([("support/support.actor".to_string(), actors)]),
+        ),
     );
     assert_clean("support.ddd (with actors)", &compilation.diagnostics);
     assert!(
@@ -272,8 +280,12 @@ fn support_ddd_emissions_resolve_against_the_event_contract() {
     let compilation = phero_driver::compile_ddd_str(
         path.to_str().expect("utf-8 example path"),
         &source,
-        &phero_driver::CompileInputs::from_domains(&[(domain_path, domain)])
-            .with_events([("support/support.evt".to_string(), events)]),
+        &phero_testkit::with_owned_cases(
+            path.to_str().expect("utf-8 example path"),
+            &source,
+            phero_driver::CompileInputs::from_domains(&[(domain_path, domain)])
+                .with_events([("support/support.evt".to_string(), events)]),
+        ),
     );
     assert_clean("support.ddd (with events)", &compilation.diagnostics);
     let model = compilation
@@ -571,6 +583,50 @@ fn deploy_examples_match_golden_artifacts_and_round_trip() {
             "{name}.deploy artifact round trip must be stable"
         );
     }
+}
+
+/// The deploy pin (CM1, issue pherolang#425): a `.deploy` composing a design
+/// that **owns cases** needs no `.deploy` change — the design it binds
+/// (`support.ddd#desk`) carries the refund-desk case, and the deployment
+/// still compiles clean to the unchanged golden
+/// (`deploy_examples_match_golden_artifacts_and_round_trip`). The gathered
+/// design is the one the CLI's downstream importers compile, owned cases
+/// included.
+#[test]
+fn a_deploy_over_a_cased_design_needs_no_deploy_change() {
+    let dir = examples_dir().join("support");
+    let deploy_path = dir.join("support.deploy");
+    let pairs = phero_driver::project::gather_deploy_imports(
+        deploy_path.to_str().expect("utf-8 path"),
+        &read(&deploy_path),
+        |source| phero_driver::project::import_paths(phero_driver::SurfaceKind::Deploy, source),
+        &mut |resolved| std::fs::read_to_string(resolved).ok(),
+    )
+    .expect("the deploy closure gathers");
+    let (_, design) = pairs
+        .designs
+        .iter()
+        .find(|(key, _)| key.ends_with("support.ddd"))
+        .expect("the bound design");
+    let desk = design
+        .modules
+        .iter()
+        .find(|module| module.name == "desk")
+        .expect("the bound module");
+    assert_eq!(
+        desk.cases
+            .iter()
+            .map(|owned| owned.case.name.as_str())
+            .collect::<Vec<_>>(),
+        ["RefundDesk"],
+        "the bound module carries its owned case"
+    );
+    let compilation = phero_driver::compile_deploy_str(
+        deploy_path.to_str().expect("utf-8 path"),
+        &read(&deploy_path),
+        &phero_driver::CompileInputs::from(pairs),
+    );
+    assert_clean("support.deploy (gathered)", &compilation.diagnostics);
 }
 
 /// Compiles one `.cmmn` case example against its four buckets, resolved

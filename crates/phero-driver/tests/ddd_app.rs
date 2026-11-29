@@ -274,3 +274,57 @@ fn a_use_case_importing_a_fragmented_design_sees_every_module() {
         "a downstream importer compiles the whole application: {modules:?}"
     );
 }
+
+/// The owned-case closure (CM1, ADR 0014): the shared app gatherer collects
+/// every `case` member relative to its declaring file, gathers each case's
+/// own imports — **minus the owning root**, which the owned compile
+/// supplies — and the bundle it builds compiles the design whole.
+#[test]
+fn the_app_gatherer_collects_owned_cases_without_the_owner() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/support/support.ddd")
+        .display()
+        .to_string();
+    let source = std::fs::read_to_string(&root).expect("support.ddd");
+    let gathered = phero_driver::project::gather_ddd_app_imports(&root, &source, &mut |key| {
+        std::fs::read_to_string(key).ok()
+    });
+    assert!(
+        gathered.case_errors.is_empty(),
+        "{:?}",
+        gathered.case_errors
+    );
+    assert_eq!(gathered.cases.len(), 1);
+    assert!(gathered.cases[0].0.ends_with("support.cmmn"));
+    // The case's `import "support.ddd" as support` is the owner: dropped.
+    assert!(
+        gathered.case_buckets.designs.is_empty(),
+        "the owner is never recompiled: {:?}",
+        gathered
+            .case_buckets
+            .designs
+            .iter()
+            .map(|(key, _)| key)
+            .collect::<Vec<_>>()
+    );
+    // Its policy, contract, and decision model are compiled for it.
+    assert_eq!(gathered.case_buckets.actors.len(), 1);
+    assert_eq!(gathered.case_buckets.events.len(), 1);
+    assert_eq!(gathered.case_buckets.decisions.len(), 1);
+
+    let inputs =
+        gathered.with_owned_cases(phero_driver::CompileInputs::from_domains(&gathered.domains));
+    let compilation = phero_driver::compile_ddd_str(&root, &source, &inputs);
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        compilation.diagnostics
+    );
+    let model = compilation.model.expect("design");
+    let desk = model
+        .modules
+        .iter()
+        .find(|module| module.name == "desk")
+        .expect("desk");
+    assert_eq!(desk.cases[0].case.name, "RefundDesk");
+}

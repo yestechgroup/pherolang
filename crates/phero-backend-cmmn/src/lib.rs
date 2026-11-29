@@ -189,6 +189,24 @@ pub fn generate(
         .collect()
 }
 
+/// Lowers every case a **design artifact** owns (CM1, ADR 0014) — the cases
+/// under each module's `cases`, in module then declaration order — exactly
+/// as [`generate`] lowers a standalone case artifact. This is the reference
+/// lowering a consumer of the design artifact reuses instead of writing a
+/// second one; the engine gate (`tests/engine.rs`) runs its output.
+pub fn generate_owned(
+    design: &phero_ir::ddd::DddModel,
+    domains: &Model,
+) -> Result<Vec<CaseDefinitionJson>, GenerateError> {
+    let mut model = CmmnModel::new();
+    model.cases = design
+        .modules
+        .iter()
+        .flat_map(|module| module.cases.iter().map(|owned| owned.case.clone()))
+        .collect();
+    generate(&model, domains)
+}
+
 // --- engine-shaped emission types ---------------------------------------------
 
 /// The engine `CaseDefinition` (snake_case, its wire shape).

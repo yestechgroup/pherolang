@@ -35,10 +35,17 @@ fn support_cmmn_lowers_to_the_engine_definition() {
     );
     let design_source = read("support.ddd");
     let design_path = dir.join("support.ddd").display().to_string();
+    // The design owns `support.cmmn` (CM1): its owned cases gather through
+    // the shared closure, the way every host compiles a design root.
     let design = compile_ddd_str(
         &design_path,
         &design_source,
-        &phero_driver::CompileInputs::from_domains(&domain),
+        &phero_driver::project::gather_ddd_app_imports(
+            &design_path,
+            &design_source,
+            &mut |resolved| std::fs::read_to_string(resolved).ok(),
+        )
+        .with_owned_cases(phero_driver::CompileInputs::from_domains(&domain)),
     );
     for (what, diagnostics) in [
         ("support.evt", &events.diagnostics),
@@ -95,12 +102,13 @@ fn support_cmmn_lowers_to_the_engine_definition() {
             .collect::<Vec<_>>()
     );
 
+    let design_model = design.model.expect("design artifact");
     let case_path = dir.join("support.cmmn").display().to_string();
     let compilation = compile_cmmn_str(
         &case_path,
         &read("support.cmmn"),
         &phero_driver::CompileInputs::from_domains(&domain)
-            .with_designs([(design_path, design.model.expect("design artifact"))])
+            .with_designs([(design_path, design_model.clone())])
             .with_actors([(actors_path, actors.model.expect("actor artifact"))])
             .with_events([(events_path, events.model.expect("event artifact"))])
             .with_decisions([(decisions_path, decisions.model.expect("decision artifact"))]),
@@ -130,4 +138,13 @@ fn support_cmmn_lowers_to_the_engine_definition() {
     }
     let expected = std::fs::read_to_string(&golden_path).expect("golden case definition");
     assert_eq!(definitions[0].json, expected);
+
+    // The same case, carried inside the design artifact (CM1), lowers to
+    // the same engine definition: one reference lowering for both shapes.
+    let owned = phero_backend_cmmn::generate_owned(
+        &design_model,
+        design.domains_model.as_ref().expect("design domains"),
+    )
+    .expect("the owned cases generate");
+    assert_eq!(owned, definitions);
 }
