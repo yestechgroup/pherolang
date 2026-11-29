@@ -102,7 +102,13 @@ fn state_of(case: &CaseInstance, name: &str) -> PlanItemState {
     case.plan_item(&id).expect("plan item").state()
 }
 
-fn start_item(engine: &CaseEngine, case: &mut CaseInstance, name: &str, at: DateTime<Utc>) {
+/// Starts `name` when it is `Enabled` — the knowledge worker's manual
+/// activation (a stage or task with no control rule comes up `Enabled`,
+/// CMMN 1.1 §8.6.1); an `Active` item is left alone.
+fn activate(engine: &CaseEngine, case: &mut CaseInstance, name: &str, at: DateTime<Utc>) {
+    if state_of(case, name) != PlanItemState::Enabled {
+        return;
+    }
     let id = CaseEngine::find_instance(case, &PlanItemDefinitionId::new(name))
         .unwrap_or_else(|| panic!("no `{name}` instance"));
     engine
@@ -118,10 +124,6 @@ fn complete_item(engine: &CaseEngine, case: &mut CaseInstance, name: &str, at: D
         .unwrap_or_else(|e| panic!("complete `{name}`: {e}"));
 }
 
-fn is_open(state: PlanItemState) -> bool {
-    matches!(state, PlanItemState::Enabled | PlanItemState::Active)
-}
-
 #[test]
 fn support_refund_desk_runs_triage_then_the_designed_service() {
     let executor = Arc::new(RecordingExecutor::default());
@@ -129,7 +131,7 @@ fn support_refund_desk_runs_triage_then_the_designed_service() {
     let (mut case, _) = engine.start(CaseId::new("refund_1"), t(0)).expect("start");
 
     // The stage waits on the ticket's creation (`entry on ticket.create`).
-    assert_eq!(state_of(&case, "ReviewTicket"), PlanItemState::Available);
+    assert_eq!(state_of(&case, "Assessment"), PlanItemState::Available);
     engine
         .apply(
             &mut case,
@@ -140,22 +142,18 @@ fn support_refund_desk_runs_triage_then_the_designed_service() {
             t(1),
         )
         .expect("create ticket");
-    assert!(
-        is_open(state_of(&case, "ReviewTicket")),
-        "triage opens once the ticket exists: {:?}",
-        state_of(&case, "ReviewTicket")
-    );
-    assert!(executor.calls.lock().expect("lock").is_empty());
+    activate(&engine, &mut case, "Assessment", t(2));
+    assert_eq!(state_of(&case, "Assessment"), PlanItemState::Active);
 
-    // Triage completes; the designed service is the next automated step,
-    // keyed by its `execute` binding.
-    if state_of(&case, "ReviewTicket") == PlanItemState::Enabled {
-        start_item(&engine, &mut case, "ReviewTicket", t(2));
-    }
-    complete_item(&engine, &mut case, "ReviewTicket", t(3));
-    if state_of(&case, "AssessRefund") == PlanItemState::Enabled {
-        start_item(&engine, &mut case, "AssessRefund", t(4));
-    }
+    // Triage is the human step; nothing automated has run yet.
+    activate(&engine, &mut case, "ReviewTicket", t(3));
+    assert_eq!(state_of(&case, "ReviewTicket"), PlanItemState::Active);
+    assert!(executor.calls.lock().expect("lock").is_empty());
+    complete_item(&engine, &mut case, "ReviewTicket", t(4));
+
+    // The designed service is the next automated step, run through the
+    // executor seam keyed by its `execute` binding.
+    activate(&engine, &mut case, "AssessRefund", t(5));
     let calls = executor.calls.lock().expect("lock").clone();
     assert_eq!(
         calls.first().map(String::as_str),
@@ -171,17 +169,15 @@ fn lending_case_reaches_assessment_after_intake() {
     let engine = engine("tests/conformance/cmmn/lending.case.json", executor);
     let (mut case, _) = engine.start(CaseId::new("loan_1"), t(0)).expect("start");
 
-    if state_of(&case, "VerifyBorrower") == PlanItemState::Enabled {
-        start_item(&engine, &mut case, "VerifyBorrower", t(1));
-    }
+    activate(&engine, &mut case, "Intake", t(1));
+    activate(&engine, &mut case, "VerifyBorrower", t(2));
     assert_eq!(state_of(&case, "VerifyBorrower"), PlanItemState::Active);
-    complete_item(&engine, &mut case, "VerifyBorrower", t(2));
+    complete_item(&engine, &mut case, "VerifyBorrower", t(3));
 
     // `ApplicationReady` occurs on intake, which opens the assessment.
     assert_eq!(state_of(&case, "ApplicationReady"), PlanItemState::Completed);
-    assert!(
-        is_open(state_of(&case, "CreditAssessment")),
-        "the assessment opens on ApplicationReady: {:?}",
-        state_of(&case, "CreditAssessment")
-    );
+    activate(&engine, &mut case, "Assessment", t(4));
+    assert_eq!(state_of(&case, "Assessment"), PlanItemState::Active);
+    activate(&engine, &mut case, "CreditAssessment", t(5));
+    assert_eq!(state_of(&case, "CreditAssessment"), PlanItemState::Active);
 }

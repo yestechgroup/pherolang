@@ -52,6 +52,7 @@
 //! |---|---|
 //! | `a && b`, `a \|\| b`, `!a` | `a and b`, `a or b`, `not (a)` |
 //! | `=`, `!=`, `<`, `<=`, `>`, `>=` | identical (`==` becomes `=`) |
+//! | `x == null`, `x != null` on a case-file item | `x = {}`, `x != {}` (the engine surfaces an uncreated item as an empty context) |
 //! | `+`, `-`, `*`, `/` | identical (R1/R4 already enforced at compile) |
 //! | `x.size()` | `count(x)` (spec A5) |
 //! | `x.sum()` | `sum(x)` (spec A6) |
@@ -874,6 +875,27 @@ fn phero_expr_parse(text: &str) -> Option<Expr> {
     phero_expr::parse(text).ast
 }
 
+/// When `lhs`/`rhs` compare a **case-file item itself** (bare `x` or
+/// `case_file.x`) against the `null` literal, in either order, the item
+/// expression. Navigation below an item (`x.y == null`) is an ordinary
+/// comparison: a missing key reads as FEEL `null` in the engine's scope.
+fn absence_test<'a>(lhs: &'a Expr, rhs: &'a Expr) -> Option<&'a Expr> {
+    let is_item = |expr: &Expr| match &expr.kind {
+        ExprKind::Name(_) => true,
+        ExprKind::FeatureAccess {
+            receiver,
+            optional_safe: false,
+            ..
+        } => matches!(&receiver.kind, ExprKind::Name(root) if root == "case_file"),
+        _ => false,
+    };
+    match (&lhs.kind, &rhs.kind) {
+        (_, ExprKind::Null) if is_item(lhs) => Some(lhs),
+        (ExprKind::Null, _) if is_item(rhs) => Some(rhs),
+        _ => None,
+    }
+}
+
 /// Renders one phero-expr AST node into FEEL text.
 fn translate(
     ast: &Expr,
@@ -972,6 +994,24 @@ fn translate(
                 }
                 _ => return Err(fail(format!("`{kind}(...)`"))),
             }
+        }
+        ExprKind::Binary { op, lhs, rhs }
+            if matches!(op, BinOp::Eq | BinOp::Ne) && absence_test(lhs, rhs).is_some() =>
+        {
+            // A case-file item compared against `null` is an absence test.
+            // The engine's scope surfaces an uncreated item as an empty
+            // context (`{}`), never `null`, so the faithful FEEL spelling
+            // compares against `{}` (pherolang#432 — found by driving the
+            // support case through the real engine).
+            let Some(subject) = absence_test(lhs, rhs) else {
+                unreachable!("guarded above");
+            };
+            translate(subject, case, item, plan_items, out)?;
+            out.push_str(if matches!(op, BinOp::Eq) {
+                " = {}"
+            } else {
+                " != {}"
+            });
         }
         ExprKind::Binary { op, lhs, rhs } => {
             let mut left = String::new();

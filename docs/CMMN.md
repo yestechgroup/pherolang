@@ -303,7 +303,7 @@ keyed by their binding (the `execute` reference and the **authored**
 `invokes` name respectively — the engine's executor-seam `processRef`), and
 discretionary tasks as planning tables. `when` conditions translate
 phero-expr → FEEL within a documented subset (`&&`→`and`, `size()`→`count`,
-`case_file.x`→`x`, `if/then/else`, …); everything outside the subset is a
+`case_file.x`→`x`, `if/then/else`, and an item-level `x == null` → `x = {}` — the engine surfaces an uncreated case-file item as an empty context, never `null` — …); everything outside the subset is a
 **named generate-time error** (the Cedar-backend convention), as are the
 two engine gaps the surface accepts today: bare `.evt` event on-parts (the
 engine's `OnPart` is plan-item/case-file transitions only) and plan-item
