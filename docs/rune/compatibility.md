@@ -222,7 +222,7 @@ the comparison stays meaningful):
   reference grammar (main) but is rejected outright by 9.58.1: sigil
   accepts it, parses the `for` path, and carries it in
   `DocReference.forPath` — covered by the sigil-only
-  `conformance/model/doc-ref-for-path` fixture, and no `tests/oracle/`
+  `conformance/model/doc-ref-for-path` fixture, and no `tests/rune/oracle/`
   fixture may use it;
 * within a `[docReference ...]`, the tail keywords (`rationale`,
   `rationale_author`, `structured_provision`, `provision`,

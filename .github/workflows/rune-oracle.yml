@@ -1,0 +1,52 @@
+name: Rune oracle
+
+# The Rune parity deep gate (RN5, issue #396; ADR 0012 D4). It checks the
+# in-tree Rune toolchain against the Java `com.regnosys.rosetta` oracle and the
+# FINOS CDM corpus: `scripts/ci-local.sh rune-oracle`, the one definition
+# (docs/GOLDENS.md, "The Rune deep gate").
+#
+# It needs JDK 21, Maven and network, which the default gate deliberately
+# does not ("No network in tests"), so it never runs on pull requests and
+# never blocks one: nightly, plus on demand.
+on:
+  schedule:
+    - cron: "37 3 * * *"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  # The rev-pinned git dependencies fetch through the git CLI (ci.yml).
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  # The disk-budget flavour the default gate builds with (ci.yml).
+  CARGO_INCREMENTAL: "0"
+  RUSTFLAGS: "-C debuginfo=0"
+
+jobs:
+  rune-oracle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The same space the test job frees: phero-cli plus the rune_cdm test
+      # binary is a full dependency build.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean || true
+          df -h / /tmp
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # The oracle dumper: JDK 21 + Maven, ~600 jars on a cold cache.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: tools/rune-oracle-dumper/pom.xml
+      # The CDM corpora are pinned (scripts/rune/fetch-cdm.sh), so the key is
+      # the script's own content: bumping a pin refetches.
+      - uses: actions/cache@v4
+        with:
+          path: target/cdm-corpus
+          key: cdm-corpus-${{ hashFiles('scripts/rune/fetch-cdm.sh') }}
+      - name: Rune deep gate
+        run: scripts/ci-local.sh rune-oracle

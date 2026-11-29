@@ -276,14 +276,14 @@ These are documented divergences, not accidents; see
   9.58.1. Sigil parses it and carries the path steps in
   `DocReference.for_path` (JSON `forPath`, §1); it is covered by the
   sigil-only `conformance/model/doc-ref-for-path` fixture, and no
-  `tests/oracle/` fixture may use it.
-- **Multi-file scoping divergences** found by the `tests/oracle/*.multi/`
+  `tests/rune/oracle/` fixture may use it.
+- **Multi-file scoping divergences** found by the `tests/rune/oracle/*.multi/`
   fixtures (compared as one workspace on both sides, files sorted — see the
   `scripts/rune/oracle_compare.py` module docstring):
   - *alias-as-prefix-only*: in 9.58.1 an import alias works only as a
     namespace prefix (`dep.Product`); a bare name reachable only through
     the aliased wildcard does not resolve there (comment in
-    `tests/oracle/import-alias.multi/main.rosetta`).
+    `tests/rune/oracle/import-alias.multi/main.rosetta`).
   - *ambiguity*: when two imports could supply the same simple name, 9.58.1
     leaves the reference unresolved (`null`), while sigil resolves
     first-import-wins; that behaviour is covered by Rust-only conformance

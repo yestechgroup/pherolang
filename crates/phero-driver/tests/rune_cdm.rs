@@ -10,9 +10,13 @@
 //! behaviour over the corpus, regenerated deliberately via
 //! `UPDATE_CDM_SNAPSHOT=1`.
 //!
-//! Skips (prints a note, passes) when the corpus is absent; fetch it with
-//! `scripts/rune/fetch-cdm.sh master`. When the corpus *is* present the analysis
-//! runs twice and both runs must agree (determinism guard).
+//! Skips when the corpus is absent: it passes, and writes a note straight
+//! to stderr so the skip shows in normal `cargo test` output (libtest
+//! captures `println!`). Fetch the corpus with `scripts/rune/fetch-cdm.sh
+//! master`. Under `PHERO_REQUIRE_CDM=1` (the opt-in deep gate,
+//! `scripts/ci-local.sh rune-oracle`) an absent corpus is a failure instead.
+//! When the corpus *is* present the analysis runs twice and both runs must
+//! agree (determinism guard).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -208,9 +212,15 @@ fn analyse(corpus: &Path) -> serde_json::Value {
 #[test]
 fn cdm_corpus_matches_golden_snapshot() {
     let Some(corpus) = corpus_dir() else {
-        println!(
-            "skipping cdm_conformance: CDM corpus not fetched — run scripts/rune/fetch-cdm.sh master"
+        let note = "skipping cdm_conformance: CDM corpus not fetched — run scripts/rune/fetch-cdm.sh master";
+        assert!(
+            !std::env::var("PHERO_REQUIRE_CDM").is_ok_and(|value| value == "1"),
+            "PHERO_REQUIRE_CDM=1 but {note}"
         );
+        // Straight to the process's stderr: libtest captures `println!`, and
+        // a silent skip reads as a pass.
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), "{note}");
         return;
     };
 

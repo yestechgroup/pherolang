@@ -1,6 +1,11 @@
 # CDM conformance (golden corpus)
 
-The Java-oracle comparison (`tests/oracle/` + `scripts/rune/oracle_compare.py`)
+> **Running it.** Both phases below, plus the oracle goldens, run together
+> as the opt-in Rune deep gate, `scripts/ci-local.sh rune-oracle`. CI runs it
+> nightly (`.github/workflows/rune-oracle.yml`). When to run it and how to
+> bump a pin: [docs/GOLDENS.md](../GOLDENS.md#the-rune-deep-gate).
+
+The Java-oracle comparison (`tests/rune/oracle/` + `scripts/rune/oracle_compare.py`)
 proves *semantic parity* on small fixtures. The CDM suite answers a
 different question: **can sigil digest the full published FINOS Common
 Domain Model?** — ~44k lines of real-world Rune written by other people,
@@ -122,7 +127,7 @@ review.
 ## Phase 2: Java-oracle differential over the legacy corpus (issue #10)
 
 Phase 1 is deliberately sigil-only. Phase 2 closes the loop against the
-**Java behavioural oracle** (9.58.1): where the `tests/oracle/` fixtures
+**Java behavioural oracle** (9.58.1): where the `tests/rune/oracle/` fixtures
 prove parity on small hand-written files, this proves it on ~80 files of
 real published Rune by running the *whole* legacy corpus through both
 tools and comparing the two dumps per file.

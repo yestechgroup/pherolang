@@ -69,7 +69,12 @@ verify_head() {
 }
 
 if [ -d "$dest/.git" ] && [ "$force" != 1 ]; then
-	if verify_head "$revision"; then
+	# The revision may name a (possibly annotated) tag, so compare against the
+	# commit it resolves to in the existing checkout, as the fetch path does.
+	# An unresolvable revision (a cache from another pin) stays the literal and
+	# fails the comparison.
+	present="$(git -C "$dest" rev-parse --verify -q "$revision^{commit}" || echo "$revision")"
+	if verify_head "$present"; then
 		echo "fetch-cdm.sh: corpus for $variant already present at $dest (SHA matches) — skipping"
 		exit 0
 	else
