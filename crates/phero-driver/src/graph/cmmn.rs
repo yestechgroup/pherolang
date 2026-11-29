@@ -44,6 +44,15 @@ pub(super) fn edges(builder: &mut Builder, file: &FileRef, model: &CmmnModel) {
         let display = file.display.as_str();
         for case in &model.cases {
             let case_id = ids::node(kinds::CASE, display, &case.name);
+            // CM3 — the capability starting the case requires.
+            if let Some(capability) = &case.requires {
+                super::pooled(
+                    &mut edges,
+                    &case_id,
+                    kinds::CARRIES,
+                    symbols.by_last_segment(kinds::CAPABILITY, capability, application),
+                );
+            }
             for role in &case.roles {
                 let role_name = ids::case_role_name(&case.name, &role.name);
                 let role_id = ids::node(kinds::CASE_ROLE, display, &role_name);
@@ -106,6 +115,17 @@ fn plan_item_edges(
     item_id: &str,
     item: &PlanItem,
 ) {
+    // CM3 — a human task's or discretionary item's required capability:
+    // case work carries authority exactly like a designed operation, so the
+    // cross-policy analytics see it.
+    if let Some(capability) = &item.requires {
+        super::pooled(
+            edges,
+            item_id,
+            kinds::CARRIES,
+            symbols.by_last_segment(kinds::CAPABILITY, capability, application),
+        );
+    }
     match &item.kind {
         PlanItemKind::Service(service) => {
             // `execute <alias>.Service.operation` — the driver's own

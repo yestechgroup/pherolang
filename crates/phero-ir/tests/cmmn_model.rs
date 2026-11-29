@@ -23,6 +23,8 @@ fn lending_model() -> CmmnModel {
             name: "CommercialLoan".into(),
             description: Some("A commercial lending application case.".into()),
             version: None,
+            requires: None,
+            requires_ref: None,
             roles: vec![
                 Role {
                     name: "relationship_manager".into(),
@@ -69,6 +71,8 @@ fn lending_model() -> CmmnModel {
                     control: None,
                     planning: PlanningMode::None,
                     decision_task: None,
+                    requires: None,
+                    requires_ref: None,
                 },
                 PlanItem {
                     name: "VerifyBorrower".into(),
@@ -87,6 +91,8 @@ fn lending_model() -> CmmnModel {
                     control: None,
                     planning: PlanningMode::None,
                     decision_task: None,
+                    requires: None,
+                    requires_ref: None,
                 },
                 PlanItem {
                     name: "ApplicationReady".into(),
@@ -103,6 +109,8 @@ fn lending_model() -> CmmnModel {
                     control: None,
                     planning: PlanningMode::None,
                     decision_task: None,
+                    requires: None,
+                    requires_ref: None,
                 },
                 PlanItem {
                     name: "ScoreApplication".into(),
@@ -129,6 +137,8 @@ fn lending_model() -> CmmnModel {
                     }),
                     planning: PlanningMode::Manual,
                     decision_task: None,
+                    requires: None,
+                    requires_ref: None,
                 },
             ],
         }],

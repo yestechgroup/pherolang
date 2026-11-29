@@ -304,6 +304,43 @@ pub(crate) fn performer_clause<'src>(
         })
 }
 
+/// A `requires: <Capability>;` clause (CM3, issue pherolang#427) of a plan
+/// item body or a case body. Committed once `requires` matched; the tuple is
+/// `(capability, clause span, name span)`, the [`performer_clause`] shape.
+pub(crate) fn requires_clause<'src>(
+) -> impl Parser<'src, Tokens<'src>, (String, Span, Span), MoxExtra<'src>> + Clone {
+    cmmn_keyword(cmmn::REQUIRES)
+        .ignore_then(
+            kw(Token::Other(':'))
+                .ignore_then(name().map(Some).or_not().map(Some))
+                .or_not(),
+        )
+        .then(kw(Token::Other(';')).or_not())
+        .map_with(|(capability, semi), e| (capability, semi, e.span()))
+        .validate(|(capability, semi, span), _e, emitter| {
+            let capability = match capability {
+                Some(Some(Some(Some(name)))) => Some(name),
+                Some(Some(Some(None))) | Some(Some(None)) | Some(None) => {
+                    emitter.emit(Rich::custom(span, "expected a capability name after `:`"));
+                    None
+                }
+                None => {
+                    emitter.emit(Rich::custom(span, "expected `:` after `requires`"));
+                    None
+                }
+            };
+            if semi.is_none() {
+                emitter.emit(Rich::custom(span, "expected `;` after the requires clause"));
+            }
+            let name_span = capability.as_ref().map(|name| name.span).unwrap_or(span);
+            (
+                capability.map(|name| name.text).unwrap_or_default(),
+                span,
+                name_span,
+            )
+        })
+}
+
 /// An `execute <alias>.<Service>.<operation>;` clause of a service body.
 /// Committed once `execute` matched: a reference that is not exactly three
 /// segments or a missing `;` is a reported error, and the clause recovers
@@ -407,6 +444,7 @@ pub(crate) fn invoke_clause<'src>(
 /// rule).
 const DECISION_NAME_LIST_STOPS: &[&str] = &[
     cmmn::PERFORMER,
+    cmmn::REQUIRES,
     cmmn::EXECUTE,
     cmmn::INVOKES,
     cmmn::INPUTS,
@@ -450,6 +488,7 @@ pub(crate) fn flag_decl<'src>(
 #[derive(Clone)]
 pub(crate) enum CmmnBodyMember {
     Performer((String, Span, Span)),
+    Requires((String, Span, Span)),
     Execute(CmmnExecute),
     Invoke(CmmnInvoke),
     Inputs(Vec<Name>),
@@ -466,6 +505,7 @@ pub(crate) enum CmmnBodyMember {
 #[derive(Default)]
 pub(crate) struct CmmnBody {
     performer: Option<(String, Span, Span)>,
+    requires: Option<(String, Span, Span)>,
     execute: Option<CmmnExecute>,
     invokes: Option<CmmnInvoke>,
     inputs: Vec<Name>,
@@ -487,6 +527,14 @@ impl CmmnBody {
                 } else {
                     self.problems
                         .push((performer.1, "duplicate `performer` clause".to_string()));
+                }
+            }
+            CmmnBodyMember::Requires(requires) => {
+                if self.requires.is_none() {
+                    self.requires = Some(requires);
+                } else {
+                    self.problems
+                        .push((requires.1, "duplicate `requires` clause".to_string()));
                 }
             }
             CmmnBodyMember::Execute(execute) => {
@@ -534,6 +582,7 @@ pub(crate) fn plan_item_body<'src>(
 ) -> impl Parser<'src, Tokens<'src>, (CmmnBody, Vec<CmmnItemDecl>), MoxExtra<'src>> + Clone {
     let plain = choice((
         performer_clause().map(CmmnBodyMember::Performer),
+        requires_clause().map(CmmnBodyMember::Requires),
         execute_clause().map(CmmnBodyMember::Execute),
         invoke_clause().map(CmmnBodyMember::Invoke),
         decision_name_list(cmmn::INPUTS).map(CmmnBodyMember::Inputs),
@@ -609,6 +658,10 @@ pub(crate) fn plan_item_decl<'src>(
                             .as_ref()
                             .map(|(role, clause, _)| (role.clone(), *clause)),
                         performer_span: body.performer.as_ref().map(|(_, _, name)| *name),
+                        requires: body
+                            .requires
+                            .as_ref()
+                            .map(|(capability, _, name)| (capability.clone(), *name)),
                         execute: body.execute,
                         invokes: body.invokes,
                         inputs: body.inputs,
@@ -657,6 +710,10 @@ pub(crate) fn plan_item_decl<'src>(
                         .as_ref()
                         .map(|(role, clause, _)| (role.clone(), *clause)),
                     performer_span: body.performer.as_ref().map(|(_, _, name)| *name),
+                    requires: body
+                        .requires
+                        .as_ref()
+                        .map(|(capability, _, name)| (capability.clone(), *name)),
                     execute: body.execute,
                     invokes: body.invokes,
                     inputs: body.inputs,
@@ -687,6 +744,7 @@ pub(crate) enum CmmnCaseMember {
     CaseFile(Vec<CmmnFileItem>),
     Item(Box<CmmnItemDecl>),
     Version(String, Span),
+    Requires((String, Span, Span)),
 }
 
 /// A `case <name> { ... }` declaration. The three member kinds may be
@@ -701,6 +759,7 @@ pub(crate) fn case_decl<'src>() -> impl Parser<'src, Tokens<'src>, CmmnCase, Mox
         .map_with(|text, e| CmmnCaseMember::Version(text, e.span()));
     let member = choice((
         version,
+        requires_clause().map(CmmnCaseMember::Requires),
         roles_block().map(CmmnCaseMember::Roles),
         case_file_block().map(CmmnCaseMember::CaseFile),
         plan_item_decl().map(|item| CmmnCaseMember::Item(Box::new(item))),
@@ -730,6 +789,7 @@ pub(crate) fn case_decl<'src>() -> impl Parser<'src, Tokens<'src>, CmmnCase, Mox
                 case_file: Vec::new(),
                 plan_items: Vec::new(),
                 version: None,
+                requires: None,
                 span,
             };
             for member in members.into_iter().flatten() {
@@ -737,6 +797,14 @@ pub(crate) fn case_decl<'src>() -> impl Parser<'src, Tokens<'src>, CmmnCase, Mox
                     CmmnCaseMember::Roles(roles) => case.roles.extend(roles),
                     CmmnCaseMember::CaseFile(items) => case.case_file.extend(items),
                     CmmnCaseMember::Item(item) => case.plan_items.push(*item),
+                    CmmnCaseMember::Requires((capability, clause, name_span)) => {
+                        if case.requires.is_some() {
+                            emitter
+                                .emit(Rich::custom(clause, "duplicate `requires` clause in case"));
+                        } else {
+                            case.requires = Some((capability, name_span));
+                        }
+                    }
                     CmmnCaseMember::Version(text, version_span) => {
                         if case.version.is_some() {
                             emitter.emit(Rich::custom(

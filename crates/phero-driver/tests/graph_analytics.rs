@@ -956,6 +956,8 @@ fn exit_gate_support_example_answers_what_is_affected_by_changing_a_capability()
             capability,
             "actor:support/support.actor#Support.Agent",
             "capability:support/support.actor#Support.ApproveRefund",
+            // The case whose start requires the capability (CM3).
+            "case:support/support.cmmn#RefundDesk",
             // The requirement stating the capability (#363).
             "intent:support/support.intent#REFUND-001",
             "serviceOperation:support/support.ddd#SupportDesk.desk.TicketService.raiseRefund",
@@ -967,12 +969,13 @@ fn exit_gate_support_example_answers_what_is_affected_by_changing_a_capability()
             "command:support/cli.ifml#tickets",
             // The requirement expressing the raised operation (#363).
             "intent:support/support.intent#REFUND-002",
+            // The plan item requiring the excluded capability (CM3).
+            "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
             "planItem:support/support.cmmn#RefundDesk.AssessRefund",
             "service:support/support.ddd#SupportDesk.desk.TicketService",
             "serviceOperation:support/support.ddd#SupportDesk.desk.TicketService.approveRefund",
             "useCase:support/support.uc#ApproveRefund",
             "action:support/support.ifml#ApproveRefund",
-            "case:support/support.cmmn#RefundDesk",
             "caseRole:support/support.cmmn#RefundDesk.escalation",
             "caseRole:support/support.cmmn#RefundDesk.finance",
             "component:support/support.ifml#Queue.intake",
@@ -980,7 +983,6 @@ fn exit_gate_support_example_answers_what_is_affected_by_changing_a_capability()
             "flow:support/support.ifml#support",
             "module:support/support.ddd#SupportDesk.desk",
             // The plan items whose criteria watch `AssessRefund` (pherolang#430).
-            "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
             "planItem:support/support.cmmn#RefundDesk.AssessAuthority",
             "planItem:support/support.cmmn#RefundDesk.CloseTicket",
             "planItem:support/support.cmmn#RefundDesk.RefundSettled",

@@ -43,6 +43,11 @@
         "kind": "excludes"
       },
       {
+        "from": "case:support/support.cmmn#RefundDesk",
+        "to": "capability:support/support.actor#Support.RaiseRefund",
+        "kind": "carries"
+      },
+      {
         "from": "intent:support/support.intent#REFUND-001",
         "to": "capability:support/support.actor#Support.RaiseRefund",
         "kind": "expresses"

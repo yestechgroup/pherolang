@@ -35,6 +35,9 @@ pub(crate) const ENTRY: &str = "entry";
 pub(crate) const EXIT: &str = "exit";
 /// The `performer: <role>;` clause of a task body.
 pub(crate) const PERFORMER: &str = "performer";
+/// The `requires: <Capability>;` clause of a case, a human task, or a
+/// discretionary item (CM3, issue pherolang#427).
+pub(crate) const REQUIRES: &str = "requires";
 /// The `execute <alias>.<Service>.<operation>;` clause of a service body.
 pub(crate) const EXECUTE: &str = "execute";
 /// The `invokes <qualified-name> [version <pin>];` clause of a decision

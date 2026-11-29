@@ -36,10 +36,12 @@ use phero_diagnostics::cmmn::{
     E_AMBIGUOUS_CASE_EVENT, E_AMBIGUOUS_EXECUTE_SERVICE, E_DECISION_INPUT_UNSUPPLIED,
     E_DECISION_OUTPUT_UNMATCHED, E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE,
     E_INVALID_CASE_VERSION, E_INVALID_CRITERION_CONDITION, E_MILESTONE_EXIT_CRITERIA,
-    E_MISPLACED_CLAUSE, E_MISSING_EXECUTE, E_MISSING_INVOKES, E_NON_BOOLEAN_CRITERION_CONDITION,
-    E_UNKNOWN_CASE_EVENT, E_UNKNOWN_DECISION_BINDING, E_UNKNOWN_DECISION_SERVICE,
-    E_UNKNOWN_DESIGN_ALIAS, E_UNKNOWN_EXECUTE_OPERATION, E_UNKNOWN_EXECUTE_SERVICE,
-    E_UNKNOWN_ON_PART_SOURCE, E_UNKNOWN_PERFORMER_ROLE, E_UNKNOWN_ROLE_ACTOR, E_UNKNOWN_TRANSITION,
+    E_MISPLACED_CLAUSE, E_MISPLACED_REQUIRES, E_MISSING_EXECUTE, E_MISSING_INVOKES,
+    E_NON_BOOLEAN_CRITERION_CONDITION, E_PERFORMER_NOT_GRANTED, E_SERVICE_CAPABILITY_UNREACHABLE,
+    E_UNKNOWN_CASE_CAPABILITY, E_UNKNOWN_CASE_EVENT, E_UNKNOWN_DECISION_BINDING,
+    E_UNKNOWN_DECISION_SERVICE, E_UNKNOWN_DESIGN_ALIAS, E_UNKNOWN_EXECUTE_OPERATION,
+    E_UNKNOWN_EXECUTE_SERVICE, E_UNKNOWN_ON_PART_SOURCE, E_UNKNOWN_PERFORMER_ROLE,
+    E_UNKNOWN_ROLE_ACTOR, E_UNKNOWN_TRANSITION,
 };
 use phero_diagnostics::dmn::{
     E_AMBIGUOUS_SERVICE_VERSION, E_NO_USABLE_SERVICE_VERSION, E_PINNED_VERSION_NOT_AVAILABLE,
@@ -370,14 +372,19 @@ pub(crate) fn compile_cmmn_file(
             }
             text.clone()
         });
-        model.cases.push(CaseDef {
+        let mut lowered = CaseDef {
             name: decl.name.clone(),
             description: decl.description.clone(),
             version,
+            requires: None,
+            requires_ref: None,
             roles,
             case_file,
             plan_items,
-        });
+        };
+        // CM3 — case authorization, over the lowered case and its spans.
+        authorize_case(decl, &mut lowered, actors, &designs_by_alias, &mut local);
+        model.cases.push(lowered);
     }
 
     // The decision companions name their `.dmn` contract by the import
@@ -1336,6 +1343,8 @@ fn lower_plan_item(
             PlanningMode::None
         },
         decision_task: lowered_decision,
+        requires: None,
+        requires_ref: None,
     });
 
     if let dsl::CmmnItemKind::Stage { items } = &item.kind {
@@ -1467,4 +1476,250 @@ fn operation_ref(design: &DddModel, service: &str, operation: &str) -> Option<Op
         None => format!("{}.{service}", module.name),
     };
     Some(OperationRef::new(qualified, module.name.clone(), operation))
+}
+
+/// Case authorization (CM3, issue pherolang#427): lowers every `requires:`
+/// clause with its resolved companion and checks it against the provided
+/// `.actor` models — the capability exists (`E0624`), a human task's
+/// performer holds it (`E0625`), the clause sits on the case, a human task,
+/// or a discretionary item (`E0627`) — and lints a service task whose
+/// executed operation carries a capability no case role holds (`E0626`).
+/// With no actor models the clauses lower unvalidated (the plain-compile
+/// posture of every actor-dimension rule).
+fn authorize_case(
+    decl: &dsl::CmmnCase,
+    case: &mut CaseDef,
+    actors: &[(String, ActorModel)],
+    designs_by_alias: &[(&str, &DddModel)],
+    local: &mut Vec<Diagnostic>,
+) {
+    let declared = engine_common::declared_capabilities(actors.iter().map(|(_, model)| model));
+    let check_known = |capability: &str, what: &str, span: Span, local: &mut Vec<Diagnostic>| {
+        if actors.is_empty() || declared.contains(capability) {
+            return;
+        }
+        let help = match phero_diagnostics::did_you_mean_adaptive(capability, &declared) {
+            Some(suggestion) => format!("did you mean '{suggestion}'?"),
+            None => engine_common::declared_capabilities_help(&declared),
+        };
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_UNKNOWN_CASE_CAPABILITY} unknown capability '{capability}' required by \
+                     {what} in case '{}'",
+                    case.name
+                ),
+                Some(span),
+            )
+            .with_help(help),
+        );
+    };
+
+    if let Some((capability, span)) = &decl.requires {
+        check_known(capability, "the case", *span, local);
+        case.requires = Some(capability.clone());
+        case.requires_ref = capability_ref(capability, actors);
+    }
+
+    let mut items: Vec<&dsl::CmmnItemDecl> = Vec::new();
+    collect_item_decls(&decl.plan_items, &mut items);
+    for item in items {
+        let Some((capability, span)) = &item.requires else {
+            continue;
+        };
+        let human = matches!(item.kind, dsl::CmmnItemKind::Task);
+        if !human && !item.discretionary {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_MISPLACED_REQUIRES} plan item '{}' in case '{}' cannot require a \
+                         capability",
+                        item.name, case.name
+                    ),
+                    Some(*span),
+                )
+                .with_help(
+                    "`requires:` belongs on the case, a human task, or a discretionary item; \
+                     automated work carries the capabilities of what it executes",
+                ),
+            );
+            continue;
+        }
+        check_known(capability, &format!("'{}'", item.name), *span, local);
+        if let Some(lowered) = case
+            .plan_items
+            .iter_mut()
+            .find(|candidate| candidate.name == item.name)
+        {
+            lowered.requires = Some(capability.clone());
+            lowered.requires_ref = capability_ref(capability, actors);
+        }
+        // The performer's actor must hold the capability.
+        if actors.is_empty() || !declared.contains(capability) {
+            continue;
+        }
+        let Some((role_name, _)) = &item.performer else {
+            continue;
+        };
+        let Some(actor) = case
+            .roles
+            .iter()
+            .find(|role| &role.name == role_name)
+            .and_then(|role| role.actor.as_deref())
+        else {
+            continue;
+        };
+        if !actor_may(actor, capability, actors) {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_PERFORMER_NOT_GRANTED} role '{role_name}' (actor '{actor}') performing \
+                         '{}' in case '{}' is not granted capability '{capability}'",
+                        item.name, case.name
+                    ),
+                    Some(*span),
+                )
+                .with_help(format!(
+                    "grant `permit {capability}` to '{actor}' (or an actor it extends), or bind \
+                     the role to an actor that holds it"
+                )),
+            );
+        }
+    }
+
+    // The service lint: an executed operation's capabilities must be within
+    // reach of some case role.
+    if actors.is_empty() {
+        return;
+    }
+    let role_actors: Vec<&str> = case
+        .roles
+        .iter()
+        .filter_map(|role| role.actor.as_deref())
+        .collect();
+    let mut items: Vec<&dsl::CmmnItemDecl> = Vec::new();
+    collect_item_decls(&decl.plan_items, &mut items);
+    for item in items {
+        let Some(clause) = &item.execute else {
+            continue;
+        };
+        let Some((_, design)) = designs_by_alias
+            .iter()
+            .find(|(alias, _)| *alias == clause.alias)
+        else {
+            continue;
+        };
+        let Some(operation) = design
+            .modules
+            .iter()
+            .flat_map(|module| &module.services)
+            .filter(|service| service.name == clause.service)
+            .flat_map(|service| &service.operations)
+            .find(|operation| operation.name == clause.operation)
+        else {
+            continue;
+        };
+        for capability in &operation.capabilities {
+            if !declared.contains(capability) {
+                continue;
+            }
+            if role_actors
+                .iter()
+                .any(|actor| actor_may(actor, capability, actors))
+            {
+                continue;
+            }
+            local.push(
+                Diagnostic::warning(
+                    format!(
+                        "{E_SERVICE_CAPABILITY_UNREACHABLE} service '{}' in case '{}' executes \
+                         '{}.{}', which requires capability '{capability}' that no case role's \
+                         actor holds",
+                        item.name, case.name, clause.service, clause.operation
+                    ),
+                    Some(clause.span),
+                )
+                .with_help("bind a case role to an actor granted the capability"),
+            );
+        }
+    }
+}
+
+/// Every plan-item declaration of a case, depth-first (stages first, then
+/// their children) — the lowering order.
+fn collect_item_decls<'a>(items: &'a [dsl::CmmnItemDecl], out: &mut Vec<&'a dsl::CmmnItemDecl>) {
+    for item in items {
+        out.push(item);
+        if let dsl::CmmnItemKind::Stage { items } = &item.kind {
+            collect_item_decls(items, out);
+        }
+    }
+}
+
+/// The resolved companion of a `requires:` capability (CM3): the first
+/// actor block declaring it.
+fn capability_ref(
+    capability: &str,
+    actors: &[(String, ActorModel)],
+) -> Option<phero_ir::ddd::CapabilityRef> {
+    actors
+        .iter()
+        .flat_map(|(_, model)| &model.blocks)
+        .find(|block| {
+            block
+                .capabilities
+                .iter()
+                .any(|known| known.name == capability)
+        })
+        .map(|block| {
+            phero_ir::ddd::CapabilityRef::new(capability).with_declared_in(Some(block.name.clone()))
+        })
+}
+
+/// Whether `actor` may exercise `capability` under the provided policies
+/// (CM3): a `permit` reaches the actor or an `extends` ancestor — through a
+/// grant or a delegation **to** it — and no unconditional `forbid` blocks
+/// it. A `when` guard is satisfiable (the analytics' may-analysis), so a
+/// guarded permit counts and a guarded forbid does not block.
+fn actor_may(actor: &str, capability: &str, actors: &[(String, ActorModel)]) -> bool {
+    let blocks: Vec<&phero_ir::ActorsDef> =
+        actors.iter().flat_map(|(_, model)| &model.blocks).collect();
+    let mut lineage: Vec<&str> = Vec::new();
+    let mut current = Some(actor);
+    while let Some(name) = current {
+        if lineage.contains(&name) {
+            break;
+        }
+        lineage.push(name);
+        current = blocks
+            .iter()
+            .flat_map(|block| &block.actors)
+            .find(|candidate| candidate.name == name)
+            .and_then(|candidate| candidate.extends.as_deref());
+    }
+    let entries = blocks.iter().flat_map(|block| {
+        let grants = block
+            .grants
+            .iter()
+            .filter(|grant| lineage.contains(&grant.actor.as_str()))
+            .flat_map(|grant| &grant.entries);
+        let delegated = block
+            .delegations
+            .iter()
+            .filter(|delegation| lineage.contains(&delegation.to.as_str()))
+            .flat_map(|delegation| &delegation.entries);
+        grants.chain(delegated).collect::<Vec<_>>()
+    });
+    let mut permitted = false;
+    for entry in entries {
+        if entry.capability != capability {
+            continue;
+        }
+        match entry.effect {
+            phero_ir::GrantEffect::Permit => permitted = true,
+            phero_ir::GrantEffect::Forbid if entry.when.is_none() => return false,
+            phero_ir::GrantEffect::Forbid => {}
+        }
+    }
+    permitted
 }

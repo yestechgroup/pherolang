@@ -2263,6 +2263,8 @@ fn affected_by_raise_refund_returns_the_support_desk_wiring() {
         // carrying the capability, and the use case requiring it.
         actor(ACTOR, "Support.Agent"),
         capability(ACTOR, "Support.ApproveRefund"),
+        // The case whose start requires the capability (CM3, `carries`).
+        format!("{}:{CMMN}#RefundDesk", kinds::CASE),
         format!(
             "{}:examples/support/support.intent#REFUND-001",
             kinds::INTENT
@@ -2281,6 +2283,8 @@ fn affected_by_raise_refund_returns_the_support_desk_wiring() {
             "{}:examples/support/support.intent#REFUND-002",
             kinds::INTENT
         ),
+        // The plan item requiring the excluded capability (CM3).
+        plan_item(CMMN, "RefundDesk.ApproveRefund"),
         plan_item(CMMN, "RefundDesk.AssessRefund"),
         format!("{}:{DDD}#SupportDesk.desk.TicketService", kinds::SERVICE),
         service_operation(DDD, "SupportDesk.desk.TicketService.approveRefund"),
@@ -2290,13 +2294,11 @@ fn affected_by_raise_refund_returns_the_support_desk_wiring() {
         // the plan items whose criteria watch `AssessRefund` (`triggeredBy`,
         // pherolang#430).
         action(IFML, "ApproveRefund"),
-        format!("{}:{CMMN}#RefundDesk", kinds::CASE),
         case_role(CMMN, "RefundDesk.escalation"),
         case_role(CMMN, "RefundDesk.finance"),
         component(IFML, "Queue.intake"),
         format!("{}:{IFML}#support", kinds::FLOW),
         module(DDD, "SupportDesk.desk"),
-        plan_item(CMMN, "RefundDesk.ApproveRefund"),
         plan_item(CMMN, "RefundDesk.AssessAuthority"),
         plan_item(CMMN, "RefundDesk.CloseTicket"),
         plan_item(CMMN, "RefundDesk.RefundSettled"),
@@ -2580,5 +2582,42 @@ fn an_owned_case_is_one_graph_node_in_its_owners_application() {
             .any(|file| file.ends_with("support.cmmn")),
         "the owned case shares its owner's application: {:?}",
         owner_application.files
+    );
+}
+
+/// Case authorization in the graph (CM3, pherolang#427): a plan item's
+/// `requires:` carries its capability, so the cross-policy analytics see
+/// case work — the raise/approve separation-of-duty pair is exercised
+/// within the one `RefundDesk` case (the service executes `raiseRefund`,
+/// which carries `RaiseRefund`; `ApproveRefund` requires `ApproveRefund`).
+#[test]
+fn case_work_carries_capabilities_into_the_analytics() {
+    let graph = build(&support_inputs());
+    let approve_item = graph
+        .nodes
+        .iter()
+        .find(|node| node.kind == kinds::PLAN_ITEM && node.name == "RefundDesk.ApproveRefund")
+        .expect("the ApproveRefund plan item");
+    assert!(
+        graph.edges.iter().any(|edge| edge.from == approve_item.id
+            && edge.kind == kinds::CARRIES
+            && edge.to.ends_with("#Support.ApproveRefund")),
+        "the plan item carries its required capability"
+    );
+
+    let index = phero_driver::graph::GraphIndex::new(&graph);
+    let envelope = phero_driver::graph::analytics::separation_of_duty(
+        &index,
+        &phero_driver::graph::analytics::SeparationOfDutyOptions {
+            pair: Some(("Support.RaiseRefund", "Support.ApproveRefund")),
+            actor: None,
+            session: None,
+        },
+    )
+    .expect("the pair resolves");
+    assert_eq!(envelope.results.len(), 1);
+    assert_eq!(
+        envelope.results[0].cases,
+        ["case:examples/support/support.cmmn#RefundDesk"]
     );
 }

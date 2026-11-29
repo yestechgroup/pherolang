@@ -504,6 +504,7 @@ fn query_affected_by_prints_the_golden() {
         CAPABILITY,
         "actor:support/support.actor#Support.Agent",
         "capability:support/support.actor#Support.ApproveRefund",
+        "case:support/support.cmmn#RefundDesk",
         // The requirement stating the capability (#363).
         "intent:support/support.intent#REFUND-001",
         "serviceOperation:support/support.ddd#SupportDesk.desk.TicketService.raiseRefund",
@@ -515,12 +516,12 @@ fn query_affected_by_prints_the_golden() {
         "command:support/cli.ifml#tickets",
         // The requirement expressing the raised operation (#363).
         "intent:support/support.intent#REFUND-002",
+        "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
         "planItem:support/support.cmmn#RefundDesk.AssessRefund",
         "service:support/support.ddd#SupportDesk.desk.TicketService",
         "serviceOperation:support/support.ddd#SupportDesk.desk.TicketService.approveRefund",
         "useCase:support/support.uc#ApproveRefund",
         "action:support/support.ifml#ApproveRefund",
-        "case:support/support.cmmn#RefundDesk",
         "caseRole:support/support.cmmn#RefundDesk.escalation",
         "caseRole:support/support.cmmn#RefundDesk.finance",
         "component:support/support.ifml#Queue.intake",
@@ -528,7 +529,6 @@ fn query_affected_by_prints_the_golden() {
         "flow:support/support.ifml#support",
         "module:support/support.ddd#SupportDesk.desk",
         // The plan items whose criteria watch `AssessRefund` (pherolang#430).
-        "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
         "planItem:support/support.cmmn#RefundDesk.AssessAuthority",
         "planItem:support/support.cmmn#RefundDesk.CloseTicket",
         "planItem:support/support.cmmn#RefundDesk.RefundSettled",

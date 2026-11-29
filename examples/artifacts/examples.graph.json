@@ -2672,6 +2672,11 @@
       "kind": "on"
     },
     {
+      "from": "case:support/support.cmmn#RefundDesk",
+      "to": "capability:support/support.actor#Support.RaiseRefund",
+      "kind": "carries"
+    },
+    {
       "from": "caseFileItem:support/support.cmmn#RefundDesk.assessment",
       "to": "case:support/support.cmmn#RefundDesk",
       "kind": "memberOf"
@@ -4447,6 +4452,11 @@
       "from": "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
       "to": "caseRole:support/support.cmmn#RefundDesk.finance",
       "kind": "assignedTo"
+    },
+    {
+      "from": "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
+      "to": "capability:support/support.actor#Support.ApproveRefund",
+      "kind": "carries"
     },
     {
       "from": "planItem:support/support.cmmn#RefundDesk.ApproveRefund",

@@ -5,6 +5,11 @@
       "name": "RefundDesk",
       "description": "A refund-desk case: the work coordinated around one support ticket\nthat needs money back.",
       "version": "1.0.0",
+      "requires": "RaiseRefund",
+      "requiresRef": {
+        "name": "RaiseRefund",
+        "declaredIn": "Support"
+      },
       "roles": [
         {
           "name": "triage",
@@ -259,7 +264,12 @@
               ]
             }
           ],
-          "planning": "manual"
+          "planning": "manual",
+          "requires": "ApproveRefund",
+          "requiresRef": {
+            "name": "ApproveRefund",
+            "declaredIn": "Support"
+          }
         },
         {
           "name": "Escalate",

@@ -483,6 +483,12 @@ pub struct SeparationOfDutyResult {
     /// the pair cannot be judged for them. Disjoint from `violations`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unknown_actors: Vec<String>,
+    /// The cases whose work carries **both** sides (CM3, pherolang#427),
+    /// sorted: a case, plan item, or executed operation of the case carries
+    /// each capability — the pair is exercised within one case, which is
+    /// where a separation-of-duty violation bites.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cases: Vec<String>,
 }
 
 impl Finding for SeparationOfDutyResult {
@@ -640,6 +646,7 @@ fn separation_of_duty_record(
             unknown_actors.push(candidate.id.clone());
         }
     }
+    let cases = cases_carrying_both(index, application, &first, &second);
     Some(SeparationOfDutyResult {
         application: application.to_string(),
         pair: vec![first, second],
@@ -647,7 +654,62 @@ fn separation_of_duty_record(
         holders,
         violations,
         unknown_actors,
+        cases,
     })
+}
+
+/// The capability ids one case's work carries (CM3): `carries` edges from
+/// the case node, from its plan items (`memberOf` the case), and from the
+/// operations its plan items `executes`.
+fn case_carried(index: &GraphIndex<'_>, case_id: &str) -> BTreeSet<String> {
+    let carried_by = |id: &str| -> Vec<String> {
+        index
+            .edges_from(id)
+            .iter()
+            .filter(|edge| edge.kind == kinds::CARRIES)
+            .map(|edge| edge.to.clone())
+            .collect()
+    };
+    let mut carried: BTreeSet<String> = carried_by(case_id).into_iter().collect();
+    for member in index.edges_to(case_id) {
+        if member.kind != kinds::MEMBER_OF {
+            continue;
+        }
+        let is_plan_item = index
+            .node(&member.from)
+            .is_some_and(|node| node.kind == kinds::PLAN_ITEM);
+        if !is_plan_item {
+            continue;
+        }
+        carried.extend(carried_by(&member.from));
+        for executes in index.edges_from(&member.from) {
+            if executes.kind == kinds::EXECUTES {
+                carried.extend(carried_by(&executes.to));
+            }
+        }
+    }
+    carried
+}
+
+/// The application's cases whose work carries both capabilities, sorted.
+fn cases_carrying_both(
+    index: &GraphIndex<'_>,
+    application: &str,
+    first: &str,
+    second: &str,
+) -> Vec<String> {
+    let mut cases: Vec<String> = index
+        .nodes()
+        .into_iter()
+        .filter(|node| node.kind == kinds::CASE && node.application == application)
+        .filter(|node| {
+            let carried = case_carried(index, &node.id);
+            carried.contains(first) && carried.contains(second)
+        })
+        .map(|node| node.id.clone())
+        .collect();
+    cases.sort();
+    cases
 }
 
 /// The `<kind> <capability id>` evidence strings for one actor's authority
@@ -843,6 +905,11 @@ pub struct DeadCapabilityResult {
     /// artifact cannot decide.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unknown_actors: Vec<String>,
+    /// The case work requiring the capability (CM3, pherolang#427): case and
+    /// plan-item nodes with a `carries` edge to it, sorted — what a dead
+    /// capability strands.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub carried_by_cases: Vec<String>,
 }
 
 impl Finding for DeadCapabilityResult {
@@ -925,9 +992,28 @@ pub fn dead_capabilities(
             holders,
             blocked_by,
             unknown_actors,
+            carried_by_cases: case_carriers(index, &capability.id),
         });
     }
     envelope
+}
+
+/// The case and plan-item nodes carrying `capability` (CM3), sorted.
+fn case_carriers(index: &GraphIndex<'_>, capability: &str) -> Vec<String> {
+    let mut carriers: Vec<String> = index
+        .edges_to(capability)
+        .iter()
+        .filter(|edge| edge.kind == kinds::CARRIES)
+        .filter(|edge| {
+            index
+                .node(&edge.from)
+                .is_some_and(|node| node.kind == kinds::CASE || node.kind == kinds::PLAN_ITEM)
+        })
+        .map(|edge| edge.from.clone())
+        .collect();
+    carriers.sort();
+    carriers.dedup();
+    carriers
 }
 
 // ---------------------------------------------------------------------------

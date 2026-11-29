@@ -19,6 +19,8 @@ import "support.ddd" as support
 /// that needs money back.
 case RefundDesk {
     version "1.0.0";
+    // Opening a refund desk is raising a refund (CM3).
+    requires: RaiseRefund;
     roles {
         role triage as Agent;
         role finance as Finance;
@@ -66,6 +68,7 @@ case RefundDesk {
         /// Finance approves only what assessment could not settle.
         discretionary task ApproveRefund {
             performer: finance;
+            requires: ApproveRefund;
             entry on AssessRefund.complete;
         }
         /// A manager may escalate at any point in the assessment.

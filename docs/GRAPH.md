@@ -581,7 +581,12 @@ declared). A violation is an actor with **both** capabilities in `open(A)`.
 Each result names the pair, `declared`, the `holders` of each side,
 `violations[{actor, evidence[]}]` (the granting edges, as `<kind>
 <capability>`), and `unknownActors[]` (actors whose opacity leaves the pair
-undecidable and who are not already definite violations). A pair whose two
+undecidable and who are not already definite violations). A sparse
+`cases[]` (CM3, issue [#427](https://github.com/yestechgroup/pherolang/issues/427))
+names the application's cases whose work carries **both** sides — through a
+`carries` edge from the case, from one of its plan items (a `requires:`
+clause), or from an operation a plan item `executes` — the pair exercised
+within one case, where a violation bites. A pair whose two
 capabilities live in different applications has no shared policy scope and
 produces no result.
 
@@ -605,7 +610,9 @@ in this precedence (a definite answer only when the artifact supports it):
 
 Results sort by capability id and carry `holders` (`alive`), `blockedBy`
 (`dead`: the actors that permit and also forbid it), and `unknownActors`
-(`unknown`). `--session` refilters the grants.
+(`unknown`), plus a sparse `carriedByCases` (CM3): the case and plan-item
+nodes requiring the capability — the case work a dead capability strands.
+`--session` refilters the grants.
 
 **`reachability`** — can the authority of an actor (or one capability) reach a
 target through the **domain object graph**? Starts are the classes on which a

@@ -185,6 +185,21 @@ fn reproducers() -> Vec<(&'static str, String, &'static str)> {
             "decision input 'amount' of service 'LoanAssessmentService' is not supplied by the bound inputs on decision task 'D' in case 'C'",
         ),
         (
+            E_UNKNOWN_CASE_CAPABILITY,
+            case("requires: AssessCreditt;"),
+            "unknown capability 'AssessCreditt' required by the case in case 'C'",
+        ),
+        (
+            E_PERFORMER_NOT_GRANTED,
+            case("roles {\n role rm as RelationshipManager;\n}\ntask T {\n performer: rm;\n requires: AssessCredit;\n}"),
+            "role 'rm' (actor 'RelationshipManager') performing 'T' in case 'C' is not granted capability 'AssessCredit'",
+        ),
+        (
+            E_MISPLACED_REQUIRES,
+            case("milestone M {\n requires: AssessCredit;\n}"),
+            "plan item 'M' in case 'C' cannot require a capability",
+        ),
+        (
             E_INVALID_CASE_VERSION,
             case("version \"1.2\";"),
             "invalid version '1.2' on case 'C'",
@@ -259,6 +274,7 @@ fn every_band_code_has_a_reproducer() {
     let mut covered: BTreeSet<&str> = reproducers().iter().map(|(code, ..)| *code).collect();
     covered.insert(E_AMBIGUOUS_CASE_EVENT);
     covered.insert(E_AMBIGUOUS_EXECUTE_SERVICE);
+    covered.insert(E_SERVICE_CAPABILITY_UNREACHABLE);
     let registered: BTreeSet<&str> = phero_diagnostics::all()
         .iter()
         .filter(|entry| entry.band == CMMN_BAND)
@@ -268,5 +284,55 @@ fn every_band_code_has_a_reproducer() {
     assert!(
         missing.is_empty(),
         "codes without a reproducer: {missing:?}"
+    );
+}
+
+/// The CM3 service lint (a warning, so the artifact survives): no case role
+/// reaches the executed operation's capability.
+#[test]
+fn an_unreachable_service_capability_is_a_coded_warning() {
+    let buckets = buckets();
+    let source = format!(
+        "{HEADER}case C {{\nroles {{\n role rm as RelationshipManager;\n}}\nservice S {{\n execute lending.CreditAssessmentService.assess;\n}}\n}}\n"
+    );
+    let compilation = compile(&source, &buckets);
+    let expected = format!(
+        "{E_SERVICE_CAPABILITY_UNREACHABLE} service 'S' in case 'C' executes \
+         'CreditAssessmentService.assess', which requires capability 'AssessCredit' that no case \
+         role's actor holds"
+    );
+    assert!(
+        compilation
+            .diagnostics
+            .iter()
+            .any(|(_, diagnostic)| !diagnostic.is_error() && diagnostic.message == expected),
+        "{:?}",
+        compilation.diagnostics
+    );
+    assert!(compilation.model.is_some(), "a lint keeps the artifact");
+
+    // A role bound to the granted actor silences it, and a granted performer
+    // passes the E0625 check.
+    let source = format!(
+        "{HEADER}case C {{\nroles {{\n role analyst as CreditAnalyst;\n}}\nservice S {{\n execute lending.CreditAssessmentService.assess;\n}}\ntask T {{\n performer: analyst;\n requires: AssessCredit;\n}}\n}}\n"
+    );
+    let compilation = compile(&source, &buckets);
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        compilation.diagnostics
+    );
+    let case = &compilation.model.expect("artifact").cases[0];
+    let task = case
+        .plan_items
+        .iter()
+        .find(|item| item.name == "T")
+        .expect("T");
+    assert_eq!(task.requires.as_deref(), Some("AssessCredit"));
+    assert_eq!(
+        task.requires_ref
+            .as_ref()
+            .and_then(|reference| reference.declared_in.as_deref()),
+        Some("Lending")
     );
 }
