@@ -303,6 +303,49 @@ join a supplied artifact): `executeRef` on a service task, `invokesRef` on a
 decision task, `actorRef` on a role, and `design` on a case-file item whose
 class a supplied design shapes.
 
+## Versioning
+
+Cases are long-running: an instance started today may still be open after
+the definition changes (CM7, issue
+[#431](https://github.com/yestechgroup/pherolang/issues/431)). A case
+declares the compatibility contract running instances pin against with
+`version` metadata, the shared `.dmn` version shape:
+
+```cmmn
+case RefundDesk {
+    version "1.0.0";
+    roles {
+        role triage;
+    }
+}
+```
+
+The version is a strict `MAJOR.MINOR.PATCH` (`E0623` otherwise), carried as
+written in the artifact (`CaseDef.version`) — and so in a design artifact's
+owned cases — so a consumer can pin running instances to it.
+
+`pherolang artifact check <new.json> --against <old.json>` compares every
+case of the checked artifact (a `.cmmn` case artifact, or a design
+artifact's owned cases) with the same-named case of the old one and prints
+each difference with its rule. The classification is
+`phero_backend_cmmn::compat::classify`:
+
+| Rule | Additive | Breaking |
+|---|---|---|
+| CV1 plan items | a new item that is not `required` (discretionary, optional, a milestone); an item no longer `required` | a new `required` item; a removed or renamed item (a removed case too); a changed kind; an item turned `required` |
+| CV2 criteria | a new alternative entry criterion; an entry criterion whose `when` is dropped (relaxed) | a removed entry criterion; an added or changed `when` (tightened); any exit-criterion change |
+| CV3 case file | a new optional item (lower bound 0) | a new required item; a removed item; a changed type or multiplicity |
+| CV4 roles | a new role | a removed role; a changed actor binding; a changed performer |
+| CV5 bindings | — | a changed `execute` or `invokes` binding |
+
+The version rule (`check_versions`) then decides: a breaking change under an
+**unchanged major version** is an error (**CV6**) — bump the major; a
+breaking change between definitions that do not both declare a version
+cannot be vouched for (**CV7**). Additive and unchanged cases always pass.
+A removed rather than renamed item is reported the same way (the artifact
+cannot tell the two apart), which is the safe reading for a running
+instance.
+
 ## Tooling
 
 ```sh

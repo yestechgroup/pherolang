@@ -710,7 +710,9 @@
 //! cmmn_file        := (cmmn_import | case_decl)*
 //! cmmn_import      := "import" string ("as" name)?
 //! case_decl        := "case" name "{" case_member* "}"
-//! case_member      := roles_block | case_file_block | plan_item_decl
+//! case_member      := version_decl | roles_block | case_file_block
+//!                   | plan_item_decl
+//! version_decl     := "version" string ";"
 //! roles_block      := "roles" "{" role_decl* "}"
 //! role_decl        := "role" name ("as" name)? ";"
 //! case_file_block  := "case_file" "{" file_item* "}"

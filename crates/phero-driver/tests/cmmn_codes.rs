@@ -185,6 +185,11 @@ fn reproducers() -> Vec<(&'static str, String, &'static str)> {
             "decision input 'amount' of service 'LoanAssessmentService' is not supplied by the bound inputs on decision task 'D' in case 'C'",
         ),
         (
+            E_INVALID_CASE_VERSION,
+            case("version \"1.2\";"),
+            "invalid version '1.2' on case 'C'",
+        ),
+        (
             E_DECISION_OUTPUT_UNMATCHED,
             case("case_file {\n Application[1..1] app;\n}\ndecision D {\n invokes LoanAssessmentService;\n inputs { app }\n outputs { app }\n}"),
             "decision output 'app' (Application) on decision task 'D' in case 'C' matches no output of service 'LoanAssessmentService'",

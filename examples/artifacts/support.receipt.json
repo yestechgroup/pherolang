@@ -10,13 +10,13 @@
       "formatVersion": 2,
       "kind": "cmmnModel",
       "path": "support.cmmn.json",
-      "sha256": "44fa527e1716616a0a3709fbee47487ec5b61dd0d37e576e79bfa68d9217c267"
+      "sha256": "bfbfade4cb1b2eabb6e8fb8d25b9ab573cc9df22a20f3f4ce3d9b01b48c61fc8"
     },
     {
       "formatVersion": 3,
       "kind": "dddDesign",
       "path": "support.ddd.json",
-      "sha256": "bf6fa214bb30cdce4bafcaade162d7c70a36ca13ca79edfa9f0e9a1838af63d3"
+      "sha256": "d7fed2c23e93c171d3af85bdffd2c465c0196add0214fac43ac20840eaab7bb3"
     },
     {
       "formatVersion": 2,
@@ -596,7 +596,7 @@
     },
     {
       "path": "examples/support/support.cmmn",
-      "sha256": "a9f4c2f6505b866d0681ec8fd119f69f49d2735b236ae2aa6fe145d10998b0d6"
+      "sha256": "c607f387875154565b8c03655c686ad5be9698f18d93b77d45346b74718117bc"
     },
     {
       "path": "examples/support/support.ddd",

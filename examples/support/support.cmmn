@@ -18,6 +18,7 @@ import "support.ddd" as support
 /// A refund-desk case: the work coordinated around one support ticket
 /// that needs money back.
 case RefundDesk {
+    version "1.0.0";
     roles {
         role triage as Agent;
         role finance as Finance;

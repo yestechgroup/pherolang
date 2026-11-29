@@ -365,6 +365,13 @@ enum ArtifactAction {
         /// over these domain models; a mismatch is a stale pair.
         #[arg(long, value_name = "DOMAIN")]
         domain: Vec<PathBuf>,
+        /// A previous artifact to classify the cases against (CM7): each
+        /// case of the checked artifact — a `.cmmn` case artifact, or a
+        /// design artifact's owned cases — is compared with the same-named
+        /// case here, every difference reported as additive or breaking, and
+        /// a breaking change under an unchanged major version fails.
+        #[arg(long, value_name = "OLD")]
+        against: Option<PathBuf>,
     },
 }
 
@@ -483,8 +490,13 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Command::Gen { target } => commands::gen::run(target),
         Command::Fmt { check, files } => commands::fmt::run(check, files),
         Command::Artifact {
-            action: ArtifactAction::Check { files, domain },
-        } => commands::artifact::check(files, domain),
+            action:
+                ArtifactAction::Check {
+                    files,
+                    domain,
+                    against,
+                },
+        } => commands::artifact::check(files, domain, against),
         Command::Vocab {
             action:
                 VocabAction::Fetch {

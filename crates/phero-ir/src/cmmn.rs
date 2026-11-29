@@ -153,6 +153,11 @@ pub struct CaseDef {
     /// Human-readable description from the declaration's doc comment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The `version "X.Y.Z"` metadata (CM7, pherolang#431), as written: the
+    /// compatibility contract a consumer pins running instances against.
+    /// Additive; omitted for an unversioned case.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     /// The case roles, in declaration order. Human tasks name one as their
     /// performer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

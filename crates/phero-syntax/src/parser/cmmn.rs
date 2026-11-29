@@ -686,13 +686,21 @@ pub(crate) enum CmmnCaseMember {
     Roles(Vec<CmmnRole>),
     CaseFile(Vec<CmmnFileItem>),
     Item(Box<CmmnItemDecl>),
+    Version(String, Span),
 }
 
 /// A `case <name> { ... }` declaration. The three member kinds may be
 /// interleaved in any order; the AST folds them into per-kind lists.
 pub(crate) fn case_decl<'src>() -> impl Parser<'src, Tokens<'src>, CmmnCase, MoxExtra<'src>> + Clone
 {
+    // `version "X.Y.Z";` (CM7): the existing `version` lexer keyword, the
+    // `.dmn` metadata shape.
+    let version = kw(Token::Version)
+        .ignore_then(string_lit())
+        .then_ignore(kw(Token::Other(';')).or_not())
+        .map_with(|text, e| CmmnCaseMember::Version(text, e.span()));
     let member = choice((
+        version,
         roles_block().map(CmmnCaseMember::Roles),
         case_file_block().map(CmmnCaseMember::CaseFile),
         plan_item_decl().map(|item| CmmnCaseMember::Item(Box::new(item))),
@@ -721,6 +729,7 @@ pub(crate) fn case_decl<'src>() -> impl Parser<'src, Tokens<'src>, CmmnCase, Mox
                 roles: Vec::new(),
                 case_file: Vec::new(),
                 plan_items: Vec::new(),
+                version: None,
                 span,
             };
             for member in members.into_iter().flatten() {
@@ -728,6 +737,16 @@ pub(crate) fn case_decl<'src>() -> impl Parser<'src, Tokens<'src>, CmmnCase, Mox
                     CmmnCaseMember::Roles(roles) => case.roles.extend(roles),
                     CmmnCaseMember::CaseFile(items) => case.case_file.extend(items),
                     CmmnCaseMember::Item(item) => case.plan_items.push(*item),
+                    CmmnCaseMember::Version(text, version_span) => {
+                        if case.version.is_some() {
+                            emitter.emit(Rich::custom(
+                                version_span,
+                                "duplicate `version` metadata in case; a case declares one version",
+                            ));
+                        } else {
+                            case.version = Some((text, version_span));
+                        }
+                    }
                 }
             }
             case

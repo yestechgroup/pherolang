@@ -1377,6 +1377,7 @@ fn case_model(
     model.cases.push(CaseDef {
         name: "Desk".to_string(),
         description: None,
+        version: None,
         roles: vec![Role {
             name: "triage".to_string(),
             actor: Some(actor.to_string()),
