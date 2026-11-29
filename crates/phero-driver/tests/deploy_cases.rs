@@ -155,8 +155,7 @@ fn a_case_host_with_no_store_is_an_error() {
     let errors = errors(&compile(&source));
     assert!(
         errors.contains(
-            &"component 'api' hosts cases but has no case store on target 'kubernetes'"
-                .to_string()
+            &"component 'api' hosts cases but has no case store on target 'kubernetes'".to_string()
         ),
         "{errors:?}"
     );
