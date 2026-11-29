@@ -45,13 +45,13 @@
       "line": 313,
       "surface": "cmmn",
       "degraded": false,
-      "spans": 29,
+      "spans": 27,
       "classes": {
         "function": 1,
-        "keyword": 9,
+        "keyword": 8,
         "namespace": 1,
         "punctuation": 13,
-        "type": 5
+        "type": 4
       }
     },
     {
