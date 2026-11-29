@@ -158,6 +158,15 @@ pub struct CaseDef {
     /// Additive; omitted for an unversioned case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// The capability starting the case requires (CM3, pherolang#427), as
+    /// written. Additive; omitted when the case declares none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires: Option<String>,
+    /// The resolved companion of [`CaseDef::requires`] (CM3): the capability
+    /// and its declaring actor block — what a consumer's Cedar enforcement
+    /// keys on. Omitted when no `.actor` artifact declared it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires_ref: Option<crate::ddd::CapabilityRef>,
     /// The case roles, in declaration order. Human tasks name one as their
     /// performer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -285,6 +294,15 @@ pub struct PlanItem {
     /// written** — resolution is a driver concern, never a wire concern.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision_task: Option<DecisionTaskBinding>,
+    /// The capability claiming/completing this human task or planning this
+    /// discretionary item requires (CM3, pherolang#427), as written.
+    /// Additive; omitted when the item declares none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires: Option<String>,
+    /// The resolved companion of [`PlanItem::requires`] (CM3). Omitted when
+    /// no `.actor` artifact declared the capability.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires_ref: Option<crate::ddd::CapabilityRef>,
 }
 
 /// The structural kind of a [`PlanItem`].

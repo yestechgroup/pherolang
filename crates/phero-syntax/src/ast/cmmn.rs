@@ -39,6 +39,9 @@ pub struct CmmnCase {
     /// written, with the span of the whole member — the compatibility
     /// contract running case instances pin against.
     pub version: Option<(String, Span)>,
+    /// The case-level `requires: <Capability>;` clause (CM3): who may start
+    /// the case — the capability name and the span of the name.
+    pub requires: Option<(String, Span)>,
     /// Span of the whole declaration.
     pub span: Span,
 }
@@ -99,6 +102,10 @@ pub struct CmmnItemDecl {
     /// [`CmmnItemDecl::performer`]'s second half), when the clause was
     /// declared.
     pub performer_span: Option<Span>,
+    /// The `requires: <Capability>;` clause (CM3, issue pherolang#427): the
+    /// capability name and the span of the name itself. The driver validates
+    /// that only a human task or a discretionary item carries one.
+    pub requires: Option<(String, Span)>,
     /// The `execute <alias>.<Service>.<operation>;` clause, wherever it
     /// was declared — the driver validates that only a service task
     /// carries one.

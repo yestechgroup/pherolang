@@ -84,6 +84,21 @@ pub const E_DECISION_OUTPUT_UNMATCHED: &str = "E0622";
 /// `invalid version '<text>' on case '<case>'` — a case's `version`
 /// metadata must be a strict `MAJOR.MINOR.PATCH` (CM7, pherolang#431).
 pub const E_INVALID_CASE_VERSION: &str = "E0623";
+/// `unknown capability '<cap>' required by <what> in case '<case>'` — a
+/// `requires:` clause names a capability no provided `.actor` model declares
+/// (CM3, pherolang#427).
+pub const E_UNKNOWN_CASE_CAPABILITY: &str = "E0624";
+/// `role '<role>' (actor '<actor>') performing '<item>' in case '<case>' is
+/// not granted capability '<cap>'` — the performer's actor holds no permit
+/// for the capability the work requires (CM3).
+pub const E_PERFORMER_NOT_GRANTED: &str = "E0625";
+/// `service '<item>' in case '<case>' executes '<op>', which requires
+/// capability '<cap>' that no case role's actor holds` — a lint: the case
+/// cannot reach the executed operation's capability (CM3).
+pub const E_SERVICE_CAPABILITY_UNREACHABLE: &str = "E0626";
+/// `plan item '<item>' in case '<case>' cannot require a capability` — a
+/// `requires:` clause outside a human task or a discretionary item (CM3).
+pub const E_MISPLACED_REQUIRES: &str = "E0627";
 
 /// The band's registry entries, in code order.
 pub(crate) const ENTRIES: &[Entry] = &[
@@ -278,5 +293,37 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Invalid case version",
         meaning: "`invalid version '<text>' on case '<case>'` — a case's `version \"X.Y.Z\";` metadata is the compatibility contract running instances pin against (CM7, pherolang#431), so it must be a strict `MAJOR.MINOR.PATCH` of non-negative integers, the `.dmn` version shape.",
         fix: "Write the version as three dot-separated integers, e.g. `version \"1.2.0\";`.",
+    },
+    Entry {
+        code: E_UNKNOWN_CASE_CAPABILITY,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown case capability",
+        meaning: "`unknown capability '<cap>' required by <what> in case '<case>'` — a `requires:` clause on the case, a human task, or a discretionary item names a capability no provided `.actor` model declares (CM3, pherolang#427). Checked only when the case's `.actor` imports were provided.",
+        fix: "Declare the capability in an imported `.actor` file, or correct the name (the help offers a close match).",
+    },
+    Entry {
+        code: E_PERFORMER_NOT_GRANTED,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Performer not granted",
+        meaning: "`role '<role>' (actor '<actor>') performing '<item>' in case '<case>' is not granted capability '<cap>'` — the work requires a capability its performer's actor cannot exercise: no `permit` reaches the actor or an `extends` ancestor (grants or delegations), or an unconditional `forbid` blocks it. A `when` guard is treated as satisfiable, the analytics convention (CM3).",
+        fix: "Grant the capability to the actor (or an ancestor), bind the role to an actor that holds it, or change the performer.",
+    },
+    Entry {
+        code: E_SERVICE_CAPABILITY_UNREACHABLE,
+        band: CMMN_BAND,
+        severity: Severity::Warning,
+        title: "Service capability unreachable",
+        meaning: "`service '<item>' in case '<case>' executes '<op>', which requires capability '<cap>' that no case role's actor holds` — the executed design operation carries a capability none of the case's role actors may exercise, so the case's automation runs under authority the case's participants do not have (CM3 lint).",
+        fix: "Bind a case role to an actor granted the capability, or execute an operation the case's roles can reach.",
+    },
+    Entry {
+        code: E_MISPLACED_REQUIRES,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Misplaced requires",
+        meaning: "`plan item '<item>' in case '<case>' cannot require a capability` — a `requires:` clause belongs on the case (who may start it), a human task, or a discretionary item (who may claim/plan it); automated work carries the capabilities of what it executes (CM3).",
+        fix: "Move the clause to the human task or discretionary item, or drop it.",
     },
 ];

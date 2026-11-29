@@ -710,9 +710,10 @@
 //! cmmn_file        := (cmmn_import | case_decl)*
 //! cmmn_import      := "import" string ("as" name)?
 //! case_decl        := "case" name "{" case_member* "}"
-//! case_member      := version_decl | roles_block | case_file_block
-//!                   | plan_item_decl
+//! case_member      := version_decl | requires_clause | roles_block
+//!                   | case_file_block | plan_item_decl
 //! version_decl     := "version" string ";"
+//! requires_clause  := "requires" ":" name ";"
 //! roles_block      := "roles" "{" role_decl* "}"
 //! role_decl        := "role" name ("as" name)? ";"
 //! case_file_block  := "case_file" "{" file_item* "}"
@@ -723,7 +724,8 @@
 //! stage_decl       := "stage" name stage_body?
 //! plan_body        := "{" plan_member* "}"
 //! stage_body       := "{" (plan_member | plan_item_decl)* "}"
-//! plan_member      := performer_clause | execute_clause | invoke_clause
+//! plan_member      := performer_clause | requires_clause | execute_clause
+//!                   | invoke_clause
 //!                   | decision_name_list | criterion_decl | flag_decl
 //! performer_clause := "performer" ":" name ";"
 //! execute_clause   := "execute" name "." name "." name ";"

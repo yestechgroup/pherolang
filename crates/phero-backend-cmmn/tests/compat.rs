@@ -48,6 +48,8 @@ fn milestone(name: &str, required: bool) -> PlanItem {
         }),
         planning: PlanningMode::None,
         decision_task: None,
+        requires: None,
+        requires_ref: None,
     }
 }
 

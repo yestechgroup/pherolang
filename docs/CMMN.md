@@ -303,6 +303,43 @@ join a supplied artifact): `executeRef` on a service task, `invokesRef` on a
 decision task, `actorRef` on a role, and `design` on a case-file item whose
 class a supplied design shapes.
 
+## Authorization
+
+A case declares what its work requires with a `requires:` clause (CM3,
+issue [#427](https://github.com/yestechgroup/pherolang/issues/427)) — on
+the case itself (who may start it), on a human task (who may claim and
+complete it), or on a discretionary item (who may plan it):
+
+```cmmn
+case RefundDesk {
+    requires: RaiseRefund;
+    roles {
+        role finance as Finance;
+    }
+    discretionary task ApproveRefund {
+        performer: finance;
+        requires: ApproveRefund;
+    }
+}
+```
+
+Checked whenever the case's `.actor` imports are provided:
+
+| Code | Rule |
+|---|---|
+| `E0624` | the capability exists in the provided actor models (did-you-mean help) |
+| `E0625` | a human task's performer role is bound to an actor that **may** exercise the capability: a `permit` reaches the actor or an `extends` ancestor through a grant or a delegation to it, and no unconditional `forbid` blocks it — a `when` guard is treated as satisfiable (the analytics convention) |
+| `E0626` | *(warning)* a service task executes an operation whose `capabilities` no case role's actor may exercise — the automation runs under authority the case's participants lack |
+| `E0627` | `requires:` on anything but the case, a human task, or a discretionary item — automated work carries the capabilities of what it executes |
+
+The artifact carries the clause as written (`requires`) plus its resolved
+companion (`requiresRef`: the capability and its declaring actor block),
+on the case and on each plan item — what a consumer's Cedar enforcement
+keys on. In the semantic graph the case and plan-item nodes `carries` their
+required capability, so `separation-of-duty` reports the cases exercising
+both sides of a pair and `dead-capabilities` the case work a dead
+capability strands ([GRAPH.md](GRAPH.md#cross-policy-analytics)).
+
 ## Versioning
 
 Cases are long-running: an instance started today may still be open after

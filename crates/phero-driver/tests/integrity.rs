@@ -1372,12 +1372,16 @@ fn case_model(
         control: None,
         planning: PlanningMode::None,
         decision_task: None,
+        requires: None,
+        requires_ref: None,
     };
     let mut model = phero_ir::cmmn::CmmnModel::new();
     model.cases.push(CaseDef {
         name: "Desk".to_string(),
         description: None,
         version: None,
+        requires: None,
+        requires_ref: None,
         roles: vec![Role {
             name: "triage".to_string(),
             actor: Some(actor.to_string()),

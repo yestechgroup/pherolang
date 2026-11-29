@@ -36,6 +36,17 @@ impl<'src> Formatter<'src> {
                 self.take_if(|token| matches!(token, Token::Str(_)));
                 self.scan_cmmn_semicolon();
             }
+            // `requires: <Capability>;` on the case (CM3).
+            Some(Token::Ident(text))
+                if text == cmmn::REQUIRES
+                    && matches!(self.peek_tok_nth(1), Some(Token::Other(':'))) =>
+            {
+                self.advance();
+                self.bump_token();
+                self.push_text(":", true);
+                self.take_name();
+                self.scan_cmmn_semicolon();
+            }
             Some(Token::Ident(text)) if text == cmmn::ROLES => {
                 self.advance();
                 self.scan_body(BodyKind::CmmnRoles);
@@ -92,7 +103,7 @@ impl<'src> Formatter<'src> {
                     _ => self.scan_cmmn_junk_member("expected a plan item member"),
                 }
             }
-            Some(Token::Ident(text)) if text == cmmn::PERFORMER => {
+            Some(Token::Ident(text)) if text == cmmn::PERFORMER || text == cmmn::REQUIRES => {
                 self.advance();
                 if matches!(self.peek_tok(), Some(Token::Other(':'))) {
                     self.bump_token();
