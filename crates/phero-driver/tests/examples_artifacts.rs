@@ -148,7 +148,11 @@ fn compile_ddd(stem: &str) -> phero_ir::ddd::DddModel {
     let compilation = phero_driver::compile_ddd_str(
         path.to_str().expect("utf-8 example path"),
         &source,
-        &phero_driver::CompileInputs::from_domains(&[(domain_path, domain)]),
+        &phero_testkit::with_owned_cases(
+            path.to_str().expect("utf-8 example path"),
+            &source,
+            phero_driver::CompileInputs::from_domains(&[(domain_path, domain)]),
+        ),
     );
     assert_clean(&format!("{stem}.ddd"), &compilation.diagnostics);
     compilation
@@ -250,8 +254,12 @@ fn support_ddd_capabilities_validate_against_the_actor_model() {
     let compilation = phero_driver::compile_ddd_str(
         path.to_str().expect("utf-8 example path"),
         &source,
-        &phero_driver::CompileInputs::from_domains(&[(domain_path, domain)])
-            .with_actors([("support/support.actor".to_string(), actors)]),
+        &phero_testkit::with_owned_cases(
+            path.to_str().expect("utf-8 example path"),
+            &source,
+            phero_driver::CompileInputs::from_domains(&[(domain_path, domain)])
+                .with_actors([("support/support.actor".to_string(), actors)]),
+        ),
     );
     assert_clean("support.ddd (with actors)", &compilation.diagnostics);
     assert!(
@@ -272,8 +280,12 @@ fn support_ddd_emissions_resolve_against_the_event_contract() {
     let compilation = phero_driver::compile_ddd_str(
         path.to_str().expect("utf-8 example path"),
         &source,
-        &phero_driver::CompileInputs::from_domains(&[(domain_path, domain)])
-            .with_events([("support/support.evt".to_string(), events)]),
+        &phero_testkit::with_owned_cases(
+            path.to_str().expect("utf-8 example path"),
+            &source,
+            phero_driver::CompileInputs::from_domains(&[(domain_path, domain)])
+                .with_events([("support/support.evt".to_string(), events)]),
+        ),
     );
     assert_clean("support.ddd (with events)", &compilation.diagnostics);
     let model = compilation

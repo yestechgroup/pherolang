@@ -118,7 +118,11 @@ fn ddd_model(display: &str, domain_display: &str) -> phero_ir::ddd::DddModel {
     let compilation = phero_driver::compile_ddd_str(
         &disk(display).display().to_string(),
         &read(display),
-        &phero_driver::CompileInputs::from_domains(&domains),
+        &phero_testkit::with_owned_cases(
+            &disk(display).display().to_string(),
+            &read(display),
+            phero_driver::CompileInputs::from_domains(&domains),
+        ),
     );
     assert_clean(display, &compilation.diagnostics);
     compilation.model.expect("design must lower")

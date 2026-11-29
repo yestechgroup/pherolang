@@ -256,7 +256,11 @@ pub fn ddd_graph(display: &str, domain: &str) -> GraphModel {
     let compilation = phero_driver::compile_ddd_str(
         &disk(display).display().to_string(),
         &fixture(display),
-        &phero_driver::CompileInputs::from_domains(&domains),
+        &with_owned_cases(
+            &disk(display).display().to_string(),
+            &fixture(display),
+            phero_driver::CompileInputs::from_domains(&domains),
+        ),
     );
     let model = lowered(display, compilation.model, &compilation.diagnostics);
     let mut inputs = GraphInputs::default();
@@ -309,7 +313,11 @@ fn fixture_inputs() -> GraphInputs {
     let compilation = phero_driver::compile_ddd_str(
         &disk(ddd_display).display().to_string(),
         &fixture(ddd_display),
-        &phero_driver::CompileInputs::from_domains(&domains),
+        &with_owned_cases(
+            &disk(ddd_display).display().to_string(),
+            &fixture(ddd_display),
+            phero_driver::CompileInputs::from_domains(&domains),
+        ),
     );
     let design = lowered(ddd_display, compilation.model, &compilation.diagnostics);
 
@@ -477,7 +485,11 @@ pub fn support_graph() -> &'static GraphModel {
         let compilation = phero_driver::compile_ddd_str(
             &disk(ddd_display).display().to_string(),
             &fixture(ddd_display),
-            &phero_driver::CompileInputs::from_domains(&domains),
+            &with_owned_cases(
+                &disk(ddd_display).display().to_string(),
+                &fixture(ddd_display),
+                phero_driver::CompileInputs::from_domains(&domains),
+            ),
         );
         let design = lowered(ddd_display, compilation.model, &compilation.diagnostics);
 
@@ -627,7 +639,11 @@ pub fn single_file_graph(display: &str, domain: &str) -> GraphModel {
             let compilation = phero_driver::compile_ddd_str(
                 &path,
                 &source,
-                &phero_driver::CompileInputs::from_domains(&domains),
+                &with_owned_cases(
+                    &path,
+                    &source,
+                    phero_driver::CompileInputs::from_domains(&domains),
+                ),
             );
             let model = lowered(display, compilation.model, &compilation.diagnostics);
             inputs.designs.push(graph_file(display, model));
@@ -794,4 +810,20 @@ pub fn assert_definitions_match_graph(index: &SurfaceIndex, graph: &GraphModel, 
             definition.name
         );
     }
+}
+
+/// Adds a design root's owned `.cmmn` cases (CM1, ADR 0014) to a compile
+/// bundle, gathered from disk through the shared
+/// [`phero_driver::project::gather_ddd_app_imports`] closure — what every
+/// host does before compiling a design. A design that owns no case is
+/// unaffected.
+pub fn with_owned_cases(
+    path: &str,
+    source: &str,
+    inputs: phero_driver::CompileInputs,
+) -> phero_driver::CompileInputs {
+    phero_driver::project::gather_ddd_app_imports(path, source, &mut |resolved| {
+        std::fs::read_to_string(resolved).ok()
+    })
+    .with_owned_cases(inputs)
 }
