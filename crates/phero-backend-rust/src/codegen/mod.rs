@@ -360,11 +360,16 @@ fn emit_functions(e: &mut String, unit: &Unit<'_>) -> anyhow::Result<()> {
 
 /// The Rust type of one package-function parameter: the `op_type` mapping,
 /// wrapped in `Vec<..>` when the parameter carries a many multiplicity (the
-/// feature-field convention; sigil `is_array` parameters carry `0..*`).
+/// feature-field convention; sigil `is_array` parameters carry `0..*`) and
+/// in `Option<..>` when it is single-valued with lower bound 0 — exactly
+/// the `List`/`Option` lift phero-expr types the input with, so a body's
+/// presence tests (`x == null`) and a caller's `Option` argument both see
+/// a real `Option`.
 fn fn_param_type(type_: &TypeRef, multiplicity: Option<&Multiplicity>) -> anyhow::Result<String> {
     let inner = op_type(type_)?;
     Ok(match multiplicity {
         Some(multiplicity) if multiplicity.is_many() => format!("Vec<{inner}>"),
+        Some(multiplicity) if multiplicity.lower == 0 => format!("Option<{inner}>"),
         _ => inner,
     })
 }

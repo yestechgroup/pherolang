@@ -84,17 +84,6 @@ enum Binding {
         /// Whether the variable's Rust type is `Copy`.
         copy: bool,
     },
-    /// An owned local whose Rust type is a *plain* value while the phero-expr
-    /// scope types it `Option<..>` — a `0..1` function input (`fn_param_type`
-    /// lifts only to-many parameters, but phero-expr's scope keeps the
-    /// `Option`). Every read wraps the local in `Some`, so the lowered code
-    /// has the shape the rest of the lowering expects.
-    Lifted {
-        /// The Rust variable name.
-        var: String,
-        /// Whether the wrapped value's Rust type is `Copy`.
-        copy: bool,
-    },
     /// A lambda parameter. Lowering emits iterator closures, so the
     /// parameter is a reference: `map` lends `&T` (`refs == 1`) while the
     /// `find`/`filter`/`any` predicates lend `&&T` (`refs == 2`, Rust's
@@ -167,24 +156,19 @@ impl<'a> LowerCtx<'a> {
     /// Builds the lowering context for a free-function body (a sigil-lowered
     /// Rune function, RUNE-BODIES stage 2): no implicit `self`; `roots` are
     /// the named scope entries (the function's inputs, alias bindings, the
-    /// output slot for post guards) with their lifted phero-expr types. An
-    /// `Option`-typed root lowers as a `Binding::Lifted` local; everything
-    /// else is a plain `Binding::Local`.
+    /// output slot for post guards) with their lifted phero-expr types. Every
+    /// root is a plain `Binding::Local`: its Rust local has exactly that
+    /// type (a `0..1` input is an `Option<..>` parameter, a `0..1` output an
+    /// `Option<..>` local).
     pub fn new_function(model: &'a Model, roots: &[(String, Ty)]) -> Self {
         let mut checker = TypeChecker::new(phero_expr::TypeContext::from_model(model));
         let mut root_scope = Vec::new();
         for (name, ty) in roots {
             checker = checker.with_binding(name.clone(), ty.clone());
             let var = rust_ident(&snake_case(name));
-            let binding = match ty {
-                Ty::Option(inner) => Binding::Lifted {
-                    var: var.clone(),
-                    copy: is_copy(inner),
-                },
-                _ => Binding::Local {
-                    var: var.clone(),
-                    copy: is_copy(ty),
-                },
+            let binding = Binding::Local {
+                var: var.clone(),
+                copy: is_copy(ty),
             };
             root_scope.push((name.clone(), binding));
         }
@@ -556,15 +540,6 @@ impl Lowerer<'_, '_> {
                     var
                 } else {
                     format!("{var}.clone()")
-                }
-            }
-            Binding::Lifted { var, copy } => {
-                // The Rust local is a plain value; the scope types the name
-                // `Option<..>`, so every read wraps it.
-                if copy {
-                    format!("Some({var})")
-                } else {
-                    format!("Some({var}.clone())")
                 }
             }
             Binding::ClosureParam { var, copy, refs } => {

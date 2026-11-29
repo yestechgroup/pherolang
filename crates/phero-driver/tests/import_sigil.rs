@@ -1958,3 +1958,121 @@ fn an_output_less_function_is_skipped_with_a_warning() {
         warning.1.message
     );
 }
+
+/// RN12: the constructs the direct tree lowering newly types, each pinned
+/// to its lowered phero-expr spelling. Presence follows the operand's
+/// cardinality (`exists` on a list is its size, `is absent` on an optional
+/// is `== null`), `default` is `?:`, a list literal stays one, and an
+/// implicit closure binds Rune's `item` — including inside a nested
+/// closure body, where the inner `item` shadows the outer one.
+#[test]
+fn presence_default_lists_and_implicit_closures_lower_as_trees() {
+    let rosetta = concat!(
+        "namespace oracle.trees\n\n",
+        "type Leg:\n",
+        "    tags string (0..*)\n",
+        "    note string (0..1)\n",
+        "\n",
+        "func Shapes:\n",
+        "    inputs:\n",
+        "        legs Leg (0..*)\n",
+        "        ids string (0..*)\n",
+        "        label string (0..1)\n",
+        "    output:\n",
+        "        picked string (0..*)\n",
+        "\n",
+        "    alias fallback:\n",
+        "        label default \"none\"\n",
+        "\n",
+        "    condition Many:\n",
+        "        ids multiple exists\n",
+        "\n",
+        "    condition One:\n",
+        "        label single exists or label is absent\n",
+        "\n",
+        "    condition Noted:\n",
+        "        legs filter [item -> note exists] count > 0\n",
+        "\n",
+        "    set picked:\n",
+        "        [fallback, \"x\"]\n",
+        "\n",
+        "    add picked:\n",
+        "        (ids filter [item <> fallback] first) default \"y\"\n"
+    );
+    let compilation = compile_with_sigil(
+        &[(
+            MOX.to_string(),
+            "package demo\n\nimport sigil \"t.rosetta\"\n\nclass C { String x }\n".to_string(),
+        )],
+        &phero_driver::SigilImports::new().provide(MOX, "t.rosetta", rosetta),
+    );
+    assert!(
+        compilation.sigil_diagnostics.is_empty(),
+        "{:?}",
+        compilation.sigil_diagnostics
+    );
+    let model = compile_clean(&compilation);
+    let function = &model.packages[1].functions[0];
+    let body: serde_json::Value =
+        serde_json::from_str(function.bodies.get("rune").expect("a rune body")).unwrap();
+    let exprs: Vec<&str> = body["guards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(body["bindings"].as_array().unwrap())
+        .chain(body["steps"].as_array().unwrap())
+        .map(|slot| slot["expr"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        exprs,
+        [
+            "ids.size() > 1",
+            "label != null || label == null",
+            "legs.filter(item => item.note != null).size() > 0",
+            "label ?: \"none\"",
+            "[fallback, \"x\"]",
+            "ids.filter(item => item != fallback).first() ?: \"y\"",
+        ]
+    );
+}
+
+/// A presence test whose operand is required (always present) has no
+/// phero-expr form: the body defers, and the warning names the construct
+/// and the operand's type instead of a generic "unsupported".
+#[test]
+fn presence_on_a_required_value_defers_naming_why() {
+    let rosetta = concat!(
+        "namespace oracle.required\n\n",
+        "func Always:\n",
+        "    inputs:\n",
+        "        notional number (1..1)\n",
+        "    output:\n",
+        "        rate number (1..1)\n",
+        "\n",
+        "    condition Present:\n",
+        "        notional is absent\n",
+        "\n",
+        "    set rate:\n",
+        "        notional\n"
+    );
+    let compilation = compile_with_sigil(
+        &[(
+            MOX.to_string(),
+            "package demo\n\nimport sigil \"r.rosetta\"\n\nclass C { String x }\n".to_string(),
+        )],
+        &phero_driver::SigilImports::new().provide(MOX, "r.rosetta", rosetta),
+    );
+    let warnings: Vec<_> = compilation
+        .sigil_diagnostics
+        .iter()
+        .filter(|(path, diagnostic)| path == "r.rosetta" && !diagnostic.is_error())
+        .collect();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(
+        warnings[0].1.message.contains("guard 'Present'")
+            && warnings[0].1.message.contains("`is absent`")
+            && warnings[0].1.message.contains("always present"),
+        "{:?}",
+        warnings[0].1.message
+    );
+}

@@ -753,6 +753,40 @@ fn a_function_return_multiplicity_lifts_the_generated_return_type() {
     );
 }
 
+/// A function parameter's multiplicity lifts its generated type exactly as
+/// phero-expr types the input inside a body and at a call site: `0..*` →
+/// `Vec<_>`, `0..1` → `Option<_>`, the single-valued convention stays the
+/// plain type. (Before RN12 a `0..1` input was a plain value whose reads
+/// were re-wrapped in `Some`, so a presence test on it could never fail.)
+#[test]
+fn a_function_parameter_multiplicity_lifts_the_generated_parameter_type() {
+    let param = |name: &str, multiplicity| phero_ir::OperationParam {
+        name: name.to_string(),
+        type_: TypeRef::Primitive(PrimitiveType::Double),
+        multiplicity,
+    };
+    let mut model = Model::new();
+    let mut package = Package::new("sigil::example");
+    package.functions.push(Operation::new(
+        "rateOf",
+        TypeRef::Primitive(PrimitiveType::Double),
+        vec![
+            param("legs", Some(Multiplicity::MANY)),
+            param("fallback", Some(Multiplicity::OPTIONAL)),
+            param("notional", None),
+        ],
+    ));
+    model.packages.push(package);
+
+    let code = &phero_backend_rust::generate(&model).expect("generate")["models.rs"];
+    assert!(
+        code.contains(
+            "pub fn rate_of(legs: Vec<f64>, fallback: Option<f64>, notional: f64) -> f64"
+        ),
+        "the parameter multiplicities lift Vec/Option/plain:\n{code}"
+    );
+}
+
 fn sigil_funcs_scratch_crate_files() -> Vec<(std::path::PathBuf, String)> {
     let generated = phero_backend_rust::generate(&sigil_funcs_model()).expect("generate");
     let models_rs = &generated["models.rs"];

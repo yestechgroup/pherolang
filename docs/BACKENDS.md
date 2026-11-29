@@ -196,7 +196,8 @@ an actor artifact).
   `return_multiplicity` shapes the emitted return type the same way a
   parameter's multiplicity shapes its parameters: `0..*` → `Vec<T>`,
   `0..1` → `Option<T>`, the single-valued convention → `T` (phero-expr types
-  calls to the function identically). Bare `expr`-body calls (issue #63)
+  calls to the function and the inputs inside its body identically, so a
+  body's `x == null` on a `0..1` input is a real runtime test). Bare `expr`-body calls (issue #63)
   lower to exactly these emitted functions, passing `res: &Resource` when
   the callee's body reaches the arena (a class-typed output, a `->` path
   step, or navigation on a class-typed value) — such functions take the

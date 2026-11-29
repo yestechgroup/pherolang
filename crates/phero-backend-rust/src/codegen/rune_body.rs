@@ -41,9 +41,11 @@
 use std::collections::BTreeSet;
 
 use anyhow::bail;
-use phero_expr::body::{BodyDispatch, BodyGuard, BodyStep, GuardPhase, RuneBody};
+use phero_expr::body::{
+    slot_ty as result_ty, BodyDispatch, BodyGuard, BodyStep, GuardPhase, RuneBody,
+};
 use phero_expr::{BinOp, DomainTypes, Expr, ExprKind, NamedKind, Ty, TypeChecker};
-use phero_ir::{Feature, FeatureKind, Model, Multiplicity, Operation, PrimitiveType, TypeRef};
+use phero_ir::{Feature, FeatureKind, Model, Operation, PrimitiveType, TypeRef};
 
 use crate::expr_lower::LowerCtx;
 use crate::naming::{rust_ident, snake_case};
@@ -575,18 +577,6 @@ fn find_function<'a>(
         .iter()
         .flat_map(|package| package.functions.iter())
         .find(|function| function.name == name.value)
-}
-
-/// The phero-expr typing of one name/type pair list: `List` for to-many,
-/// `Option` when the lower bound is 0 (mirrors
-/// `phero_expr::checker::result_ty`, which is crate-private).
-fn result_ty(type_: &TypeRef, multiplicity: Option<&Multiplicity>) -> Ty {
-    let base = Ty::from_type_ref(type_);
-    match multiplicity {
-        Some(multiplicity) if multiplicity.is_many() => base.list(),
-        Some(multiplicity) if multiplicity.lower == 0 => base.optional(),
-        _ => base,
-    }
 }
 
 fn step_root(step: &BodyStep) -> &String {

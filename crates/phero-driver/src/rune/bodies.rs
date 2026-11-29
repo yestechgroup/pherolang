@@ -22,7 +22,7 @@
 use phero_expr::body::{
     BodyBinding, BodyDispatch, BodyGuard, BodyOutput, BodyStep, GuardPhase, RuneBody,
 };
-use phero_expr::{AlgebraKind, BinOp, Expr, ExprKind, Spanned, UnOp};
+use phero_expr::{AlgebraKind, BinOp, DomainTypes, Expr, ExprKind, Spanned, Ty, TypeChecker, UnOp};
 use phero_ir as ir;
 use phero_rune_model::expr::Expr as SigilExpr;
 use phero_rune_model::ModelFile;
@@ -171,42 +171,103 @@ impl Lowerer<'_> {
             }
         }
 
-        // Conditions → pre guards, post-conditions → post guards, in
-        // written order. (Sigil types may carry unnamed conditions; a
-        // function condition keeps whatever name it has.)
-        for (condition, phase) in function
-            .conditions
+        // The scopes the slots lower in (the checker's scope rules): the
+        // inputs everywhere, the dispatch value in pre guards, the bindings
+        // after their declaration, and the output slot in post guards. The
+        // lowering types sub-expressions in them where a Rune construct's
+        // phero-expr form depends on its operand's cardinality (`exists`,
+        // `is absent`) and to bind closure parameters.
+        let context = self.body_context();
+        let lowering = Lowering { context: &context };
+        let inputs: Scope = operation
+            .params
             .iter()
-            .map(|condition| (condition, GuardPhase::Pre))
-            .chain(
-                function
-                    .post_conditions
-                    .iter()
-                    .map(|condition| (condition, GuardPhase::Post)),
-            )
-        {
-            let slot = match &condition.name {
-                Some(name) => format!("guard '{name}'"),
-                None => "unnamed guard".to_string(),
-            };
+            .map(|param| {
+                (
+                    param.name.clone(),
+                    phero_expr::body::slot_ty(&param.type_, param.multiplicity.as_ref()),
+                )
+            })
+            .collect();
+        let mut pre_scope = inputs.clone();
+        if let (Some(head), Some(enum_type)) = (&function.dispatch, dispatch_enum.as_ref()) {
+            pre_scope.push((head.value.clone(), Ty::from_type_ref(enum_type)));
+        }
+
+        // Conditions → pre guards, in written order. (Sigil types may carry
+        // unnamed conditions; a function condition keeps whatever name it
+        // has.)
+        let guard_slot = |condition: &phero_rune_model::Condition| match &condition.name {
+            Some(name) => format!("guard '{name}'"),
+            None => "unnamed guard".to_string(),
+        };
+        for condition in &function.conditions {
             body.guards.push(BodyGuard {
-                expr: lower_slot(&condition.expression, &slot, to_span(condition.span))?,
+                expr: lowering.slot(
+                    &condition.expression,
+                    &guard_slot(condition),
+                    to_span(condition.span),
+                    &pre_scope,
+                )?,
                 name: condition.name.clone(),
-                phase,
+                phase: GuardPhase::Pre,
             });
         }
 
-        // Aliases → bindings, in declaration order.
+        // Aliases → bindings, in declaration order: binding *i* sees the
+        // inputs and bindings `0..i`. They lower before the post guards
+        // (which see them), but a failure still reports in the slot order:
+        // guards, then bindings, then steps.
+        let mut binding_scope = inputs.clone();
+        let mut bindings: Vec<Result<BodyBinding<Expr>, Deferral>> = Vec::new();
         for shortcut in &function.shortcuts {
             let slot = format!("binding '{}'", shortcut.name);
-            body.bindings.push(BodyBinding {
+            let lowered = lowering.slot(
+                &shortcut.expression,
+                &slot,
+                to_span(shortcut.span),
+                &binding_scope,
+            );
+            if let Ok(tree) = &lowered {
+                if let Some(ty) = lowering.type_of(tree, &binding_scope) {
+                    binding_scope.push((shortcut.name.clone(), ty));
+                }
+            }
+            bindings.push(lowered.map(|expr| BodyBinding {
                 name: shortcut.name.clone(),
-                expr: lower_slot(&shortcut.expression, &slot, to_span(shortcut.span))?,
+                expr,
+            }));
+        }
+
+        // Post-conditions → post guards, in written order: they see the
+        // inputs, the bindings, and the output slot by its written name.
+        let mut post_scope = binding_scope.clone();
+        post_scope.push((
+            output.name.clone(),
+            phero_expr::body::slot_ty(
+                &operation.return_type,
+                operation.return_multiplicity.as_ref(),
+            ),
+        ));
+        for condition in &function.post_conditions {
+            body.guards.push(BodyGuard {
+                expr: lowering.slot(
+                    &condition.expression,
+                    &guard_slot(condition),
+                    to_span(condition.span),
+                    &post_scope,
+                )?,
+                name: condition.name.clone(),
+                phase: GuardPhase::Post,
             });
+        }
+        for binding in bindings {
+            body.bindings.push(binding?);
         }
 
         // set/add statements → steps, in declaration order; the slot label
-        // mirrors the checker's (the root and its `->` path).
+        // mirrors the checker's (the root and its `->` path). Steps see the
+        // inputs and every binding.
         for statement in &function.operations {
             let kind = if statement.add { "add" } else { "set" };
             let path: Vec<String> = statement
@@ -219,7 +280,12 @@ impl Lowerer<'_> {
             } else {
                 format!("{kind} '{}->{}'", statement.assign_root, path.join("->"))
             };
-            let expr = lower_slot(&statement.expression, &slot, to_span(statement.span))?;
+            let expr = lowering.slot(
+                &statement.expression,
+                &slot,
+                to_span(statement.span),
+                &binding_scope,
+            )?;
             let root = statement.assign_root.clone();
             body.steps.push(if statement.add {
                 BodyStep::Add { root, path, expr }
@@ -232,7 +298,6 @@ impl Lowerer<'_> {
         // context: the inputs are the named roots, the output slot is
         // reachable by its written name (post guards and steps), and the
         // dispatch value binds in the pre-guard scope.
-        let context = self.body_context();
         let output_ref = BodyOutput {
             name: &output.name,
             type_: &operation.return_type,
@@ -345,14 +410,342 @@ fn node(kind: ExprKind, span: Span) -> Expr {
     Expr::new(kind, span)
 }
 
-/// Lowers one statement expression, tagging any failure with its slot and
-/// spanning it at the statement.
-fn lower_slot(expr: &SigilExpr, slot: &str, span: Span) -> Result<Expr, Deferral> {
-    let tree = lower(expr, span).map_err(|reason| Deferral {
-        reason: format!("{slot}: {reason}"),
-        span,
-    })?;
-    spellable(tree, slot, span)
+/// A lowering scope: the names a slot sees, with their phero-expr types.
+type Scope = Vec<(String, Ty)>;
+
+/// The implicit closure parameter: Rune's `item`, a reserved word, so it can
+/// never collide with a written name.
+const IMPLICIT_PARAMETER: &str = "item";
+
+/// Lowers Rune statement expressions into phero-expr trees against the
+/// body's type universe.
+struct Lowering<'a> {
+    context: &'a DomainTypes,
+}
+
+impl Lowering<'_> {
+    /// Lowers one statement expression in `scope`, tagging any failure with
+    /// its slot and spanning it at the statement.
+    fn slot(
+        &self,
+        expr: &SigilExpr,
+        slot: &str,
+        span: Span,
+        scope: &Scope,
+    ) -> Result<Expr, Deferral> {
+        let tree = self.lower(expr, span, scope).map_err(|reason| Deferral {
+            reason: format!("{slot}: {reason}"),
+            span,
+        })?;
+        spellable(tree, slot, span)
+    }
+
+    /// The type of an already-lowered tree in `scope`, or `None` when it
+    /// does not type (the body check reports why).
+    fn type_of(&self, tree: &Expr, scope: &Scope) -> Option<Ty> {
+        let mut checker = TypeChecker::new(self.context.clone());
+        for (name, ty) in scope {
+            checker = checker.with_binding(name.clone(), ty.clone());
+        }
+        checker.type_of(tree).ok()
+    }
+
+    /// Lowers a resolved Rune expression into a phero-expr tree: `->`
+    /// navigation is feature access, `=`/`<>` are `==`/`!=`, `and`/`or` are
+    /// `&&`/`||`, `if … then … else …` is the braced `if`, `default` is
+    /// `?:`, a list literal is a list literal, an inline function (explicit
+    /// single-parameter, or implicit over `item`) is a lambda,
+    /// `count`/`sum`/`first`/`filter`/`extract` are the collection algebra,
+    /// and `exists`/`is absent` follow their operand's cardinality
+    /// ([`Lowering::presence`]). Constructs with no phero-expr form return
+    /// their named reason ([`fragment`]).
+    #[allow(clippy::too_many_lines)]
+    fn lower(&self, expr: &SigilExpr, span: Span, scope: &Scope) -> Result<Expr, String> {
+        use phero_rune_model::expr::{
+            ArithmeticOperator, CardinalityModifier, ComparisonOperator, EqualityOperator,
+            LogicalOperator,
+        };
+        let boxed = |inner: &SigilExpr| self.lower(inner, span, scope).map(Box::new);
+        let kind = match expr {
+            SigilExpr::BooleanLiteral { value } => ExprKind::Bool(*value),
+            SigilExpr::StringLiteral { value } => ExprKind::String(value.clone()),
+            SigilExpr::IntLiteral { text } => return int_literal(text, span),
+            SigilExpr::NumberLiteral { text } => return number_literal(text, span),
+            SigilExpr::ListLiteral { elements } => ExprKind::ListLiteral(
+                elements
+                    .iter()
+                    .map(|element| self.lower(element, span, scope))
+                    .collect::<Result<_, _>>()?,
+            ),
+            SigilExpr::ImplicitVariable => ExprKind::Name(IMPLICIT_PARAMETER.to_string()),
+            SigilExpr::SymbolReference {
+                symbol,
+                explicit_arguments: false,
+                ..
+            } => ExprKind::Name(symbol.clone()),
+            SigilExpr::SymbolReference {
+                symbol,
+                explicit_arguments: true,
+                raw_args,
+            } => ExprKind::FunctionCall {
+                name: spanned(symbol, span),
+                args: raw_args
+                    .iter()
+                    .map(|arg| self.lower(arg, span, scope))
+                    .collect::<Result<_, _>>()?,
+            },
+            SigilExpr::FeatureCall {
+                receiver,
+                feature: Some(feature),
+            } => ExprKind::FeatureAccess {
+                receiver: boxed(receiver)?,
+                name: spanned(feature, span),
+                optional_safe: false,
+            },
+            SigilExpr::ArithmeticOperation {
+                operator,
+                left,
+                right,
+            } => ExprKind::Binary {
+                op: match operator {
+                    ArithmeticOperator::Add => BinOp::Add,
+                    ArithmeticOperator::Subtract => BinOp::Sub,
+                    ArithmeticOperator::Multiply => BinOp::Mul,
+                    ArithmeticOperator::Divide => BinOp::Div,
+                },
+                lhs: boxed(left)?,
+                rhs: boxed(right)?,
+            },
+            SigilExpr::LogicalOperation {
+                operator,
+                left,
+                right,
+            } => ExprKind::Binary {
+                op: match operator {
+                    LogicalOperator::And => BinOp::And,
+                    LogicalOperator::Or => BinOp::Or,
+                },
+                lhs: boxed(left)?,
+                rhs: boxed(right)?,
+            },
+            SigilExpr::EqualityOperation {
+                operator,
+                card_mod: CardinalityModifier::None,
+                left,
+                right,
+            } => ExprKind::Binary {
+                op: match operator {
+                    EqualityOperator::Eq => BinOp::Eq,
+                    EqualityOperator::NotEq => BinOp::Ne,
+                },
+                lhs: boxed(left)?,
+                rhs: boxed(right)?,
+            },
+            SigilExpr::ComparisonOperation {
+                operator,
+                card_mod: CardinalityModifier::None,
+                left,
+                right,
+            } => ExprKind::Binary {
+                op: match operator {
+                    ComparisonOperator::Ge => BinOp::Ge,
+                    ComparisonOperator::Le => BinOp::Le,
+                    ComparisonOperator::Gt => BinOp::Gt,
+                    ComparisonOperator::Lt => BinOp::Lt,
+                },
+                lhs: boxed(left)?,
+                rhs: boxed(right)?,
+            },
+            SigilExpr::ConditionalExpression {
+                if_,
+                ifthen,
+                elsethen,
+                full: true,
+            } => ExprKind::If {
+                cond: boxed(if_)?,
+                then: boxed(ifthen)?,
+                else_: boxed(elsethen)?,
+            },
+            SigilExpr::DefaultOperation { left, right } => ExprKind::Coalesce {
+                value: boxed(left)?,
+                default: boxed(right)?,
+            },
+            SigilExpr::ExistsExpression { modifier, argument } => {
+                return self.presence(argument, Presence::Exists(*modifier), span, scope);
+            }
+            SigilExpr::AbsentExpression { argument } => {
+                return self.presence(argument, Presence::Absent, span, scope);
+            }
+            SigilExpr::CountOperation { argument } => {
+                self.algebra(argument, AlgebraKind::Size, span, scope)?
+            }
+            SigilExpr::SumOperation { argument } => {
+                self.algebra(argument, AlgebraKind::Sum, span, scope)?
+            }
+            SigilExpr::FirstOperation { argument } => {
+                self.algebra(argument, AlgebraKind::First, span, scope)?
+            }
+            SigilExpr::FilterOperation {
+                argument,
+                function: Some(function),
+            } => self.inline(
+                argument,
+                function,
+                AlgebraKind::Filter,
+                "filter",
+                span,
+                scope,
+            )?,
+            SigilExpr::MapOperation {
+                argument,
+                function: Some(function),
+            } => self.inline(argument, function, AlgebraKind::Map, "extract", span, scope)?,
+            other => return Err(format!("{} cannot be typed by phero-expr", fragment(other))),
+        };
+        Ok(node(kind, span))
+    }
+
+    /// A lambda-less collection-algebra step (`count`, `sum`, `first`).
+    fn algebra(
+        &self,
+        argument: &SigilExpr,
+        kind: AlgebraKind,
+        span: Span,
+        scope: &Scope,
+    ) -> Result<ExprKind, String> {
+        Ok(ExprKind::Algebra {
+            receiver: Box::new(self.lower(argument, span, scope)?),
+            kind,
+            lambda: None,
+            optional_safe: false,
+        })
+    }
+
+    /// A collection-algebra step with an inline function: an explicit
+    /// single-parameter one (`a [body]`) or the implicit one over `item`
+    /// (`[body]`, or the bare `filter body`) — `arg.filter(p => body)` /
+    /// `arg.map(p => body)`. The parameter is bound in the body's scope to
+    /// the receiver's element type when the receiver types as a list, so
+    /// cardinality-directed constructs inside the body lower too.
+    fn inline(
+        &self,
+        argument: &SigilExpr,
+        function: &phero_rune_model::expr::InlineFunction,
+        kind: AlgebraKind,
+        name: &str,
+        span: Span,
+        scope: &Scope,
+    ) -> Result<ExprKind, String> {
+        let parameter = match function.parameters.as_slice() {
+            [] => IMPLICIT_PARAMETER,
+            [parameter] => parameter.as_str(),
+            _ => {
+                return Err(format!(
+                    "the `{name}` inline function takes one parameter; phero-expr lambdas bind \
+                     exactly one"
+                ));
+            }
+        };
+        let receiver = self.lower(argument, span, scope)?;
+        let mut body_scope: Scope = scope
+            .iter()
+            .filter(|(bound, _)| bound != parameter)
+            .cloned()
+            .collect();
+        if let Some(Ty::List(element)) = self.type_of(&receiver, scope) {
+            body_scope.push((parameter.to_string(), *element));
+        }
+        let body = self.lower(&function.body, span, &body_scope)?;
+        Ok(ExprKind::Algebra {
+            receiver: Box::new(receiver),
+            kind,
+            lambda: Some((parameter.to_string(), Box::new(body))),
+            optional_safe: false,
+        })
+    }
+
+    /// `exists` / `single exists` / `multiple exists` / `is absent`, whose
+    /// phero-expr form follows the operand's cardinality (its type in the
+    /// slot's scope): an optional value tests against `null` (`x != null`,
+    /// `x == null`; R2's null-safe equality), a list tests its size
+    /// (`xs.size() > 0`, `== 1`, `> 1`, `== 0`). A required single value
+    /// is always present, and an operand that does not type has no known
+    /// cardinality: both defer, naming why.
+    fn presence(
+        &self,
+        argument: &SigilExpr,
+        presence: Presence,
+        span: Span,
+        scope: &Scope,
+    ) -> Result<Expr, String> {
+        use phero_rune_model::expr::ExistsModifier;
+        let operand = self.lower(argument, span, scope)?;
+        let construct = presence.construct();
+        let ty = self.type_of(&operand, scope).ok_or_else(|| {
+            format!("{construct}: its operand does not type, so its cardinality is unknown")
+        })?;
+        let int = |value| Box::new(node(ExprKind::Int(value), span));
+        let size = |operand: Expr| {
+            Box::new(node(
+                ExprKind::Algebra {
+                    receiver: Box::new(operand),
+                    kind: AlgebraKind::Size,
+                    lambda: None,
+                    optional_safe: false,
+                },
+                span,
+            ))
+        };
+        let null = || Box::new(node(ExprKind::Null, span));
+        let (op, lhs, rhs) = match (&ty, presence) {
+            (Ty::Option(_), Presence::Exists(ExistsModifier::None | ExistsModifier::Single)) => {
+                (BinOp::Ne, Box::new(operand), null())
+            }
+            (Ty::Option(_), Presence::Absent) => (BinOp::Eq, Box::new(operand), null()),
+            (Ty::List(_), Presence::Exists(ExistsModifier::None)) => {
+                (BinOp::Gt, size(operand), int(0))
+            }
+            (Ty::List(_), Presence::Exists(ExistsModifier::Single)) => {
+                (BinOp::Eq, size(operand), int(1))
+            }
+            (Ty::List(_), Presence::Exists(ExistsModifier::Multiple)) => {
+                (BinOp::Gt, size(operand), int(1))
+            }
+            (Ty::List(_), Presence::Absent) => (BinOp::Eq, size(operand), int(0)),
+            (Ty::Option(_), Presence::Exists(ExistsModifier::Multiple)) => {
+                return Err(format!(
+                    "{construct} on the single-valued {ty} has no phero-expr form"
+                ));
+            }
+            _ => {
+                return Err(format!(
+                    "{construct} on the required {ty} has no phero-expr form (a required \
+                     value is always present)"
+                ));
+            }
+        };
+        Ok(node(ExprKind::Binary { op, lhs, rhs }, span))
+    }
+}
+
+/// The presence test a [`Lowering::presence`] lowers.
+#[derive(Debug, Clone, Copy)]
+enum Presence {
+    Exists(phero_rune_model::expr::ExistsModifier),
+    Absent,
+}
+
+impl Presence {
+    /// The construct as the deferral warning names it.
+    fn construct(self) -> &'static str {
+        use phero_rune_model::expr::ExistsModifier;
+        match self {
+            Presence::Exists(ExistsModifier::None) => "the `exists` quantifier",
+            Presence::Exists(ExistsModifier::Single) => "the `single exists` quantifier",
+            Presence::Exists(ExistsModifier::Multiple) => "the `multiple exists` quantifier",
+            Presence::Absent => "the `is absent` test",
+        }
+    }
 }
 
 /// Proves `tree` has a faithful phero-expr spelling (the wire form) before
@@ -367,165 +760,11 @@ fn spellable(tree: Expr, slot: &str, span: Span) -> Result<Expr, Deferral> {
     }
 }
 
-/// Lowers a resolved Rune expression into a phero-expr tree: `->`
-/// navigation is feature access, `=`/`<>` are `==`/`!=`, `and`/`or` are
-/// `&&`/`||`, `if … then … else …` is the braced `if`, an explicit
-/// single-parameter inline function is a lambda, and `count`/`sum`/`first`
-/// /`filter`/`extract` are the collection algebra. Constructs with no
-/// phero-expr form return their named reason ([`fragment`]).
-fn lower(expr: &SigilExpr, span: Span) -> Result<Expr, String> {
-    use phero_rune_model::expr::{
-        ArithmeticOperator, CardinalityModifier, ComparisonOperator, EqualityOperator,
-        LogicalOperator,
-    };
-    let boxed = |inner: &SigilExpr| lower(inner, span).map(Box::new);
-    let kind = match expr {
-        SigilExpr::BooleanLiteral { value } => ExprKind::Bool(*value),
-        SigilExpr::StringLiteral { value } => ExprKind::String(value.clone()),
-        SigilExpr::IntLiteral { text } => return int_literal(text, span),
-        SigilExpr::NumberLiteral { text } => return number_literal(text, span),
-        SigilExpr::SymbolReference {
-            symbol,
-            explicit_arguments: false,
-            ..
-        } => ExprKind::Name(symbol.clone()),
-        SigilExpr::SymbolReference {
-            symbol,
-            explicit_arguments: true,
-            raw_args,
-        } => ExprKind::FunctionCall {
-            name: spanned(symbol, span),
-            args: raw_args
-                .iter()
-                .map(|arg| lower(arg, span))
-                .collect::<Result<_, _>>()?,
-        },
-        SigilExpr::FeatureCall {
-            receiver,
-            feature: Some(feature),
-        } => ExprKind::FeatureAccess {
-            receiver: boxed(receiver)?,
-            name: spanned(feature, span),
-            optional_safe: false,
-        },
-        SigilExpr::ArithmeticOperation {
-            operator,
-            left,
-            right,
-        } => ExprKind::Binary {
-            op: match operator {
-                ArithmeticOperator::Add => BinOp::Add,
-                ArithmeticOperator::Subtract => BinOp::Sub,
-                ArithmeticOperator::Multiply => BinOp::Mul,
-                ArithmeticOperator::Divide => BinOp::Div,
-            },
-            lhs: boxed(left)?,
-            rhs: boxed(right)?,
-        },
-        SigilExpr::LogicalOperation {
-            operator,
-            left,
-            right,
-        } => ExprKind::Binary {
-            op: match operator {
-                LogicalOperator::And => BinOp::And,
-                LogicalOperator::Or => BinOp::Or,
-            },
-            lhs: boxed(left)?,
-            rhs: boxed(right)?,
-        },
-        SigilExpr::EqualityOperation {
-            operator,
-            card_mod: CardinalityModifier::None,
-            left,
-            right,
-        } => ExprKind::Binary {
-            op: match operator {
-                EqualityOperator::Eq => BinOp::Eq,
-                EqualityOperator::NotEq => BinOp::Ne,
-            },
-            lhs: boxed(left)?,
-            rhs: boxed(right)?,
-        },
-        SigilExpr::ComparisonOperation {
-            operator,
-            card_mod: CardinalityModifier::None,
-            left,
-            right,
-        } => ExprKind::Binary {
-            op: match operator {
-                ComparisonOperator::Ge => BinOp::Ge,
-                ComparisonOperator::Le => BinOp::Le,
-                ComparisonOperator::Gt => BinOp::Gt,
-                ComparisonOperator::Lt => BinOp::Lt,
-            },
-            lhs: boxed(left)?,
-            rhs: boxed(right)?,
-        },
-        SigilExpr::ConditionalExpression {
-            if_,
-            ifthen,
-            elsethen,
-            full: true,
-        } => ExprKind::If {
-            cond: boxed(if_)?,
-            then: boxed(ifthen)?,
-            else_: boxed(elsethen)?,
-        },
-        SigilExpr::CountOperation { argument } => algebra(argument, AlgebraKind::Size, span)?,
-        SigilExpr::SumOperation { argument } => algebra(argument, AlgebraKind::Sum, span)?,
-        SigilExpr::FirstOperation { argument } => algebra(argument, AlgebraKind::First, span)?,
-        SigilExpr::FilterOperation {
-            argument,
-            function: Some(function),
-        } => inline(argument, function, AlgebraKind::Filter, "filter", span)?,
-        SigilExpr::MapOperation {
-            argument,
-            function: Some(function),
-        } => inline(argument, function, AlgebraKind::Map, "map", span)?,
-        other => return Err(format!("{} cannot be typed by phero-expr", fragment(other))),
-    };
-    Ok(node(kind, span))
-}
-
 fn spanned(value: &str, span: Span) -> Spanned<String> {
     Spanned {
         value: value.to_string(),
         span,
     }
-}
-
-/// A lambda-less collection-algebra step (`count`, `sum`, `first`).
-fn algebra(argument: &SigilExpr, kind: AlgebraKind, span: Span) -> Result<ExprKind, String> {
-    Ok(ExprKind::Algebra {
-        receiver: Box::new(lower(argument, span)?),
-        kind,
-        lambda: None,
-        optional_safe: false,
-    })
-}
-
-/// A collection-algebra step with an explicit single-parameter inline
-/// function: `arg.filter(p => body)` / `arg.map(p => body)`.
-fn inline(
-    argument: &SigilExpr,
-    function: &phero_rune_model::expr::InlineFunction,
-    kind: AlgebraKind,
-    name: &str,
-    span: Span,
-) -> Result<ExprKind, String> {
-    let [parameter] = function.parameters.as_slice() else {
-        return Err(format!(
-            "the `{name}` inline function takes one parameter; phero-expr lambdas bind exactly \
-             one"
-        ));
-    };
-    Ok(ExprKind::Algebra {
-        receiver: Box::new(lower(argument, span)?),
-        kind,
-        lambda: Some((parameter.clone(), Box::new(lower(&function.body, span)?))),
-        optional_safe: false,
-    })
 }
 
 /// A Rune integer literal (sign included in its text): a non-negative
@@ -580,21 +819,17 @@ fn signed(negative: bool, literal: Expr, span: Span) -> Expr {
 fn fragment(expr: &SigilExpr) -> &'static str {
     use phero_rune_model::expr::Expr as E;
     match expr {
-        E::ImplicitVariable => "the implicit `item` variable",
         E::FeatureCall { feature: None, .. } => "the bare `->` projection",
         E::DeepFeatureCall { .. } => "the `->>` deep navigation",
         E::EqualityOperation { .. } => "the equality cardinality modifier",
         E::ComparisonOperation { .. } => "the comparison cardinality modifier",
         E::ContainsExpression { .. } => "the `contains` operator",
         E::DisjointExpression { .. } => "the `disjoint` operator",
-        E::DefaultOperation { .. } => "the `default` operator",
         E::JoinOperation { .. } => "the `join` operator",
         E::ConditionalExpression { full: false, .. } => {
             "a conditional without `else` (phero-expr `if` requires both branches)"
         }
         E::OnlyExistsExpression { .. } => "the `only exists` quantifier",
-        E::ExistsExpression { .. } => "the `exists` quantifier",
-        E::AbsentExpression { .. } => "the `is absent` test",
         E::OnlyElement { .. } => "the `only-element` operation",
         E::AsKeyOperation { .. } => "the `as-key` operation",
         E::OneOfOperation { .. } => "the `one-of` operation",
@@ -611,17 +846,12 @@ fn fragment(expr: &SigilExpr) -> &'static str {
         E::WithMetaOperation { .. } => "a `with-meta` expression",
         E::AsOperation { .. } => "an `as` cast",
         E::ThenOperation { .. } => "the `then` operator",
-        E::FilterOperation { function: None, .. } => {
-            "an implicit (bracket-less) `filter` body; phero-expr lambdas are explicit"
-        }
-        E::MapOperation { function: None, .. } => {
-            "an implicit (bracket-less) `extract` body; phero-expr lambdas are explicit"
-        }
+        E::FilterOperation { function: None, .. } => "a `filter` without a function body",
+        E::MapOperation { function: None, .. } => "an `extract` without a function body",
         E::ReduceOperation { .. } => "a `reduce` expression",
         E::SortOperation { .. } => "a `sort` expression",
         E::MinOperation { .. } => "a `min` expression",
         E::MaxOperation { .. } => "a `max` expression",
-        E::ListLiteral { .. } => "a list literal",
         E::ConstructorExpression { .. } => "a constructor expression",
         // The literal/name/call forms are written above; this arm is
         // unreachable in practice but keeps the match exhaustive.
