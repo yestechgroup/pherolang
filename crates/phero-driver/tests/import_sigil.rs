@@ -1589,6 +1589,15 @@ fn a_function_with_untypeable_statements_defers_the_rune_body_with_a_warning() {
         "{:?}",
         warnings[0].1.message
     );
+    // The warning points at the failing statement in the Rune source, not
+    // at the whole function (the expression lowers as a tree spanned by its
+    // statement).
+    let span = warnings[0].1.span.expect("a spanned warning");
+    assert!(
+        rosetta[span.start..span.end].starts_with("condition Present:"),
+        "{:?}",
+        &rosetta[span.start..span.end]
+    );
     // The operation still lowers; the verbatim body stays, no rune body.
     let model = compilation.model.as_ref().expect("namespace still lowers");
     let function = &model

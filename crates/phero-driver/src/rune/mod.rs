@@ -5,14 +5,14 @@
 //!
 //! - [`compile`] — the standalone `.rosetta` compile unit (RN10):
 //!   [`compile_rune`] over a host-gathered pool.
-//! - [`selection`] — file selection, rules 1–4 below: the candidate pool,
+//! - `selection` — file selection, rules 1–4 below: the candidate pool,
 //!   its parse, and the namespace closure.
-//! - [`lowering`] — the mapping, rules 1–9 below: resolved Rune elements →
+//! - `lowering` — the mapping, rules 1–9 below: resolved Rune elements →
 //!   phero-ir definitions and signature-only operations.
-//! - [`bodies`] — the two function body targets of rule 8: the verbatim
+//! - `bodies` — the two function body targets of rule 8: the verbatim
 //!   `"rosetta"` text and the checked `"rune"` statement body.
-//! - [`diagnostics`] — routing: where each diagnostic belongs and what it
-//!   blocks ([`ImportOutcome`]).
+//! - `diagnostics` — routing: where each diagnostic belongs and what it
+//!   blocks (`ImportOutcome`).
 //!
 //! This module documentation is the normative contract.
 //!
@@ -20,7 +20,7 @@
 //! filesystem-free: the host (CLI, test, language server) provides rosetta
 //! source texts through [`crate::SigilImports`], keyed by the
 //! **(mox path, import path)** pair exactly like
-//! [`crate::SchemaImports`](crate::SchemaImports). Besides the named file,
+//! [`crate::SchemaImports`]. Besides the named file,
 //! the host may provide additional candidate files (the CLI walks the named
 //! file's directory for `*.rosetta` files); the driver selects the transitive
 //! closure the named file actually needs, so extra candidates never leak into
@@ -55,7 +55,7 @@
 //!    package is dropped and every declaring file whose import targets it
 //!    loses its model. An import whose rosetta file failed to parse names no
 //!    namespace — only its declaring file's model drops. Both shapes are
-//!    carried by the structured [`ImportOutcome`] (origins, failed
+//!    carried by the structured `ImportOutcome` (origins, failed
 //!    namespaces, per-file blocking) the callers consume.
 //!
 //! ## Mapping
@@ -112,7 +112,7 @@
 //!    for them (the model is discarded whenever any error exists).
 //! 8. **`Function` / `LibraryFunction` → `Package::functions`.** User
 //!    namespace functions lower to signature-only pherolang operations
-//!    ([`ir::Operation`], wire contract rule 15): `inputs` → parameters
+//!    ([`phero_ir::Operation`], wire contract rule 15): `inputs` → parameters
 //!    (an input's cardinality becomes the parameter's `multiplicity`; the
 //!    required `(1..1)` stays unset, the domain-operation convention), the
 //!    `output` → the return type **and the output's cardinality → the
@@ -147,13 +147,13 @@
 //!    per-branch operations are a non-goal); `condition`s become pre guards
 //!    and `post-condition`s post guards, in written order; `alias`es become
 //!    bindings; `set`/`add` statements become steps. Every expression slot
-//!    is translated to **phero-expr source text** — the shared expression
-//!    language's concrete syntax (`.` navigation, `==`, `&&`,
+//!    lowers **directly into a phero-expr tree** — never through source
+//!    text — spanned with its statement (`.` navigation, `==`, `&&`,
 //!    `true`/`false`, `if c { t } else { e }`, `param => body`,
-//!    `.size()/.sum()/.first()/.filter/.map`) — and the whole body is
-//!    type-checked by `phero_expr::body::check_body` against the fully
-//!    lowered namespace context (types lower before functions for exactly
-//!    this): **pre guards** see the inputs plus the head's value bound as
+//!    `.size()/.sum()/.first()/.filter/.map`), and the whole body is
+//!    type-checked as trees by `phero_expr::body::check_typed_body` against
+//!    the fully lowered namespace context (types lower before functions for
+//!    exactly this): **pre guards** see the inputs plus the head's value bound as
 //!    an enum-typed name (the machine-state precedent) and must be
 //!    boolean; **binding *i*** sees the inputs and bindings `0..i`; and
 //!    **steps** see the inputs and every binding, assigning the output
@@ -165,15 +165,17 @@
 //!    and the `set` root in the grammar IS that name). A `LibraryFunction`
 //!    has no statement fields in the sigil AST, so `"rune"` never appears
 //!    for one. **Deferral contract:** when a statement fragment has no
-//!    phero-expr form (quantifiers, deep navigation, `switch`, `default`,
-//!    `then`, implicit closure bodies, ...) or the body fails its
-//!    typecheck, NO `"rune"` body is attached and ONE warning names the
-//!    function and the failing slot; the `"rosetta"` text and the
-//!    operation itself are untouched, and the backend keeps its stub.
-//!    Typecheck failure is a warning, never a compile error. The
-//!    serialized body is `serde_json` of the `phero_expr::body::RuneBody`
-//!    shape, byte-pinned by phero-expr's `tests/body.rs`; phero-ir never
-//!    depends on phero-expr (rule 15).
+//!    phero-expr form (the deferral set: `docs/RUNE-BODIES.md`) or the body
+//!    fails its typecheck, NO `"rune"` body is attached and ONE warning
+//!    names the function and the failing slot, spanned at the failing
+//!    statement; the `"rosetta"` text and the operation itself are
+//!    untouched, and the backend keeps its stub. Typecheck failure is a
+//!    warning, never a compile error. The checked trees are printed once
+//!    for the wire by the canonical printer (`phero_expr::print`, faithful:
+//!    a re-parse reads back the checked trees), and the serialized body is
+//!    `serde_json` of the `phero_expr::body::RuneBody` shape, byte-pinned
+//!    by phero-expr's `tests/body.rs`; phero-ir never depends on phero-expr
+//!    (rule 15).
 //! 9. **Type references.** Sigil fills `TypeRef.resolved` element ids; the
 //!    lowering maps each resolved element to the pherolang equivalent
 //!    (`Class`/`Interface`/`Enum`/`Datatype`) qualified with the element's
@@ -219,7 +221,7 @@ use selection::{close, not_provided, parse_candidate, Candidate};
 pub(crate) const BUILTIN_NAMESPACE: &str = "com.rosetta.model";
 
 /// Lowers every `import sigil` declaration of the compilation into an
-/// [`ImportOutcome`].
+/// `ImportOutcome`.
 ///
 /// `files` are the compilation's `(mox path, parsed ast)` pairs in input
 /// order; `declared` names every declared `.mox` package as

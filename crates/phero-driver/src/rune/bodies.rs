@@ -1,9 +1,28 @@
 //! The function body targets (the module contract's rule 8): the verbatim
 //! `"rosetta"` text and the checked `"rune"` statement body.
+//!
+//! # Trees, not text
+//!
+//! Every statement expression lowers **directly** from the resolved Rune
+//! [`SigilExpr`] tree into a phero-expr [`Expr`] tree; nothing is printed and
+//! re-parsed on the way to the typechecker. The body is typed as trees
+//! ([`phero_expr::body::check_typed_body`]), and only the checked trees are
+//! printed, once, for the wire (the `"rune"` slots are phero-expr source
+//! text, [`phero_expr::print()`]: faithful, so the Rust backend's re-parse
+//! reads back exactly the trees that were checked).
+//!
+//! The Rune tree carries no spans, so every node of a slot tree carries its
+//! **statement's** span (the `condition`, `alias`, or `set`/`add`
+//! declaration; the head's attribute for a dispatch guard): a deferral
+//! warning points at the statement that failed, in the Rune source.
+//!
+//! Constructs with no phero-expr form are named, never "unsupported"
+//! ([`fragment`]); their statement defers the body (the deferral contract).
 
 use phero_expr::body::{
     BodyBinding, BodyDispatch, BodyGuard, BodyOutput, BodyStep, GuardPhase, RuneBody,
 };
+use phero_expr::{AlgebraKind, BinOp, Expr, ExprKind, Spanned, UnOp};
 use phero_ir as ir;
 use phero_rune_model::expr::Expr as SigilExpr;
 use phero_rune_model::ModelFile;
@@ -47,9 +66,9 @@ impl Lowerer<'_> {
     ///
     /// Deferral contract: when a statement fragment has no phero-expr form or
     /// the body fails its typecheck, NO `"rune"` body is attached and ONE
-    /// warning names the function and the failing slot. The verbatim
-    /// `"rosetta"` text and the operation itself are untouched — the
-    /// backend keeps its stub for the function.
+    /// warning names the function and the failing slot, spanned at the
+    /// failing statement. The verbatim `"rosetta"` text and the operation
+    /// itself are untouched — the backend keeps its stub for the function.
     pub(super) fn with_rune_body(
         &mut self,
         file: &ModelFile,
@@ -72,7 +91,7 @@ impl Lowerer<'_> {
                     serde_json::to_string(&body).expect("the rune body serializes"),
                 );
             }
-            Err(reason) => {
+            Err(Deferral { reason, span }) => {
                 self.warnings.push((
                     file.name.clone(),
                     Diagnostic::warning(
@@ -80,7 +99,7 @@ impl Lowerer<'_> {
                             "function '{}' lowers without a \"rune\" body: {reason}",
                             function.name
                         ),
-                        Some(Span::from(function.span.start..function.span.end)),
+                        Some(span),
                     )
                     .with_help(
                         "the statement stays in the verbatim \"rosetta\" body; the backend \
@@ -91,47 +110,63 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Builds the [`RuneBody`] for one function: the AST statement
-    /// collections in source order, every expression translated to
-    /// phero-expr text, then the whole body type-checked against the lowered
-    /// namespace context (`phero_expr::body::check_body`). The first failure
-    /// — translation or typing — defers with a slot-tagged reason.
+    /// Builds the wire [`RuneBody`] for one function: the AST statement
+    /// collections in source order, every expression lowered to a phero-expr
+    /// tree, the whole body type-checked as trees against the lowered
+    /// namespace context ([`phero_expr::body::check_typed_body`]), then
+    /// printed. The first failure — lowering or typing — defers with a
+    /// slot-tagged reason spanned at its statement.
     fn lower_rune_body(
         &self,
         function: &phero_rune_model::Function,
         operation: &ir::Operation,
         output: &phero_rune_model::Attribute,
-    ) -> Result<RuneBody, String> {
-        let mut body = RuneBody::default();
+    ) -> Result<RuneBody, Deferral> {
+        let mut body: RuneBody<Expr> = RuneBody::default();
+        let function_span = to_span(function.span);
 
         // The dispatch head leads: the synthetic pre guard pinning the
         // branch (`attr == VALUE`), named after the head's value.
         let mut dispatch_enum = None;
         if let Some(head) = &function.dispatch {
+            let span = to_span(head.attribute_span);
             let attribute = operation
                 .params
                 .iter()
                 .find(|param| param.name == head.attribute)
-                .ok_or_else(|| {
-                    format!(
+                .ok_or_else(|| Deferral {
+                    reason: format!(
                         "dispatch head '{}' is not an input of the function",
                         head.attribute
-                    )
+                    ),
+                    span,
                 })?;
             match &attribute.type_ {
                 ir::TypeRef::Enum { .. } => {
                     dispatch_enum = Some(attribute.type_.clone());
+                    let guard = node(
+                        ExprKind::Binary {
+                            op: BinOp::Eq,
+                            lhs: Box::new(node(ExprKind::Name(head.attribute.clone()), span)),
+                            rhs: Box::new(node(ExprKind::Name(head.value.clone()), span)),
+                        },
+                        span,
+                    );
+                    let slot = format!("dispatch head '{}'", head.attribute);
                     body.guards.push(BodyGuard {
-                        expr: format!("{} == {}", head.attribute, head.value),
+                        expr: spellable(guard, &slot, span)?,
                         name: Some(head.value.clone()),
                         phase: GuardPhase::Pre,
                     });
                 }
                 _ => {
-                    return Err(format!(
-                        "dispatch head '{}' does not lower to an enum",
-                        head.attribute
-                    ));
+                    return Err(Deferral {
+                        reason: format!(
+                            "dispatch head '{}' does not lower to an enum",
+                            head.attribute
+                        ),
+                        span,
+                    });
                 }
             }
         }
@@ -155,7 +190,7 @@ impl Lowerer<'_> {
                 None => "unnamed guard".to_string(),
             };
             body.guards.push(BodyGuard {
-                expr: translate_slot(&condition.expression, &slot)?,
+                expr: lower_slot(&condition.expression, &slot, to_span(condition.span))?,
                 name: condition.name.clone(),
                 phase,
             });
@@ -166,7 +201,7 @@ impl Lowerer<'_> {
             let slot = format!("binding '{}'", shortcut.name);
             body.bindings.push(BodyBinding {
                 name: shortcut.name.clone(),
-                expr: translate_slot(&shortcut.expression, &slot)?,
+                expr: lower_slot(&shortcut.expression, &slot, to_span(shortcut.span))?,
             });
         }
 
@@ -174,45 +209,29 @@ impl Lowerer<'_> {
         // mirrors the checker's (the root and its `->` path).
         for statement in &function.operations {
             let kind = if statement.add { "add" } else { "set" };
-            let slot = if statement.path.is_empty() {
+            let path: Vec<String> = statement
+                .path
+                .iter()
+                .map(|segment| segment.feature.clone())
+                .collect();
+            let slot = if path.is_empty() {
                 format!("{kind} '{}'", statement.assign_root)
             } else {
-                let path = statement
-                    .path
-                    .iter()
-                    .map(|segment| segment.feature.as_str())
-                    .collect::<Vec<_>>()
-                    .join("->");
-                format!("{kind} '{}->{}'", statement.assign_root, path)
+                format!("{kind} '{}->{}'", statement.assign_root, path.join("->"))
             };
-            let step = if statement.add {
-                BodyStep::Add {
-                    root: statement.assign_root.clone(),
-                    path: statement
-                        .path
-                        .iter()
-                        .map(|segment| segment.feature.clone())
-                        .collect(),
-                    expr: translate_slot(&statement.expression, &slot)?,
-                }
+            let expr = lower_slot(&statement.expression, &slot, to_span(statement.span))?;
+            let root = statement.assign_root.clone();
+            body.steps.push(if statement.add {
+                BodyStep::Add { root, path, expr }
             } else {
-                BodyStep::Set {
-                    root: statement.assign_root.clone(),
-                    path: statement
-                        .path
-                        .iter()
-                        .map(|segment| segment.feature.clone())
-                        .collect(),
-                    expr: translate_slot(&statement.expression, &slot)?,
-                }
-            };
-            body.steps.push(step);
+                BodyStep::Set { root, path, expr }
+            });
         }
 
-        // Typecheck the whole body against the lowered namespace context:
-        // the inputs are the named roots, the output slot is reachable by
-        // its written name (post guards and steps), and the dispatch value
-        // binds in the pre-guard scope.
+        // Typecheck the whole body, as trees, against the lowered namespace
+        // context: the inputs are the named roots, the output slot is
+        // reachable by its written name (post guards and steps), and the
+        // dispatch value binds in the pre-guard scope.
         let context = self.body_context();
         let output_ref = BodyOutput {
             name: &output.name,
@@ -227,7 +246,7 @@ impl Lowerer<'_> {
             }),
             _ => None,
         };
-        phero_expr::body::check_body(
+        phero_expr::body::check_typed_body(
             &context,
             &operation.params,
             Some(output_ref),
@@ -235,10 +254,20 @@ impl Lowerer<'_> {
             &body,
         )
         .map_err(|errors| {
-            let first = &errors[0];
-            format!("{}: {}", first.slot, first.message)
+            let (first, span) = &errors[0];
+            Deferral {
+                reason: format!("{}: {}", first.slot, first.message),
+                span: if *span == Span::default() {
+                    function_span
+                } else {
+                    *span
+                },
+            }
         })?;
-        Ok(body)
+        // Every slot was proven spellable while it lowered.
+        Ok(body
+            .to_source()
+            .expect("every slot tree was checked spellable"))
     }
 
     /// The type universe a lowered body is checked against: every lowered
@@ -300,274 +329,250 @@ impl Lowerer<'_> {
     }
 }
 
-/// Translates one statement fragment to phero-expr source text, tagging any
-/// unmappable construct with the slot it occurred in.
-fn translate_slot(expr: &SigilExpr, slot: &str) -> Result<String, String> {
-    translate_expr(expr).map_err(|reason| format!("{slot}: {reason}"))
+/// One deferred body: the slot-tagged reason and the statement it points at.
+struct Deferral {
+    reason: String,
+    span: Span,
 }
 
-/// The phero-expr parse levels the translator emits into, loosest first. A
-/// node is parenthesized when its level is below the context's minimum;
-/// left-associative chains let the right operand bind one level tighter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum ExprLevel {
-    LogicOr,
-    LogicAnd,
-    Comparison,
-    Additive,
-    Multiplicative,
-    Postfix,
+/// A Rune model span as a driver span.
+fn to_span(span: sigil_diag::Span) -> Span {
+    Span::from(span.start..span.end)
 }
 
-/// Translates a sigil statement expression into phero-expr source text —
-/// the shared expression language's concrete syntax (`.` navigation,
-/// `==`/`!=`, `&&`/`||`, `true`/`false`, `if c { t } else { e }`,
-/// `param => body` lambdas, `.size()/.sum()/.first()/.filter/.map`
-/// algebra). Constructs with no phero-expr form (quantifiers, deep
-/// navigation, `switch`, ...) return a named reason: the deferral contract
-/// keeps the statement in the verbatim `"rosetta"` body.
-fn translate_expr(expr: &SigilExpr) -> Result<String, String> {
-    let mut out = String::new();
-    write_expr(expr, ExprLevel::LogicOr, &mut out)?;
-    Ok(out)
+/// A phero-expr node spanned with its statement.
+fn node(kind: ExprKind, span: Span) -> Expr {
+    Expr::new(kind, span)
 }
 
-/// Writes `expr`, parenthesizing when its level binds looser than `min`.
-fn write_expr(expr: &SigilExpr, min: ExprLevel, out: &mut String) -> Result<(), String> {
-    if level_of(expr) < min {
-        out.push('(');
-        write_bare(expr, out)?;
-        out.push(')');
-        return Ok(());
-    }
-    write_bare(expr, out)
+/// Lowers one statement expression, tagging any failure with its slot and
+/// spanning it at the statement.
+fn lower_slot(expr: &SigilExpr, slot: &str, span: Span) -> Result<Expr, Deferral> {
+    let tree = lower(expr, span).map_err(|reason| Deferral {
+        reason: format!("{slot}: {reason}"),
+        span,
+    })?;
+    spellable(tree, slot, span)
 }
 
-/// The tightest level at which this node may appear bare.
-fn level_of(expr: &SigilExpr) -> ExprLevel {
-    match expr {
-        SigilExpr::LogicalOperation {
-            operator: phero_rune_model::expr::LogicalOperator::Or,
-            ..
-        } => ExprLevel::LogicOr,
-        SigilExpr::LogicalOperation { .. } => ExprLevel::LogicAnd,
-        SigilExpr::EqualityOperation { .. }
-        | SigilExpr::ComparisonOperation { .. }
-        | SigilExpr::ContainsExpression { .. } => ExprLevel::Comparison,
-        SigilExpr::ArithmeticOperation {
-            operator:
-                phero_rune_model::expr::ArithmeticOperator::Add
-                | phero_rune_model::expr::ArithmeticOperator::Subtract,
-            ..
-        } => ExprLevel::Additive,
-        SigilExpr::ArithmeticOperation { .. } => ExprLevel::Multiplicative,
-        SigilExpr::ConditionalExpression { .. } => ExprLevel::Postfix,
-        _ => ExprLevel::Postfix,
+/// Proves `tree` has a faithful phero-expr spelling (the wire form) before
+/// it joins the body, so the printed body after the check cannot fail.
+fn spellable(tree: Expr, slot: &str, span: Span) -> Result<Expr, Deferral> {
+    match phero_expr::print(&tree) {
+        Ok(_) => Ok(tree),
+        Err(reason) => Err(Deferral {
+            reason: format!("{slot}: {reason}"),
+            span,
+        }),
     }
 }
 
-/// Writes `expr` without surrounding parentheses (its context already
-/// allows its level).
-#[allow(clippy::too_many_lines)]
-fn write_bare(expr: &SigilExpr, out: &mut String) -> Result<(), String> {
+/// Lowers a resolved Rune expression into a phero-expr tree: `->`
+/// navigation is feature access, `=`/`<>` are `==`/`!=`, `and`/`or` are
+/// `&&`/`||`, `if … then … else …` is the braced `if`, an explicit
+/// single-parameter inline function is a lambda, and `count`/`sum`/`first`
+/// /`filter`/`extract` are the collection algebra. Constructs with no
+/// phero-expr form return their named reason ([`fragment`]).
+fn lower(expr: &SigilExpr, span: Span) -> Result<Expr, String> {
     use phero_rune_model::expr::{
-        ArithmeticOperator, ComparisonOperator, EqualityOperator, LogicalOperator,
+        ArithmeticOperator, CardinalityModifier, ComparisonOperator, EqualityOperator,
+        LogicalOperator,
     };
-    match expr {
-        SigilExpr::BooleanLiteral { value } => {
-            out.push_str(if *value { "true" } else { "false" });
-        }
-        SigilExpr::StringLiteral { value } => {
-            out.push('"');
-            for character in value.chars() {
-                match character {
-                    '"' => out.push_str("\\\""),
-                    '\\' => out.push_str("\\\\"),
-                    other => out.push(other),
-                }
-            }
-            out.push('"');
-        }
-        SigilExpr::IntLiteral { text } | SigilExpr::NumberLiteral { text } => {
-            out.push_str(text);
-        }
+    let boxed = |inner: &SigilExpr| lower(inner, span).map(Box::new);
+    let kind = match expr {
+        SigilExpr::BooleanLiteral { value } => ExprKind::Bool(*value),
+        SigilExpr::StringLiteral { value } => ExprKind::String(value.clone()),
+        SigilExpr::IntLiteral { text } => return int_literal(text, span),
+        SigilExpr::NumberLiteral { text } => return number_literal(text, span),
         SigilExpr::SymbolReference {
             symbol,
             explicit_arguments: false,
             ..
-        } => {
-            out.push_str(symbol);
-        }
+        } => ExprKind::Name(symbol.clone()),
         SigilExpr::SymbolReference {
             symbol,
             explicit_arguments: true,
             raw_args,
-        } => {
-            out.push_str(symbol);
-            out.push('(');
-            for (index, arg) in raw_args.iter().enumerate() {
-                if index > 0 {
-                    out.push_str(", ");
-                }
-                write_expr(arg, ExprLevel::LogicOr, out)?;
-            }
-            out.push(')');
-        }
+        } => ExprKind::FunctionCall {
+            name: spanned(symbol, span),
+            args: raw_args
+                .iter()
+                .map(|arg| lower(arg, span))
+                .collect::<Result<_, _>>()?,
+        },
         SigilExpr::FeatureCall {
             receiver,
             feature: Some(feature),
-        } => {
-            write_expr(receiver, ExprLevel::Postfix, out)?;
-            out.push('.');
-            out.push_str(feature);
-        }
+        } => ExprKind::FeatureAccess {
+            receiver: boxed(receiver)?,
+            name: spanned(feature, span),
+            optional_safe: false,
+        },
         SigilExpr::ArithmeticOperation {
             operator,
             left,
             right,
-        } => {
-            let (spelling, level) = match operator {
-                ArithmeticOperator::Add => ("+", ExprLevel::Additive),
-                ArithmeticOperator::Subtract => ("-", ExprLevel::Additive),
-                ArithmeticOperator::Multiply => ("*", ExprLevel::Multiplicative),
-                ArithmeticOperator::Divide => ("/", ExprLevel::Multiplicative),
-            };
-            write_operand(level, left, right, spelling, out)?;
-        }
+        } => ExprKind::Binary {
+            op: match operator {
+                ArithmeticOperator::Add => BinOp::Add,
+                ArithmeticOperator::Subtract => BinOp::Sub,
+                ArithmeticOperator::Multiply => BinOp::Mul,
+                ArithmeticOperator::Divide => BinOp::Div,
+            },
+            lhs: boxed(left)?,
+            rhs: boxed(right)?,
+        },
         SigilExpr::LogicalOperation {
             operator,
             left,
             right,
-        } => {
-            let (spelling, level) = match operator {
-                LogicalOperator::And => ("&&", ExprLevel::LogicAnd),
-                LogicalOperator::Or => ("||", ExprLevel::LogicOr),
-            };
-            write_operand(level, left, right, spelling, out)?;
-        }
+        } => ExprKind::Binary {
+            op: match operator {
+                LogicalOperator::And => BinOp::And,
+                LogicalOperator::Or => BinOp::Or,
+            },
+            lhs: boxed(left)?,
+            rhs: boxed(right)?,
+        },
         SigilExpr::EqualityOperation {
             operator,
-            card_mod: phero_rune_model::expr::CardinalityModifier::None,
+            card_mod: CardinalityModifier::None,
             left,
             right,
-        } => {
-            let spelling = match operator {
-                EqualityOperator::Eq => "==",
-                EqualityOperator::NotEq => "!=",
-            };
-            write_operand(ExprLevel::Comparison, left, right, spelling, out)?;
-        }
+        } => ExprKind::Binary {
+            op: match operator {
+                EqualityOperator::Eq => BinOp::Eq,
+                EqualityOperator::NotEq => BinOp::Ne,
+            },
+            lhs: boxed(left)?,
+            rhs: boxed(right)?,
+        },
         SigilExpr::ComparisonOperation {
             operator,
-            card_mod: phero_rune_model::expr::CardinalityModifier::None,
+            card_mod: CardinalityModifier::None,
             left,
             right,
-        } => {
-            let spelling = match operator {
-                ComparisonOperator::Ge => ">=",
-                ComparisonOperator::Le => "<=",
-                ComparisonOperator::Gt => ">",
-                ComparisonOperator::Lt => "<",
-            };
-            write_operand(ExprLevel::Comparison, left, right, spelling, out)?;
-        }
+        } => ExprKind::Binary {
+            op: match operator {
+                ComparisonOperator::Ge => BinOp::Ge,
+                ComparisonOperator::Le => BinOp::Le,
+                ComparisonOperator::Gt => BinOp::Gt,
+                ComparisonOperator::Lt => BinOp::Lt,
+            },
+            lhs: boxed(left)?,
+            rhs: boxed(right)?,
+        },
         SigilExpr::ConditionalExpression {
             if_,
             ifthen,
             elsethen,
             full: true,
-        } => {
-            // A phero-expr `if` is a primary in braces, so it never needs
-            // parenthesizing; the branches are delimited by the braces too.
-            out.push_str("if ");
-            write_expr(if_, ExprLevel::LogicAnd, out)?;
-            out.push_str(" { ");
-            write_expr(ifthen, ExprLevel::LogicOr, out)?;
-            out.push_str(" } else { ");
-            write_expr(elsethen, ExprLevel::LogicOr, out)?;
-            out.push_str(" }");
-        }
-        SigilExpr::CountOperation { argument } => {
-            write_expr(argument, ExprLevel::Postfix, out)?;
-            out.push_str(".size()");
-        }
-        SigilExpr::SumOperation { argument } => {
-            write_expr(argument, ExprLevel::Postfix, out)?;
-            out.push_str(".sum()");
-        }
-        SigilExpr::FirstOperation { argument } => {
-            write_expr(argument, ExprLevel::Postfix, out)?;
-            out.push_str(".first()");
-        }
+        } => ExprKind::If {
+            cond: boxed(if_)?,
+            then: boxed(ifthen)?,
+            else_: boxed(elsethen)?,
+        },
+        SigilExpr::CountOperation { argument } => algebra(argument, AlgebraKind::Size, span)?,
+        SigilExpr::SumOperation { argument } => algebra(argument, AlgebraKind::Sum, span)?,
+        SigilExpr::FirstOperation { argument } => algebra(argument, AlgebraKind::First, span)?,
         SigilExpr::FilterOperation {
             argument,
             function: Some(function),
-        } => {
-            write_inline(argument, function, "filter", out)?;
-        }
+        } => inline(argument, function, AlgebraKind::Filter, "filter", span)?,
         SigilExpr::MapOperation {
             argument,
             function: Some(function),
-        } => {
-            write_inline(argument, function, "map", out)?;
-        }
+        } => inline(argument, function, AlgebraKind::Map, "map", span)?,
         other => return Err(format!("{} cannot be typed by phero-expr", fragment(other))),
-    }
-    Ok(())
+    };
+    Ok(node(kind, span))
 }
 
-/// One left-associative binary operator at `level`.
-fn write_operand(
-    level: ExprLevel,
-    left: &SigilExpr,
-    right: &SigilExpr,
-    spelling: &str,
-    out: &mut String,
-) -> Result<(), String> {
-    write_expr(left, level, out)?;
-    out.push(' ');
-    out.push_str(spelling);
-    out.push(' ');
-    write_expr(right, next_level(level), out)
+fn spanned(value: &str, span: Span) -> Spanned<String> {
+    Spanned {
+        value: value.to_string(),
+        span,
+    }
 }
 
-/// The level one above `level` (the right operand of a left-associative
-/// chain), saturating at the tightest.
-fn next_level(level: ExprLevel) -> ExprLevel {
-    match level {
-        ExprLevel::LogicOr => ExprLevel::LogicAnd,
-        ExprLevel::LogicAnd => ExprLevel::Comparison,
-        ExprLevel::Comparison => ExprLevel::Additive,
-        ExprLevel::Additive => ExprLevel::Multiplicative,
-        ExprLevel::Multiplicative | ExprLevel::Postfix => ExprLevel::Postfix,
-    }
+/// A lambda-less collection-algebra step (`count`, `sum`, `first`).
+fn algebra(argument: &SigilExpr, kind: AlgebraKind, span: Span) -> Result<ExprKind, String> {
+    Ok(ExprKind::Algebra {
+        receiver: Box::new(lower(argument, span)?),
+        kind,
+        lambda: None,
+        optional_safe: false,
+    })
 }
 
 /// A collection-algebra step with an explicit single-parameter inline
 /// function: `arg.filter(p => body)` / `arg.map(p => body)`.
-fn write_inline(
+fn inline(
     argument: &SigilExpr,
     function: &phero_rune_model::expr::InlineFunction,
+    kind: AlgebraKind,
     name: &str,
-    out: &mut String,
-) -> Result<(), String> {
-    let parameters = &function.parameters;
-    let body = &function.body;
-    let [parameter] = parameters.as_slice() else {
+    span: Span,
+) -> Result<ExprKind, String> {
+    let [parameter] = function.parameters.as_slice() else {
         return Err(format!(
             "the `{name}` inline function takes one parameter; phero-expr lambdas bind exactly \
              one"
         ));
     };
-    write_expr(argument, ExprLevel::Postfix, out)?;
-    out.push('.');
-    out.push_str(name);
-    out.push('(');
-    out.push_str(parameter);
-    out.push_str(" => ");
-    write_expr(body, ExprLevel::LogicOr, out)?;
-    out.push(')');
-    Ok(())
+    Ok(ExprKind::Algebra {
+        receiver: Box::new(lower(argument, span)?),
+        kind,
+        lambda: Some((parameter.clone(), Box::new(lower(&function.body, span)?))),
+        optional_safe: false,
+    })
+}
+
+/// A Rune integer literal (sign included in its text): a non-negative
+/// literal is an `Int`, a negative one the unary minus over its magnitude —
+/// exactly the shape phero-expr's parser gives `-5`.
+fn int_literal(text: &str, span: Span) -> Result<Expr, String> {
+    let (negative, digits) = split_sign(text);
+    let value: i64 = digits
+        .parse()
+        .map_err(|_| format!("the integer literal {text} does not fit a phero-expr int"))?;
+    Ok(signed(negative, node(ExprKind::Int(value), span), span))
+}
+
+/// A Rune decimal literal (sign included in its text, an exponent
+/// allowed): its value as a phero-expr float, negative ones as the unary
+/// minus over the magnitude. The wire spelling is the canonical one
+/// (`phero_expr::print`), so `1.50` and `1.5` print alike.
+fn number_literal(text: &str, span: Span) -> Result<Expr, String> {
+    let (negative, digits) = split_sign(text);
+    let value: f64 = digits
+        .parse()
+        .ok()
+        .filter(|value: &f64| value.is_finite())
+        .ok_or_else(|| format!("the number literal {text} is not a finite phero-expr float"))?;
+    Ok(signed(negative, node(ExprKind::Float(value), span), span))
+}
+
+fn split_sign(text: &str) -> (bool, &str) {
+    match text.as_bytes().first() {
+        Some(b'-') => (true, &text[1..]),
+        Some(b'+') => (false, &text[1..]),
+        _ => (false, text),
+    }
+}
+
+fn signed(negative: bool, literal: Expr, span: Span) -> Expr {
+    if negative {
+        node(
+            ExprKind::Unary {
+                op: UnOp::Neg,
+                expr: Box::new(literal),
+            },
+            span,
+        )
+    } else {
+        literal
+    }
 }
 
 /// A readable name for the statement fragments with no phero-expr form — the
@@ -576,10 +581,6 @@ fn fragment(expr: &SigilExpr) -> &'static str {
     use phero_rune_model::expr::Expr as E;
     match expr {
         E::ImplicitVariable => "the implicit `item` variable",
-        E::SymbolReference {
-            explicit_arguments: true,
-            ..
-        } => "the argument-less form of this call",
         E::FeatureCall { feature: None, .. } => "the bare `->` projection",
         E::DeepFeatureCall { .. } => "the `->>` deep navigation",
         E::EqualityOperation { .. } => "the equality cardinality modifier",
