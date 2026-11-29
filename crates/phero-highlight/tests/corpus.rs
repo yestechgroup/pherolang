@@ -30,7 +30,6 @@ use phero_highlight::{
     highlight, HighlightArtifact, HighlightClass, HighlightError, HighlightModifier,
     HighlightOptions, Surface, HIGHLIGHT_FORMAT_VERSION,
 };
-use serde_json::json;
 
 mod common;
 
@@ -255,26 +254,66 @@ fn exact_cases_are_registered_and_byte_pinned() {
     }
 }
 
+// The summary shapes. Structs, not `json!` objects: a struct serializes its
+// fields in declaration order whatever `serde_json/preserve_order` resolves
+// to under cargo feature unification, so `cargo test -p phero-highlight`
+// alone writes the same bytes as the workspace run (pherolang#451). Count
+// maps are `BTreeMap`s, sorted either way.
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CorpusSummary {
+    format_version: u32,
+    cases: Vec<CaseSummary>,
+}
+
+#[derive(serde::Serialize)]
+struct CaseSummary {
+    id: String,
+    surface: &'static str,
+    degraded: bool,
+    spans: usize,
+    classes: BTreeMap<&'static str, usize>,
+    modifiers: BTreeMap<&'static str, usize>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FencesSummary {
+    format_version: u32,
+    fences: Vec<FenceSummary>,
+}
+
+#[derive(serde::Serialize)]
+struct FenceSummary {
+    file: String,
+    line: usize,
+    surface: &'static str,
+    degraded: bool,
+    spans: usize,
+    classes: BTreeMap<&'static str, usize>,
+}
+
 #[test]
 fn corpus_class_summary_is_a_golden() {
     let mut entries = Vec::new();
     for case in corpus_cases() {
         let result = highlight(&case.source, case.surface, HighlightOptions::strict());
-        entries.push(json!({
-            "id": case.id,
-            "surface": case.surface.id(),
-            "degraded": result.degraded,
-            "spans": result.spans.len(),
-            "classes": class_counts(&result.spans),
-            "modifiers": modifier_counts(&result.spans),
-        }));
+        entries.push(CaseSummary {
+            id: case.id.clone(),
+            surface: case.surface.id(),
+            degraded: result.degraded,
+            spans: result.spans.len(),
+            classes: class_counts(&result.spans),
+            modifiers: modifier_counts(&result.spans),
+        });
     }
     let generated = format!(
         "{}\n",
-        serde_json::to_string_pretty(&json!({
-            "formatVersion": CORPUS_FORMAT_VERSION,
-            "cases": entries,
-        }))
+        serde_json::to_string_pretty(&CorpusSummary {
+            format_version: CORPUS_FORMAT_VERSION,
+            cases: entries,
+        })
         .expect("serialize the corpus summary")
     );
     let path = summary_dir().join("corpus.json");
@@ -296,22 +335,22 @@ fn docs_fence_summary_covers_every_phero_fence() {
         );
         assert_invariants(&fence.source, &result.spans);
         surfaces.insert(fence.surface);
-        entries.push(json!({
-            "file": fence.file,
-            "line": fence.line,
-            "surface": fence.surface.id(),
-            "degraded": result.degraded,
-            "spans": result.spans.len(),
-            "classes": class_counts(&result.spans),
-        }));
+        entries.push(FenceSummary {
+            file: fence.file.clone(),
+            line: fence.line,
+            surface: fence.surface.id(),
+            degraded: result.degraded,
+            spans: result.spans.len(),
+            classes: class_counts(&result.spans),
+        });
     }
 
     let generated = format!(
         "{}\n",
-        serde_json::to_string_pretty(&json!({
-            "formatVersion": CORPUS_FORMAT_VERSION,
-            "fences": entries,
-        }))
+        serde_json::to_string_pretty(&FencesSummary {
+            format_version: CORPUS_FORMAT_VERSION,
+            fences: entries,
+        })
         .expect("serialize the docs-fence summary")
     );
     let path = summary_dir().join("docs-fences.json");

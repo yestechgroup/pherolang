@@ -171,14 +171,32 @@ pub fn configuration_path(surface: Surface) -> String {
 ///
 /// Returns the underlying [`io::Error`] when a directory or file cannot be
 /// created. Existing files are overwritten; unrelated files are left alone.
+///
+/// Each write is atomic — a file whose bytes already match is left alone, and
+/// a changed one is written to a hidden sibling and renamed over the target —
+/// so a concurrent reader (another test under `PHERO_UPDATE_FIXTURES`) never
+/// sees a truncated file (pherolang#455). The sibling's name does not end in a
+/// generated suffix, so [`check_grammars`] never reports it as unexpected.
 pub fn write_grammars(dir: &Path) -> io::Result<Vec<String>> {
     let files = generate_grammars();
     for file in &files {
         let path = dir.join(&file.path);
+        if std::fs::read(&path).is_ok_and(|current| current == file.contents.as_bytes()) {
+            continue;
+        }
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(&path, &file.contents)?;
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("grammar");
+        let staging = path.with_file_name(format!(".{name}.tmp-{}", std::process::id()));
+        std::fs::write(&staging, &file.contents)?;
+        if let Err(error) = std::fs::rename(&staging, &path) {
+            let _ = std::fs::remove_file(&staging);
+            return Err(error);
+        }
     }
     Ok(files.into_iter().map(|file| file.path).collect())
 }

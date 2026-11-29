@@ -119,8 +119,9 @@ fn assert_golden_artifact(model: phero_ir::ddd::DddModel, artifact_path: &str, d
 
     let artifact = fixture_path(artifact_path);
     if std::env::var("PHERO_UPDATE_FIXTURES").is_ok() {
-        std::fs::create_dir_all(artifact.parent().unwrap()).unwrap();
-        std::fs::write(&artifact, &json).unwrap();
+        // Atomic: `golden_artifact_round_trips_through_from_json` reads this
+        // golden concurrently (pherolang#455).
+        phero_testkit::write_golden_atomic(&artifact, &json);
         eprintln!("updated {}", artifact.display());
         return;
     }

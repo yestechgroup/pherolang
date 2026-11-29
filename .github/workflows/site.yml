@@ -20,7 +20,10 @@
 #     *released* `pherolang` binary and diff it: staleness is caught when a
 #     site change lands, nightly on a schedule, and on demand — never
 #     silently absorbed because the DSL PR that caused it stayed out of this
-#     filter.
+#     filter. The DSL side is covered before merge too: `CI`'s cheap-guards
+#     step runs `site/scripts/check-inputs.mjs` (pherolang#449), which fails
+#     a DSL PR that moves an excerpted block of `examples/support/*` or
+#     leaves a docs fence / excerpt without a committed highlight entry.
 # (e) Both data jobs use the **released binary alone** — there is no
 #     source-build fallback. Before regenerating, `freshness`/`drift` probe
 #     the release against `examples/` (`site/scripts/probe-release.mjs`,
