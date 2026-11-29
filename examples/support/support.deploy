@@ -3,7 +3,10 @@
 // application, two targets: the database engine is a profile default —
 // postgres on the cluster, D1 at the edge — never a component baseline,
 // because projecting the application onto a target that cannot host an
-// engine is a compile error, not a generated artifact.
+// engine is a compile error, not a generated artifact. The api binds the desk
+// module, which owns the refund-desk case (CM5): it needs durable state and
+// timers, native on the cluster and Durable Objects at the edge; its case
+// store defaults to the database it connects to.
 import "support.ddd"
 import "support.ifml"
 
@@ -54,6 +57,7 @@ profile edge {
     }
     mappings {
         api -> cloudflare.workers
+        api -> cloudflare.durableObjects
         frontend -> cloudflare.assets
         database -> cloudflare.d1
     }
