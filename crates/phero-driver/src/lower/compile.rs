@@ -222,7 +222,7 @@ pub(crate) fn compile_multi(
         .iter()
         .map(|(name, path)| (name.as_str(), *path))
         .collect();
-    let sigil = crate::sigil::compile_sigil_imports(&sigil_files, &declared_refs, &imports.sigil);
+    let sigil = crate::rune::compile_sigil_imports(&sigil_files, &declared_refs, &imports.sigil);
     packages.extend(sigil.namespaces);
 
     // Qualified constraint prep maps across all files, so enum closure
@@ -653,7 +653,7 @@ pub(crate) fn compile_union_per_file(
         .iter()
         .map(|(name, kind)| (name.as_str(), kind.as_str()))
         .collect();
-    let mut outcome = crate::sigil::compile_sigil_imports(
+    let mut outcome = crate::rune::compile_sigil_imports(
         &union_sigil_files,
         &union_declared_refs,
         &imports.sigil,
@@ -661,7 +661,7 @@ pub(crate) fn compile_union_per_file(
     let mut union_sigil_diagnostics: Vec<(String, Diagnostic)> = Vec::new();
     for (origin, diagnostic) in std::mem::take(&mut outcome.diagnostics) {
         match origin {
-            crate::sigil::DiagnosticOrigin::DeclaringFile { path } => {
+            crate::rune::DiagnosticOrigin::DeclaringFile { path } => {
                 // The declaring path is always one of the compilation's
                 // files; the fallback keeps the diagnostic visible if a
                 // future origin ever is not.
@@ -670,7 +670,7 @@ pub(crate) fn compile_union_per_file(
                     None => union_sigil_diagnostics.push((path, diagnostic)),
                 }
             }
-            crate::sigil::DiagnosticOrigin::Content { path } => {
+            crate::rune::DiagnosticOrigin::Content { path } => {
                 union_sigil_diagnostics.push((path, diagnostic))
             }
         }
@@ -1095,7 +1095,7 @@ pub(crate) fn compile(
     // (one per rosetta namespace, after the declared package). Their
     // namespaces join the resolution scope, so the file's own declarations
     // can reference the imported types bare or qualified.
-    let sigil = crate::sigil::compile_sigil_imports(
+    let sigil = crate::rune::compile_sigil_imports(
         &[(path, model)],
         &[(package.as_str(), path)],
         &imports.sigil,

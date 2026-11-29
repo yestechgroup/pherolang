@@ -10,8 +10,9 @@ driver-checked `"rune"` statement body (sigil mapping rule 8),
 remains only for functions without a `"rune"` target (#61 is closed) — and
 the bare-call surface is open (#63).
 
-The sigil side of this contract lives in the `phero-driver` sigil module docs
-(`crates/phero-driver/src/sigil.rs`, mapping rule 8); the Rust-backend stub
+The sigil side of this contract lives in the `phero-driver` rune module docs
+(`crates/phero-driver/src/rune/mod.rs`, mapping rule 8; the lowering is
+`rune/bodies.rs`); the Rust-backend stub
 policy lives in `docs/BACKENDS.md`.
 
 ## Problem
