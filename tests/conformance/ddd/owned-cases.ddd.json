@@ -155,7 +155,8 @@
                 "design": {
                   "module": "desk",
                   "stereotype": "entity",
-                  "aggregateRoot": true
+                  "aggregateRoot": true,
+                  "byIdentity": true
                 }
               },
               {
