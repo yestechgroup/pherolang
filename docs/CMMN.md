@@ -310,9 +310,16 @@ engine's `OnPart` is plan-item/case-file transitions only) and plan-item
 predicates inside `when` conditions (the engine evaluates if-parts against
 the case-file scope alone).
 
-Known follow-up: a dev-dependency on `cmmn-rs` (the `cedar-policy`
-precedent) to validate the emitted definitions with the real
-`deserialize_case_definition` in CI.
+**The engine gate** (pherolang#432): `cmmn-rs` is a rev-pinned
+dev-dependency of `phero-backend-cmmn` only (the `cedar-policy` precedent —
+the backend never links the engine). `crates/phero-backend-cmmn/tests/engine.rs`
+deserializes every committed `CaseDefinition` golden with the engine's own
+`deserialize_case_definition` (parse, validate, rehydrate the FEEL if-parts),
+builds a `CaseEngine` from it, and drives the `lending` and `support` cases
+through a smoke scenario (triage → the designed service through the
+executor seam). A new `*.case.json` golden must join that suite's list — a
+drift test fails otherwise — so every lowering this backend pins is one the
+engine actually runs.
 
 ## Conformance
 
