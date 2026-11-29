@@ -44,6 +44,25 @@ pub(super) fn edges(builder: &mut Builder, file: &FileRef, model: &CmmnModel) {
         let display = file.display.as_str();
         for case in &model.cases {
             let case_id = ids::node(kinds::CASE, display, &case.name);
+            // CM4 — the case outcome's emissions and its subscriptions.
+            for event in &case.emits {
+                pooled_with(
+                    &mut edges,
+                    &case_id,
+                    kinds::EMITS,
+                    symbols.events_named(&event.name, application),
+                    &[],
+                );
+            }
+            for subscription in &case.subscriptions {
+                pooled_with(
+                    &mut edges,
+                    &case_id,
+                    kinds::SUBSCRIBES,
+                    symbols.events_named(&subscription.event.name, application),
+                    &[],
+                );
+            }
             // CM3 — the capability starting the case requires.
             if let Some(capability) = &case.requires {
                 super::pooled(
@@ -115,6 +134,16 @@ fn plan_item_edges(
     item_id: &str,
     item: &PlanItem,
 ) {
+    // CM4 — a milestone's emissions.
+    for event in &item.emits {
+        pooled_with(
+            edges,
+            item_id,
+            kinds::EMITS,
+            symbols.events_named(&event.name, application),
+            &[],
+        );
+    }
     // CM3 — a human task's or discretionary item's required capability:
     // case work carries authority exactly like a designed operation, so the
     // cross-policy analytics see it.
@@ -219,6 +248,28 @@ fn criterion_edges(
                         item_id,
                         kinds::TRIGGERED_BY,
                         symbols.events_named(name, application),
+                        &[("criterion", side)],
+                    );
+                    continue;
+                }
+                // CM2 — a machine transition of the referenced aggregate is a
+                // transition of the case-file item that holds it.
+                OnPart::Transition { item, trigger, .. } => (
+                    symbols.one(
+                        kinds::CASE_FILE_ITEM,
+                        &ids::case_file_item_name(case_name, item),
+                        application,
+                    ),
+                    trigger.as_str(),
+                ),
+                // CM2 — a domain event an operation of the aggregate emits:
+                // the criterion is triggered by that event.
+                OnPart::DomainEvent { event, .. } => {
+                    pooled_with(
+                        edges,
+                        item_id,
+                        kinds::TRIGGERED_BY,
+                        symbols.events_named(&event.name, application),
                         &[("criterion", side)],
                     );
                     continue;

@@ -35,8 +35,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use phero_diagnostics::{
     X_AMBIGUOUS_ACTION, X_CASE_BACKEND_REJECTED, X_CASE_ROLE_UNKNOWN_ACTOR,
-    X_EMISSION_PAYLOAD_SHAPE, X_GRANTED_CAPABILITY_UNCARRIED, X_ORPHAN_EVENT, X_UNBOUND_ACTION,
-    X_UNKNOWN_CONSUMER, X_UNKNOWN_EMISSION, X_UNKNOWN_FLOW_REFERENCE, X_UNKNOWN_OP_CAPABILITY,
+    X_CASE_SUBSCRIPTION_NO_CHANNEL, X_EMISSION_PAYLOAD_SHAPE, X_GRANTED_CAPABILITY_UNCARRIED,
+    X_ORPHAN_EVENT, X_UNBOUND_ACTION, X_UNKNOWN_CONSUMER, X_UNKNOWN_EMISSION,
+    X_UNKNOWN_FLOW_REFERENCE, X_UNKNOWN_OP_CAPABILITY,
 };
 use phero_ir::cmmn::CmmnModel;
 use phero_ir::ddd::DddModel;
@@ -179,6 +180,7 @@ pub fn check_integrity(
     diagnostics.extend(check_subscription_consumers(_events, _deploys));
     diagnostics.extend(check_flow_actor_references(_actors, _flows));
     diagnostics.extend(check_case_backend_rejections(cases));
+    diagnostics.extend(check_case_subscription_channels(_events, cases));
     diagnostics.extend(check_case_role_actors(_actors, cases));
     diagnostics
 }
@@ -201,6 +203,43 @@ fn check_case_backend_rejections(cases: &[(String, CmmnModel)]) -> Vec<(String, 
             for item in &case.plan_items {
                 for criterion in item.entry.iter().chain(&item.exit) {
                     for part in &criterion.on_parts {
+                        // CM2 — the aggregate-lifecycle on-parts are named
+                        // backend rejections too, warned at check time.
+                        let lifecycle = match part {
+                            phero_ir::cmmn::OnPart::Transition {
+                                item: source,
+                                trigger,
+                                ..
+                            } => Some(format!("{source}.{trigger}")),
+                            phero_ir::cmmn::OnPart::DomainEvent {
+                                item: source,
+                                event,
+                                ..
+                            } => Some(format!("{source}.{}", event.name)),
+                            _ => None,
+                        };
+                        if let Some(on_part) = lifecycle {
+                            diagnostics.push((
+                                path.clone(),
+                                Diagnostic::warning(
+                                    coded(
+                                        X_CASE_BACKEND_REJECTED,
+                                        format!(
+                                            "criterion on plan item '{}' in case '{}' watches \
+                                             the aggregate lifecycle '{on_part}'; the reference \
+                                             case lowering rejects it",
+                                            item.name, case.name
+                                        ),
+                                    ),
+                                    None,
+                                )
+                                .with_help(
+                                    "the case engine reacts to plan-item and case-file \
+                                     transitions only; a design-artifact consumer wires the \
+                                     aggregate's transitions and events",
+                                ),
+                            ));
+                        }
                         if let phero_ir::cmmn::OnPart::Event(event) = part {
                             diagnostics.push((
                                 path.clone(),
@@ -1028,6 +1067,54 @@ fn check_emission_payloads(
                         }
                     }
                 }
+            }
+        }
+    }
+    diagnostics
+}
+
+/// Every case subscription (CM4, pherolang#428) must be reachable: some
+/// channel of the application's `.evt` contracts publishes the event — the
+/// [`check_subscription_consumers`] shape, from the consuming side. Warning
+/// severity; silent with no event contracts.
+fn check_case_subscription_channels(
+    events: &[(String, EventModel)],
+    cases: &[(String, CmmnModel)],
+) -> Vec<(String, Diagnostic)> {
+    if events.is_empty() {
+        return Vec::new();
+    }
+    let published: BTreeSet<&str> = events
+        .iter()
+        .flat_map(|(_, model)| &model.channels)
+        .flat_map(|channel| {
+            channel
+                .publishes
+                .iter()
+                .map(|publication| publication.event.as_str())
+        })
+        .collect();
+    let mut diagnostics = Vec::new();
+    for (path, model) in cases {
+        for case in &model.cases {
+            for subscription in &case.subscriptions {
+                if published.contains(subscription.event.name.as_str()) {
+                    continue;
+                }
+                diagnostics.push((
+                    path.clone(),
+                    Diagnostic::warning(
+                        coded(
+                            X_CASE_SUBSCRIPTION_NO_CHANNEL,
+                            format!(
+                                "case '{}' subscribes to event '{}', which no channel publishes",
+                                case.name, subscription.event.name
+                            ),
+                        ),
+                        None,
+                    )
+                    .with_help("publish the event on a channel of its `.evt` contract"),
+                ));
             }
         }
     }

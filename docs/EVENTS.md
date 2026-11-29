@@ -549,3 +549,16 @@ diagnostics; the wire shape is pinned by
 The `examples/` side ships `support.evt` and `ecommerce.evt` (the latter
 with a vocabulary-typed payload field), compiled and byte-pinned against
 `examples/artifacts/` by `crates/phero-driver/tests/examples_artifacts.rs`.
+
+---
+
+## Cases as producers and consumers
+
+A `.cmmn` case participates in the event plane directly (CM4, issue
+[#428](https://github.com/yestechgroup/pherolang/issues/428)): a milestone
+or the case outcome `emits` events of an imported contract — resolved with
+the EV1 identity and published under the same EV3 outbox contract as an
+operation's emissions — and a bare `.evt` on-part is the case's declared
+subscription, which the union pass checks against the contracts' channels
+(`X0018`). See [CMMN.md](CMMN.md#domain-lifecycle-and-events).
+

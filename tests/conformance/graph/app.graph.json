@@ -1032,6 +1032,11 @@
       "kind": "on"
     },
     {
+      "from": "case:app.cmmn#RefundDesk",
+      "to": "event:app.evt#app.RefundApproved",
+      "kind": "subscribes"
+    },
+    {
       "from": "caseFileItem:app.cmmn#RefundDesk.assessment",
       "to": "case:app.cmmn#RefundDesk",
       "kind": "memberOf"

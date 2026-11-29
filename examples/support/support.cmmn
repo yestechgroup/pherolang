@@ -19,8 +19,10 @@ import "support.ddd" as support
 /// that needs money back.
 case RefundDesk {
     version "1.0.0";
-    // Opening a refund desk is raising a refund (CM3).
+    // Opening a refund desk is raising a refund (CM3); closing the desk
+    // publishes the ticket's resolution (CM4).
     requires: RaiseRefund;
+    emits TicketResolved;
     roles {
         role triage as Agent;
         role finance as Finance;
@@ -75,8 +77,10 @@ case RefundDesk {
         discretionary task Escalate {
             performer: escalation;
         }
+        /// Settling publishes the approval downstream services subscribe to.
         milestone RefundSettled {
             entry on AssessRefund.complete;
+            emits RefundApproved;
         }
         /// Closure terminates when the decision is on file.
         task CloseTicket {

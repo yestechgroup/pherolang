@@ -303,6 +303,53 @@ join a supplied artifact): `executeRef` on a service task, `invokesRef` on a
 decision task, `actorRef` on a role, and `design` on a case-file item whose
 class a supplied design shapes.
 
+## Domain lifecycle and events
+
+The domain owns its state and the case owns its work — and the two meet
+through the case file (CM2, issue
+[#426](https://github.com/yestechgroup/pherolang/issues/426); CM4, issue
+[#428](https://github.com/yestechgroup/pherolang/issues/428)).
+
+**Aggregates by identity.** A case-file item typed by an aggregate-root
+entity holds the live aggregate **by identity** (`design.byIdentity`), not a
+copy; value designs stay by-value. Holding a non-root aggregate member warns
+(`E0628`, the pherolang#144 shape) and names the root to hold instead.
+
+**Lifecycle on-parts.** Beyond the standard case-file transitions, an
+on-part over such an item may name
+
+- a **machine transition** of its design, by trigger — `entry on
+  ticket.approve;` lowers to `{"type": "transition", "value": {item,
+  trigger, machine, from, to}}`;
+- a **domain event an operation of its module emits** — `entry on
+  ticket.TicketApproved;` lowers to `{"type": "domainEvent", "value":
+  {item, event, operation}}`, the event carrying the design's resolved
+  `emittedRefs` companion (contract and owning arm, EV1/EV2).
+
+Any other word is the closed-vocabulary `E0615` with a did-you-mean over
+the standard transitions, the machine's triggers, and the emitted events.
+`when` guards read the machine state like any domain feature, enum-closed
+(`ticket.state == TicketState.Approved`; a non-member is an error).
+
+**Events out.** `emits <Event>, ...;` on a milestone (published when it is
+reached) or on the case (published when it completes) resolves against the
+imported `.evt` contracts (`E0630` unknown, `E0629` on any other plan item);
+the artifact carries each as an `EventRef` with its contract (the import as
+written), and the case carries the EV3 `emission` producer contract — the
+transactional outbox — whenever anything in it emits.
+
+**Events in.** A bare `.evt` on-part is a declared **subscription** of the
+case (`subscriptions[]`: the event, its contract, and the watching plan
+items) for the consumer to wire to a channel; the union integrity pass warns
+when no channel of the application publishes it (`X0018`).
+
+The reference lowering (`phero-backend-cmmn`) cannot map lifecycle or event
+on-parts — the engine's sentries see plan-item and case-file transitions
+only — so they are named generate-time rejections, warned at check time by
+`X0016`. In the semantic graph a case and its milestones `emits` their
+events, the case `subscribes` to its subscriptions, and lifecycle on-parts
+add `triggeredBy` edges.
+
 ## Authorization
 
 A case declares what its work requires with a `requires:` clause (CM3,

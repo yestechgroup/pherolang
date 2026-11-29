@@ -823,18 +823,19 @@ fn attach_owned_cases(
     // The owner first, then the bundle's designs and the cases' own imported
     // designs; actors, contracts, and decision models union the bundle's
     // buckets with the cases' own (first key wins).
+    // The cases' own gathered buckets come first — they are keyed the way
+    // the case's imports resolve — then whatever else the bundle pools.
     let extra = inputs.case_buckets();
     let mut designs: Vec<(String, phero_ir::ddd::DddModel)> =
         vec![(root_path.to_string(), design.clone())];
-    designs.extend(inputs.designs().iter().cloned());
     union_keyed(&mut designs, &extra.designs);
-    let mut actors: Vec<(String, phero_ir::ActorModel)> =
-        inputs.actors().unwrap_or_default().to_vec();
-    union_keyed(&mut actors, &extra.actors);
-    let mut events = inputs.events().to_vec();
-    union_keyed(&mut events, &extra.events);
-    let mut decisions = inputs.decisions().to_vec();
-    union_keyed(&mut decisions, &extra.decisions);
+    union_keyed(&mut designs, inputs.designs());
+    let mut actors: Vec<(String, phero_ir::ActorModel)> = extra.actors.clone();
+    union_keyed(&mut actors, inputs.actors().unwrap_or_default());
+    let mut events = extra.events.clone();
+    union_keyed(&mut events, inputs.events());
+    let mut decisions = extra.decisions.clone();
+    union_keyed(&mut decisions, inputs.decisions());
     let files = domain_files(db, inputs.domains());
     let mut owned: Vec<(String, phero_ir::ddd::OwnedCase)> = Vec::new();
     let mut failed = false;
@@ -912,12 +913,15 @@ fn attach_owned_cases(
     }
 }
 
-/// Appends the entries of `extra` whose key `into` does not already carry.
-fn union_keyed<T: Clone>(into: &mut Vec<(String, T)>, extra: &[(String, T)]) {
+/// Appends the entries of `extra` that `into` does not already carry —
+/// neither under the same key nor as the same artifact under another key
+/// (a host's relative key and the gatherer's resolved key can name one
+/// file; pooling it twice would make every name in it ambiguous).
+fn union_keyed<T: Clone + PartialEq>(into: &mut Vec<(String, T)>, extra: &[(String, T)]) {
     for (key, value) in extra {
         if !into
             .iter()
-            .any(|(existing, _)| crate::import_matches(existing, "", key))
+            .any(|(existing, known)| crate::import_matches(existing, "", key) || known == value)
         {
             into.push((key.clone(), value.clone()));
         }

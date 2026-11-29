@@ -10,6 +10,17 @@
         "name": "RaiseRefund",
         "declaredIn": "Support"
       },
+      "emits": [
+        {
+          "name": "TicketResolved",
+          "contract": "support.evt"
+        }
+      ],
+      "emission": {
+        "publication": "transactionalOutbox",
+        "delivery": "atLeastOnce",
+        "firing": "afterCommitOnOwningArm"
+      },
       "roles": [
         {
           "name": "triage",
@@ -56,7 +67,8 @@
           "design": {
             "module": "desk",
             "stereotype": "entity",
-            "aggregateRoot": true
+            "aggregateRoot": true,
+            "byIdentity": true
           }
         },
         {
@@ -284,6 +296,7 @@
         },
         {
           "name": "RefundSettled",
+          "description": "Settling publishes the approval downstream services subscribe to.",
           "kind": {
             "type": "milestone"
           },
@@ -298,6 +311,12 @@
                   }
                 }
               ]
+            }
+          ],
+          "emits": [
+            {
+              "name": "RefundApproved",
+              "contract": "support.evt"
             }
           ]
         },

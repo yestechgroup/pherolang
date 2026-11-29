@@ -42,6 +42,9 @@ pub struct CmmnCase {
     /// The case-level `requires: <Capability>;` clause (CM3): who may start
     /// the case — the capability name and the span of the name.
     pub requires: Option<(String, Span)>,
+    /// The case-level `emits <Event>, ...;` clause (CM4): the events the
+    /// case's outcome publishes when it completes.
+    pub emits: Vec<Name>,
     /// Span of the whole declaration.
     pub span: Span,
 }
@@ -106,6 +109,10 @@ pub struct CmmnItemDecl {
     /// capability name and the span of the name itself. The driver validates
     /// that only a human task or a discretionary item carries one.
     pub requires: Option<(String, Span)>,
+    /// The `emits <Event>, ...;` clause (CM4, issue pherolang#428): the
+    /// events reaching the item publishes, as written. The driver validates
+    /// that only a milestone carries one.
+    pub emits: Vec<Name>,
     /// The `execute <alias>.<Service>.<operation>;` clause, wherever it
     /// was declared — the driver validates that only a service task
     /// carries one.

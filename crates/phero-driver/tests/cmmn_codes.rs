@@ -200,6 +200,16 @@ fn reproducers() -> Vec<(&'static str, String, &'static str)> {
             "plan item 'M' in case 'C' cannot require a capability",
         ),
         (
+            E_MISPLACED_EMITS,
+            case("task T {\n emits LoanApplicationSubmitted;\n}"),
+            "plan item 'T' in case 'C' cannot emit events",
+        ),
+        (
+            E_CASE_EMITS_UNKNOWN_EVENT,
+            case("milestone M {\n emits Nope;\n}"),
+            "unknown event 'Nope' emitted by milestone 'M' in case 'C'",
+        ),
+        (
             E_INVALID_CASE_VERSION,
             case("version \"1.2\";"),
             "invalid version '1.2' on case 'C'",
@@ -275,6 +285,9 @@ fn every_band_code_has_a_reproducer() {
     covered.insert(E_AMBIGUOUS_CASE_EVENT);
     covered.insert(E_AMBIGUOUS_EXECUTE_SERVICE);
     covered.insert(E_SERVICE_CAPABILITY_UNREACHABLE);
+    // A warning over a designed aggregate: reproduced by
+    // `cmmn_lifecycle::a_non_root_member_item_warns_and_stays_by_value`.
+    covered.insert(E_CASE_FILE_NON_ROOT);
     let registered: BTreeSet<&str> = phero_diagnostics::all()
         .iter()
         .filter(|entry| entry.band == CMMN_BAND)

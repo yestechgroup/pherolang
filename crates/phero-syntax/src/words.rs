@@ -281,6 +281,7 @@ pub const CMMN_KEYWORDS: &[&str] = &["import", "as", "version", "when", "on"];
 pub const CMMN_CONTEXTUAL: &[&str] = &[
     "case",
     "requires",
+    "emits",
     "roles",
     "role",
     "case_file",

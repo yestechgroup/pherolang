@@ -2677,6 +2677,11 @@
       "kind": "carries"
     },
     {
+      "from": "case:support/support.cmmn#RefundDesk",
+      "to": "event:support/support.evt#support.TicketResolved",
+      "kind": "emits"
+    },
+    {
       "from": "caseFileItem:support/support.cmmn#RefundDesk.assessment",
       "to": "case:support/support.cmmn#RefundDesk",
       "kind": "memberOf"
@@ -4564,6 +4569,11 @@
       "from": "planItem:support/support.cmmn#RefundDesk.Escalate",
       "to": "case:support/support.cmmn#RefundDesk",
       "kind": "memberOf"
+    },
+    {
+      "from": "planItem:support/support.cmmn#RefundDesk.RefundSettled",
+      "to": "event:support/support.evt#support.RefundApproved",
+      "kind": "emits"
     },
     {
       "from": "planItem:support/support.cmmn#RefundDesk.RefundSettled",

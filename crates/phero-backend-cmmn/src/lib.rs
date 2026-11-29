@@ -109,6 +109,20 @@ pub enum GenerateError {
         /// The event name.
         event: String,
     },
+    /// A criterion watches the referenced aggregate's own lifecycle — a
+    /// machine transition or a domain event an operation emits (CM2,
+    /// pherolang#426). The engine's sentries see case-file transitions
+    /// only; the design-artifact consumer wires these from the domain
+    /// side.
+    #[error("case '{case}': plan item '{item}': on-part '{on_part}' watches the aggregate's lifecycle; the case engine reacts to plan-item and case-file transitions only")]
+    LifecycleOnPart {
+        /// The declaring case.
+        case: String,
+        /// The declaring plan item.
+        item: String,
+        /// The on-part as written (`ticket.approve`).
+        on_part: String,
+    },
     /// A `when` condition references a plan item. The engine evaluates
     /// if-parts against the case-file scope; plan-item states are on-parts.
     #[error("case '{case}': plan item '{item}': the when condition references plan item '{reference}'; only case-file items can appear in a when condition")]
@@ -781,6 +795,28 @@ impl<'a> CaseDefinitionEmitter<'a> {
                         case: case.to_string(),
                         item: item.to_string(),
                         event: event.clone(),
+                    })
+                }
+                OnPart::Transition {
+                    item: source,
+                    trigger,
+                    ..
+                } => {
+                    return Err(GenerateError::LifecycleOnPart {
+                        case: case.to_string(),
+                        item: item.to_string(),
+                        on_part: format!("{source}.{trigger}"),
+                    })
+                }
+                OnPart::DomainEvent {
+                    item: source,
+                    event,
+                    ..
+                } => {
+                    return Err(GenerateError::LifecycleOnPart {
+                        case: case.to_string(),
+                        item: item.to_string(),
+                        on_part: format!("{source}.{}", event.name),
                     })
                 }
             });

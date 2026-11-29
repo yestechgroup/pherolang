@@ -25,6 +25,9 @@ fn lending_model() -> CmmnModel {
             version: None,
             requires: None,
             requires_ref: None,
+            emits: Vec::new(),
+            emission: None,
+            subscriptions: Vec::new(),
             roles: vec![
                 Role {
                     name: "relationship_manager".into(),
@@ -73,6 +76,7 @@ fn lending_model() -> CmmnModel {
                     decision_task: None,
                     requires: None,
                     requires_ref: None,
+                    emits: Vec::new(),
                 },
                 PlanItem {
                     name: "VerifyBorrower".into(),
@@ -93,6 +97,7 @@ fn lending_model() -> CmmnModel {
                     decision_task: None,
                     requires: None,
                     requires_ref: None,
+                    emits: Vec::new(),
                 },
                 PlanItem {
                     name: "ApplicationReady".into(),
@@ -111,6 +116,7 @@ fn lending_model() -> CmmnModel {
                     decision_task: None,
                     requires: None,
                     requires_ref: None,
+                    emits: Vec::new(),
                 },
                 PlanItem {
                     name: "ScoreApplication".into(),
@@ -139,6 +145,7 @@ fn lending_model() -> CmmnModel {
                     decision_task: None,
                     requires: None,
                     requires_ref: None,
+                    emits: Vec::new(),
                 },
             ],
         }],

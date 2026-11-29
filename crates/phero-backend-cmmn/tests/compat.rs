@@ -50,6 +50,7 @@ fn milestone(name: &str, required: bool) -> PlanItem {
         decision_task: None,
         requires: None,
         requires_ref: None,
+        emits: Vec::new(),
     }
 }
 

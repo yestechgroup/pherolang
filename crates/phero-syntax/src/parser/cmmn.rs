@@ -341,6 +341,26 @@ pub(crate) fn requires_clause<'src>(
         })
 }
 
+/// An `emits <Event> ("," <Event>)* ;` clause (CM4, issue pherolang#428) of a
+/// milestone body or a case body. Committed once `emits` matched: an empty
+/// list or a missing `;` is a reported error.
+pub(crate) fn emits_clause<'src>(
+) -> impl Parser<'src, Tokens<'src>, (Vec<Name>, Span), MoxExtra<'src>> + Clone {
+    cmmn_keyword(cmmn::EMITS)
+        .ignore_then(name().separated_by(kw(Token::Comma)).collect::<Vec<_>>())
+        .then(kw(Token::Other(';')).or_not())
+        .map_with(|(names, semi), e| (names, semi, e.span()))
+        .validate(|(names, semi, span), _e, emitter| {
+            if names.is_empty() {
+                emitter.emit(Rich::custom(span, "expected an event name after `emits`"));
+            }
+            if semi.is_none() {
+                emitter.emit(Rich::custom(span, "expected `;` after the emits clause"));
+            }
+            (names, span)
+        })
+}
+
 /// An `execute <alias>.<Service>.<operation>;` clause of a service body.
 /// Committed once `execute` matched: a reference that is not exactly three
 /// segments or a missing `;` is a reported error, and the clause recovers
@@ -445,6 +465,7 @@ pub(crate) fn invoke_clause<'src>(
 const DECISION_NAME_LIST_STOPS: &[&str] = &[
     cmmn::PERFORMER,
     cmmn::REQUIRES,
+    cmmn::EMITS,
     cmmn::EXECUTE,
     cmmn::INVOKES,
     cmmn::INPUTS,
@@ -489,6 +510,7 @@ pub(crate) fn flag_decl<'src>(
 pub(crate) enum CmmnBodyMember {
     Performer((String, Span, Span)),
     Requires((String, Span, Span)),
+    Emits(Vec<Name>),
     Execute(CmmnExecute),
     Invoke(CmmnInvoke),
     Inputs(Vec<Name>),
@@ -506,6 +528,7 @@ pub(crate) enum CmmnBodyMember {
 pub(crate) struct CmmnBody {
     performer: Option<(String, Span, Span)>,
     requires: Option<(String, Span, Span)>,
+    emits: Vec<Name>,
     execute: Option<CmmnExecute>,
     invokes: Option<CmmnInvoke>,
     inputs: Vec<Name>,
@@ -529,6 +552,7 @@ impl CmmnBody {
                         .push((performer.1, "duplicate `performer` clause".to_string()));
                 }
             }
+            CmmnBodyMember::Emits(names) => self.emits.extend(names),
             CmmnBodyMember::Requires(requires) => {
                 if self.requires.is_none() {
                     self.requires = Some(requires);
@@ -583,6 +607,7 @@ pub(crate) fn plan_item_body<'src>(
     let plain = choice((
         performer_clause().map(CmmnBodyMember::Performer),
         requires_clause().map(CmmnBodyMember::Requires),
+        emits_clause().map(|(names, _)| CmmnBodyMember::Emits(names)),
         execute_clause().map(CmmnBodyMember::Execute),
         invoke_clause().map(CmmnBodyMember::Invoke),
         decision_name_list(cmmn::INPUTS).map(CmmnBodyMember::Inputs),
@@ -662,6 +687,7 @@ pub(crate) fn plan_item_decl<'src>(
                             .requires
                             .as_ref()
                             .map(|(capability, _, name)| (capability.clone(), *name)),
+                        emits: body.emits,
                         execute: body.execute,
                         invokes: body.invokes,
                         inputs: body.inputs,
@@ -714,6 +740,7 @@ pub(crate) fn plan_item_decl<'src>(
                         .requires
                         .as_ref()
                         .map(|(capability, _, name)| (capability.clone(), *name)),
+                    emits: body.emits,
                     execute: body.execute,
                     invokes: body.invokes,
                     inputs: body.inputs,
@@ -745,6 +772,7 @@ pub(crate) enum CmmnCaseMember {
     Item(Box<CmmnItemDecl>),
     Version(String, Span),
     Requires((String, Span, Span)),
+    Emits(Vec<Name>),
 }
 
 /// A `case <name> { ... }` declaration. The three member kinds may be
@@ -760,6 +788,7 @@ pub(crate) fn case_decl<'src>() -> impl Parser<'src, Tokens<'src>, CmmnCase, Mox
     let member = choice((
         version,
         requires_clause().map(CmmnCaseMember::Requires),
+        emits_clause().map(|(names, _)| CmmnCaseMember::Emits(names)),
         roles_block().map(CmmnCaseMember::Roles),
         case_file_block().map(CmmnCaseMember::CaseFile),
         plan_item_decl().map(|item| CmmnCaseMember::Item(Box::new(item))),
@@ -790,6 +819,7 @@ pub(crate) fn case_decl<'src>() -> impl Parser<'src, Tokens<'src>, CmmnCase, Mox
                 plan_items: Vec::new(),
                 version: None,
                 requires: None,
+                emits: Vec::new(),
                 span,
             };
             for member in members.into_iter().flatten() {
@@ -797,6 +827,7 @@ pub(crate) fn case_decl<'src>() -> impl Parser<'src, Tokens<'src>, CmmnCase, Mox
                     CmmnCaseMember::Roles(roles) => case.roles.extend(roles),
                     CmmnCaseMember::CaseFile(items) => case.case_file.extend(items),
                     CmmnCaseMember::Item(item) => case.plan_items.push(*item),
+                    CmmnCaseMember::Emits(names) => case.emits.extend(names),
                     CmmnCaseMember::Requires((capability, clause, name_span)) => {
                         if case.requires.is_some() {
                             emitter
