@@ -4,7 +4,19 @@ Java oracle dumper (the former `sigil model`, retired in RN10).
 
 Usage:
     python3 scripts/rune/oracle_compare.py <fixture.rosetta>...
+    python3 scripts/rune/oracle_compare.py --goldens
     python3 scripts/rune/oracle_compare.py --cdm            (alias: --cdm-legacy)
+
+Committed goldens (--goldens, RN5): every tests/rune/oracle fixture and
+.multi group has a committed golden (`<name>.expected.json`, or
+`expected.json` inside a group), pherolang's own `ir --exact` model that
+the offline test `cargo test -p phero-driver --test rune_oracle`
+byte-compares. This mode checks that each golden *is* the oracle's answer:
+the golden and a fresh Java dump of the same files are normalised and
+compared, and a fresh `pherolang ir --exact` must still normalise to the
+golden (a stale golden is a failure, not a pass). File names reduce to their
+base name in normalize(), so the goldens' fixture-relative keys and the
+oracle's absolute paths agree.
 
 The explicitly-passed files are compared as one workspace in a single
 invocation of each tool (CI passes exactly one file per call).
@@ -539,8 +551,57 @@ def compare(files: list[str]) -> bool:
     return False
 
 
+def golden_cases() -> list[tuple[list[str], Path]]:
+    """Every oracle case and its committed golden: each top-level fixture
+    file, then each .multi group (files sorted), as `rune_oracle.rs` lists
+    them."""
+    cases = []
+    for path in sorted(FIXTURES.glob("*.rosetta")):
+        cases.append(([str(path)], path.with_name(f"{path.stem}.expected.json")))
+    for group in multi_groups():
+        cases.append((group, Path(group[0]).parent / "expected.json"))
+    return cases
+
+
+def goldens_compare() -> bool:
+    """The committed goldens against the Java oracle (and a fresh pherolang
+    model), all normalised. Exits non-zero naming every failing case."""
+    ok = True
+    cases = golden_cases()
+    for files, golden_path in cases:
+        label = " + ".join(str(Path(f).relative_to(FIXTURES)) for f in files)
+        if not golden_path.exists():
+            print(f"MISSING GOLDEN {label}: {golden_path} "
+                  "(regenerate with PHERO_UPDATE_FIXTURES=1 cargo test -p phero-driver --test rune_oracle)")
+            ok = False
+            continue
+        golden = normalize(json.loads(golden_path.read_text()))
+        fresh = normalize(run_sigil(files))
+        oracle = normalize(run_oracle(files))
+        if fresh != golden:
+            print(f"STALE GOLDEN {label}: pherolang no longer produces {golden_path.name}")
+            ok = False
+        if golden != oracle:
+            print(f"MISMATCH {label}: the golden differs from the Java oracle")
+            for key, va, vb in diff_leaves(golden, oracle):
+                print(f"    {key}\n      golden: {str(va)[:160]}\n      oracle: {str(vb)[:160]}")
+            ok = False
+        if fresh == golden == oracle:
+            print(f"OK {label}")
+    if ok:
+        print(f"OK: every committed golden matches the Java oracle ({len(cases)} cases)")
+    else:
+        print("FAIL: a committed golden is missing, stale, or differs from the oracle")
+    return ok
+
+
 def main() -> int:
     args = sys.argv[1:]
+    if "--goldens" in args:
+        if len(args) != 1:
+            print("usage: oracle_compare.py --goldens (no other arguments)", file=sys.stderr)
+            return 2
+        return 0 if goldens_compare() else 1
     if "--cdm" in args or "--cdm-legacy" in args:
         if len(args) != 1:
             print("usage: oracle_compare.py --cdm (no other arguments)", file=sys.stderr)

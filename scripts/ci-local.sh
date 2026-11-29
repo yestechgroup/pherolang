@@ -228,6 +228,36 @@ step_mutants() {
   fi
 }
 
+# Optional subcommand (RN5, issue #396): the Rune parity deep gate. It needs
+# JDK 21 + Maven (the Java `com.regnosys.rosetta` oracle, tools/rune-oracle-dumper)
+# and network (Maven Central, and the CDM corpus from github.com/finos), so it is
+# never part of `all`: the default gate stays offline and Java-free. CI runs it
+# nightly (.github/workflows/rune-oracle.yml). It checks, in order:
+#   1. the committed tests/rune/oracle goldens against the oracle (--goldens);
+#   2. the whole legacy CDM 6.7.0 corpus against the oracle (--cdm);
+#   3. the pinned master CDM corpus against tests/rune/cdm/master-snapshot.json,
+#      with PHERO_REQUIRE_CDM=1 so an absent corpus fails instead of skipping.
+step_rune_oracle() {
+  step "rune-oracle: Rune parity deep gate (Java oracle + CDM corpus)"
+  local missing=""
+  for tool in java mvn python3 git; do
+    command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
+  done
+  if [ -n "$missing" ]; then
+    echo "rune-oracle needs:$missing (JDK 21 + Maven for the oracle, git for the CDM corpus)"
+    echo "RUNE-ORACLE-FAIL"
+    exit 1
+  fi
+  nice -n 19 cargo build -p phero-cli \
+    && (cd tools/rune-oracle-dumper && mvn -q compile) \
+    && python3 scripts/rune/oracle_compare.py --goldens \
+    && scripts/rune/fetch-cdm.sh legacy \
+    && python3 scripts/rune/oracle_compare.py --cdm \
+    && scripts/rune/fetch-cdm.sh master \
+    && PHERO_REQUIRE_CDM=1 nice -n 19 cargo test -p phero-driver --test rune_cdm \
+    && echo "RUNE-ORACLE-OK" || { echo "RUNE-ORACLE-FAIL"; exit 1; }
+}
+
 case "${1:-all}" in
   build)  step_build ;;
   rebrand) step_rebrand ;;
@@ -238,6 +268,7 @@ case "${1:-all}" in
   receipt) step_receipt ;;
   docs)   step_docs ;;
   mutants) step_mutants ;;
+  rune-oracle) step_rune_oracle ;;
   all)
     step_build
     step_rebrand
@@ -251,7 +282,7 @@ case "${1:-all}" in
     echo "ALL EIGHT STEPS MUST END IN *-OK BEFORE PUSHING."
     ;;
   *)
-    echo "usage: scripts/ci-local.sh [all|build|rebrand|docs-lint|test|clippy|fmt|receipt|docs|audit|mutants]" >&2
+    echo "usage: scripts/ci-local.sh [all|build|rebrand|docs-lint|test|clippy|fmt|receipt|docs|audit|mutants|rune-oracle]" >&2
     exit 2
     ;;
 esac

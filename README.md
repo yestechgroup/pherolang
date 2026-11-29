@@ -128,8 +128,7 @@ the toolchain. Treat the artifact as the interface and any Rust version
 becomes an implementation detail.
 
 **Style B — library crates pinned by git rev (in-process).** Depend on the
-crates the way [sigil](https://github.com/yestechgroup/sigil) embedders do —
-a git dependency pinned to a revision:
+crates as a git dependency pinned to a revision:
 
 ```toml
 [dependencies]
