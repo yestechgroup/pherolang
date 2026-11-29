@@ -1380,6 +1380,7 @@ fn case_model(
         roles: vec![Role {
             name: "triage".to_string(),
             actor: Some(actor.to_string()),
+            actor_ref: None,
         }],
         case_file: Vec::new(),
         plan_items: vec![

@@ -342,7 +342,7 @@ fn the_case_shape_lowers_as_declared() {
     assert_eq!(performer.as_deref(), Some("relationship_manager"));
 
     let service = &case.plan_items[5];
-    let PlanItemKind::Service(ServiceDef { execute }) = &service.kind else {
+    let PlanItemKind::Service(ServiceDef { execute, .. }) = &service.kind else {
         panic!("expected a service")
     };
     assert_eq!(
@@ -775,6 +775,12 @@ fn the_decision_binding_lowers_as_authored() {
             pin: None,
             inputs: vec!["application".to_string()],
             outputs: vec!["assessment".to_string()],
+            // The resolved companion (CM1): the contract is the `.dmn`
+            // import as written, never the host's bucket key.
+            invokes_ref: Some(
+                phero_ir::ddd::DecisionRef::new("LoanAssessmentService")
+                    .with_contract(Some("decision.dmn".to_string()))
+            ),
         })
     );
 }

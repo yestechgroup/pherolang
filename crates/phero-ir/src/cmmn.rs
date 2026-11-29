@@ -380,8 +380,9 @@ pub struct DecisionTaskBinding {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outputs: Vec<String>,
     /// The resolved companion of [`DecisionTaskBinding::invokes`] (CM1):
-    /// the decision service, its declaring `.dmn` artifact, and the
-    /// version the pin resolved to — the shared
+    /// the decision service, its declaring `.dmn` artifact (named by the
+    /// case file's `.dmn` import **as written** — a host-independent
+    /// identity), and the version the pin resolved to — the shared
     /// [`crate::ddd::DecisionRef`] shape. Additive; omitted when the
     /// binding did not join a supplied decision model.
     #[serde(default, skip_serializing_if = "Option::is_none")]

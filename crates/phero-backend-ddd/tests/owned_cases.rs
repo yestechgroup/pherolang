@@ -16,7 +16,7 @@ fn golden() -> DddModel {
     DddModel::from_json(&text).expect("deserialize")
 }
 
-fn service_task(model: &mut DddModel, name: &str) -> &mut phero_ir::cmmn::ServiceDef {
+fn service_task<'a>(model: &'a mut DddModel, name: &str) -> &'a mut phero_ir::cmmn::ServiceDef {
     let item = model.modules[0].cases[0]
         .case
         .plan_items
@@ -59,9 +59,9 @@ fn an_owned_service_task_without_its_companion_is_refused() {
     service_task(&mut model, "Raise").execute_ref = None;
     let violations = check_contract(&model);
     assert!(
-        violations
-            .iter()
-            .any(|violation| violation.message.contains("must carry its resolved operation")),
+        violations.iter().any(|violation| violation
+            .message
+            .contains("must carry its resolved operation")),
         "{violations:?}"
     );
 }

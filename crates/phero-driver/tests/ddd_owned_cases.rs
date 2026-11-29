@@ -124,11 +124,7 @@ fn messages(compiled: &phero_driver::DddCompilation) -> Vec<String> {
 #[test]
 fn an_owned_case_compiles_inside_its_design_and_matches_the_golden() {
     let compiled = compile_ddd_str("desk.ddd", DESIGN, &inputs(CASE));
-    assert!(
-        compiled.diagnostics.is_empty(),
-        "{:?}",
-        messages(&compiled)
-    );
+    assert!(compiled.diagnostics.is_empty(), "{:?}", messages(&compiled));
     let model = compiled.model.expect("design artifact");
     let module = &model.modules[0];
     assert_eq!(module.cases.len(), 1);
@@ -169,7 +165,10 @@ fn the_companions_resolve_inside_the_owning_application() {
 
     let triage = &case.roles[0];
     let actor = triage.actor_ref.as_ref().expect("actorRef");
-    assert_eq!((actor.name.as_str(), actor.declared_in.as_str()), ("Agent", "Desk"));
+    assert_eq!(
+        (actor.name.as_str(), actor.declared_in.as_str()),
+        ("Agent", "Desk")
+    );
 
     let ticket = case.case_file[0].design.as_ref().expect("ticket design");
     assert_eq!(ticket.module, "desk");
@@ -182,14 +181,21 @@ fn the_companions_resolve_inside_the_owning_application() {
 #[test]
 fn a_case_less_design_is_byte_identical() {
     let without = DESIGN.replace("        case \"refund.cmmn\";\n", "");
+    // The same bundle minus the case bucket: the bucket alone changes
+    // nothing for a design that owns no case.
     let plain = compile_ddd_str(
         "desk.ddd",
         &without,
-        &CompileInputs::from_domains(&[("desk.mox".to_string(), DOMAIN.to_string())]),
+        &CompileInputs::from_domains(&[("desk.mox".to_string(), DOMAIN.to_string())])
+            .with_actors([("desk.actor".to_string(), actor_model())]),
     );
     let with_bucket = compile_ddd_str("desk.ddd", &without, &inputs(CASE));
     let plain = plain.model.expect("plain").to_json_pretty().expect("json");
-    let with_bucket = with_bucket.model.expect("bucket").to_json_pretty().expect("json");
+    let with_bucket = with_bucket
+        .model
+        .expect("bucket")
+        .to_json_pretty()
+        .expect("json");
     assert_eq!(plain, with_bucket);
     assert!(!plain.contains("\"cases\""));
 }
@@ -263,7 +269,11 @@ fn the_case_still_compiles_standalone_against_the_precompiled_design() {
             .with_designs([("desk.ddd".to_string(), design)])
             .with_actors([("desk.actor".to_string(), actor_model())]),
     );
-    assert!(compiled.diagnostics.is_empty(), "{:?}", compiled.diagnostics);
+    assert!(
+        compiled.diagnostics.is_empty(),
+        "{:?}",
+        compiled.diagnostics
+    );
     let model = compiled.model.expect("case artifact");
     let owned = compile_ddd_str("desk.ddd", DESIGN, &inputs(CASE))
         .model
@@ -300,7 +310,10 @@ application Desk {
     let case = CASE
         .replace("import \"desk.mox\"", "import \"../desk.mox\"")
         .replace("import \"desk.actor\"", "import \"../desk.actor\"")
-        .replace("import \"desk.ddd\" as desk", "import \"../desk.ddd\" as desk");
+        .replace(
+            "import \"desk.ddd\" as desk",
+            "import \"../desk.ddd\" as desk",
+        );
     let inputs = CompileInputs::from_domains(&[("desk.mox".to_string(), DOMAIN.to_string())])
         .with_actors([("desk.actor".to_string(), actor_model())])
         .with_cases([("parts/refund.cmmn".to_string(), case)]);

@@ -13,7 +13,7 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `driver.integrity` | X0001–X0099 | phero-driver integrity pass | error | X0018 |
 | `dmn.check` | E0200–E0299 | phero-driver .dmn surface and .ddd decision/event links | error | E0256 |
 | `driver.domain` | E0300–E0349 | phero-driver .mox domain-surface checks | error | E0302 |
-| `driver.ddd` | E0350–E0449 | phero-driver `.ddd` lifecycle checks | error | E0417 |
+| `driver.ddd` | E0350–E0449 | phero-driver `.ddd` lifecycle checks | error | E0419 |
 | `driver.intent` | E0450–E0499 | phero-driver `.intent` surface checks | error | E0455 |
 | `rune.syntax` | E0500–E0519 | the Rune (`.rosetta`) parser (`sigil-syntax`) | error | E0501 |
 | `rune.resolve` | E0520–E0579 | Rune name resolution (`phero-rune-resolve`) | error | E0527 |
@@ -195,6 +195,8 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `E0414` | error | Invalid payload binding | `payload field '<field>' of emission '<event>' …` — the binding expression does not parse or type-check in the operation's scope (its parameters and, for a repository delegation, the own record as `self`), its type is not exactly the event field's type, or an implicit same-name source is ambiguous because both a parameter and a feature of the own record carry the name. | Correct the expression or its type; for an ambiguous name write the binding explicitly (`<field> = self.<field>;` or `<field> = <param>;`). |
 | `E0415` | warning | Emission without a runtime surface | `protected operation '<op>' of service '<service>' emits '<event>', but has no runtime surface` — a protected operation is never exposed, so no generated producer path reaches its emissions; the event can fire only if another operation emits it. | Move the emission to the exposed operation that performs the save, or drop `protected`. |
 | `E0416` | error | Duplicate emission | `operation '<op>' of service '<service>' emits '<event>' twice` — an event appears at most once in one `emits` clause; its arm and payload are a single declaration. | Merge the entries into one. |
+| `E0417` | error | Owned case not provided | `owned case file "<path>" was not provided` — a module's `case "<path>";` member names a `.cmmn` file the host did not supply. The path resolves relative to the file that declares the member, like an import. | Correct the path, or create the case file next to the declaring `.ddd` file. |
+| `E0418` | error | Case file imported | `case file "<path>" cannot be imported` — a `.ddd` application owns its cases; it never imports them. An import would make the design depend on the case while the case's `execute` bindings depend on the design (ADR 0014). | Replace the import with a `case "<path>";` member inside the module that owns the case. |
 
 ## Band `driver.intent` (E0450–E0499)
 

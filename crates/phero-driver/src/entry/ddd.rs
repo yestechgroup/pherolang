@@ -827,11 +827,9 @@ fn attach_owned_cases(
     let mut owned: Vec<(String, phero_ir::ddd::OwnedCase)> = Vec::new();
     let mut failed = false;
     for owner in owners {
-        let Some((case_path, source)) = inputs
-            .cases()
-            .iter()
-            .find(|(provided, _)| crate::import_matches(&owner.case.path, owner.declaring_path, provided))
-        else {
+        let Some((case_path, source)) = inputs.cases().iter().find(|(provided, _)| {
+            crate::import_matches(&owner.case.path, owner.declaring_path, provided)
+        }) else {
             failed = true;
             diagnostics.push((
                 root_path.to_string(),
@@ -891,7 +889,11 @@ fn attach_owned_cases(
     }
     if let Some(design) = model.as_mut() {
         for (module, case) in owned {
-            if let Some(target) = design.modules.iter_mut().find(|candidate| candidate.name == module) {
+            if let Some(target) = design
+                .modules
+                .iter_mut()
+                .find(|candidate| candidate.name == module)
+            {
                 target.cases.push(case);
             }
         }

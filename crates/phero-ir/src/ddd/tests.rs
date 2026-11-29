@@ -209,6 +209,7 @@ fn sample_model() -> DddModel {
                 },
             ],
             searches: Vec::new(),
+            cases: Vec::new(),
         })
 }
 
@@ -922,6 +923,7 @@ fn a_search_less_module_omits_the_searches_key() {
         services: vec![Service::new("LoanService")],
         designs: vec![Design::new("Money", Stereotype::Value)],
         searches: Vec::new(),
+        cases: Vec::new(),
     };
     assert_eq!(
         serde_json::to_string(&module).expect("serialize"),
@@ -1731,6 +1733,7 @@ fn design_json(design: &Design) -> String {
             services: Vec::new(),
             designs: vec![design.clone()],
             searches: Vec::new(),
+            cases: Vec::new(),
         })
         .to_json()
         .expect("serialize")
@@ -1767,6 +1770,7 @@ fn referenced_machine_model() -> DddModel {
         services: Vec::new(),
         designs: vec![referenced_machine_design()],
         searches: Vec::new(),
+        cases: Vec::new(),
     })
 }
 

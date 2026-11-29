@@ -22,8 +22,8 @@ use std::collections::BTreeSet;
 
 use phero_ir::cmmn::{
     CaseDef, CaseFileItem, CaseFileTransition, CmmnModel, ControlRules, Criterion,
-    DecisionTaskBinding, OnPart, PlanItem, PlanItemKind, PlanItemTransition, PlanningMode, Role,
-    OperationRef, ServiceDef, StageBody, TaskDef,
+    DecisionTaskBinding, OnPart, OperationRef, PlanItem, PlanItemKind, PlanItemTransition,
+    PlanningMode, Role, ServiceDef, StageBody, TaskDef,
 };
 use phero_ir::ddd::DddModel;
 use phero_ir::dmn::DmnModel;
@@ -362,6 +362,27 @@ pub(crate) fn compile_cmmn_file(
         });
     }
 
+    // The decision companions name their `.dmn` contract by the import
+    // **as written** in this case file (CM1): a host-independent identity,
+    // where the bucket key is whatever path the host resolved.
+    for case in &mut model.cases {
+        for item in &mut case.plan_items {
+            let Some(reference) = item
+                .decision_task
+                .as_mut()
+                .and_then(|binding| binding.invokes_ref.as_mut())
+            else {
+                continue;
+            };
+            if let Some(contract) = &reference.contract {
+                reference.contract = imports
+                    .iter()
+                    .find(|import| crate::import_matches(&import.path, path, contract))
+                    .map(|import| import.path.clone())
+                    .or_else(|| Some(contract.clone()));
+            }
+        }
+    }
     pipeline::engine_finish(path, local, diags, model)
 }
 
@@ -1011,8 +1032,7 @@ fn lower_plan_item(
                         // decision-reference shape the `.ddd` links carry.
                         let mut reference = phero_ir::ddd::DecisionRef::new(name);
                         reference.contract = Some(path.to_string());
-                        reference.version =
-                            crate::ddd::declared_version(model).map(str::to_string);
+                        reference.version = crate::ddd::declared_version(model).map(str::to_string);
                         invokes_ref = Some(reference);
                         local.extend(decision_binding_diagnostics(
                             item, clause, case, case_file, model, service, types,
@@ -1418,10 +1438,12 @@ fn case_design_ref(
 /// [`phero_ir::ddd::TargetRef`] spelling) plus the operation. Called only
 /// once the binding resolved to exactly one service carrying the operation.
 fn operation_ref(design: &DddModel, service: &str, operation: &str) -> Option<OperationRef> {
-    let module = design
-        .modules
-        .iter()
-        .find(|module| module.services.iter().any(|candidate| candidate.name == service))?;
+    let module = design.modules.iter().find(|module| {
+        module
+            .services
+            .iter()
+            .any(|candidate| candidate.name == service)
+    })?;
     let qualified = match &design.application {
         Some(application) => format!("{}.{}.{service}", application.name, module.name),
         None => format!("{}.{service}", module.name),

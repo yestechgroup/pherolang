@@ -40,13 +40,16 @@ pub(crate) fn validate_owned_cases(
             } else if !names.insert(case.name.as_str()) {
                 violations.push(Violation::new(
                     format!("{path}.case.name"),
-                    format!(
-                        "duplicate case '{}' in module '{}'",
-                        case.name, module.name
-                    ),
+                    format!("duplicate case '{}' in module '{}'", case.name, module.name),
                 ));
             }
-            check_case(model, application, case, &format!("{path}.case"), violations);
+            check_case(
+                model,
+                application,
+                case,
+                &format!("{path}.case"),
+                violations,
+            );
         }
     }
 }
@@ -107,7 +110,10 @@ fn check_case(
         {
             None => violations.push(Violation::new(
                 format!("{item_path}.module"),
-                format!("names module '{}', which this artifact does not declare", design.module),
+                format!(
+                    "names module '{}', which this artifact does not declare",
+                    design.module
+                ),
             )),
             Some(module) => {
                 let found = module.designs.iter().any(|candidate| {
@@ -172,7 +178,9 @@ fn check_case(
                     if !files.contains(name.as_str()) {
                         violations.push(Violation::new(
                             format!("{item_path}.decisionTask.{field}[{name_index}]"),
-                            format!("names case-file item '{name}', which the case does not declare"),
+                            format!(
+                                "names case-file item '{name}', which the case does not declare"
+                            ),
                         ));
                     }
                 }
@@ -195,10 +203,14 @@ fn check_case(
                         OnPart::Item { item: source, .. } if !items.contains(source.as_str()) => {
                             violations.push(Violation::new(
                                 part_path,
-                                format!("watches plan item '{source}', which the case does not declare"),
+                                format!(
+                                    "watches plan item '{source}', which the case does not declare"
+                                ),
                             ));
                         }
-                        OnPart::CaseFile { item: source, .. } if !files.contains(source.as_str()) => {
+                        OnPart::CaseFile { item: source, .. }
+                            if !files.contains(source.as_str()) =>
+                        {
                             violations.push(Violation::new(
                                 part_path,
                                 format!(

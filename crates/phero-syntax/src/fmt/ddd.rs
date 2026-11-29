@@ -74,7 +74,9 @@ impl<'src> Formatter<'src> {
             // `case "<path>";` (CM1, pherolang#425) — matched only with its
             // string behind it, so a design or service named `case` keeps
             // its own dispatch.
-            Some(Token::Ident(ddd::CASE)) if matches!(self.peek_tok_nth(1), Some(Token::Str(_))) => {
+            Some(Token::Ident(ddd::CASE))
+                if matches!(self.peek_tok_nth(1), Some(Token::Str(_))) =>
+            {
                 self.advance();
                 self.take_if(|token| matches!(token, Token::Str(_)));
                 self.take_if(|token| matches!(token, Token::Other(';')));

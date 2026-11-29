@@ -26,10 +26,12 @@ fn lending_model() -> CmmnModel {
                 Role {
                     name: "relationship_manager".into(),
                     actor: Some("RelationshipManager".into()),
+                    actor_ref: None,
                 },
                 Role {
                     name: "credit_analyst".into(),
                     actor: None,
+                    actor_ref: None,
                 },
             ],
             case_file: vec![
@@ -40,6 +42,7 @@ fn lending_model() -> CmmnModel {
                         name: "Borrower".into(),
                     },
                     multiplicity: Multiplicity::REQUIRED,
+                    design: None,
                     description: None,
                 },
                 CaseFileItem {
@@ -49,6 +52,7 @@ fn lending_model() -> CmmnModel {
                         name: "FinancialStatements".into(),
                     },
                     multiplicity: Multiplicity::MANY,
+                    design: None,
                     description: Some("Received financial statements.".into()),
                 },
             ],
@@ -104,6 +108,7 @@ fn lending_model() -> CmmnModel {
                     description: None,
                     kind: PlanItemKind::Service(ServiceDef {
                         execute: "lending.CreditAssessmentService.assess".into(),
+                        execute_ref: None,
                     }),
                     entry: vec![Criterion {
                         on_parts: vec![
@@ -190,7 +195,8 @@ fn cmmn_model_round_trips_through_json() {
     assert_eq!(
         service.kind,
         PlanItemKind::Service(ServiceDef {
-            execute: "lending.CreditAssessmentService.assess".into()
+            execute: "lending.CreditAssessmentService.assess".into(),
+            execute_ref: None,
         })
     );
     assert_eq!(service.entry[0].on_parts.len(), 2);

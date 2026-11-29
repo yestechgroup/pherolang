@@ -7,15 +7,27 @@
       "roles": [
         {
           "name": "triage",
-          "actor": "Agent"
+          "actor": "Agent",
+          "actorRef": {
+            "name": "Agent",
+            "declaredIn": "Support"
+          }
         },
         {
           "name": "finance",
-          "actor": "Finance"
+          "actor": "Finance",
+          "actorRef": {
+            "name": "Finance",
+            "declaredIn": "Support"
+          }
         },
         {
           "name": "escalation",
-          "actor": "Manager"
+          "actor": "Manager",
+          "actorRef": {
+            "name": "Manager",
+            "declaredIn": "Support"
+          }
         }
       ],
       "caseFile": [
@@ -34,6 +46,11 @@
             "upper": {
               "finite": 1
             }
+          },
+          "design": {
+            "module": "desk",
+            "stereotype": "entity",
+            "aggregateRoot": true
           }
         },
         {
@@ -51,6 +68,10 @@
             "upper": {
               "finite": 1
             }
+          },
+          "design": {
+            "module": "desk",
+            "stereotype": "value"
           }
         },
         {
@@ -149,7 +170,12 @@
           "kind": {
             "type": "service",
             "value": {
-              "execute": "support.TicketService.raiseRefund"
+              "execute": "support.TicketService.raiseRefund",
+              "executeRef": {
+                "service": "SupportDesk.desk.TicketService",
+                "module": "desk",
+                "operation": "raiseRefund"
+              }
             }
           },
           "entry": [
@@ -203,7 +229,11 @@
             ],
             "outputs": [
               "assessment"
-            ]
+            ],
+            "invokesRef": {
+              "service": "AssessRefund",
+              "contract": "support.dmn"
+            }
           }
         },
         {
