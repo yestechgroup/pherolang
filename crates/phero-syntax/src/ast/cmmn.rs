@@ -35,6 +35,10 @@ pub struct CmmnCase {
     /// Declared top-level plan items in source order (stages nest their
     /// children).
     pub plan_items: Vec<CmmnItemDecl>,
+    /// The `version "X.Y.Z";` metadata (CM7, issue pherolang#431), as
+    /// written, with the span of the whole member — the compatibility
+    /// contract running case instances pin against.
+    pub version: Option<(String, Span)>,
     /// Span of the whole declaration.
     pub span: Span,
 }

@@ -78,7 +78,7 @@ use values::{check_value_semantics, value_semantics};
 // private; these items are the crate-wide seam.
 pub(crate) use services::{
     available_versions_help, declared_version, lower_version_pin, resolve_decision_service,
-    DecisionResolution,
+    strict_version, DecisionResolution,
 };
 
 // The capability-noun classification the actor join reads (pherolang#144):

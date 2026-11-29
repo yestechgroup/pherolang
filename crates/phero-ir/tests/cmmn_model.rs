@@ -22,6 +22,7 @@ fn lending_model() -> CmmnModel {
         cases: vec![CaseDef {
             name: "CommercialLoan".into(),
             description: Some("A commercial lending application case.".into()),
+            version: None,
             roles: vec![
                 Role {
                     name: "relationship_manager".into(),

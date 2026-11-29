@@ -27,6 +27,7 @@ phero-backend-jsonschema = { workspace = true }
 phero-backend-cedar = { workspace = true }
 phero-backend-common = { workspace = true }
 phero-backend-ddd = { workspace = true }
+phero-backend-cmmn = { workspace = true }
 phero-runtime = { workspace = true }
 phero-vocab = { workspace = true }
 clap = { workspace = true }

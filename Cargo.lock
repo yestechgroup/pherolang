@@ -2990,6 +2990,7 @@ dependencies = [
  "clap_complete",
  "clap_mangen",
  "phero-backend-cedar",
+ "phero-backend-cmmn",
  "phero-backend-common",
  "phero-backend-ddd",
  "phero-backend-jsonschema",

@@ -29,6 +29,13 @@ impl<'src> Formatter<'src> {
     /// or a plan item.
     pub(crate) fn scan_cmmn_case_item(&mut self) {
         match self.peek_tok() {
+            // `version "X.Y.Z";` (CM7): the canonical `;` is emitted
+            // whether or not the source had one (the statement-line rule).
+            Some(Token::Version) => {
+                self.advance();
+                self.take_if(|token| matches!(token, Token::Str(_)));
+                self.scan_cmmn_semicolon();
+            }
             Some(Token::Ident(text)) if text == cmmn::ROLES => {
                 self.advance();
                 self.scan_body(BodyKind::CmmnRoles);

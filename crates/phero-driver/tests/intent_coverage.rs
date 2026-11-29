@@ -402,6 +402,7 @@ fn cases() -> Vec<(String, phero_ir::cmmn::CmmnModel)> {
     let case = |name: &str, items: &[&str]| CaseDef {
         name: name.to_string(),
         description: None,
+        version: None,
         roles: Vec::new(),
         case_file: Vec::new(),
         plan_items: items.iter().map(|name| item(name)).collect(),

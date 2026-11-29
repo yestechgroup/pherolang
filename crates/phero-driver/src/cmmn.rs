@@ -34,7 +34,7 @@ use phero_syntax::Span;
 
 use phero_diagnostics::cmmn::{
     E_AMBIGUOUS_CASE_EVENT, E_AMBIGUOUS_EXECUTE_SERVICE, E_DECISION_INPUT_UNSUPPLIED,
-    E_DECISION_OUTPUT_UNMATCHED, E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE,
+    E_DECISION_OUTPUT_UNMATCHED, E_DUPLICATE_CASE, E_INVALID_CASE_VERSION, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE,
     E_INVALID_CRITERION_CONDITION, E_MILESTONE_EXIT_CRITERIA, E_MISPLACED_CLAUSE,
     E_MISSING_EXECUTE, E_MISSING_INVOKES, E_NON_BOOLEAN_CRITERION_CONDITION, E_UNKNOWN_CASE_EVENT,
     E_UNKNOWN_DECISION_BINDING, E_UNKNOWN_DECISION_SERVICE, E_UNKNOWN_DESIGN_ALIAS,
@@ -353,9 +353,27 @@ pub(crate) fn compile_cmmn_file(
             );
         }
 
+        // CM7 — the case version is a strict `MAJOR.MINOR.PATCH` (the
+        // shared `.dmn` version shape), carried as written.
+        let version = decl.version.as_ref().map(|(text, span)| {
+            if crate::ddd::strict_version(text).is_none() {
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{E_INVALID_CASE_VERSION} invalid version '{}' on case '{}'",
+                            text, decl.name
+                        ),
+                        Some(*span),
+                    )
+                    .with_help("a case version is `MAJOR.MINOR.PATCH`, e.g. `version \"1.2.0\";`"),
+                );
+            }
+            text.clone()
+        });
         model.cases.push(CaseDef {
             name: decl.name.clone(),
             description: decl.description.clone(),
+            version,
             roles,
             case_file,
             plan_items,

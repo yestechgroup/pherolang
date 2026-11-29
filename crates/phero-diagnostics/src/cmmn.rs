@@ -81,6 +81,9 @@ pub const E_DECISION_INPUT_UNSUPPLIED: &str = "E0621";
 /// `decision output '<item>' (<type>) on decision task '<task>' in case
 /// '<case>' matches no output of service '<service>'`.
 pub const E_DECISION_OUTPUT_UNMATCHED: &str = "E0622";
+/// `invalid version '<text>' on case '<case>'` — a case's `version`
+/// metadata must be a strict `MAJOR.MINOR.PATCH` (CM7, pherolang#431).
+pub const E_INVALID_CASE_VERSION: &str = "E0623";
 
 /// The band's registry entries, in code order.
 pub(crate) const ENTRIES: &[Entry] = &[
@@ -267,5 +270,13 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Decision output unmatched",
         meaning: "`decision output '<item>' (<type>) on decision task '<task>' in case '<case>' matches no output of service '<service>'` — every bound output item must match one service output (rule 13, pherolang#430): a single-output decision of a compatible type, or a multi-output decision whose named components cover every feature of the item's class (same name, compatible type). The help lists the service's outputs with their types.",
         fix: "Type the case-file item to match a service output — a class whose features the decision's components cover — or bind a different item.",
+    },
+    Entry {
+        code: E_INVALID_CASE_VERSION,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Invalid case version",
+        meaning: "`invalid version '<text>' on case '<case>'` — a case's `version \"X.Y.Z\";` metadata is the compatibility contract running instances pin against (CM7, pherolang#431), so it must be a strict `MAJOR.MINOR.PATCH` of non-negative integers, the `.dmn` version shape.",
+        fix: "Write the version as three dot-separated integers, e.g. `version \"1.2.0\";`.",
     },
 ];
