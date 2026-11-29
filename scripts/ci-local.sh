@@ -186,7 +186,8 @@ step_receipt() {
     echo "    examples/support/support.actor examples/support/support.cmmn \\"
     echo "    examples/support/support.ddd examples/support/support.deploy \\"
     echo "    examples/support/support.dmn examples/support/support.evt \\"
-    echo "    examples/support/support.ifml examples/support/support.mox \\"
+    echo "    examples/support/support.ifml examples/support/support.intent \\"
+    echo "    examples/support/support.mox \\"
     echo "    examples/support/support.uc \\"
     echo "    -o examples/artifacts/support.receipt.json"
   fi

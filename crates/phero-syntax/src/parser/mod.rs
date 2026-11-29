@@ -231,7 +231,8 @@
 //! error_decl        := "error" name "(" (param ("," param)*)? ")" ";"
 //! module_decl       := "module" name "{" module_member* "}"
 //! module_member     := error_decl | service_decl | design_decl
-//!                    | search_decl | children_decl
+//!                    | search_decl | children_decl | case_ref
+//! case_ref          := "case" string ";"
 //! service_decl      := "service" name "{" service_member* "}"
 //! service_member    := service_op | inject_decl
 //! service_op        := "protected"? signature capability_clause?

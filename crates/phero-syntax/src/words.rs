@@ -133,6 +133,7 @@ pub const DDD_CONTEXTUAL: &[&str] = &[
     "search",
     "children",
     "extend",
+    "case",
     "root",
     "aggregate",
     "invariant",

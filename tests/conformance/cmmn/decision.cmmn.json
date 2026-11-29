@@ -96,7 +96,11 @@
             ],
             "outputs": [
               "assessment"
-            ]
+            ],
+            "invokesRef": {
+              "service": "LoanAssessmentService",
+              "contract": "decision.dmn"
+            }
           }
         },
         {

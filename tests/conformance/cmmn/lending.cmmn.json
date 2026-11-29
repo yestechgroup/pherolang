@@ -7,11 +7,19 @@
       "roles": [
         {
           "name": "relationship_manager",
-          "actor": "RelationshipManager"
+          "actor": "RelationshipManager",
+          "actorRef": {
+            "name": "RelationshipManager",
+            "declaredIn": "Lending"
+          }
         },
         {
           "name": "credit_analyst",
-          "actor": "CreditAnalyst"
+          "actor": "CreditAnalyst",
+          "actorRef": {
+            "name": "CreditAnalyst",
+            "declaredIn": "Lending"
+          }
         }
       ],
       "caseFile": [
@@ -155,7 +163,12 @@
           "kind": {
             "type": "service",
             "value": {
-              "execute": "lending.CreditAssessmentService.assess"
+              "execute": "lending.CreditAssessmentService.assess",
+              "executeRef": {
+                "service": "Lending.lending.CreditAssessmentService",
+                "module": "lending",
+                "operation": "assess"
+              }
             }
           },
           "entry": [

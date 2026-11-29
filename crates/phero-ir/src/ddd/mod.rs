@@ -163,7 +163,7 @@ mod references;
 mod searches;
 mod services;
 
-pub use application::{Application, Module};
+pub use application::{Application, Module, OwnedCase};
 pub use designs::{
     AggregateMembership, AggregateOrigin, BuiltinRepositoryOp, Design, DesignFlags, DtoDirection,
     DtoMember, DtoMemberKind, DtoShape, EqualityPolicy, IdentityPolicy, Invariant,

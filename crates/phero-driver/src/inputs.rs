@@ -53,7 +53,9 @@ use crate::project::{CmmnBuckets, DeployPairs, UcBuckets};
 /// the buckets it consumes: `.evt` reads `domains` + `imports`, `.ddd` adds
 /// `actors` + `decisions` + `events`, `.deploy` reads `designs` + `flows`,
 /// `.dmn` reads `domains` + `imports` + `tables` + `events`, `.uc`/`.cmmn`
-/// read the four/five artifact buckets, and `.actor` adds `designs`. A
+/// read the four/five artifact buckets, and `.actor` adds `designs`; the
+/// `.ddd` surface also reads `cases` — the raw `.cmmn` sources of the cases
+/// its modules own (CM1), compiled inside the design. A
 /// wrong bucket is a compile error, not a runtime mismatch.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CompileInputs {
@@ -82,6 +84,12 @@ pub struct CompileInputs {
     /// **(design path, machine path)** pair as the host names them (issue
     /// pherolang#388).
     machines: MachineSources,
+    /// Raw `.cmmn` case texts a `.ddd` application **owns** (`case
+    /// "<path>";`, CM1 — issue pherolang#425, ADR 0014), keyed by the
+    /// host-resolved path. They are compiled *inside* the design compile,
+    /// with the owning application as their design, so they arrive as
+    /// source, never as a pre-compiled artifact.
+    cases: Vec<(String, String)>,
 }
 
 impl CompileInputs {
@@ -181,6 +189,23 @@ impl CompileInputs {
             self.machines.insert(design_path, machine_path, source);
         }
         self
+    }
+
+    /// Adds the raw `.cmmn` case texts a `.ddd` application owns (CM1,
+    /// issue pherolang#425), keyed by resolved path. Only the `.ddd`
+    /// surface reads them.
+    pub fn with_cases<I>(mut self, cases: I) -> Self
+    where
+        I: IntoIterator<Item = (String, String)>,
+    {
+        self.cases.extend(cases);
+        self
+    }
+
+    /// The raw `.cmmn` case texts a `.ddd` application owns (CM1), keyed by
+    /// resolved path.
+    pub fn cases(&self) -> &[(String, String)] {
+        &self.cases
     }
 
     /// The raw `.mox` domain texts keyed by resolved path.

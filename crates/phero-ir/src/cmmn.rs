@@ -84,6 +84,20 @@
 //!   models' `version` metadata. Every other plan item omits the field
 //!   (the empty = minimal rule).
 //!
+//! # Resolved companions (CM1, pherolang#425)
+//!
+//! Every reference a consumer acts on carries a **resolved companion**
+//! beside its authored spelling (the DD1 discipline of the design
+//! artifact): [`ServiceDef::execute_ref`] (the executed operation),
+//! [`DecisionTaskBinding::invokes_ref`] (the invoked decision service,
+//! contract and resolved version), [`Role::actor_ref`] (the bound actor and
+//! its declaring block), and [`CaseFileItem::design`] (the design that
+//! shapes the item's class, when one does). Each is sparse — omitted when
+//! the reference did not join a supplied artifact — so an artifact compiled
+//! without its imports serializes exactly as before. The same case shape
+//! travels inside a `.ddd` design artifact as
+//! [`crate::ddd::OwnedCase`] (ADR 0014).
+//!
 //! [pherolang]: https://github.com/yestechgroup/pherolang
 
 use serde::{Deserialize, Serialize};
@@ -164,6 +178,33 @@ pub struct Role {
     /// by the driver; carries no CMMN semantics.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actor: Option<String>,
+    /// The resolved companion of [`Role::actor`] (CM1): the actor and the
+    /// actor block that declares it, when an `.actor` artifact declaring
+    /// it was supplied. Additive; omitted otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor_ref: Option<ActorRef>,
+}
+
+/// A resolved actor reference: the identity behind one [`Role::actor`]
+/// name (CM1, pherolang#425).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActorRef {
+    /// The actor name, as the declaring block spells it.
+    pub name: String,
+    /// The name of the actor block that declares the actor (the first
+    /// declaring block when several do).
+    pub declared_in: String,
+}
+
+impl ActorRef {
+    /// Creates a resolved actor reference.
+    pub fn new(name: impl Into<String>, declared_in: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            declared_in: declared_in.into(),
+        }
+    }
 }
 
 /// A typed case-file item: a named slot in the case file holding domain
@@ -183,6 +224,28 @@ pub struct CaseFileItem {
     /// `0..*` (ZeroOrMore). Always serialized — see the [module
     /// docs](self).
     pub multiplicity: Multiplicity,
+    /// The design that shapes the item's class (CM1), when a supplied (or,
+    /// for an owned case, the owning) design application designs it.
+    /// Additive; omitted otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub design: Option<CaseDesignRef>,
+}
+
+/// The resolved design behind a [`CaseFileItem`]'s class (CM1,
+/// pherolang#425): which module designs it, as what, and — for an entity —
+/// its aggregate boundary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaseDesignRef {
+    /// The module declaring the design.
+    pub module: String,
+    /// The design's stereotype.
+    pub stereotype: crate::ddd::Stereotype,
+    /// The design's effective aggregate boundary, when the design artifact
+    /// decides it (`Design::is_aggregate_root`). Absent is unknown, never
+    /// false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aggregate_root: Option<bool>,
 }
 
 /// A plan item: one unit of planned work or structure — a human task, a
@@ -256,6 +319,40 @@ pub struct ServiceDef {
     /// The invoked operation as `alias.Service.operation`, resolved by the
     /// driver (the use-case `realizes` rule).
     pub execute: String,
+    /// The resolved companion of [`ServiceDef::execute`] (CM1): the
+    /// operation's identity inside its design application. Additive;
+    /// omitted when the binding did not resolve against a supplied design.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execute_ref: Option<OperationRef>,
+}
+
+/// A resolved service-operation reference: the identity behind one
+/// [`ServiceDef::execute`] binding (CM1, pherolang#425).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationRef {
+    /// The service's declaration identity — `<Application>.<module>.<Service>`,
+    /// the same spelling as [`crate::ddd::TargetRef::qualified_name`].
+    pub service: String,
+    /// The module that declares the service.
+    pub module: String,
+    /// The operation name.
+    pub operation: String,
+}
+
+impl OperationRef {
+    /// Creates a resolved operation reference.
+    pub fn new(
+        service: impl Into<String>,
+        module: impl Into<String>,
+        operation: impl Into<String>,
+    ) -> Self {
+        Self {
+            service: service.into(),
+            module: module.into(),
+            operation: operation.into(),
+        }
+    }
 }
 
 /// A decision task's binding: the invoked `.dmn` decision service plus the
@@ -282,6 +379,14 @@ pub struct DecisionTaskBinding {
     /// declaration order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outputs: Vec<String>,
+    /// The resolved companion of [`DecisionTaskBinding::invokes`] (CM1):
+    /// the decision service, its declaring `.dmn` artifact (named by the
+    /// case file's `.dmn` import **as written** — a host-independent
+    /// identity), and the version the pin resolved to — the shared
+    /// [`crate::ddd::DecisionRef`] shape. Additive; omitted when the
+    /// binding did not join a supplied decision model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invokes_ref: Option<crate::ddd::DecisionRef>,
 }
 
 /// A [`PlanItemKind::Stage`]: a grouping of child plan items, referenced by

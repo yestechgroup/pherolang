@@ -89,7 +89,7 @@ fn compile_ddd_with(
             },
         );
 
-    let (model, diagnostics) = ddd::compile_ddd_file(
+    let (mut model, mut diagnostics) = ddd::compile_ddd_file(
         &design_path,
         &design.text(db),
         parsed.ast.as_ref(),
@@ -101,6 +101,34 @@ fn compile_ddd_with(
         inputs.events(),
         &externals,
         reference_diagnostics,
+    );
+    // The owned cases (CM1, pherolang#425): every `case` member of this
+    // file resolves relative to it.
+    let owners: Vec<CaseOwner<'_>> = parsed
+        .ast
+        .as_ref()
+        .and_then(|ast| ast.application.as_ref())
+        .map(|application| {
+            application
+                .modules
+                .iter()
+                .flat_map(|module| {
+                    module.cases.iter().map(|case| CaseOwner {
+                        declaring_path: design_path.as_str(),
+                        module: module.name.text.as_str(),
+                        case,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    attach_owned_cases(
+        db,
+        &design_path,
+        &owners,
+        inputs,
+        &mut model,
+        &mut diagnostics,
     );
     finish_surface(domains, model, diagnostics, DddCompilation::assemble)
 }
@@ -617,7 +645,7 @@ pub fn compile_ddd_app_str(
         reference_diagnostics.extend(fragment_diags);
     }
 
-    let (model, local_diagnostics) = ddd::compile_ddd_file(
+    let (mut model, mut local_diagnostics) = ddd::compile_ddd_file(
         path,
         &combined,
         Some(&ast),
@@ -629,6 +657,39 @@ pub fn compile_ddd_app_str(
         inputs.events(),
         &externals,
         reference_diagnostics,
+    );
+    // The owned cases (CM1, pherolang#425): a `case` member resolves
+    // relative to the file that declares it — the fragment whose
+    // combined-source range holds the member's span (DD8's import rule).
+    let owners: Vec<CaseOwner<'_>> = ast
+        .application
+        .as_ref()
+        .map(|application| {
+            application
+                .modules
+                .iter()
+                .flat_map(|module| {
+                    module.cases.iter().map(|case| CaseOwner {
+                        declaring_path: ranges
+                            .iter()
+                            .find(|range| {
+                                case.span.start >= range.start && case.span.end <= range.end
+                            })
+                            .map_or(path, |range| range.path.as_str()),
+                        module: module.name.text.as_str(),
+                        case,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    attach_owned_cases(
+        &db,
+        path,
+        &owners,
+        inputs,
+        &mut model,
+        &mut local_diagnostics,
     );
     diagnostics.extend(local_diagnostics);
     let diagnostics = remap_diagnostics(diagnostics, path, &ranges);
@@ -657,6 +718,7 @@ fn merge_modules(modules: Vec<phero_syntax::ast::DddModule>) -> Vec<phero_syntax
             existing.designs.extend(module.designs);
             existing.searches.extend(module.searches);
             existing.extends.extend(module.extends);
+            existing.cases.extend(module.cases);
         } else {
             merged.push(module);
         }
@@ -715,4 +777,125 @@ fn remap_diagnostics(
             (file, diagnostic)
         })
         .collect()
+}
+
+/// One `case "<path>";` member of a design module (CM1, pherolang#425): the
+/// file that declares it (the import-resolution origin), the owning module,
+/// and the member.
+struct CaseOwner<'a> {
+    declaring_path: &'a str,
+    module: &'a str,
+    case: &'a dsl::DddCaseRef,
+}
+
+/// Compiles the design's owned cases (CM1, pherolang#425, ADR 0014) and
+/// attaches them to their modules.
+///
+/// Each member's `.cmmn` source resolves against the `cases` bucket by the
+/// import rule ([`crate::import_matches`], relative to the declaring file).
+/// The case compiles through the ordinary `.cmmn` engine with the **owning
+/// application first in its design bucket**, keyed by the root path — so the
+/// case's own `import "<root>.ddd" as <alias>` binds the alias to the
+/// application being compiled instead of a recompile (the cycle is broken by
+/// construction) — followed by the bundle's other buckets. The case's
+/// domain imports lower from the bundle's domain set relative to the case
+/// file. Case diagnostics are tagged with the case path; a member naming an
+/// unprovided file is `E0417` at the member.
+///
+/// The design compiles first: when it failed (no model), its own
+/// diagnostics already block the artifact and the cases are not compiled
+/// (an owned case is judged against the design it lives in). Any error from
+/// a case discards the artifact, like any other design error.
+fn attach_owned_cases(
+    db: &dyn Db,
+    root_path: &str,
+    owners: &[CaseOwner<'_>],
+    inputs: &CompileInputs,
+    model: &mut Option<phero_ir::ddd::DddModel>,
+    diagnostics: &mut Vec<(String, Diagnostic)>,
+) {
+    if owners.is_empty() {
+        return;
+    }
+    let Some(design) = model.as_ref() else {
+        return;
+    };
+    let mut designs: Vec<(String, phero_ir::ddd::DddModel)> =
+        vec![(root_path.to_string(), design.clone())];
+    designs.extend(inputs.designs().iter().cloned());
+    let files = domain_files(db, inputs.domains());
+    let mut owned: Vec<(String, phero_ir::ddd::OwnedCase)> = Vec::new();
+    let mut failed = false;
+    for owner in owners {
+        let Some((case_path, source)) = inputs.cases().iter().find(|(provided, _)| {
+            crate::import_matches(&owner.case.path, owner.declaring_path, provided)
+        }) else {
+            failed = true;
+            diagnostics.push((
+                root_path.to_string(),
+                Diagnostic::error(
+                    format!(
+                        "{} owned case file \"{}\" was not provided",
+                        phero_diagnostics::ddd::E_OWNED_CASE_NOT_PROVIDED,
+                        owner.case.path
+                    ),
+                    Some(owner.case.span),
+                ),
+            ));
+            continue;
+        };
+        let parsed = phero_syntax::parse_cmmn(source);
+        let parse_diagnostics = crate::session::parse_error_diagnostics(parsed.errors.clone());
+        let case_imports: Vec<phero_syntax::Import> = parsed
+            .ast
+            .as_ref()
+            .map(|ast| ast.imports.clone())
+            .unwrap_or_default();
+        let lowered = lower_domains(db, case_path, &case_imports, &files, inputs.imports());
+        let (case_model, case_diagnostics) = crate::cmmn::compile_cmmn_file(
+            case_path,
+            source,
+            parsed.ast.as_ref(),
+            &parse_diagnostics,
+            &lowered.domain_units,
+            &designs,
+            inputs.actors().unwrap_or_default(),
+            inputs.events(),
+            inputs.decisions(),
+        );
+        for entry in case_diagnostics {
+            failed |= entry.1.is_error();
+            // A domain both the design and the case import reports its
+            // diagnostics once.
+            if !diagnostics.contains(&entry) {
+                diagnostics.push(entry);
+            }
+        }
+        if let Some(case_model) = case_model {
+            for case in case_model.cases {
+                owned.push((
+                    owner.module.to_string(),
+                    phero_ir::ddd::OwnedCase {
+                        source: owner.case.path.clone(),
+                        case,
+                    },
+                ));
+            }
+        }
+    }
+    if failed {
+        *model = None;
+        return;
+    }
+    if let Some(design) = model.as_mut() {
+        for (module, case) in owned {
+            if let Some(target) = design
+                .modules
+                .iter_mut()
+                .find(|candidate| candidate.name == module)
+            {
+                target.cases.push(case);
+            }
+        }
+    }
 }
