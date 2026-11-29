@@ -9,7 +9,7 @@
 //!
 //! [`compile_rune`] selects the files it resolves the way `import sigil`
 //! does: the named files, then every pool file whose namespace the selection
-//! imports, transitively (`sigil.rs`, the module contract). With
+//! imports, transitively (the [`super`] module contract, rules 1–4). With
 //! [`RuneSelection::Exact`], the given files are resolved as they are, which
 //! is the old `sigil model <files>` behaviour.
 //!
@@ -27,8 +27,9 @@ use std::sync::Arc;
 
 use phero_syntax::Span;
 
+use super::diagnostics::sigil_diagnostic;
+use super::selection::{close, exact, parse_candidate, Candidate};
 use crate::diagnostic::Diagnostic;
-use crate::sigil::{parse_candidate, select, Candidate};
 
 /// Which pool files a [`compile_rune`] call resolves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,58 +105,16 @@ pub fn compile_rune(
         .map(|(key, text)| parse_candidate("", key, text))
         .collect();
 
-    let mut selected: Vec<usize> = Vec::new();
-    let mut frontier: Vec<String> = Vec::new();
-    let mut seen_files: HashSet<(String, String)> = HashSet::new();
-    match selection {
-        RuneSelection::Exact => {
-            for index in 0..candidates.len() {
-                select(
-                    index,
-                    &candidates,
-                    &mut frontier,
-                    &mut selected,
-                    &mut seen_files,
-                );
-            }
-        }
+    let selected = match selection {
+        RuneSelection::Exact => exact(&candidates),
         RuneSelection::Closure => {
-            for key in named {
-                if let Some(index) = candidates.iter().position(|c| c.key == *key) {
-                    select(
-                        index,
-                        &candidates,
-                        &mut frontier,
-                        &mut selected,
-                        &mut seen_files,
-                    );
-                }
-            }
-            let mut changed = true;
-            while changed {
-                changed = false;
-                for index in 0..candidates.len() {
-                    if selected.contains(&index) {
-                        continue;
-                    }
-                    let Some(file) = &candidates[index].file else {
-                        continue;
-                    };
-                    if frontier.contains(&file.namespace)
-                        && select(
-                            index,
-                            &candidates,
-                            &mut frontier,
-                            &mut selected,
-                            &mut seen_files,
-                        )
-                    {
-                        changed = true;
-                    }
-                }
-            }
+            let seeds: Vec<usize> = named
+                .iter()
+                .filter_map(|key| candidates.iter().position(|c| c.key == *key))
+                .collect();
+            close(&candidates, &seeds)
         }
-    }
+    };
 
     // Syntax diagnostics: every named file's (it is what was asked for, and
     // it may not have parsed), then every other resolved file's.
@@ -195,11 +154,12 @@ pub fn compile_rune(
     let resolution = phero_rune_resolve::resolve(files);
     for diagnostic in &resolution.diagnostics {
         let span = diagnostic.span.map(|span| Span::from(span.start..span.end));
-        let message = format!("{} {}", diagnostic.code, diagnostic.message);
-        let mapped = match diagnostic.severity {
-            sigil_diag::Severity::Error => Diagnostic::error(message, span),
-            sigil_diag::Severity::Warning => Diagnostic::warning(message, span),
-        }
+        let mapped = sigil_diagnostic(
+            diagnostic.severity,
+            &diagnostic.code,
+            &diagnostic.message,
+            span,
+        )
         .with_help(format!("at {}", diagnostic.path));
         diagnostics.push((diagnostic.file.clone(), mapped));
     }

@@ -10,8 +10,9 @@ driver-checked `"rune"` statement body (sigil mapping rule 8),
 remains only for functions without a `"rune"` target (#61 is closed) — and
 the bare-call surface is open (#63).
 
-The sigil side of this contract lives in the `phero-driver` sigil module docs
-(`crates/phero-driver/src/sigil.rs`, mapping rule 8); the Rust-backend stub
+The sigil side of this contract lives in the `phero-driver` rune module docs
+(`crates/phero-driver/src/rune/mod.rs`, mapping rule 8; the lowering is
+`rune/bodies.rs`); the Rust-backend stub
 policy lives in `docs/BACKENDS.md`.
 
 ## Problem
@@ -115,6 +116,58 @@ synthesized `Model`:
 - The same `DomainTypes` extension later unlocks the call surface (#63):
   `name(...)` resolving against the union package namespace instead of only
   the receiver's class.
+
+## Lowering and the deferral set
+
+The bridge lowers each Rune statement expression **directly** into a
+phero-expr tree (RN12). Nothing is printed and re-parsed to type it. The
+body is type-checked as trees (`phero_expr::body::check_typed_body`), and
+the checked trees are printed once for the wire by the canonical printer
+`phero_expr::print`. The printer is faithful: the Rust backend's re-parse
+reads back exactly the trees that were checked. Every node carries its
+statement's span, so a deferral warning points at the failing `condition`,
+`alias`, or `set`/`add` in the Rune source.
+
+What lowers:
+
+| Rune | phero-expr |
+|---|---|
+| literals, `[a, b]`, `empty` | literals, `[a, b]`, `[]` |
+| `a -> f`, `Enum -> VALUE` | `a.f`, `Enum.VALUE` (rule L3) |
+| `=` `<>` `<` `<=` `>` `>=`, `and` `or`, `+ - * /` | the same operators (`==`, `!=`, `&&`, `\|\|`) |
+| `if c then a else b` | `if c { a } else { b }` |
+| `a default b` | `a ?: b` (R3: `a` must be optional) |
+| `f(x)` | the bare call `f(x)` |
+| `count`, `sum`, `first` | `.size()`, `.sum()`, `.first()` |
+| `filter x [..]`, `extract x [..]`, and the implicit forms over `item` | `.filter(x => ..)`, `.map(x => ..)`, with `item` as the parameter |
+| `exists`, `single exists`, `multiple exists`, `is absent` | by the operand's type: an optional is `!= null` / `== null`; a list is `.size() > 0`, `== 1`, `> 1`, `== 0` |
+
+A presence test on a **required** value defers: the value is always
+present, so the test has no honest phero-expr form. So does one whose
+operand does not type, because then its cardinality is unknown.
+
+**The deferral set** — constructs with no phero-expr form, so their
+statement defers the body (one warning naming the construct):
+
+- navigation: `->>` deep feature calls, the bare `->` projection;
+- cardinality modifiers on comparisons (`any =`, `all <>`), `contains`,
+  `disjoint`, `only exists`, `only-element`, `one-of`, `choice`;
+- a conditional without `else`, `switch`, `then`;
+- `join`, `distinct`, `reverse`, `flatten`, `last`, `sort`, `min`, `max`,
+  `reduce`, and inline functions with more than one parameter;
+- conversions and casts: every `to-*` (including `to-enum`), `as`,
+  `as-key`, `with-meta`;
+- constructor expressions.
+
+Before RN12, `exists`, `is absent`, `default`, list literals, and implicit
+closures over `item` were in this set too. Over
+`tests/conformance/sigil/funcs.rosetta` the deferral count went from 2 to 0
+(its five statement-bearing functions all type); `examples/pricing` stayed
+at 0.
+
+The Rust backend takes a `(0..1)` function input as `Option<T>`, the same
+lift phero-expr types the input with. A presence test on it is therefore a
+real runtime test (`docs/BACKENDS.md`).
 
 ## Semantics pinned against EXPRESSIONS.md
 

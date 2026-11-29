@@ -67,7 +67,7 @@ pub(crate) fn collect_schema_imports(
         let mox::Decl::ImportSchema(decl) = decl else {
             continue;
         };
-        // `import sigil` declarations are lowered by the sigil module.
+        // `import sigil` declarations are lowered by the `rune` module.
         if decl.kind == mox::ImportKind::Sigil {
             continue;
         }

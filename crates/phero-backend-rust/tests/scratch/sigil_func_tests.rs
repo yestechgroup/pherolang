@@ -14,7 +14,10 @@ mod sigil_func_assertions {
         let any_active: fn(Vec<String>) -> bool = crate::any_active;
         let calc_rate: fn(f64, Vec<String>) -> f64 = crate::calc_rate;
         let trade_ids: fn(String) -> Vec<String> = crate::trade_ids;
-        let _ = (any_active, calc_rate, trade_ids);
+        // A `(0..1)` input arrives as `Option<..>`, the phero-expr lift its
+        // body is typed with (RN12).
+        let leg_count: fn(Vec<String>, Option<i32>) -> i32 = crate::leg_count;
+        let _ = (any_active, calc_rate, trade_ids, leg_count);
     }
 
     #[test]
@@ -66,5 +69,49 @@ mod sigil_func_assertions {
         let desk = res.new_desk();
         let rate = res.desk(desk).unwrap().double_rate(&res, underlier);
         assert_eq!(rate, 2.0);
+    }
+
+    // --- RN12: constructs the direct tree lowering newly types ------------
+
+    #[test]
+    fn exists_on_a_list_and_default_on_an_option_compute() {
+        // `legCount`: `legIds exists` lowers to `legIds.size() > 0` (a
+        // list's presence is its size), and `fallback default (legIds
+        // count)` to `fallback ?: legIds.size()` (an optional's default).
+        let legs = vec!["leg-1".to_string(), "leg-2".to_string()];
+        assert_eq!(crate::leg_count(legs.clone(), None), 2);
+        assert_eq!(crate::leg_count(legs, Some(7)), 7);
+    }
+
+    #[test]
+    #[should_panic(expected = "guard 'HasLegs' failed")]
+    fn exists_on_an_empty_list_fails_its_guard() {
+        crate::leg_count(vec![], Some(1));
+    }
+
+    #[test]
+    fn is_absent_on_an_option_and_an_implicit_item_filter_compute() {
+        // `namedIds`: `prefix is absent` lowers to `prefix == null`, and
+        // `legIds filter [item <> ""]` to `legIds.filter(item => item !=
+        // "")` (the implicit closure parameter is Rune's `item`).
+        let ids = vec!["a".to_string(), String::new(), "b".to_string()];
+        assert_eq!(
+            crate::named_ids(ids, None),
+            vec!["a".to_string(), "b".to_string()]
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "guard 'NoPrefix' failed")]
+    fn is_absent_on_a_present_option_fails_its_guard() {
+        crate::named_ids(vec![], Some("p".to_string()));
+    }
+
+    #[test]
+    fn an_enum_member_reference_compares() {
+        // `isFixed`: `rateType = RateType -> FIXED` lowers to the L3 enum
+        // namespace form `rateType == RateType.FIXED`.
+        assert!(crate::is_fixed(crate::RateType::FIXED));
+        assert!(!crate::is_fixed(crate::RateType::FLOATING));
     }
 }

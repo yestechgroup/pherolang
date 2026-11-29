@@ -28,3 +28,38 @@ func tradeIds: <"Collect the trade ids of a leg.">
         legId string (1..1)
     output:
         ids string (0..*) <"The trade ids.">
+
+func legCount: <"Count the legs, unless a fallback count is given.">
+    inputs:
+        legIds string (0..*) <"The leg identifiers.">
+        fallback int (0..1) <"An explicit count.">
+    output:
+        count int (1..1) <"The leg count.">
+
+    condition HasLegs:
+        legIds exists
+
+    set count:
+        fallback default (legIds count)
+
+func namedIds: <"Keep the non-empty leg identifiers.">
+    inputs:
+        legIds string (0..*) <"The leg identifiers.">
+        prefix string (0..1) <"An optional prefix.">
+    output:
+        ids string (0..*) <"The non-empty identifiers.">
+
+    condition NoPrefix:
+        prefix is absent
+
+    set ids:
+        legIds filter [item <> ""]
+
+func isFixed: <"Whether the rate type is fixed.">
+    inputs:
+        rateType RateType (1..1) <"The rate type.">
+    output:
+        fixed boolean (1..1) <"True for a fixed rate.">
+
+    set fixed:
+        rateType = RateType -> FIXED

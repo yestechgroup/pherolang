@@ -46,13 +46,14 @@ pub mod checker;
 pub mod error;
 pub mod lexer;
 pub mod parser;
+pub mod print;
 pub mod stmt;
 pub mod types;
 
 pub use ast::{AlgebraKind, BinOp, Expr, ExprKind, Span, Spanned, UnOp};
 pub use body::{
-    check_body, BodyBinding, BodyDispatch, BodyError, BodyGuard, BodyOutput, BodyStep, GuardPhase,
-    RuneBody,
+    check_body, check_typed_body, BodyBinding, BodyDispatch, BodyError, BodyGuard, BodyOutput,
+    BodyStep, GuardPhase, RuneBody,
 };
 pub use checker::{
     is_int_literal, is_string_operand, ClassInfo, DomainTypes, FunctionSignature, TypeChecker,
@@ -60,5 +61,6 @@ pub use checker::{
 };
 pub use error::{ExprError, ParseResult};
 pub use parser::parse;
+pub use print::print;
 pub use stmt::{check_stmt_body, BodyRaise, RaiseSignature, Stmt, StmtBody, StmtReceiver};
 pub use types::{NamedKind, Ty};

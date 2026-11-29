@@ -44,7 +44,6 @@ pub mod navigation;
 pub(crate) mod pipeline;
 pub mod project;
 pub mod rune;
-pub(crate) mod sigil;
 pub mod surface;
 pub(crate) mod usecases;
 pub mod workspace_imports;

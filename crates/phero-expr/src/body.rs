@@ -36,9 +36,23 @@
 //!   list-valued slot and appends its element type.
 //! - **post guards**: inputs, bindings, and the output slot (reachable by
 //!   its declared name), still `boolean`.
+//!
+//! # Trees or text
+//!
+//! The body shapes are generic over their slot type `E`. The wire form is
+//! `RuneBody<String>` (the default), and [`check_body`] parses each slot
+//! before typing it — the path for a decoded artifact (the Rust backend's
+//! re-check). A host that **builds** the slots as trees uses
+//! `RuneBody<Expr>`: [`check_typed_body`] types the trees directly, with no
+//! parse, and [`RuneBody::to_source`] prints them through the canonical
+//! printer ([`crate::print::print`]) for the wire. The sigil bridge is that host:
+//! it lowers Rune expressions into phero-expr trees, never into text.
+
+use std::borrow::Cow;
 
 use phero_ir::{Multiplicity, OperationParam, TypeRef};
 
+use crate::ast::{Expr, Span};
 use crate::checker::{feature_in_class, feature_result_ty, result_ty, DomainTypes, TypeChecker};
 use crate::types::{NamedKind, Ty};
 use serde::{Deserialize, Serialize};
@@ -47,27 +61,107 @@ use serde::{Deserialize, Serialize};
 /// `set`/`add` steps, each in deterministic source order. Serialized as the
 /// `"rune"` body target's canonical JSON (key order follows declaration
 /// order; empty sections are omitted).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RuneBody {
+///
+/// `E` is the slot type: source text on the wire (the default), or
+/// [`Expr`] trees for a host that builds the slots directly.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuneBody<E = String> {
     /// `condition` / `post-condition` guards, conditions first (the
     /// dispatch head's synthetic pre guard leads), post-conditions last.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub guards: Vec<BodyGuard>,
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub guards: Vec<BodyGuard<E>>,
     /// `alias` bindings in declaration order.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub bindings: Vec<BodyBinding>,
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub bindings: Vec<BodyBinding<E>>,
     /// `set`/`add` statements in declaration order.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub steps: Vec<BodyStep>,
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<BodyStep<E>>,
+}
+
+impl<E> Default for RuneBody<E> {
+    fn default() -> Self {
+        RuneBody {
+            guards: Vec::new(),
+            bindings: Vec::new(),
+            steps: Vec::new(),
+        }
+    }
+}
+
+impl<E> RuneBody<E> {
+    /// Maps every slot through `f`, keeping the body's shape and order; the
+    /// first error stops the map.
+    ///
+    /// # Errors
+    ///
+    /// The first error `f` returns.
+    pub fn try_map<F, T, Err>(&self, mut f: F) -> Result<RuneBody<T>, Err>
+    where
+        F: FnMut(&E) -> Result<T, Err>,
+    {
+        Ok(RuneBody {
+            guards: self
+                .guards
+                .iter()
+                .map(|guard| {
+                    Ok(BodyGuard {
+                        expr: f(&guard.expr)?,
+                        name: guard.name.clone(),
+                        phase: guard.phase,
+                    })
+                })
+                .collect::<Result<_, Err>>()?,
+            bindings: self
+                .bindings
+                .iter()
+                .map(|binding| {
+                    Ok(BodyBinding {
+                        expr: f(&binding.expr)?,
+                        name: binding.name.clone(),
+                    })
+                })
+                .collect::<Result<_, Err>>()?,
+            steps: self
+                .steps
+                .iter()
+                .map(|step| {
+                    Ok(match step {
+                        BodyStep::Set { root, path, expr } => BodyStep::Set {
+                            root: root.clone(),
+                            path: path.clone(),
+                            expr: f(expr)?,
+                        },
+                        BodyStep::Add { root, path, expr } => BodyStep::Add {
+                            root: root.clone(),
+                            path: path.clone(),
+                            expr: f(expr)?,
+                        },
+                    })
+                })
+                .collect::<Result<_, Err>>()?,
+        })
+    }
+}
+
+impl RuneBody<Expr> {
+    /// The wire form: every slot tree printed through the canonical
+    /// printer ([`crate::print::print`]), which reads back to the same tree.
+    ///
+    /// # Errors
+    ///
+    /// The printer's reason for the first slot with no faithful spelling.
+    pub fn to_source(&self) -> Result<RuneBody, String> {
+        self.try_map(crate::print::print)
+    }
 }
 
 /// A named assertion: `phase` says whether it runs before (`Pre`) or after
 /// (`Post`) the steps. `name` is the written `condition Name:` (absent for
 /// unnamed guards). The expression must type `boolean` in the phase's scope.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BodyGuard {
-    /// The guard expression, phero-expr source text.
-    pub expr: String,
+pub struct BodyGuard<E = String> {
+    /// The guard expression, phero-expr source text on the wire.
+    pub expr: E,
     /// The written guard name, when the condition carries one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -88,9 +182,9 @@ pub enum GuardPhase {
 /// An `alias name: expr` binding. The expression may be any value type; the
 /// name joins the scope for everything declared after it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BodyBinding {
-    /// The bound expression, phero-expr source text.
-    pub expr: String,
+pub struct BodyBinding<E = String> {
+    /// The bound expression, phero-expr source text on the wire.
+    pub expr: E,
     /// The bound name.
     pub name: String,
 }
@@ -101,7 +195,7 @@ pub struct BodyBinding {
 /// list-valued slot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
-pub enum BodyStep {
+pub enum BodyStep<E = String> {
     /// `set root (-> feature)*: expr` — scalar overwrite of the slot.
     Set {
         /// The assign root: the output slot's name or a binding name.
@@ -109,8 +203,8 @@ pub enum BodyStep {
         /// The `-> feature` chain, in written order; omitted when empty.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         path: Vec<String>,
-        /// The assigned expression, phero-expr source text.
-        expr: String,
+        /// The assigned expression, phero-expr source text on the wire.
+        expr: E,
     },
     /// `add root (-> feature)*: expr` — append to a list-valued slot.
     Add {
@@ -119,8 +213,9 @@ pub enum BodyStep {
         /// The `-> feature` chain, in written order; omitted when empty.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         path: Vec<String>,
-        /// The appended element expression, phero-expr source text.
-        expr: String,
+        /// The appended element expression, phero-expr source text on the
+        /// wire.
+        expr: E,
     },
 }
 
@@ -133,6 +228,15 @@ pub struct BodyError {
     pub slot: String,
     /// The parse or type error message(s) for the slot.
     pub message: String,
+}
+
+/// One failed slot inside the shared walk: the [`BodyError`] plus the span
+/// its slot carries (`None` for a text slot, whose spans are relative to
+/// the slot text and meaningless to the caller).
+struct Failure {
+    slot: String,
+    message: String,
+    span: Option<Span>,
 }
 
 /// The declared output slot of the function being checked: the lowered
@@ -166,6 +270,13 @@ pub struct BodyDispatch<'a> {
 /// inputs (lifted per the parameter rules), `output` the declared output
 /// slot, `dispatch` the head when the function carries one. Every error is
 /// reported per slot — the driver defers the whole body on the first one.
+///
+/// Each slot is source text, parsed before it is typed; a parse error is
+/// that slot's error.
+///
+/// # Errors
+///
+/// Every failing slot, in the pinned order: guards, bindings, steps.
 pub fn check_body(
     context: &DomainTypes,
     params: &[OperationParam],
@@ -173,6 +284,113 @@ pub fn check_body(
     dispatch: Option<BodyDispatch<'_>>,
     body: &RuneBody,
 ) -> Result<(), Vec<BodyError>> {
+    check_slots(
+        context,
+        params,
+        output,
+        dispatch,
+        body,
+        |text: &String| {
+            let parsed = crate::parse(text);
+            if let Some(error) = parsed.errors.first() {
+                return Err(error.message.clone());
+            }
+            parsed
+                .ast
+                .map(Cow::Owned)
+                .ok_or_else(|| "the slot holds no expression".to_string())
+        },
+        |_| None,
+    )
+    .map_err(|failures| {
+        failures
+            .into_iter()
+            .map(|failure| BodyError {
+                slot: failure.slot,
+                message: failure.message,
+            })
+            .collect()
+    })
+}
+
+/// Types a body whose slots are already [`Expr`] trees, with no parse:
+/// the same rules, scopes, and error order as [`check_body`]. Every error
+/// is paired with its slot tree's root span — in whatever source the host
+/// spanned the tree with (the sigil bridge spans each tree with its Rune
+/// statement).
+///
+/// # Errors
+///
+/// Every failing slot, in the pinned order: guards, bindings, steps.
+pub fn check_typed_body(
+    context: &DomainTypes,
+    params: &[OperationParam],
+    output: Option<BodyOutput<'_>>,
+    dispatch: Option<BodyDispatch<'_>>,
+    body: &RuneBody<Expr>,
+) -> Result<(), Vec<(BodyError, Span)>> {
+    check_slots(
+        context,
+        params,
+        output,
+        dispatch,
+        body,
+        |expr: &Expr| Ok(Cow::Borrowed(expr)),
+        |expr: &Expr| Some(expr.span),
+    )
+    .map_err(|failures| {
+        failures
+            .into_iter()
+            .map(|failure| {
+                (
+                    BodyError {
+                        slot: failure.slot,
+                        message: failure.message,
+                    },
+                    failure.span.unwrap_or_default(),
+                )
+            })
+            .collect()
+    })
+}
+
+/// The type a function input (or output slot) has in a body scope: the
+/// declared type lifted by its multiplicity — `List` for to-many, `Option`
+/// when the lower bound is 0, the plain type otherwise. Hosts that type
+/// sub-expressions while they build a body (the sigil bridge's
+/// cardinality-directed lowering) bind names with exactly this.
+#[must_use]
+pub fn slot_ty(type_: &TypeRef, multiplicity: Option<&Multiplicity>) -> Ty {
+    result_ty(type_, multiplicity)
+}
+
+/// The shared body walk of [`check_body`] and [`check_typed_body`]:
+/// `resolve` turns one slot into a tree (or a parse error message), and
+/// `span_of` names the span a slot's errors carry.
+fn check_slots<'b, E: 'b>(
+    context: &DomainTypes,
+    params: &[OperationParam],
+    output: Option<BodyOutput<'_>>,
+    dispatch: Option<BodyDispatch<'_>>,
+    body: &'b RuneBody<E>,
+    resolve: impl Fn(&'b E) -> Result<Cow<'b, Expr>, String>,
+    span_of: impl Fn(&'b E) -> Option<Span>,
+) -> Result<(), Vec<Failure>> {
+    let type_in =
+        |scope: &[(String, Ty)], slot_expr: &'b E, slot: &str, errors: &mut Vec<Failure>| {
+            let span = span_of(slot_expr);
+            match resolve(slot_expr) {
+                Ok(tree) => type_tree(context, scope, &tree, span, slot, errors),
+                Err(message) => {
+                    errors.push(Failure {
+                        slot: slot.to_string(),
+                        message,
+                        span,
+                    });
+                    None
+                }
+            }
+        };
     // The named roots every scope starts from: the inputs, lifted per the
     // parameter rules (`List` for to-many, `Option` when the lower bound
     // is 0).
@@ -212,7 +430,7 @@ pub fn check_body(
                     .filter_map(|(name, ty)| ty.clone().map(|ty| (name.clone(), ty))),
             )
             .collect::<Vec<_>>();
-        let ty = type_in(context, &scope, &binding.expr, &slot, &mut binding_errors);
+        let ty = type_in(&scope, &binding.expr, &slot, &mut binding_errors);
         bindings.push((binding.name.clone(), ty));
     }
 
@@ -246,10 +464,11 @@ pub fn check_body(
                 }
             }
         }
-        match type_in(context, &scope, &guard.expr, &slot, &mut guard_errors) {
-            Some(ty) if ty != Ty::boolean() => guard_errors.push(BodyError {
+        match type_in(&scope, &guard.expr, &slot, &mut guard_errors) {
+            Some(ty) if ty != Ty::boolean() => guard_errors.push(Failure {
                 slot,
                 message: format!("guard must be boolean, found {ty}"),
+                span: span_of(&guard.expr),
             }),
             Some(_) => {}
             None => {}
@@ -279,27 +498,30 @@ pub fn check_body(
         } else {
             format!("{kind} '{root}->{}'", path.join("->"))
         };
+        let span = span_of(expr);
         let slot_ty = match output_ty.as_ref().filter(|(name, _)| name == root) {
             Some((_, ty)) => Some(ty.clone()),
             None => match bindings.iter().rev().find(|(name, _)| name == root) {
                 Some((_, Some(ty))) => Some(ty.clone()),
                 Some((name, None)) => {
-                    step_errors.push(BodyError {
+                    step_errors.push(Failure {
                         slot: slot.clone(),
                         message: format!(
                             "binding '{name}' failed to check, so the target slot's \
                                           type is unknown"
                         ),
+                        span,
                     });
                     None
                 }
                 None => {
-                    step_errors.push(BodyError {
+                    step_errors.push(Failure {
                         slot: slot.clone(),
                         message: format!(
                             "unknown step root '{root}': a step assigns the output slot or a \
                              binding"
                         ),
+                        span,
                     });
                     None
                 }
@@ -308,36 +530,39 @@ pub fn check_body(
         let Some(base_ty) = slot_ty else {
             continue;
         };
-        let slot_ty = navigate(context, base_ty, path, &slot, &mut step_errors);
+        let slot_ty = navigate(context, base_ty, path, &slot, span, &mut step_errors);
         let Some(slot_ty) = slot_ty else {
             continue;
         };
-        let Some(expr_ty) = type_in(context, &step_scope, expr, &slot, &mut step_errors) else {
+        let Some(expr_ty) = type_in(&step_scope, expr, &slot, &mut step_errors) else {
             continue;
         };
         match step {
             BodyStep::Set { .. } => {
                 if expr_ty != slot_ty {
-                    step_errors.push(BodyError {
+                    step_errors.push(Failure {
                         slot,
                         message: format!("set types {expr_ty} but the target slot is {slot_ty}"),
+                        span,
                     });
                 }
             }
             BodyStep::Add { .. } => {
                 let Some(element) = slot_ty.element() else {
-                    step_errors.push(BodyError {
+                    step_errors.push(Failure {
                         slot,
                         message: format!("add requires a list-valued target slot, found {slot_ty}"),
+                        span,
                     });
                     continue;
                 };
                 if expr_ty != *element {
-                    step_errors.push(BodyError {
+                    step_errors.push(Failure {
                         slot,
                         message: format!(
                             "add appends {expr_ty} but the target slot carries {element}"
                         ),
+                        span,
                     });
                 }
             }
@@ -355,30 +580,22 @@ pub fn check_body(
     }
 }
 
-/// Parses and types one expression slot under `scope`, recording every
-/// failure as a [`BodyError`] on `slot`. Returns the expression's type when
-/// it checked cleanly.
-fn type_in(
+/// Types one slot tree under `scope`, recording every failure as a
+/// [`BodyError`] on `slot` (spanned with `span`). Returns the tree's type
+/// when it checked cleanly.
+fn type_tree(
     context: &DomainTypes,
     scope: &[(String, Ty)],
-    text: &str,
+    ast: &Expr,
+    span: Option<Span>,
     slot: &str,
-    errors: &mut Vec<BodyError>,
+    errors: &mut Vec<Failure>,
 ) -> Option<Ty> {
-    let parsed = crate::parse(text);
-    if let Some(error) = parsed.errors.first() {
-        errors.push(BodyError {
-            slot: slot.to_string(),
-            message: error.message.clone(),
-        });
-        return None;
-    }
-    let ast = parsed.ast?;
     let mut checker = TypeChecker::new(context.clone());
     for (name, ty) in scope {
         checker = checker.with_binding(name.clone(), ty.clone());
     }
-    match checker.type_of(&ast) {
+    match checker.type_of(ast) {
         Ok(ty) => Some(ty),
         Err(mut expr_errors) => {
             let message = if expr_errors.len() == 1 {
@@ -390,9 +607,10 @@ fn type_in(
                     .collect::<Vec<_>>()
                     .join("; ")
             };
-            errors.push(BodyError {
+            errors.push(Failure {
                 slot: slot.to_string(),
                 message,
+                span,
             });
             None
         }
@@ -408,7 +626,8 @@ fn navigate(
     base: Ty,
     path: &[String],
     slot: &str,
-    errors: &mut Vec<BodyError>,
+    span: Option<Span>,
+    errors: &mut Vec<Failure>,
 ) -> Option<Ty> {
     let mut ty = base;
     for segment in path {
@@ -418,20 +637,22 @@ fn navigate(
             name: class,
         } = &ty
         else {
-            errors.push(BodyError {
+            errors.push(Failure {
                 slot: slot.to_string(),
                 message: format!(
                     "cannot navigate '{segment}': the path so far types {ty}, not a class"
                 ),
+                span,
             });
             return None;
         };
         match feature_in_class(context, package, class, segment) {
             Some(feature) => ty = feature_result_ty(&feature),
             None => {
-                errors.push(BodyError {
+                errors.push(Failure {
                     slot: slot.to_string(),
                     message: format!("unknown feature '{segment}' on class '{class}'"),
+                    span,
                 });
                 return None;
             }

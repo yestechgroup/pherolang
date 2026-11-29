@@ -479,3 +479,55 @@ fn check_body_rejects_unknown_roots_and_unknown_path_features() {
     assert_eq!(errors[0].slot, "set 'mystery'");
     assert_eq!(errors[1].slot, "set 'rate->nope'");
 }
+
+/// The tree path types exactly like the text path: the same slots check,
+/// the same slots fail with the same messages, and each typed error carries
+/// its slot tree's span.
+#[test]
+fn typed_bodies_check_like_their_text() {
+    use phero_expr::body::check_typed_body;
+    let context = fixture_context();
+    let params = vec![double_param("notional"), string_param("legId", None)];
+    let text = RuneBody {
+        guards: vec![BodyGuard {
+            expr: "notional > 0.0".to_string(),
+            name: Some("PositiveNotional".to_string()),
+            phase: GuardPhase::Pre,
+        }],
+        bindings: vec![BodyBinding {
+            expr: "notional * 2.0".to_string(),
+            name: "twice".to_string(),
+        }],
+        steps: vec![
+            BodyStep::Set {
+                root: "rate".to_string(),
+                path: Vec::new(),
+                expr: "twice".to_string(),
+            },
+            BodyStep::Set {
+                root: "rate".to_string(),
+                path: Vec::new(),
+                expr: "legId".to_string(),
+            },
+        ],
+    };
+    let mut offset = 0;
+    let trees: RuneBody<phero_expr::Expr> = text
+        .try_map(|source| {
+            let mut tree = phero_expr::parse(source).ast.ok_or(())?;
+            offset += 10;
+            tree.span = phero_expr::Span::from(offset..offset + 1);
+            Ok::<_, ()>(tree)
+        })
+        .expect("every slot parses");
+    let text_errors = check_body(&context, &params, Some(rate_output()), None, &text)
+        .expect_err("the second set mistypes");
+    let typed_errors = check_typed_body(&context, &params, Some(rate_output()), None, &trees)
+        .expect_err("the second set mistypes");
+    assert_eq!(text_errors.len(), 1);
+    assert_eq!(typed_errors.len(), 1);
+    assert_eq!(typed_errors[0].0, text_errors[0]);
+    assert_eq!(typed_errors[0].1, phero_expr::Span::from(40..41));
+    // The printed trees are the text slots, byte for byte.
+    assert_eq!(trees.to_source().expect("spellable"), text);
+}
