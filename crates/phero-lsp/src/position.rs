@@ -1,12 +1,69 @@
 //! Byte-offset ↔ LSP `Position` mapping over one source text.
 //!
 //! LSP positions are `(line, character)` pairs where `character` counts
-//! UTF-16 code units. pherolang spans are byte offsets. [`PositionMap`]
-//! converts between the two, clamping out-of-range inputs instead of
-//! panicking (editor traffic is routinely out of sync with the file).
+//! code units of the negotiated [`PositionEncoding`]: UTF-16 by default
+//! (the protocol's mandatory encoding), UTF-8 when the client offers it
+//! (RN15). pherolang spans are byte offsets. [`PositionMap`] converts
+//! between the two, clamping out-of-range inputs instead of panicking
+//! (editor traffic is routinely out of sync with the file).
+//!
+//! This is the server's one position layer: every surface's positions go
+//! through it, in the encoding `initialize` negotiated.
 
 use phero_driver::Span;
-use tower_lsp_server::ls_types::{Position, Range};
+use tower_lsp_server::ls_types::{ClientCapabilities, Position, PositionEncodingKind, Range};
+
+/// The unit LSP `character` offsets count in, fixed by `initialize`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PositionEncoding {
+    /// UTF-8 code units, which are bytes: the server's own unit, chosen
+    /// whenever the client lists `utf-8` in `general.positionEncodings`.
+    Utf8,
+    /// UTF-16 code units: the protocol default, used when the client does
+    /// not offer UTF-8 (or says nothing).
+    #[default]
+    Utf16,
+}
+
+impl PositionEncoding {
+    /// The encoding for a client: UTF-8 when it is offered, else UTF-16.
+    pub fn negotiate(capabilities: &ClientCapabilities) -> Self {
+        let offered = capabilities
+            .general
+            .as_ref()
+            .and_then(|general| general.position_encodings.as_ref())
+            .is_some_and(|encodings| encodings.contains(&PositionEncodingKind::UTF8));
+        if offered {
+            PositionEncoding::Utf8
+        } else {
+            PositionEncoding::Utf16
+        }
+    }
+
+    /// The `positionEncoding` value the server advertises.
+    pub fn kind(self) -> PositionEncodingKind {
+        match self {
+            PositionEncoding::Utf8 => PositionEncodingKind::UTF8,
+            PositionEncoding::Utf16 => PositionEncodingKind::UTF16,
+        }
+    }
+
+    /// The code-unit length of one character.
+    pub fn units(self, character: char) -> u32 {
+        match self {
+            PositionEncoding::Utf8 => character.len_utf8() as u32,
+            PositionEncoding::Utf16 => character.len_utf16() as u32,
+        }
+    }
+
+    /// The code-unit length of a string slice.
+    pub fn len(self, text: &str) -> u32 {
+        match self {
+            PositionEncoding::Utf8 => text.len() as u32,
+            PositionEncoding::Utf16 => text.chars().map(char::len_utf16).sum::<usize>() as u32,
+        }
+    }
+}
 
 /// One indexed line: byte range of the content (excluding the line
 /// terminator) and its UTF-16 length.
@@ -24,13 +81,7 @@ struct LineInfo {
 pub struct PositionMap {
     text: String,
     lines: Vec<LineInfo>,
-}
-
-/// The UTF-16 length of a string slice.
-fn utf16_len(text: &str) -> u32 {
-    text.chars()
-        .map(|character| character.len_utf16() as u32)
-        .sum::<u32>()
+    encoding: PositionEncoding,
 }
 
 /// The greatest `offset <= max` that is a `char` boundary of `text`.
@@ -43,8 +94,13 @@ fn floor_to_char_boundary(text: &str, mut offset: usize) -> usize {
 }
 
 impl PositionMap {
-    /// Indexes `text`. Cheap: one pass over the text.
+    /// Indexes `text` for UTF-16 positions. Cheap: one pass over the text.
     pub fn new(text: &str) -> Self {
+        Self::with_encoding(text, PositionEncoding::Utf16)
+    }
+
+    /// Indexes `text` for positions counted in `encoding`.
+    pub fn with_encoding(text: &str, encoding: PositionEncoding) -> Self {
         let mut lines = Vec::new();
         let mut start = 0;
         for line in text.split_inclusive('\n') {
@@ -54,9 +110,11 @@ impl PositionMap {
             lines.push(LineInfo { start, content_end });
             start += line.len();
         }
-        // A trailing fragment without a terminator is still a line; empty
-        // input gets a single empty line so line 0 always exists.
-        if start < text.len() || lines.is_empty() {
+        // A trailing fragment without a terminator is still a line, and so
+        // is the empty line after a final terminator (the end of `"a\n"` is
+        // `(1, 0)`, so every offset round-trips). Empty input gets a single
+        // empty line, so line 0 always exists.
+        if start < text.len() || lines.is_empty() || text.ends_with('\n') {
             lines.push(LineInfo {
                 start,
                 content_end: text.len(),
@@ -65,6 +123,7 @@ impl PositionMap {
         PositionMap {
             text: text.to_string(),
             lines,
+            encoding,
         }
     }
 
@@ -79,10 +138,11 @@ impl PositionMap {
             if units >= position.character {
                 return line.start + index;
             }
-            let next = units + character.len_utf16() as u32;
+            let next = units + self.encoding.units(character);
             if next > position.character {
-                // The target lands inside `character` (e.g. mid-surrogate
-                // pair): clamp to the character's start.
+                // The target lands inside `character` (mid-surrogate pair,
+                // or inside a multi-byte UTF-8 sequence): clamp to the
+                // character's start.
                 return line.start + index;
             }
             units = next;
@@ -104,8 +164,13 @@ impl PositionMap {
         let effective = offset.min(line.content_end);
         Position {
             line: line_index as u32,
-            character: utf16_len(&self.text[line.start..effective]),
+            character: self.encoding.len(&self.text[line.start..effective]),
         }
+    }
+
+    /// The encoding this map counts positions in.
+    pub fn encoding(&self) -> PositionEncoding {
+        self.encoding
     }
 
     /// The text this map was built from.
@@ -180,10 +245,13 @@ mod tests {
         assert_eq!(map.offset_for(pos(1, 0)), 3);
         // End of line 0 → the offset of the '\n' itself.
         assert_eq!(map.offset_for(pos(0, 2)), 2);
-        // End of the last line (trailing '\n') → end of text.
+        // End of the last content line → the offset of its '\n'.
         assert_eq!(map.offset_for(pos(1, 2)), 5);
         assert_eq!(map.position_for(3), pos(1, 0));
-        assert_eq!(map.position_for(6), pos(1, 2));
+        // The end of a terminated text is the empty line after it (RN15:
+        // every offset round-trips).
+        assert_eq!(map.position_for(6), pos(2, 0));
+        assert_eq!(map.offset_for(pos(2, 0)), 6);
     }
 
     // --- Multibyte ---------------------------------------------------------

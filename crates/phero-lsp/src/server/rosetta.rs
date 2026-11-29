@@ -143,7 +143,7 @@ pub(super) fn route_sigil_diagnostics(
             continue;
         };
         let source = imports.sigil.get(driver_key, &tag).unwrap_or_default();
-        let rosetta_map = PositionMap::new(source);
+        let rosetta_map = PositionMap::with_encoding(source, map.encoding());
         let published: Vec<Diagnostic> = content
             .iter()
             .map(|diagnostic| to_lsp_diagnostic(diagnostic, &rosetta_map))

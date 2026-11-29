@@ -93,7 +93,7 @@ nobody uses.
 | `sigil-resolve` | `phero-rune-resolve` | RN11 (done) |
 | `sigil-diag` | retired into `phero-parser` (span) and `phero-diagnostics` (record, codes) | RN8 |
 | `sigil-cli` | retired into `phero-cli` (`check`/`build`/`ir` on `.rosetta`) | RN10 (done) |
-| `sigil-lsp` | retired into `phero-lsp` (graph-snapshot serving) | RN15 |
+| `sigil-lsp` | retired into `phero-lsp` (graph-snapshot serving) | RN15 (done) |
 
 *Rationale.* ADR 0005 D3 already decided that one lexer family, one token
 table, one word registry and one formatter stay together in `phero-syntax`.
@@ -273,3 +273,11 @@ model file.
   Per-file memoisation would need pool-keyed cross-file invalidation, which
   the RN15 graph snapshot owns. The decision and numbers live in the
   `phero-rune-resolve` crate docs.
+- **RN15, one language server (2026-11-28).** `phero-lsp` serves
+  `.rosetta` from its graph snapshot: each file compiles with its pool, and
+  the memo key hashes every pool file, so an edit re-resolves only the files
+  whose pool it touched. `sigil-lsp` and its `lsp-server`/`lsp-types 0.97`/
+  `crossbeam-channel` dependencies are deleted. The one position layer
+  negotiates UTF-8 when the client offers it (every surface), else UTF-16.
+  Rename stays document-scoped, and the built-in library has no location
+  (it hovers from the resolver).

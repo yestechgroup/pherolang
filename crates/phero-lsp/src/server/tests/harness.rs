@@ -38,6 +38,18 @@ pub(crate) async fn initialized_service_counted() -> (
     tower_lsp_server::ClientSocket,
     std::sync::Arc<std::sync::atomic::AtomicUsize>,
 ) {
+    initialized_service_with(json!({})).await
+}
+
+/// Builds an initialized pair for a client declaring `capabilities` (the
+/// position-encoding tests offer `utf-8`, RN15), plus its compile counter.
+pub(crate) async fn initialized_service_with(
+    capabilities: serde_json::Value,
+) -> (
+    LspService<PheroBackend>,
+    tower_lsp_server::ClientSocket,
+    std::sync::Arc<std::sync::atomic::AtomicUsize>,
+) {
     let compile_count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let backend_count = compile_count.clone();
     let (mut service, mut socket) =
@@ -48,7 +60,7 @@ pub(crate) async fn initialized_service_counted() -> (
         .unwrap()
         .call(
             jsonrpc::Request::build("initialize")
-                .params(json!({"capabilities": {}}))
+                .params(json!({"capabilities": capabilities}))
                 .id(1)
                 .finish(),
         )

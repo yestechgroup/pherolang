@@ -17,7 +17,7 @@ use crate::position::PositionMap;
 #[allow(deprecated)] // `DocumentSymbol::deprecated` must be set explicitly
 pub(super) fn ifml_document_symbols(snapshot: &IfmlSnapshot) -> Option<DocumentSymbolResponse> {
     let index = &snapshot.compilation.index;
-    let map = PositionMap::new(&index.files[0].text);
+    let map = snapshot.positions(&index.files[0].text);
     let uses_under = |span: (usize, usize)| -> Vec<DocumentSymbol> {
         index
             .module_uses
@@ -152,7 +152,7 @@ pub(super) fn command_outline_symbol(
 /// target module's signature.
 pub(super) fn ifml_hover(snapshot: &IfmlSnapshot, position: Position) -> Option<Hover> {
     let index = &snapshot.compilation.index;
-    let map = PositionMap::new(&index.files[0].text);
+    let map = snapshot.positions(&index.files[0].text);
     let offset = map.offset_for(position);
     let site = index.at(0, offset)?;
     let name_span = match &site {
@@ -273,7 +273,7 @@ pub(super) fn ifml_completions(
 ) -> Option<CompletionResponse> {
     let index = &snapshot.compilation.index;
     let text = &index.files[0].text;
-    let map = PositionMap::new(text);
+    let map = snapshot.positions(text);
     let offset = map.offset_for(position);
 
     // Interaction-reference strings: inside an `action("…")`,
@@ -426,7 +426,7 @@ pub(super) fn ifml_quick_fix_actions(
     }
     let index = &snapshot.compilation.index;
     let text = &index.files[0].text;
-    let map = PositionMap::new(text);
+    let map = snapshot.positions(text);
     // The site the squiggle covers: the `action("…")` string whose token
     // overlaps the diagnostic's byte span (the checker squiggles the
     // string token itself).
@@ -605,7 +605,7 @@ pub(super) fn ifml_target_at(
     position: Position,
 ) -> Option<(IfmlTargetKind, String, DeclSite)> {
     let index = &snapshot.compilation.index;
-    let map = PositionMap::new(&index.files[0].text);
+    let map = snapshot.positions(&index.files[0].text);
     let offset = map.offset_for(position);
     match index.at(0, offset)? {
         phero_ifml::AtSite::ModuleDecl(site) => Some((
@@ -696,7 +696,7 @@ pub(super) fn location_of(snapshot: &IfmlSnapshot, file: usize, span: (usize, us
         .unwrap_or_else(|| Uri::from_str("file:///unknown.ifml").expect("static uri"));
     Location {
         uri,
-        range: map_range(PositionMap::new(text), span),
+        range: map_range(snapshot.positions(text), span),
     }
 }
 
@@ -710,7 +710,7 @@ pub(super) fn ifml_prepare_rename(
     position: Position,
 ) -> Option<Option<Range>> {
     let index = &snapshot.compilation.index;
-    let map = PositionMap::new(&index.files[0].text);
+    let map = snapshot.positions(&index.files[0].text);
     let offset = map.offset_for(position);
     let span = match index.at(0, offset)? {
         phero_ifml::AtSite::ModuleDecl(site) => site.name_span,
@@ -740,7 +740,7 @@ pub(super) fn ifml_rename(
         std::collections::HashMap::new();
     let mut push_edit = |snapshot: &IfmlSnapshot, file: usize, span: (usize, usize)| {
         let text = &snapshot.compilation.index.files[file].text;
-        let map = PositionMap::new(text);
+        let map = focused.positions(text);
         let target_uri = snapshot
             .file_urls
             .get(file)
@@ -821,7 +821,7 @@ pub(super) fn ifml_goto_definition(
     position: Position,
 ) -> Option<GotoDefinitionResponse> {
     let index = &snapshot.compilation.index;
-    let map = PositionMap::new(&index.files[0].text);
+    let map = snapshot.positions(&index.files[0].text);
     let offset = map.offset_for(position);
     let phero_ifml::AtSite::Use(use_site) = index.at(0, offset)? else {
         return None;
@@ -835,7 +835,7 @@ pub(super) fn ifml_goto_definition(
     Some(GotoDefinitionResponse::Scalar(Location {
         uri: target_url,
         range: map_range(
-            PositionMap::new(&index.files[decl.file].text),
+            snapshot.positions(&index.files[decl.file].text),
             decl.name_span,
         ),
     }))

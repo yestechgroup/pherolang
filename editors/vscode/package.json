@@ -1,0 +1,259 @@
+{
+  "name": "pherolang",
+  "displayName": "Phero Lang",
+  "description": "Language server, syntax highlighting and editing support for every Phero Lang surface, including Rune (.rosetta) models, powered by `pherolang lsp`.",
+  "version": "0.1.0",
+  "publisher": "yestechgroup",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yestechgroup/pherolang"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "pherolang",
+    "modeling",
+    "rosetta",
+    "rune",
+    "cdm"
+  ],
+  "activationEvents": [
+    "onLanguage:mox",
+    "onLanguage:ddd",
+    "onLanguage:actor",
+    "onLanguage:dmn",
+    "onLanguage:evt",
+    "onLanguage:uc",
+    "onLanguage:cmmn",
+    "onLanguage:ifml",
+    "onLanguage:deploy",
+    "onLanguage:intent",
+    "onLanguage:rosetta"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "mox",
+        "aliases": [
+          "Domain model",
+          "mox"
+        ],
+        "extensions": [
+          ".mox"
+        ],
+        "configuration": "./language-configurations/mox.json"
+      },
+      {
+        "id": "ddd",
+        "aliases": [
+          "Application design",
+          "ddd"
+        ],
+        "extensions": [
+          ".ddd"
+        ],
+        "configuration": "./language-configurations/ddd.json"
+      },
+      {
+        "id": "actor",
+        "aliases": [
+          "Authorisation",
+          "actor"
+        ],
+        "extensions": [
+          ".actor"
+        ],
+        "configuration": "./language-configurations/actor.json"
+      },
+      {
+        "id": "dmn",
+        "aliases": [
+          "Decision model",
+          "dmn"
+        ],
+        "extensions": [
+          ".dmn"
+        ],
+        "configuration": "./language-configurations/dmn.json"
+      },
+      {
+        "id": "evt",
+        "aliases": [
+          "Event contract",
+          "evt"
+        ],
+        "extensions": [
+          ".evt"
+        ],
+        "configuration": "./language-configurations/evt.json"
+      },
+      {
+        "id": "uc",
+        "aliases": [
+          "Use case pattern",
+          "uc"
+        ],
+        "extensions": [
+          ".uc"
+        ],
+        "configuration": "./language-configurations/uc.json"
+      },
+      {
+        "id": "cmmn",
+        "aliases": [
+          "Case management",
+          "cmmn"
+        ],
+        "extensions": [
+          ".cmmn"
+        ],
+        "configuration": "./language-configurations/cmmn.json"
+      },
+      {
+        "id": "ifml",
+        "aliases": [
+          "Interaction flow",
+          "ifml"
+        ],
+        "extensions": [
+          ".ifml"
+        ],
+        "configuration": "./language-configurations/ifml.json"
+      },
+      {
+        "id": "deploy",
+        "aliases": [
+          "Deployment",
+          "deploy"
+        ],
+        "extensions": [
+          ".deploy"
+        ],
+        "configuration": "./language-configurations/deploy.json"
+      },
+      {
+        "id": "intent",
+        "aliases": [
+          "Intent specification",
+          "intent"
+        ],
+        "extensions": [
+          ".intent"
+        ],
+        "configuration": "./language-configurations/intent.json"
+      },
+      {
+        "id": "rosetta",
+        "aliases": [
+          "Rune model",
+          "rosetta"
+        ],
+        "extensions": [
+          ".rosetta"
+        ],
+        "configuration": "./language-configurations/rosetta.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "mox",
+        "scopeName": "source.mox",
+        "path": "./syntaxes/mox.tmLanguage.json"
+      },
+      {
+        "language": "ddd",
+        "scopeName": "source.ddd",
+        "path": "./syntaxes/ddd.tmLanguage.json"
+      },
+      {
+        "language": "actor",
+        "scopeName": "source.actor",
+        "path": "./syntaxes/actor.tmLanguage.json"
+      },
+      {
+        "language": "dmn",
+        "scopeName": "source.dmn",
+        "path": "./syntaxes/dmn.tmLanguage.json"
+      },
+      {
+        "language": "evt",
+        "scopeName": "source.evt",
+        "path": "./syntaxes/evt.tmLanguage.json"
+      },
+      {
+        "language": "uc",
+        "scopeName": "source.uc",
+        "path": "./syntaxes/uc.tmLanguage.json"
+      },
+      {
+        "language": "cmmn",
+        "scopeName": "source.cmmn",
+        "path": "./syntaxes/cmmn.tmLanguage.json"
+      },
+      {
+        "language": "ifml",
+        "scopeName": "source.ifml",
+        "path": "./syntaxes/ifml.tmLanguage.json"
+      },
+      {
+        "language": "deploy",
+        "scopeName": "source.deploy",
+        "path": "./syntaxes/deploy.tmLanguage.json"
+      },
+      {
+        "language": "intent",
+        "scopeName": "source.intent",
+        "path": "./syntaxes/intent.tmLanguage.json"
+      },
+      {
+        "language": "rosetta",
+        "scopeName": "source.rosetta",
+        "path": "./syntaxes/rosetta.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Phero Lang",
+      "properties": {
+        "pherolang.server.path": {
+          "type": "string",
+          "default": "pherolang",
+          "description": "Path (or command name on PATH) of the pherolang binary."
+        },
+        "pherolang.server.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "lsp"
+          ],
+          "description": "Arguments that start the language server."
+        },
+        "pherolang.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Trace the communication between VS Code and the language server."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "scripts": {
+    "sync-grammar": "node sync-grammar.mjs",
+    "vscode:prepublish": "node sync-grammar.mjs",
+    "package": "vsce package"
+  }
+}

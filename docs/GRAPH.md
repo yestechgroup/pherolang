@@ -830,8 +830,31 @@ Dispatch is by URI extension through the shared surface identity (`surface_for`,
 `crates/phero-lsp/src/server/mod.rs`): `.mox` drives the salsa session and its
 own `NavigationIndex`, `.ifml` the phero-ifml one-shot compile (resolver +
 typed checker) *and* its own outline/hover, and **every other surface**
-(`.ddd`, `.actor`, `.evt`, `.deploy`, `.uc`, `.cmmn`, `.dmn`) navigates
-through the graph snapshot [below](#one-snapshot-one-index).
+(`.ddd`, `.actor`, `.evt`, `.deploy`, `.uc`, `.cmmn`, `.dmn`, `.intent`,
+`.rosetta`) navigates through the graph snapshot
+[below](#one-snapshot-one-index).
+
+**`.rosetta` (RN15).** A Rune file compiles in the snapshot with its pool
+(the file plus `workspace_imports::rosetta_candidates`, an open buffer
+winning over disk) and the namespace closure it imports; the memo key hashes
+every pool file. Its diagnostics are that compile's own while the document is
+open, merged with the `import sigil` diagnostics importing `.mox` files route
+to it (an unopened file publishes the routed set alone). A `.mox` and the
+Rune files its `import sigil` read are one application, so the lowered class
+hovers its Rune source (`lowersFrom`). What the graph does not carry is the
+resolver's: completion (annotation names and attributes inside `[`, attribute
+types, `displayName`, top-level keywords) and the hover of a built-in
+library reference, which has no node and no location. A Rune rename name has
+the Rune shape and is no Rune or Rust keyword; attribute and enum-value
+renames are refused (their uses are not indexed). Pool files outside the
+document's directory still resolve, but have no locations.
+
+**Positions.** The server negotiates the encoding once, in `initialize`:
+UTF-8 when the client lists it in `general.positionEncodings`, else the
+protocol's UTF-16, for every surface (`crate::position::PositionMap`, the one
+position layer; the semantic-token columns count the same unit). Text sync is
+incremental: ranged edits apply in order, each against the text the previous
+one left.
 
 The server classifies open documents and directory siblings through the same
 shared surface identity the CLI uses (`phero_parser::Surface`, re-exported as
@@ -854,6 +877,7 @@ indexes call the same helpers — a naming rule is written once.
 | `.dmn` | `navigation::dmn_index` (takes the document path: the model prefix is the declared `decision_model <name>`, else the file stem) | `decisionModel` (`<Model>`), `inputData`/`knowledgeSource`/`bkm`/`decision`/`decisionService` (`<Model>.<Name>`) |
 | `.mox` | `navigation::mox_index` — the graph-node projection of the same parsed model `NavigationIndex` spans | `class` (interfaces and registers included), `enum`, `datatype`, `feature`, `operation`, plus the inline `actors` block's `actor`/`capability` (`<Block>.<Name>`) |
 | `.ifml` | `navigation::ifml_surface` — the projection of a compilation's `IfmlIndex` | `module`, `view`, `container`, `component`, `action`, `command` (declaration paths; entry file only) |
+| `.rosetta` | `navigation::rune_index` — over the parser's recovered AST, name spans recovered from the token table | `runeNamespace`, `runeType`, `runeEnum`, `runeEnumValue`, `runeAttribute`, `runeFunction`, `runeRule`, `runeAnnotation` (`<namespace>.<Name>`, members `<namespace>.<Element>.<member>`) |
 
 `.mox` and `.ifml` keep their richer own span tables: `NavigationIndex`
 (typed reference targets, `DefId`s, `opposite` ends) and `IfmlIndex`
@@ -888,6 +912,7 @@ layer's.
 | `.dmn` | input types → `class`, `enum`, `datatype`; BKM parameter/output types and decision output types (the `ReturnType` contexts) → `class`, `enum`, `datatype`; `logic invoke <model>` → `bkm`; `emits` → `event`; information/knowledge/authority requirement names (both ends) → `decision`, `bkm`, `knowledgeSource`; decision-service `inputs` → `inputData`, `outputs` → `decision`, `encapsulates` → `decision`, `bkm`; a view's `show` names → `decision`, `bkm`, `knowledgeSource`, `inputData`, `decisionService` |
 | `.mox` | none in the projection — `.mox` mentions carry typed `Reference` targets inside `NavigationIndex` |
 | `.ifml` | `use "…"` → `module`; `navigate("…")` → `view`, `container`, `component`; `refresh("…")` → `container`, `component`; `action("…")` → `action`; a view's `requires:` → `capability` and `roles:` → `actor` (the checker's own split); a component's `data:` → `class` |
+| `.rosetta` | attribute, alias, function and rule type calls → `runeType`, `runeEnum`; a type's `extends` → `runeType`, an enum's → `runeEnum`; `[<annotation> …]` → `runeAnnotation` (each span is the written name's last segment) |
 
 Every reference context above has its own `ReferenceContext` spelling
 (hover text and LSP dispatch), and a reference site is only a *hint*: the
@@ -1018,6 +1043,10 @@ and fails when a row and its test drift apart.
 | `.dmn` | requirement edges (information / knowledge / authority), `invoke` | decision / BKM / knowledge source | `dmn_requirement_information_definition_lands_on_the_decision`, `dmn_requirement_knowledge_definition_lands_on_the_bkm`, `dmn_requirement_authority_definition_lands_on_the_knowledge_source`, `dmn_logic_invoke_definition_lands_on_the_bkm` |
 | `.dmn` | `emits`, io types | `.evt` event / domain type | `dmn_emits_definition_lands_on_the_evt_event`, `dmn_input_type_definition_lands_on_the_mox_class` |
 | `.mox` | inline `actors` grant/`extends`/`never_both` names | same-file capability / actor (the `.mox` navigation index) | `mox_inline_actor_grant_definition_lands_on_the_capability` |
+| `.rosetta` | attribute type | `runeType` / `runeEnum` (bare names bind uniquely within the application) | `rune_attribute_type_definition_lands_on_the_type`, `rune_attribute_type_definition_lands_on_the_enum` |
+| `.rosetta` | `extends <Super>` | super type | `rune_extends_definition_lands_on_the_super_type` |
+| `.rosetta` | `[<annotation> …]` | `runeAnnotation` | `rune_annotation_definition_lands_on_the_annotation` |
+| `.rosetta` | a built-in type (`int`, `string`, …) | the built-in library has no file — no location (hover still describes it) | `rune_builtin_reference_has_no_definition_site` |
 
 ### Rename ownership
 

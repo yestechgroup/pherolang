@@ -23,6 +23,7 @@
 //! (RN10).
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use phero_syntax::Span;
 
@@ -40,13 +41,33 @@ pub enum RuneSelection {
 }
 
 /// The result of one [`compile_rune`] call.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct RuneCompilation {
     /// The `sigil-model/1` model JSON, or `None` when a resolved file has a
     /// syntax error (a broken file is never lowered, the shim's rule).
     pub model: Option<serde_json::Value>,
+    /// The resolution the model was written from, `Some` exactly when
+    /// `model` is. Editor features (completion, the built-in hover) read the
+    /// resolver's queries from it instead of compiling a second time.
+    pub resolution: Option<Arc<phero_rune_resolve::Resolution>>,
     /// Every diagnostic, keyed by the pool key of the file it belongs to.
     pub diagnostics: Vec<(String, Diagnostic)>,
+}
+
+// `Resolution` has no `Debug`; the rest prints, and the resolution shows as
+// present or absent.
+impl std::fmt::Debug for RuneCompilation {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RuneCompilation")
+            .field("model", &self.model)
+            .field(
+                "resolution",
+                &self.resolution.as_ref().map(|_| "Resolution"),
+            )
+            .field("diagnostics", &self.diagnostics)
+            .finish()
+    }
 }
 
 impl RuneCompilation {
@@ -162,6 +183,7 @@ pub fn compile_rune(
     if broken {
         return RuneCompilation {
             model: None,
+            resolution: None,
             diagnostics,
         };
     }
@@ -193,6 +215,7 @@ pub fn compile_rune(
     let model = phero_rune_resolve::canonical_json(&resolution, &sources);
     RuneCompilation {
         model: Some(model),
+        resolution: Some(Arc::new(resolution)),
         diagnostics,
     }
 }

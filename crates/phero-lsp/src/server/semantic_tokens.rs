@@ -36,6 +36,8 @@
 
 use std::collections::HashSet;
 
+use crate::position::PositionEncoding;
+
 use phero_highlight::{
     HighlightClass, HighlightModifier, HighlightModifiers, HighlightSpan, Surface,
 };
@@ -92,33 +94,31 @@ fn modifier_bits(modifiers: HighlightModifiers) -> u32 {
         })
 }
 
-/// One line's content range in UTF-16 code units (terminators excluded).
+/// One line's content range in the negotiated code units (terminators
+/// excluded).
 #[derive(Debug, Clone, Copy)]
 struct Line {
     start: usize,
     content_end: usize,
 }
 
-/// The UTF-16 length of a string slice.
-fn utf16_len(text: &str) -> usize {
-    text.chars().map(char::len_utf16).sum()
-}
-
 /// The line model (same shape as [`crate::position::PositionMap`]'s): one
-/// entry per line, its content excluding the `\r`/`\n` terminator.
-fn lines(text: &str) -> Vec<Line> {
+/// entry per line, its content excluding the `\r`/`\n` terminator, counted
+/// in `encoding`'s units.
+fn lines(text: &str, encoding: PositionEncoding) -> Vec<Line> {
+    let units = |slice: &str| encoding.len(slice) as usize;
     let mut lines = Vec::new();
     let mut start = 0;
     for line in text.split_inclusive('\n') {
         let trimmed = line.strip_suffix('\n').unwrap_or(line);
         let trimmed = trimmed.strip_suffix('\r').unwrap_or(trimmed);
-        let content_end = start + utf16_len(trimmed);
+        let content_end = start + units(trimmed);
         lines.push(Line { start, content_end });
-        start += utf16_len(line);
+        start += units(line);
     }
     // A trailing fragment without a terminator is still a line; empty input
     // gets a single empty line so line 0 always exists.
-    let total = utf16_len(text);
+    let total = units(text);
     if start < total || lines.is_empty() {
         lines.push(Line {
             start,
@@ -146,12 +146,33 @@ struct Run {
     modifiers: u32,
 }
 
-/// Encodes `spans` (byte offsets) as LSP semantic tokens over `text`.
-pub(super) fn encode(text: &str, spans: &[HighlightSpan]) -> SemanticTokens {
-    let lines = lines(text);
+/// Encodes `spans` (byte offsets) as LSP semantic tokens over `text`, with
+/// columns in the negotiated `encoding` (RN15): UTF-8 columns are the byte
+/// offsets themselves, UTF-16 ones go through the highlighter's one
+/// conversion boundary.
+pub(super) fn encode(
+    text: &str,
+    spans: &[HighlightSpan],
+    encoding: PositionEncoding,
+) -> SemanticTokens {
+    let lines = lines(text, encoding);
     let types = legend_token_types();
     let mut runs: Vec<Run> = Vec::with_capacity(spans.len());
-    for span in phero_highlight::to_utf16(text, spans) {
+    // UTF-8 columns are the byte offsets as they are; the struct is the
+    // same shape either way.
+    let spans: Vec<phero_highlight::Utf16HighlightSpan> = match encoding {
+        PositionEncoding::Utf8 => spans
+            .iter()
+            .map(|span| phero_highlight::Utf16HighlightSpan {
+                start: span.start,
+                end: span.end,
+                class: span.class,
+                modifiers: span.modifiers,
+            })
+            .collect(),
+        PositionEncoding::Utf16 => phero_highlight::to_utf16(text, spans),
+    };
+    for span in spans {
         // Punctuation and lexical errors have no standard type: omitted.
         let Some(class_type) = phero_highlight::lsp_token_type(span.class) else {
             continue;
@@ -316,7 +337,7 @@ mod tests {
             HighlightSpan::new(10, 12, HighlightClass::Punctuation),
             HighlightSpan::new(13, 13, HighlightClass::Type),
         ];
-        let tokens = encode(source, &spans);
+        let tokens = encode(source, &spans, PositionEncoding::Utf16);
         assert_eq!(tokens.data.len(), 2, "{:?}", tokens.data);
         let first = tokens.data[0];
         assert_eq!(
@@ -334,7 +355,7 @@ mod tests {
     fn block_comments_split_at_line_content_ends() {
         let source = "/* first\r\nsecond */\r\nclass Book {}\r\n";
         let spans = [HighlightSpan::new(0, 19, HighlightClass::Comment)];
-        let tokens = encode(source, &spans);
+        let tokens = encode(source, &spans, PositionEncoding::Utf16);
         assert_eq!(tokens.data.len(), 2);
         assert_eq!(tokens.data[0].delta_line, 0);
         assert_eq!(tokens.data[0].length, 8);
@@ -351,7 +372,7 @@ mod tests {
             HighlightSpan::new(8, 13, HighlightClass::Keyword),
             HighlightSpan::new(999, 1000, HighlightClass::Type),
         ];
-        let tokens = encode(source, &spans);
+        let tokens = encode(source, &spans, PositionEncoding::Utf16);
         assert_eq!(tokens.data.len(), 2);
         assert_eq!(tokens.data[1].delta_line, 1);
         assert_eq!(tokens.data[1].delta_start, 0);
@@ -360,11 +381,13 @@ mod tests {
 
     #[test]
     fn empty_document_yields_no_tokens() {
-        assert!(encode("", &[]).data.is_empty());
-        assert!(
-            encode("", &[HighlightSpan::new(0, 1, HighlightClass::Type)])
-                .data
-                .is_empty()
-        );
+        assert!(encode("", &[], PositionEncoding::Utf16).data.is_empty());
+        assert!(encode(
+            "",
+            &[HighlightSpan::new(0, 1, HighlightClass::Type)],
+            PositionEncoding::Utf16
+        )
+        .data
+        .is_empty());
     }
 }

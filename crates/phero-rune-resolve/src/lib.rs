@@ -17,12 +17,14 @@
 //! [`resolve`] takes every file at once and recomputes everything, because
 //! one file's change can invalidate any other's resolution (an import, a
 //! same-namespace sibling, a first-match shadowing). RN11 re-examined this
-//! rule against a salsa per-file cache and **kept it**: the
+//! rule against a salsa per-file cache and **kept it**: the former
 //! `sigil-lsp` `reanalysis` bench (full re-parse + re-resolve per change)
 //! measured 1.36 ms for 2 files and 7.8 ms for 12 files, well inside an
 //! editor keystroke budget, and per-file memoisation would need
-//! cross-file invalidation keyed on the whole pool, which is what the
-//! RN15 graph snapshot provides. Revisit when RN15 serves `.rosetta`.
+//! cross-file invalidation keyed on the whole pool. Since RN15 the editor is
+//! `phero-lsp`: its graph snapshot memoizes each `.rosetta` file's compile
+//! under a key that hashes the file's whole pool, so an edit re-resolves only
+//! the files whose pool it touched.
 
 use phero_rune_model::{ModelFile, SemanticElement, TypeRef};
 use serde::Serialize;
@@ -2535,7 +2537,8 @@ type Trade:
 }
 
 // ---------------------------------------------------------------------------
-// LSP support — additive public API used by `sigil-lsp`.
+// LSP support — additive public API used by `phero-lsp` (RN15; written for
+// the retired `sigil-lsp`).
 //
 // Everything below is new (Phase 3) and strictly additive: it only reads
 // the resolution result through existing internals and does not modify any

@@ -142,7 +142,7 @@ fn line_utf16(text: &str) -> Vec<Vec<u16>> {
 /// The legend the server advertises (the same one requests are encoded
 /// against).
 fn server_legend() -> SemanticTokensLegend {
-    match crate::server::capabilities()
+    match crate::server::capabilities(crate::position::PositionEncoding::Utf16)
         .semantic_tokens_provider
         .expect("semantic tokens are advertised")
     {
@@ -253,7 +253,7 @@ fn has_modifier(token: &Decoded, modifier: &str) -> bool {
 
 #[tokio::test]
 async fn legend_is_stable_and_standard() {
-    let capabilities = crate::server::capabilities();
+    let capabilities = crate::server::capabilities(crate::position::PositionEncoding::Utf16);
     assert!(
         capabilities.semantic_tokens_provider.is_some(),
         "the semantic-tokens provider must be advertised"
@@ -646,7 +646,11 @@ async fn performance_on_support_mox_and_a_large_ddd_fixture() {
         let started = Instant::now();
         let highlight =
             phero_highlight::highlight(text, surface, phero_highlight::HighlightOptions::default());
-        let encoded = crate::server::semantic_tokens::encode(text, &highlight.spans);
+        let encoded = crate::server::semantic_tokens::encode(
+            text,
+            &highlight.spans,
+            crate::position::PositionEncoding::Utf16,
+        );
         let elapsed = started.elapsed();
         assert!(!highlight.spans.is_empty(), "{label}: no highlight spans");
         assert!(!encoded.data.is_empty(), "{label}: no semantic tokens");

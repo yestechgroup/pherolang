@@ -23,7 +23,7 @@ use ast::{SourceUnit, SpannedExpr};
 /// **All or nothing:** the unit is `None` whenever any syntax error occurred,
 /// even though [`phero_syntax::rune::parse_rune`] recovers a partial unit.
 /// Every caller (resolution, the driver's `import sigil` bridge, the CDM
-/// conformance test, `sigil-lsp`) treats `Some` as "parsed, lower it", and lowering a
+/// conformance test) treats `Some` as "parsed, lower it", and lowering a
 /// partial file would change which namespaces fail. Partial units are for the
 /// phero editor tooling only.
 pub fn parse(file: &SourceFile) -> (Option<SourceUnit>, Vec<Diagnostic>) {

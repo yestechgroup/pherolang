@@ -336,7 +336,10 @@ async fn an_edit_to_a_discovered_rosetta_sibling_recompiles_the_importing_mox() 
     );
 
     // The sibling is never named by an import, but sigil resolution reads
-    // it: editing it on disk must invalidate the importing `.mox`.
+    // it: editing it on disk must invalidate the importing `.mox`. Since
+    // RN15 the `.rosetta` files are snapshot members too: the sibling
+    // recompiles (its text moved) and so does `main.rosetta` (its pool
+    // holds the sibling).
     scratch.write(
         "sibling.rosetta",
         &SIBLING.replace("code string", "label string"),
@@ -345,7 +348,7 @@ async fn an_edit_to_a_discovered_rosetta_sibling_recompiles_the_importing_mox() 
     definition(&mut service, &design, holder).await;
     assert_eq!(
         compiled(&compile_count),
-        baseline + 1,
-        "exactly the importing .mox recompiles"
+        baseline + 3,
+        "exactly the importing .mox and the two pool files recompile"
     );
 }

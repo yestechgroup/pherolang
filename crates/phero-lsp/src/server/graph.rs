@@ -41,6 +41,7 @@ use phero_driver::navigation::{
     ifml_surface, mox_index, IndexedDefinition, IndexedReference, ReferenceContext, SurfaceIndex,
     SurfaceLookup,
 };
+use phero_driver::rune::RuneCompilation;
 use phero_driver::SurfaceKind;
 use phero_ir::graph::{kinds, GraphModel, GraphNode};
 use tower_lsp_server::ls_types::*;
@@ -56,6 +57,8 @@ pub(super) struct GraphSnapshot {
     pub(super) model: GraphModel,
     /// Every participating file, sorted by display path.
     pub(super) files: Vec<SnapshotFile>,
+    /// The session's negotiated position encoding (RN15).
+    pub(super) encoding: crate::position::PositionEncoding,
 }
 
 /// One participating file: where it is, what it says, and where its
@@ -74,6 +77,9 @@ pub(super) struct SnapshotFile {
     pub(super) application: Option<String>,
     /// The file's spanned index.
     pub(super) index: SurfaceIndex,
+    /// A `.rosetta` file's own `files[]` entry of its `sigil-model/1`
+    /// artifact (RN15), read for the Rune hover facts; `None` elsewhere.
+    pub(super) rune: Option<Arc<serde_json::Value>>,
 }
 
 /// The per-file compile memo behind the snapshot (pherolang#254).
@@ -114,6 +120,14 @@ struct MemoEntry {
     diagnostics: Vec<Diagnostic>,
     /// The file's spanned index, or `None` when its source does not parse.
     index: Option<SurfaceIndex>,
+    /// Graph imports the compile discovered beyond the written ones: a
+    /// `.mox` file's `import sigil` Rune files and a `.rosetta` file's
+    /// closure siblings (RN14), so the two land in one application.
+    graph_imports: Vec<String>,
+    /// A `.rosetta` file's last compilation that resolved (RN15). Kept
+    /// across a broken edit, so completion and the built-in hover still
+    /// have the resolver's queries while the buffer does not parse.
+    rune: Option<Arc<RuneCompilation>>,
 }
 
 impl GraphMemo {
@@ -141,6 +155,11 @@ impl GraphMemo {
 }
 
 impl GraphSnapshot {
+    /// A position map over `text` in the session's encoding.
+    pub(super) fn positions(&self, text: &str) -> PositionMap {
+        PositionMap::with_encoding(text, self.encoding)
+    }
+
     /// The resolution index over this snapshot's model.
     pub(super) fn index(&self) -> GraphIndex<'_> {
         GraphIndex::new(&self.model)
@@ -199,7 +218,7 @@ impl GraphSnapshot {
             };
             return Some(Location {
                 uri: file.uri.clone(),
-                range: PositionMap::new(&file.text).range_for(definition.name_span),
+                range: self.positions(&file.text).range_for(definition.name_span),
             });
         }
         None
@@ -213,7 +232,7 @@ impl GraphSnapshot {
     /// so a mention always exists; `None` only for a hand-edited artifact.
     pub(super) fn platform_anchor(&self, node: &GraphNode) -> Option<Location> {
         let file = self.file(&node.file)?;
-        let map = PositionMap::new(&file.text);
+        let map = self.positions(&file.text);
         file.index
             .references
             .iter()
@@ -232,7 +251,7 @@ impl GraphSnapshot {
         let Some(file) = self.file(display) else {
             return Vec::new();
         };
-        let map = PositionMap::new(&file.text);
+        let map = self.positions(&file.text);
         file.index
             .definitions_of(kind, name)
             .into_iter()
@@ -255,7 +274,7 @@ impl GraphSnapshot {
             locations.extend(self.definition_locations(&node.file, &node.kind, &node.name));
         }
         for file in &self.files {
-            let map = PositionMap::new(&file.text);
+            let map = self.positions(&file.text);
             for reference in &file.index.references {
                 if !reference.targets_kind(&node.kind) {
                     continue;
@@ -482,6 +501,11 @@ impl PheroBackend {
                 let (artifact, diagnostics) =
                     self.compile_snapshot_file(surface, &path, &text, &uri);
                 let index = surface_index(surface, &text, &display, application.as_deref());
+                let graph_imports = self.discovered_graph_imports(&path, &text, artifact.as_ref());
+                let rune = match &artifact {
+                    Some(SnapshotArtifact::Rune { compilation, .. }) => Some(compilation.clone()),
+                    _ => memo.entries.get(&path).and_then(|entry| entry.rune.clone()),
+                };
                 memo.entries.insert(
                     path.clone(),
                     MemoEntry {
@@ -491,6 +515,8 @@ impl PheroBackend {
                         application,
                         diagnostics,
                         index,
+                        graph_imports,
+                        rune,
                     },
                 );
             }
@@ -498,6 +524,10 @@ impl PheroBackend {
                 continue;
             };
             if let Some(artifact) = &entry.artifact {
+                let mut imports = imports;
+                imports.extend(entry.graph_imports.iter().cloned());
+                imports.sort();
+                imports.dedup();
                 push_artifact(
                     &mut inputs,
                     display.clone(),
@@ -516,12 +546,17 @@ impl PheroBackend {
                 }
             }
             if let Some(index) = &entry.index {
+                let rune = match &entry.artifact {
+                    Some(SnapshotArtifact::Rune { entry, .. }) => Some(entry.clone()),
+                    _ => None,
+                };
                 files.push(SnapshotFile {
                     display,
                     uri,
                     text: entry.text.clone(),
                     application: entry.application.clone(),
                     index: index.clone(),
+                    rune,
                 });
             }
         }
@@ -532,6 +567,7 @@ impl PheroBackend {
         Some(GraphSnapshot {
             model: build(&inputs),
             files,
+            encoding: self.encoding(),
         })
     }
 
@@ -637,6 +673,15 @@ impl PheroBackend {
                 Err(_) => 0u8.hash(&mut hasher),
             }
         }
+        // RN15: a `.rosetta` file compiles with its pool (the namespace
+        // closure resolves against every pool file), so an edit to any pool
+        // file, open or on disk, invalidates it.
+        if surface == DocumentSurface::Known(SurfaceKind::Rune) {
+            for (key, pool_text) in self.rune_pool(path, text).iter().skip(1) {
+                key.hash(&mut hasher);
+                pool_text.hash(&mut hasher);
+            }
+        }
         // DD8: a `.ddd` document compiles as one application, so its key
         // covers the root text and every fragment's text — an edit to the
         // root (or a sibling fragment) must invalidate each participant's
@@ -692,7 +737,7 @@ impl PheroBackend {
         uri: &Uri,
     ) -> (Option<SnapshotArtifact>, Vec<Diagnostic>) {
         let key = path.display().to_string();
-        let map = PositionMap::new(text);
+        let map = self.positions(text);
         let domain_inputs = |domains: &[(String, String)]| super::pipeline::domain_inputs(domains);
         let mut fetch = |resolved: &str| -> Option<String> { self.fetch_open_or_disk(resolved) };
         match surface {
@@ -899,12 +944,94 @@ impl PheroBackend {
                     keyed_diagnostics(&compilation.diagnostics, &key, &map),
                 )
             }
-            // A `.rosetta` file joins the snapshot as a file only: Rune
-            // nodes and its pool compile are RN14/RN15.
-            DocumentSurface::Known(SurfaceKind::Rune) | DocumentSurface::Other => {
-                (None, Vec::new())
+            // RN15: a `.rosetta` file compiles with its pool and the
+            // namespace closure it imports (the CLI's `RuneRun` rule). The
+            // graph reads the file's own `files[]` entry (RN14).
+            DocumentSurface::Known(SurfaceKind::Rune) => {
+                let pool = self.rune_pool(path, text);
+                let compilation = phero_driver::rune::compile_rune(
+                    &[key.as_str()],
+                    &pool,
+                    phero_driver::rune::RuneSelection::Closure,
+                );
+                let diagnostics = keyed_diagnostics(&compilation.diagnostics, &key, &map);
+                let Some(model) = &compilation.model else {
+                    return (None, diagnostics);
+                };
+                let entry = model["files"]
+                    .as_array()
+                    .and_then(|files| files.iter().find(|file| file["name"] == key.as_str()))
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Null);
+                let imports = phero_driver::workspace_imports::rune_closure_imports(
+                    model,
+                    &pool,
+                    std::slice::from_ref(&key),
+                );
+                let artifact = Some(SnapshotArtifact::Rune {
+                    entry: Arc::new(entry),
+                    imports: imports.iter().map(|import| canonical_key(import)).collect(),
+                    compilation: Arc::new(compilation),
+                });
+                (artifact, diagnostics)
             }
+            DocumentSurface::Other => (None, Vec::new()),
         }
+    }
+
+    /// The compile pool of one `.rosetta` file: the file (its snapshot
+    /// text) first, then every [`rosetta_candidates`] file, an open buffer
+    /// winning over disk.
+    ///
+    /// [`rosetta_candidates`]: phero_driver::workspace_imports::rosetta_candidates
+    pub(super) fn rune_pool(&self, path: &Path, text: &str) -> Vec<(String, String)> {
+        phero_driver::workspace_imports::rosetta_pool(path, |candidate| {
+            if candidate == path {
+                Some(text.to_string())
+            } else {
+                self.fetch_open_or_disk(&candidate.display().to_string())
+            }
+        })
+    }
+
+    /// The graph imports a compile discovered beyond the written ones
+    /// (RN14): a `.mox` file's `import sigil` Rune files, a `.rosetta`
+    /// file's closure siblings. Canonicalized like [`resolved_imports`], so
+    /// they match the other files' graph keys.
+    fn discovered_graph_imports(
+        &self,
+        path: &Path,
+        text: &str,
+        artifact: Option<&SnapshotArtifact>,
+    ) -> Vec<String> {
+        match artifact {
+            Some(SnapshotArtifact::Domain(model)) => {
+                let sources = [(path.display().to_string(), text.to_string())];
+                phero_driver::workspace_imports::sigil_graph_imports(
+                    &sources,
+                    model.packages.iter().map(|package| package.name.as_str()),
+                    |candidate| self.fetch_open_or_disk(&candidate.display().to_string()),
+                )
+                .iter()
+                .map(|import| canonical_key(import))
+                .collect()
+            }
+            Some(SnapshotArtifact::Rune { imports, .. }) => imports.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The memo's Rune state for one `.rosetta` document: its last resolving
+    /// compilation, plus the pool key the compilation names it by.
+    pub(super) fn rune_state(&self, uri: &Uri) -> Option<RuneState> {
+        let path = uri.to_file_path()?.into_owned();
+        self.graph_snapshot(uri)?;
+        let memo = self.graph_memo.lock().unwrap();
+        let entry = memo.entries.get(&path)?;
+        Some(RuneState {
+            key: path.display().to_string(),
+            compilation: entry.rune.clone()?,
+        })
     }
 
     /// The number of memoized candidates (tests assert pruning).
@@ -1015,6 +1142,31 @@ enum SnapshotArtifact {
     /// requirement nodes and their traceability edges, fed to the graph's
     /// intent bucket (issue pherolang#363).
     Intent(phero_ir::intents::IntentModel),
+    /// A `.rosetta` file (RN15): its own `files[]` entry of the
+    /// `sigil-model/1` artifact (the graph's input, RN14), the closure
+    /// siblings it imports, and the whole compilation (the editor features
+    /// read the resolution from it).
+    Rune {
+        entry: Arc<serde_json::Value>,
+        imports: Vec<String>,
+        compilation: Arc<RuneCompilation>,
+    },
+}
+
+/// What the editor knows about one `.rosetta` document (RN15).
+pub(super) struct RuneState {
+    /// The pool key the compilation names the document by.
+    pub(super) key: String,
+    /// The last compilation that resolved (it may predate a broken edit).
+    pub(super) compilation: Arc<RuneCompilation>,
+}
+
+/// A path key canonicalized where the file exists, the form
+/// [`resolved_imports`] and the graph's file keys use.
+fn canonical_key(path: &str) -> String {
+    std::fs::canonicalize(path)
+        .map(|canonical| canonical.display().to_string())
+        .unwrap_or_else(|_| path.to_string())
 }
 
 /// Files one artifact into its graph input bucket.
@@ -1057,6 +1209,11 @@ fn push_artifact(
         SnapshotArtifact::Intent(model) => inputs
             .intents
             .push(GraphFile::new(display, key, imports, model)),
+        SnapshotArtifact::Rune { entry, .. } => {
+            inputs
+                .runes
+                .push(GraphFile::new(display, key, imports, (*entry).clone()))
+        }
     }
 }
 
@@ -1069,15 +1226,11 @@ pub(super) fn surface_of_path(path: &Path) -> Option<DocumentSurface> {
         .filter(|surface| in_snapshot(*surface))
 }
 
-/// Whether a document of `surface` joins a directory's graph snapshot. A
-/// `.rosetta` file stays out until it has nodes and a pool compile in the
-/// editor (RN14/RN15): its diagnostics are the routed `import sigil` ones,
-/// and the importing `.mox` already keys on its text (pherolang#398).
+/// Whether a document of `surface` joins a directory's graph snapshot:
+/// every known surface does, `.rosetta` included since RN15 (its pool
+/// compile, Rune nodes and span table).
 pub(super) fn in_snapshot(surface: DocumentSurface) -> bool {
-    !matches!(
-        surface,
-        DocumentSurface::Other | DocumentSurface::Known(SurfaceKind::Rune)
-    )
+    surface != DocumentSurface::Other
 }
 
 /// `true` for a formatter-golden `X.fmt.<ext>` file — an output, not a
@@ -1132,8 +1285,8 @@ fn surface_index(
         // Intents carry no span table (v0.5): the file compiles in the
         // snapshot, but it owns no definitions, so it contributes no index.
         DocumentSurface::Known(SurfaceKind::Intent) => return None,
-        // Rune span tables are RN14.
-        DocumentSurface::Known(SurfaceKind::Rune) | DocumentSurface::Other => return None,
+        DocumentSurface::Known(SurfaceKind::Rune) => phero_driver::navigation::rune_index(text),
+        DocumentSurface::Other => return None,
     })
 }
 
@@ -1242,7 +1395,7 @@ pub(super) fn graph_goto_definition(
 ) -> Option<Location> {
     let file = snapshot.file_for_uri(uri)?;
     let index = snapshot.index();
-    let map = PositionMap::new(&file.text);
+    let map = snapshot.positions(&file.text);
     let offset = map.offset_for(position);
     match file.index.at(offset) {
         SurfaceLookup::Definition(definition) => Some(Location {
@@ -1273,20 +1426,52 @@ pub(super) fn graph_hover(
 ) -> Option<Hover> {
     let file = snapshot.file_for_uri(uri)?;
     let index = snapshot.index();
-    let offset = PositionMap::new(&file.text).offset_for(position);
+    let offset = snapshot.positions(&file.text).offset_for(position);
     let node = match file.index.at(offset) {
         SurfaceLookup::Definition(definition) => {
             // A declaration the graph does not model as a node still hovers
             // with its kind and name, plus the open file's provenance footer.
             return Some(match snapshot.node_of(&index, file, definition) {
-                Some(node) => node_hover(&index, node),
+                Some(node) => node_hover(&index, node, &rune_facts(snapshot, node)),
                 None => with_provenance_footer(simple_hover(definition), &file.display),
             });
         }
         SurfaceLookup::Reference(reference) => resolve(&index, file, reference)?,
         SurfaceLookup::None => return None,
     };
-    Some(node_hover(&index, node))
+    Some(node_hover(&index, node, &rune_facts(snapshot, node)))
+}
+
+/// The Rune hover facts of a node (RN15): read from its file's own
+/// `files[]` entry; empty for every other surface's node.
+fn rune_facts(snapshot: &GraphSnapshot, node: &GraphNode) -> Vec<String> {
+    if !node.kind.starts_with("rune") {
+        return Vec::new();
+    }
+    snapshot
+        .file(&node.file)
+        .and_then(|file| file.rune.as_ref())
+        .map(|entry| super::rune::entry_facts(entry, &node.kind, &node.name))
+        .unwrap_or_default()
+}
+
+/// The reference under `position` in an open document, as written, plus
+/// whether it names an annotation — what the Rune built-in hover needs when
+/// the graph binds nothing (RN15).
+pub(super) fn reference_at(
+    snapshot: &GraphSnapshot,
+    uri: &Uri,
+    position: Position,
+) -> Option<(String, bool)> {
+    let file = snapshot.file_for_uri(uri)?;
+    let offset = snapshot.positions(&file.text).offset_for(position);
+    match file.index.at(offset) {
+        SurfaceLookup::Reference(reference) => Some((
+            reference.name.clone(),
+            reference.context == ReferenceContext::RuneAnnotation,
+        )),
+        _ => None,
+    }
 }
 
 /// Appends the provenance footer for `file` to an already-rendered hover.
@@ -1307,11 +1492,11 @@ fn with_provenance_footer(mut hover: Hover, file: &str) -> Hover {
 }
 
 /// The markdown hover of one graph node.
-fn node_hover(index: &GraphIndex<'_>, node: &GraphNode) -> Hover {
+fn node_hover(index: &GraphIndex<'_>, node: &GraphNode, facts: &[String]) -> Hover {
     Hover {
         contents: HoverContents::Markup(MarkupContent {
             kind: MarkupKind::Markdown,
-            value: hover_markdown(index, node),
+            value: hover_markdown(index, node, facts),
         }),
         range: None,
     }
@@ -1331,7 +1516,10 @@ fn simple_hover(definition: &IndexedDefinition) -> Hover {
 /// Renders one graph node's hover markdown: the kind and name, then the
 /// edges that make the node interesting to a reader, then — when the node's
 /// file names a known surface — the provenance footer.
-fn hover_markdown(index: &GraphIndex<'_>, node: &GraphNode) -> String {
+///
+/// `facts` are surface facts the artifact entry carries beyond the graph
+/// (the Rune definition, type and cardinality); they follow the edges.
+fn hover_markdown(index: &GraphIndex<'_>, node: &GraphNode, facts: &[String]) -> String {
     let mut lines = vec![format!("**{} {}**", node.kind, node.name)];
     let outgoing = index.edges_from(&node.id);
     let incoming = index.edges_to(&node.id);
@@ -1417,8 +1605,12 @@ fn hover_markdown(index: &GraphIndex<'_>, node: &GraphNode) -> String {
         kinds::ERROR => {
             push_line(&mut lines, "raised by", holder_names(kinds::THROWS));
         }
+        kinds::RUNE_TYPE | kinds::RUNE_ENUM => {
+            push_line(&mut lines, "lowered as", holder_names(kinds::LOWERS_FROM));
+        }
         _ => {}
     }
+    lines.extend(facts.iter().cloned());
     let mut markdown = lines.join("\n");
     if let Some(surface) = phero_highlight::Surface::from_path(Path::new(&node.file)) {
         markdown.push_str(&crate::hover::provenance_footer(surface, &node.file));
@@ -1433,7 +1625,7 @@ pub(super) fn graph_document_symbols(
     uri: &Uri,
 ) -> Option<DocumentSymbolResponse> {
     let file = snapshot.file_for_uri(uri)?;
-    let map = PositionMap::new(&file.text);
+    let map = snapshot.positions(&file.text);
     #[allow(deprecated)] // `DocumentSymbol::deprecated` must be set explicitly
     let symbols: Vec<DocumentSymbol> = file
         .index
@@ -1454,7 +1646,7 @@ pub(super) fn graph_document_symbols(
 }
 
 /// Maps a graph node kind to its LSP symbol kind.
-fn lsp_kind(kind: &str) -> SymbolKind {
+pub(super) fn lsp_kind(kind: &str) -> SymbolKind {
     match kind {
         kinds::CLASS
         | kinds::ENUM
@@ -1489,6 +1681,13 @@ fn lsp_kind(kind: &str) -> SymbolKind {
         | kinds::DEPLOY_APPLICATION
         | kinds::KNOWLEDGE_SOURCE => SymbolKind::MODULE,
         kinds::USE_CASE | kinds::DECISION_SERVICE | kinds::DEPLOYMENT => SymbolKind::CLASS,
+        kinds::RUNE_NAMESPACE => SymbolKind::NAMESPACE,
+        kinds::RUNE_TYPE => SymbolKind::STRUCT,
+        kinds::RUNE_ENUM => SymbolKind::ENUM,
+        kinds::RUNE_ENUM_VALUE => SymbolKind::ENUM_MEMBER,
+        kinds::RUNE_ATTRIBUTE => SymbolKind::FIELD,
+        kinds::RUNE_FUNCTION | kinds::RUNE_RULE => SymbolKind::FUNCTION,
+        kinds::RUNE_ANNOTATION => SymbolKind::INTERFACE,
         _ => SymbolKind::VARIABLE,
     }
 }
@@ -1502,7 +1701,7 @@ pub(super) fn graph_references(
 ) -> Option<Vec<Location>> {
     let file = snapshot.file_for_uri(uri)?;
     let index = snapshot.index();
-    let offset = PositionMap::new(&file.text).offset_for(position);
+    let offset = snapshot.positions(&file.text).offset_for(position);
     let node = match file.index.at(offset) {
         SurfaceLookup::Definition(definition) => snapshot.node_of(&index, file, definition)?,
         SurfaceLookup::Reference(reference) => resolve(&index, file, reference)?,
@@ -1526,6 +1725,10 @@ enum RenameTarget<'a> {
     /// vocabulary (pherolang#262) — renaming it would produce an
     /// unknown-capability compile error, so it is refused.
     Closed(&'a GraphNode),
+    /// A Rune attribute or enum value (RN15): the span index records no
+    /// references to members, so a rename would leave every use behind. It
+    /// is refused, as sigil-lsp refused it.
+    Untracked(&'a GraphNode),
 }
 
 /// Resolves the rename target under `position`.
@@ -1542,10 +1745,12 @@ fn rename_target<'a>(
     file: &'a SnapshotFile,
     position: Position,
 ) -> Option<RenameTarget<'a>> {
-    let offset = PositionMap::new(&file.text).offset_for(position);
+    let offset = snapshot.positions(&file.text).offset_for(position);
     let target = |node: &'a GraphNode| {
         if node.kind == kinds::PLATFORM_CAPABILITY {
             RenameTarget::Closed(node)
+        } else if node.kind == kinds::RUNE_ATTRIBUTE || node.kind == kinds::RUNE_ENUM_VALUE {
+            RenameTarget::Untracked(node)
         } else if node.file == file.display {
             RenameTarget::Owned(node)
         } else {
@@ -1569,6 +1774,14 @@ fn rename_target<'a>(
 fn closed_vocabulary_refusal(node: &GraphNode) -> String {
     format!(
         "cannot rename {} `{}`: it is part of the closed deploy capability vocabulary",
+        node.kind, node.name
+    )
+}
+
+/// The refusal message for a Rune member rename (RN15).
+fn untracked_refusal(node: &GraphNode) -> String {
+    format!(
+        "cannot rename {} `{}`: references to Rune members are not tracked yet",
         node.kind, node.name
     )
 }
@@ -1602,10 +1815,15 @@ pub(super) fn graph_prepare_rename(
                         definition.kind == node.kind && definition.name == node.name
                     })
                 })
-                .map(|definition| PositionMap::new(&file.text).range_for(definition.name_span)))
+                .map(|definition| {
+                    snapshot
+                        .positions(&file.text)
+                        .range_for(definition.name_span)
+                }))
         }
         Some(RenameTarget::Foreign { node, file }) => Err(foreign_refusal(node, &file)),
         Some(RenameTarget::Closed(node)) => Err(closed_vocabulary_refusal(node)),
+        Some(RenameTarget::Untracked(node)) => Err(untracked_refusal(node)),
         None => Ok(None),
     }
 }
@@ -1631,6 +1849,9 @@ pub(super) fn graph_rename(
         Some(RenameTarget::Closed(node)) => {
             return Err(closed_vocabulary_refusal(node));
         }
+        Some(RenameTarget::Untracked(node)) => {
+            return Err(untracked_refusal(node));
+        }
         None => return Ok(None),
     };
     let mut spans: Vec<phero_driver::Span> = file
@@ -1650,7 +1871,17 @@ pub(super) fn graph_rename(
     if spans.is_empty() {
         return Ok(None);
     }
-    let map = PositionMap::new(&file.text);
+    // A Rune name may be `^`-escaped (`^enum`); the escape is source
+    // spelling, so the rename replaces it with the (validated, keyword-free)
+    // new name (sigil-lsp's rule).
+    if file.display.ends_with(".rosetta") {
+        for span in &mut spans {
+            if span.start > 0 && file.text.as_bytes()[span.start - 1] == b'^' {
+                *span = phero_driver::Span::from(span.start - 1..span.end);
+            }
+        }
+    }
+    let map = snapshot.positions(&file.text);
     // Latest source position first — safe for overlapping edits.
     spans.sort_unstable_by_key(|span| std::cmp::Reverse(span.start));
     let edits = spans

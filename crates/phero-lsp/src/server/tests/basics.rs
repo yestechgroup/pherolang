@@ -32,10 +32,13 @@ async fn initialize_declares_exactly_the_pherolang_capabilities() {
     assert_eq!(
         result["capabilities"],
         json!({
-            "textDocumentSync": 1, // FULL
-            "completionProvider": {"triggerCharacters": ["."]},
+            // A client that offers nothing gets the protocol's UTF-16.
+            "positionEncoding": "utf-16",
+            "textDocumentSync": 2, // INCREMENTAL
+            "completionProvider": {"triggerCharacters": [".", "[", " "]},
             "hoverProvider": true,
             "documentSymbolProvider": true,
+            "workspaceSymbolProvider": true,
             "codeActionProvider": {"codeActionKinds": ["quickfix"]},
             "definitionProvider": true,
             "referencesProvider": true,
@@ -170,4 +173,31 @@ async fn closing_the_document_publishes_empty_diagnostics() {
         .await
         .expect("close publish");
     assert!(publish.diagnostics.is_empty());
+}
+
+/// RN15: a client that lists `utf-8` gets it; one that lists only `utf-16`
+/// keeps the protocol default.
+#[tokio::test]
+async fn initialize_negotiates_utf8_when_the_client_offers_it() {
+    for (offered, expected) in [
+        (json!(["utf-16", "utf-8"]), "utf-8"),
+        (json!(["utf-16"]), "utf-16"),
+    ] {
+        let (mut service, _socket) = LspService::new(PheroBackend::new);
+        let response = service
+            .ready()
+            .await
+            .unwrap()
+            .call(
+                jsonrpc::Request::build("initialize")
+                    .params(json!({"capabilities": {"general": {"positionEncodings": offered}}}))
+                    .id(1)
+                    .finish(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        let result = response.result().unwrap();
+        assert_eq!(result["capabilities"]["positionEncoding"], expected);
+    }
 }
