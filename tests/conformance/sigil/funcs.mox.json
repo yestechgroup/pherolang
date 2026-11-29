@@ -211,6 +211,110 @@
           "bodies": {
             "rosetta": "func tradeIds: <\"Collect the trade ids of a leg.\">\n    inputs:\n        legId string (1..1)\n    output:\n        ids string (0..*) <\"The trade ids.\">"
           }
+        },
+        {
+          "name": "legCount",
+          "description": "Count the legs, unless a fallback count is given.",
+          "returnType": {
+            "type": "primitive",
+            "value": "int"
+          },
+          "params": [
+            {
+              "name": "legIds",
+              "type": {
+                "type": "primitive",
+                "value": "string"
+              },
+              "multiplicity": {
+                "lower": 0,
+                "upper": "unbounded"
+              }
+            },
+            {
+              "name": "fallback",
+              "type": {
+                "type": "primitive",
+                "value": "int"
+              },
+              "multiplicity": {
+                "lower": 0,
+                "upper": {
+                  "finite": 1
+                }
+              }
+            }
+          ],
+          "bodies": {
+            "rosetta": "func legCount: <\"Count the legs, unless a fallback count is given.\">\n    inputs:\n        legIds string (0..*) <\"The leg identifiers.\">\n        fallback int (0..1) <\"An explicit count.\">\n    output:\n        count int (1..1) <\"The leg count.\">\n\n    condition HasLegs:\n        legIds exists\n\n    set count:\n        fallback default (legIds count)",
+            "rune": "{\"guards\":[{\"expr\":\"legIds.size() > 0\",\"name\":\"HasLegs\",\"phase\":\"pre\"}],\"steps\":[{\"kind\":\"set\",\"root\":\"count\",\"expr\":\"fallback ?: legIds.size()\"}]}"
+          }
+        },
+        {
+          "name": "namedIds",
+          "description": "Keep the non-empty leg identifiers.",
+          "returnType": {
+            "type": "primitive",
+            "value": "string"
+          },
+          "returnMultiplicity": {
+            "lower": 0,
+            "upper": "unbounded"
+          },
+          "params": [
+            {
+              "name": "legIds",
+              "type": {
+                "type": "primitive",
+                "value": "string"
+              },
+              "multiplicity": {
+                "lower": 0,
+                "upper": "unbounded"
+              }
+            },
+            {
+              "name": "prefix",
+              "type": {
+                "type": "primitive",
+                "value": "string"
+              },
+              "multiplicity": {
+                "lower": 0,
+                "upper": {
+                  "finite": 1
+                }
+              }
+            }
+          ],
+          "bodies": {
+            "rosetta": "func namedIds: <\"Keep the non-empty leg identifiers.\">\n    inputs:\n        legIds string (0..*) <\"The leg identifiers.\">\n        prefix string (0..1) <\"An optional prefix.\">\n    output:\n        ids string (0..*) <\"The non-empty identifiers.\">\n\n    condition NoPrefix:\n        prefix is absent\n\n    set ids:\n        legIds filter [item <> \"\"]",
+            "rune": "{\"guards\":[{\"expr\":\"prefix == null\",\"name\":\"NoPrefix\",\"phase\":\"pre\"}],\"steps\":[{\"kind\":\"set\",\"root\":\"ids\",\"expr\":\"legIds.filter(item => item != \\\"\\\")\"}]}"
+          }
+        },
+        {
+          "name": "isFixed",
+          "description": "Whether the rate type is fixed.",
+          "returnType": {
+            "type": "primitive",
+            "value": "boolean"
+          },
+          "params": [
+            {
+              "name": "rateType",
+              "type": {
+                "type": "enum",
+                "value": {
+                  "package": "phero.sigil.funcs",
+                  "name": "RateType"
+                }
+              }
+            }
+          ],
+          "bodies": {
+            "rosetta": "func isFixed: <\"Whether the rate type is fixed.\">\n    inputs:\n        rateType RateType (1..1) <\"The rate type.\">\n    output:\n        fixed boolean (1..1) <\"True for a fixed rate.\">\n\n    set fixed:\n        rateType = RateType -> FIXED",
+            "rune": "{\"steps\":[{\"kind\":\"set\",\"root\":\"fixed\",\"expr\":\"rateType == RateType.FIXED\"}]}"
+          }
         }
       ]
     }
