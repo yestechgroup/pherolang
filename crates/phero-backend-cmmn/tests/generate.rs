@@ -85,6 +85,11 @@ fn the_feel_subset_translates_expression_by_expression() {
             "if count(financials) = 0 then false else true",
         ),
         ("case_file.financials.size() >= 1", "count(financials) >= 1"),
+        // A case-file item against `null` is an absence test: the engine
+        // surfaces an uncreated item as `{}` (pherolang#432).
+        ("borrower == null", "borrower = {}"),
+        ("null != case_file.borrower", "borrower != {}"),
+        ("borrower.name == null", "borrower.name = null"),
     ];
     for (source, feel) in conditions {
         {

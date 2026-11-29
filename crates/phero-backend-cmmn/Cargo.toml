@@ -18,3 +18,11 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 phero-driver = { workspace = true }
+# The real cmmn-rs engine, pinned by rev, so the emitted `CaseDefinition`
+# goldens are deserialized (and driven) by the engine that runs them — the
+# `cedar-policy` precedent (pherolang#432): a dev-dependency of this crate
+# only, never linked by the backend itself.
+cmmn-json = { git = "https://github.com/yestechgroup/cmmn-rs.git", rev = "4482fed2d14cb6db31822abe911d9fbbbebbfb80" }
+cmmn-engine = { git = "https://github.com/yestechgroup/cmmn-rs.git", rev = "4482fed2d14cb6db31822abe911d9fbbbebbfb80" }
+cmmn-core = { git = "https://github.com/yestechgroup/cmmn-rs.git", rev = "4482fed2d14cb6db31822abe911d9fbbbebbfb80" }
+chrono = "0.4"
