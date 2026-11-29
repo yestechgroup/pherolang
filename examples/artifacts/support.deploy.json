@@ -172,6 +172,10 @@
           "resource": "cloudflare.workers"
         },
         {
+          "kind": "api",
+          "resource": "cloudflare.durableObjects"
+        },
+        {
           "kind": "frontend",
           "resource": "cloudflare.assets"
         },
