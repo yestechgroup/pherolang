@@ -75,6 +75,10 @@ pub const X_CASE_BACKEND_REJECTED: &str = "X0016";
 /// role's `as` binding names no actor of the application's actor layer
 /// (pherolang#430).
 pub const X_CASE_ROLE_UNKNOWN_ACTOR: &str = "X0017";
+/// `case '<case>' subscribes to event '<event>', which no channel
+/// publishes` — a case's `.evt` on-part (its declared subscription, CM4
+/// pherolang#428) has no reachable channel in the application.
+pub const X_CASE_SUBSCRIPTION_NO_CHANNEL: &str = "X0018";
 
 pub(crate) const ENTRIES: &[Entry] = &[
     Entry {
@@ -212,5 +216,13 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Case role bound to an unknown actor",
         meaning: "`unknown actor '<actor>' on role '<role>' in case '<case>'` — joined against the application's actor layer, the role's `as` binding names no declared actor. The compile-time join is the language error (`E0603`); this union-pass finding is the lint channel for hosts that gather artifacts without compiling. Silent when the application has no actor artifacts.",
         fix: "Declare the actor in an actors block of the application, or bind the role to a declared actor.",
+    },
+    Entry {
+        code: X_CASE_SUBSCRIPTION_NO_CHANNEL,
+        band: INTEGRITY_BAND,
+        severity: Severity::Warning,
+        title: "Case subscription with no channel",
+        meaning: "`case '<case>' subscribes to event '<event>', which no channel publishes` — a bare `.evt` on-part is the case's declared subscription (CM4, pherolang#428), wired by the consumer to a channel; joined against the application's event contracts, no channel publishes the event, so the case would wait forever. The shape of the `.evt` subscription-consumer check (`X0007`). Silent when the application has no event contracts.",
+        fix: "Publish the event on a channel of its `.evt` contract, or watch a different event.",
     },
 ];

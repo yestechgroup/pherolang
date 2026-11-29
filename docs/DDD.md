@@ -2081,7 +2081,11 @@ every owned service task carries an `executeRef` naming an operation of this
 very artifact, and role, plan-item, case-file, and design references close
 inside it. `domainFingerprint` is unchanged — it pairs the domain shape, and
 the cases ride inside the design. `phero-backend-cmmn` is the reference
-lowering of a `CaseDef` into the cmmn-rs engine definition.
+lowering of a `CaseDef` into the cmmn-rs engine definition. An owned case
+reacts to its aggregates' own lifecycle — a case-file item typed by a root
+entity is held by identity, and its on-parts may name the design's machine
+transitions and the events its operations emit
+([CMMN.md](CMMN.md#domain-lifecycle-and-events)).
 
 ---
 

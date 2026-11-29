@@ -278,3 +278,32 @@ fn a_discretionary_task_plans_through_a_table() {
         "the stage keeps its non-discretionary children: {children}"
     );
 }
+
+/// CM2 (pherolang#426): an on-part watching the referenced aggregate's
+/// lifecycle — a machine transition or an emitted domain event — is a named
+/// generate-time rejection; the design-artifact consumer wires it.
+#[test]
+fn a_lifecycle_on_part_is_a_named_error() {
+    let (mut model, domains) = conformance_inputs();
+    let milestone = model.cases[0]
+        .plan_items
+        .iter_mut()
+        .find(|item| item.name == "ApplicationReady")
+        .expect("milestone");
+    milestone.entry[0].on_parts = vec![phero_ir::cmmn::OnPart::Transition {
+        item: "borrower".to_string(),
+        trigger: "verify".to_string(),
+        machine: "status".to_string(),
+        from: vec!["Pending".to_string()],
+        to: "Verified".to_string(),
+    }];
+    let error = generate(&model, &domains).expect_err("rejected");
+    assert_eq!(
+        error,
+        GenerateError::LifecycleOnPart {
+            case: "CommercialLoan".to_string(),
+            item: "ApplicationReady".to_string(),
+            on_part: "borrower.verify".to_string(),
+        }
+    );
+}

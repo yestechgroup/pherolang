@@ -223,7 +223,7 @@ const BANDS: &[Band] = &[
         range: "X0001–X0099",
         owner: "phero-driver integrity pass",
         severity_note: "error",
-        next_free: "X0018",
+        next_free: "X0019",
     },
     Band {
         id: "dmn.check",
@@ -279,7 +279,7 @@ const BANDS: &[Band] = &[
         range: "E0600–E0649",
         owner: "phero-driver `.cmmn` case-management checks",
         severity_note: "error",
-        next_free: "E0628",
+        next_free: "E0631",
     },
 ];
 

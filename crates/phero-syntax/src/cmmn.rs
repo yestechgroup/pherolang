@@ -38,6 +38,9 @@ pub(crate) const PERFORMER: &str = "performer";
 /// The `requires: <Capability>;` clause of a case, a human task, or a
 /// discretionary item (CM3, issue pherolang#427).
 pub(crate) const REQUIRES: &str = "requires";
+/// The `emits <Event>, ...;` clause of a milestone or a case (CM4, issue
+/// pherolang#428).
+pub(crate) const EMITS: &str = "emits";
 /// The `execute <alias>.<Service>.<operation>;` clause of a service body.
 pub(crate) const EXECUTE: &str = "execute";
 /// The `invokes <qualified-name> [version <pin>];` clause of a decision

@@ -167,6 +167,22 @@ pub struct CaseDef {
     /// keys on. Omitted when no `.actor` artifact declared it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requires_ref: Option<crate::ddd::CapabilityRef>,
+    /// The events the case's **outcome** publishes when it completes (CM4,
+    /// pherolang#428), resolved against the imported `.evt` contracts.
+    /// Additive; omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub emits: Vec<crate::ddd::EventRef>,
+    /// The producer contract of the case's emissions (CM4, EV3): present —
+    /// always the transactional outbox — exactly when the case or one of its
+    /// milestones emits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emission: Option<crate::ddd::EmissionContract>,
+    /// The case's declared **subscriptions** (CM4): every bare `.evt`
+    /// on-part, lowered as an event the case consumes, with the plan items
+    /// whose criteria watch it — what the consumer wires to a channel.
+    /// Additive; omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subscriptions: Vec<CaseSubscription>,
     /// The case roles, in declaration order. Human tasks name one as their
     /// performer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -260,6 +276,12 @@ pub struct CaseDesignRef {
     /// false.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aggregate_root: Option<bool>,
+    /// Whether the item holds the aggregate **by identity** (CM2,
+    /// pherolang#426): `true` for an aggregate-root entity — the case file
+    /// refers to the live aggregate instance, not a copy. Value designs (and
+    /// non-root members) stay by-value; omitted when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_identity: bool,
 }
 
 /// A plan item: one unit of planned work or structure — a human task, a
@@ -303,6 +325,25 @@ pub struct PlanItem {
     /// no `.actor` artifact declared the capability.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requires_ref: Option<crate::ddd::CapabilityRef>,
+    /// The events reaching this milestone publishes (CM4, pherolang#428),
+    /// resolved against the imported `.evt` contracts. Additive; omitted
+    /// when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub emits: Vec<crate::ddd::EventRef>,
+}
+
+/// One subscription of a case (CM4, pherolang#428): an `.evt` event the
+/// case consumes, with the plan items whose criteria watch it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaseSubscription {
+    /// The consumed event and its declaring contract (the `.evt` import as
+    /// written).
+    pub event: crate::ddd::EventRef,
+    /// The plan items whose entry or exit criteria watch the event, in
+    /// declaration order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<String>,
 }
 
 /// The structural kind of a [`PlanItem`].
@@ -463,6 +504,35 @@ pub enum OnPart {
     },
     /// A domain event from an imported `.evt` contract, by name.
     Event(String),
+    /// A **machine transition** of the aggregate a case-file item references
+    /// (CM2, pherolang#426): `on ticket.approve` where the item's design
+    /// declares a machine transition triggered by `approve`. Additive
+    /// variant.
+    Transition {
+        /// The watched case-file item's name.
+        item: String,
+        /// The transition trigger, as the machine declares it.
+        trigger: String,
+        /// The machine's state field on the item's class.
+        machine: String,
+        /// The transition's source states, sorted.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        from: Vec<String>,
+        /// The transition's target state.
+        to: String,
+    },
+    /// A **domain event an operation emits** on the aggregate a case-file
+    /// item references (CM2): `on ticket.RefundRequested`, resolved through
+    /// the design's `emittedRefs` — the event plus its contract and owning
+    /// arm. Additive variant.
+    DomainEvent {
+        /// The watched case-file item's name.
+        item: String,
+        /// The resolved emitted event (the design's companion shape).
+        event: crate::ddd::EventRef,
+        /// The emitting operation, `<Service>.<operation>`.
+        operation: String,
+    },
 }
 
 /// The plan-item standard event an [`OnPart::Item`] watches.

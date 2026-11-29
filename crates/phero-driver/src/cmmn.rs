@@ -33,10 +33,11 @@ use phero_syntax::ast as dsl;
 use phero_syntax::Span;
 
 use phero_diagnostics::cmmn::{
-    E_AMBIGUOUS_CASE_EVENT, E_AMBIGUOUS_EXECUTE_SERVICE, E_DECISION_INPUT_UNSUPPLIED,
-    E_DECISION_OUTPUT_UNMATCHED, E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE,
-    E_INVALID_CASE_VERSION, E_INVALID_CRITERION_CONDITION, E_MILESTONE_EXIT_CRITERIA,
-    E_MISPLACED_CLAUSE, E_MISPLACED_REQUIRES, E_MISSING_EXECUTE, E_MISSING_INVOKES,
+    E_AMBIGUOUS_CASE_EVENT, E_AMBIGUOUS_EXECUTE_SERVICE, E_CASE_EMITS_UNKNOWN_EVENT,
+    E_CASE_FILE_NON_ROOT, E_DECISION_INPUT_UNSUPPLIED, E_DECISION_OUTPUT_UNMATCHED,
+    E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE, E_INVALID_CASE_VERSION,
+    E_INVALID_CRITERION_CONDITION, E_MILESTONE_EXIT_CRITERIA, E_MISPLACED_CLAUSE,
+    E_MISPLACED_EMITS, E_MISPLACED_REQUIRES, E_MISSING_EXECUTE, E_MISSING_INVOKES,
     E_NON_BOOLEAN_CRITERION_CONDITION, E_PERFORMER_NOT_GRANTED, E_SERVICE_CAPABILITY_UNREACHABLE,
     E_UNKNOWN_CASE_CAPABILITY, E_UNKNOWN_CASE_EVENT, E_UNKNOWN_DECISION_BINDING,
     E_UNKNOWN_DECISION_SERVICE, E_UNKNOWN_DESIGN_ALIAS, E_UNKNOWN_EXECUTE_OPERATION,
@@ -218,6 +219,7 @@ pub(crate) fn compile_cmmn_file(
         // Rule 4 — case-file items: shared-namespace uniqueness, then type
         // resolution in the domain union.
         let mut case_file: Vec<CaseFileItem> = Vec::new();
+        let mut lifecycles: Vec<Lifecycle> = Vec::new();
         for item in &decl.case_file {
             if names.plan_items.contains(&item.name)
                 || case_file.iter().any(|seen| seen.name == item.name)
@@ -232,6 +234,30 @@ pub(crate) fn compile_cmmn_file(
             }
             let ty = lower::resolve_ddd_type(&item.type_ref, &packages, None, &mut local);
             let design = case_design_ref(&ty, designs);
+            // CM2 — a non-root aggregate member is not an aggregate the case
+            // can hold by identity: the #144 warning shape, naming the root.
+            if let Some((_, member)) = designed(&ty, designs) {
+                if member.is_aggregate_root == Some(false) {
+                    let root = member
+                        .aggregate
+                        .as_ref()
+                        .and_then(|membership| match &membership.root {
+                            TypeRef::Class { name, .. } => Some(name.clone()),
+                            _ => None,
+                        })
+                        .map(|root| format!("; hold its aggregate root '{root}' instead"))
+                        .unwrap_or_default();
+                    local.push(Diagnostic::warning(
+                        format!(
+                            "{E_CASE_FILE_NON_ROOT} case-file item '{}' in case '{}' holds \
+                             a non-root aggregate member{root}",
+                            item.name, decl.name
+                        ),
+                        Some(item.span),
+                    ));
+                }
+            }
+            lifecycles.push(Lifecycle::of(&item.name, &ty, designs));
             case_file.push(CaseFileItem {
                 name: item.name.clone(),
                 description: item.description.clone(),
@@ -344,6 +370,7 @@ pub(crate) fn compile_cmmn_file(
                 &roles,
                 &names,
                 &case_file,
+                &lifecycles,
                 &mut seen,
                 &designs_by_alias,
                 events,
@@ -372,12 +399,27 @@ pub(crate) fn compile_cmmn_file(
             }
             text.clone()
         });
+        // CM4 — the case outcome's emissions, the outbox producer contract
+        // whenever the case or a milestone emits, and the subscriptions its
+        // bare `.evt` on-parts declare.
+        let case_emits: Vec<phero_ir::ddd::EventRef> = decl
+            .emits
+            .iter()
+            .filter_map(|name| emitted_event(name, "the case", &decl.name, events, &mut local))
+            .collect();
+        let emission = (!case_emits.is_empty()
+            || plan_items.iter().any(|item| !item.emits.is_empty()))
+        .then(phero_ir::ddd::EmissionContract::outbox);
+        let subscriptions = case_subscriptions(&plan_items, events);
         let mut lowered = CaseDef {
             name: decl.name.clone(),
             description: decl.description.clone(),
             version,
             requires: None,
             requires_ref: None,
+            emits: case_emits,
+            emission,
+            subscriptions,
             roles,
             case_file,
             plan_items,
@@ -390,6 +432,29 @@ pub(crate) fn compile_cmmn_file(
     // The decision companions name their `.dmn` contract by the import
     // **as written** in this case file (CM1): a host-independent identity,
     // where the bucket key is whatever path the host resolved.
+    let as_written = |contract: &mut Option<String>| {
+        if let Some(provided) = contract.as_ref() {
+            if let Some(import) = imports
+                .iter()
+                .find(|import| crate::import_matches(&import.path, path, provided))
+            {
+                *contract = Some(import.path.clone());
+            }
+        }
+    };
+    for case in &mut model.cases {
+        for reference in &mut case.emits {
+            as_written(&mut reference.contract);
+        }
+        for subscription in &mut case.subscriptions {
+            as_written(&mut subscription.event.contract);
+        }
+        for item in &mut case.plan_items {
+            for reference in &mut item.emits {
+                as_written(&mut reference.contract);
+            }
+        }
+    }
     for case in &mut model.cases {
         for item in &mut case.plan_items {
             let Some(reference) = item
@@ -882,6 +947,7 @@ fn lower_plan_item(
     roles: &[Role],
     names: &CaseNames,
     case_file: &[CaseFileItem],
+    lifecycles: &[Lifecycle],
     seen: &mut Vec<String>,
     designs_by_alias: &[(&str, &DddModel)],
     events: &[(String, EventModel)],
@@ -1176,6 +1242,34 @@ fn lower_plan_item(
         }
     }
 
+    // CM4 — `emits` belongs on milestones (and on the case itself); each
+    // name resolves to exactly one imported `.evt` contract's event.
+    let mut lowered_emits = Vec::new();
+    if !item.emits.is_empty() && !matches!(item.kind, dsl::CmmnItemKind::Milestone) {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_MISPLACED_EMITS} plan item '{}' in case '{}' cannot emit events",
+                    item.name, case
+                ),
+                Some(item.span),
+            )
+            .with_help("`emits` belongs on a milestone (reached) or on the case (completed)"),
+        );
+    } else {
+        for name in &item.emits {
+            if let Some(reference) = emitted_event(
+                name,
+                &format!("milestone '{}'", item.name),
+                case,
+                events,
+                local,
+            ) {
+                lowered_emits.push(reference);
+            }
+        }
+    }
+
     // Rule 9 — criteria: milestones carry no exit criteria, every on-part
     // resolves, and `when` conditions type-check boolean against the
     // synthetic case universe.
@@ -1214,13 +1308,56 @@ fn lower_plan_item(
                                         transition: *transition,
                                     });
                                 }
-                                None => local.push(Diagnostic::error(
-                                    format!(
-                                        "{E_UNKNOWN_TRANSITION} unknown transition '{}' on case-file item '{}' in case '{}'",
-                                        word, part.source, case
-                                    ),
-                                    Some(part.span),
-                                )),
+                                // CM2 — the referenced aggregate's own
+                                // lifecycle: a machine transition, then a
+                                // domain event its operations emit.
+                                None => match lifecycles
+                                    .iter()
+                                    .find(|lifecycle| lifecycle.item == part.source)
+                                    .and_then(|lifecycle| lifecycle.on_part(&part.source, word))
+                                {
+                                    Some(on_part) => on_parts.push(on_part),
+                                    None => {
+                                        let mut vocabulary: BTreeSet<String> =
+                                            CASE_FILE_TRANSITIONS
+                                                .iter()
+                                                .map(|(known, _)| known.to_string())
+                                                .collect();
+                                        if let Some(lifecycle) = lifecycles
+                                            .iter()
+                                            .find(|lifecycle| lifecycle.item == part.source)
+                                        {
+                                            vocabulary.extend(lifecycle.vocabulary());
+                                        }
+                                        let help = match phero_diagnostics::did_you_mean_adaptive(
+                                            word,
+                                            &vocabulary,
+                                        ) {
+                                            Some(suggestion) => {
+                                                format!("did you mean '{suggestion}'?")
+                                            }
+                                            None => format!(
+                                                "'{}' reacts to: {}",
+                                                part.source,
+                                                vocabulary
+                                                    .iter()
+                                                    .cloned()
+                                                    .collect::<Vec<_>>()
+                                                    .join(", ")
+                                            ),
+                                        };
+                                        local.push(
+                                            Diagnostic::error(
+                                                format!(
+                                                    "{E_UNKNOWN_TRANSITION} unknown transition '{}' on case-file item '{}' in case '{}'",
+                                                    word, part.source, case
+                                                ),
+                                                Some(part.span),
+                                            )
+                                            .with_help(help),
+                                        );
+                                    }
+                                },
                             }
                         } else {
                             match PLAN_ITEM_TRANSITIONS
@@ -1345,6 +1482,7 @@ fn lower_plan_item(
         decision_task: lowered_decision,
         requires: None,
         requires_ref: None,
+        emits: lowered_emits,
     });
 
     if let dsl::CmmnItemKind::Stage { items } = &item.kind {
@@ -1356,6 +1494,7 @@ fn lower_plan_item(
                 roles,
                 names,
                 case_file,
+                lifecycles,
                 seen,
                 designs_by_alias,
                 events,
@@ -1455,6 +1594,8 @@ fn case_design_ref(
                     module: module.name.clone(),
                     stereotype: design.stereotype,
                     aggregate_root: design.is_aggregate_root,
+                    by_identity: design.stereotype == phero_ir::ddd::Stereotype::Entity
+                        && design.is_aggregate_root == Some(true),
                 })
         })
     })
@@ -1722,4 +1863,208 @@ fn actor_may(actor: &str, capability: &str, actors: &[(String, ActorModel)]) -> 
         }
     }
     permitted
+}
+
+/// The design of a class, across the supplied designs: the first non-DTO
+/// design whose resolved class is `ty`, with its module.
+fn designed<'a>(
+    ty: &TypeRef,
+    designs: &'a [(String, DddModel)],
+) -> Option<(&'a phero_ir::ddd::Module, &'a phero_ir::ddd::Design)> {
+    if !matches!(ty, TypeRef::Class { .. }) {
+        return None;
+    }
+    designs.iter().find_map(|(_, model)| {
+        model.modules.iter().find_map(|module| {
+            module
+                .designs
+                .iter()
+                .filter(|design| design.stereotype != phero_ir::ddd::Stereotype::Dto)
+                .find(|design| design.type_ref.as_ref() == Some(ty))
+                .map(|design| (module, design))
+        })
+    })
+}
+
+/// The lifecycle a case-file item's aggregate exposes to criteria (CM2,
+/// pherolang#426): the design's machine transitions (by trigger) and the
+/// domain events its module's operations emit (through `emittedRefs`).
+pub(crate) struct Lifecycle {
+    item: String,
+    machine: Option<phero_ir::ddd::StateMachine>,
+    events: Vec<(phero_ir::ddd::EventRef, String)>,
+}
+
+impl Lifecycle {
+    fn of(item: &str, ty: &TypeRef, designs: &[(String, DddModel)]) -> Self {
+        let Some((module, design)) = designed(ty, designs) else {
+            return Self {
+                item: item.to_string(),
+                machine: None,
+                events: Vec::new(),
+            };
+        };
+        let mut events: Vec<(phero_ir::ddd::EventRef, String)> = Vec::new();
+        for service in &module.services {
+            for operation in &service.operations {
+                for reference in &operation.emitted_refs {
+                    if !events.iter().any(|(seen, _)| seen.name == reference.name) {
+                        events.push((
+                            reference.clone(),
+                            format!("{}.{}", service.name, operation.name),
+                        ));
+                    }
+                }
+            }
+        }
+        Self {
+            item: item.to_string(),
+            machine: design.machine.clone(),
+            events,
+        }
+    }
+
+    /// The on-part `word` names on this item, when it is a machine trigger
+    /// or an emitted domain event.
+    fn on_part(&self, item: &str, word: &str) -> Option<OnPart> {
+        if let Some(machine) = &self.machine {
+            let transitions: Vec<&phero_ir::ddd::Transition> = machine
+                .transitions
+                .iter()
+                .filter(|transition| transition.trigger.as_deref() == Some(word))
+                .collect();
+            if let Some(first) = transitions.first() {
+                let mut from: Vec<String> = transitions
+                    .iter()
+                    .map(|transition| transition.from.clone())
+                    .collect();
+                from.sort();
+                from.dedup();
+                return Some(OnPart::Transition {
+                    item: item.to_string(),
+                    trigger: word.to_string(),
+                    machine: machine.field.clone(),
+                    from,
+                    to: first.to.clone(),
+                });
+            }
+        }
+        self.events
+            .iter()
+            .find(|(reference, _)| reference.name == word)
+            .map(|(reference, operation)| OnPart::DomainEvent {
+                item: item.to_string(),
+                event: reference.clone(),
+                operation: operation.clone(),
+            })
+    }
+
+    /// Every lifecycle word this item reacts to beyond the standard
+    /// case-file transitions.
+    fn vocabulary(&self) -> Vec<String> {
+        let mut words: Vec<String> = self
+            .machine
+            .iter()
+            .flat_map(|machine| &machine.transitions)
+            .filter_map(|transition| transition.trigger.clone())
+            .collect();
+        words.extend(
+            self.events
+                .iter()
+                .map(|(reference, _)| reference.name.clone()),
+        );
+        words
+    }
+}
+
+/// Resolves one `emits` name (CM4) to the imported `.evt` contract declaring
+/// it: exactly one must (`E0630` otherwise; ambiguity reuses the on-part
+/// code). The contract is the bucket key here; the caller rewrites it to the
+/// import as written.
+fn emitted_event(
+    name: &dsl::Name,
+    what: &str,
+    case: &str,
+    events: &[(String, EventModel)],
+    local: &mut Vec<Diagnostic>,
+) -> Option<phero_ir::ddd::EventRef> {
+    let matches: Vec<&String> = events
+        .iter()
+        .filter(|(_, model)| model.events.iter().any(|event| event.name == name.text))
+        .map(|(path, _)| path)
+        .collect();
+    match matches.as_slice() {
+        [path] => Some(
+            phero_ir::ddd::EventRef::new(name.text.clone()).with_contract(Some((*path).clone())),
+        ),
+        [] => {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_CASE_EMITS_UNKNOWN_EVENT} unknown event '{}' emitted by {what} in case \
+                         '{case}'",
+                        name.text
+                    ),
+                    Some(name.span),
+                )
+                .with_help(if events.is_empty() {
+                    "no `.evt` models were provided"
+                } else {
+                    "emitted events must be declared in an imported `.evt` file"
+                }),
+            );
+            None
+        }
+        _ => {
+            local.push(Diagnostic::error(
+                format!(
+                    "{E_AMBIGUOUS_CASE_EVENT} ambiguous event '{}' in case '{case}'",
+                    name.text
+                ),
+                Some(name.span),
+            ));
+            None
+        }
+    }
+}
+
+/// The case's subscriptions (CM4): one per `.evt` event its criteria watch
+/// through a bare on-part, with the watching plan items, in first-mention
+/// order.
+fn case_subscriptions(
+    plan_items: &[PlanItem],
+    events: &[(String, EventModel)],
+) -> Vec<phero_ir::cmmn::CaseSubscription> {
+    let mut subscriptions: Vec<phero_ir::cmmn::CaseSubscription> = Vec::new();
+    for item in plan_items {
+        for criterion in item.entry.iter().chain(&item.exit) {
+            for part in &criterion.on_parts {
+                let OnPart::Event(name) = part else {
+                    continue;
+                };
+                match subscriptions
+                    .iter_mut()
+                    .find(|subscription| &subscription.event.name == name)
+                {
+                    Some(subscription) => {
+                        if !subscription.items.contains(&item.name) {
+                            subscription.items.push(item.name.clone());
+                        }
+                    }
+                    None => {
+                        let contract = events
+                            .iter()
+                            .find(|(_, model)| model.events.iter().any(|event| &event.name == name))
+                            .map(|(path, _)| path.clone());
+                        subscriptions.push(phero_ir::cmmn::CaseSubscription {
+                            event: phero_ir::ddd::EventRef::new(name.clone())
+                                .with_contract(contract),
+                            items: vec![item.name.clone()],
+                        });
+                    }
+                }
+            }
+        }
+    }
+    subscriptions
 }

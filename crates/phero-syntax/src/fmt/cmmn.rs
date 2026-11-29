@@ -36,6 +36,8 @@ impl<'src> Formatter<'src> {
                 self.take_if(|token| matches!(token, Token::Str(_)));
                 self.scan_cmmn_semicolon();
             }
+            // `emits <Event>, ...;` on the case (CM4).
+            Some(Token::Ident(text)) if text == cmmn::EMITS => self.scan_cmmn_emits(),
             // `requires: <Capability>;` on the case (CM3).
             Some(Token::Ident(text))
                 if text == cmmn::REQUIRES
@@ -117,6 +119,7 @@ impl<'src> Formatter<'src> {
                 self.scan_qname();
                 self.scan_cmmn_semicolon();
             }
+            Some(Token::Ident(text)) if text == cmmn::EMITS => self.scan_cmmn_emits(),
             Some(Token::Ident(text)) if text == cmmn::INVOKES => {
                 self.advance();
                 self.scan_qname();
@@ -200,6 +203,21 @@ impl<'src> Formatter<'src> {
                 )
             });
         }
+    }
+
+    /// One `emits <Event> ("," <Event>)* ;` clause (CM4): the names with
+    /// their commas, then the canonical `;`.
+    pub(crate) fn scan_cmmn_emits(&mut self) {
+        self.advance(); // the contextual `emits` word
+        loop {
+            self.take_name();
+            if matches!(self.peek_tok(), Some(Token::Comma)) {
+                self.advance();
+            } else {
+                break;
+            }
+        }
+        self.scan_cmmn_semicolon();
     }
 
     /// Consumes a source `;` silently and emits the canonical one (the

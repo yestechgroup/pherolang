@@ -1374,6 +1374,7 @@ fn case_model(
         decision_task: None,
         requires: None,
         requires_ref: None,
+        emits: Vec::new(),
     };
     let mut model = phero_ir::cmmn::CmmnModel::new();
     model.cases.push(CaseDef {
@@ -1382,6 +1383,9 @@ fn case_model(
         version: None,
         requires: None,
         requires_ref: None,
+        emits: Vec::new(),
+        emission: None,
+        subscriptions: Vec::new(),
         roles: vec![Role {
             name: "triage".to_string(),
             actor: Some(actor.to_string()),

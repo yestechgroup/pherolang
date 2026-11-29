@@ -400,6 +400,7 @@ fn cases() -> Vec<(String, phero_ir::cmmn::CmmnModel)> {
         decision_task: None,
         requires: None,
         requires_ref: None,
+        emits: Vec::new(),
     };
     let case = |name: &str, items: &[&str]| CaseDef {
         name: name.to_string(),
@@ -407,6 +408,9 @@ fn cases() -> Vec<(String, phero_ir::cmmn::CmmnModel)> {
         version: None,
         requires: None,
         requires_ref: None,
+        emits: Vec::new(),
+        emission: None,
+        subscriptions: Vec::new(),
         roles: Vec::new(),
         case_file: Vec::new(),
         plan_items: items.iter().map(|name| item(name)).collect(),

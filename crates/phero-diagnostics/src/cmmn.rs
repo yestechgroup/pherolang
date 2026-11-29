@@ -99,6 +99,16 @@ pub const E_SERVICE_CAPABILITY_UNREACHABLE: &str = "E0626";
 /// `plan item '<item>' in case '<case>' cannot require a capability` — a
 /// `requires:` clause outside a human task or a discretionary item (CM3).
 pub const E_MISPLACED_REQUIRES: &str = "E0627";
+/// `case-file item '<item>' in case '<case>' holds a non-root aggregate
+/// member` — a warning (CM2, pherolang#426): the case can hold an aggregate
+/// by identity only through its root.
+pub const E_CASE_FILE_NON_ROOT: &str = "E0628";
+/// `plan item '<item>' in case '<case>' cannot emit events` — `emits`
+/// outside a milestone (CM4, pherolang#428).
+pub const E_MISPLACED_EMITS: &str = "E0629";
+/// `unknown event '<event>' emitted by <what> in case '<case>'` — an `emits`
+/// name no imported `.evt` contract declares (CM4).
+pub const E_CASE_EMITS_UNKNOWN_EVENT: &str = "E0630";
 
 /// The band's registry entries, in code order.
 pub(crate) const ENTRIES: &[Entry] = &[
@@ -325,5 +335,29 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Misplaced requires",
         meaning: "`plan item '<item>' in case '<case>' cannot require a capability` — a `requires:` clause belongs on the case (who may start it), a human task, or a discretionary item (who may claim/plan it); automated work carries the capabilities of what it executes (CM3).",
         fix: "Move the clause to the human task or discretionary item, or drop it.",
+    },
+    Entry {
+        code: E_CASE_FILE_NON_ROOT,
+        band: CMMN_BAND,
+        severity: Severity::Warning,
+        title: "Case-file item holds a non-root member",
+        meaning: "`case-file item '<item>' in case '<case>' holds a non-root aggregate member` — a case refers to an aggregate **by identity** through its root (CM2, pherolang#426); a non-root member is reached through its root, never held on its own, so the item stays by-value and its lifecycle cannot be watched. The pherolang#144 warning shape: the help names the root when the design artifact knows it.",
+        fix: "Type the case-file item by the aggregate root and navigate to the member.",
+    },
+    Entry {
+        code: E_MISPLACED_EMITS,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Misplaced emits",
+        meaning: "`plan item '<item>' in case '<case>' cannot emit events` — a case publishes an event when a **milestone** is reached or when the **case** completes (CM4, pherolang#428); tasks and stages emit nothing — the operations they execute carry their own emissions.",
+        fix: "Move the `emits` clause to a milestone or to the case body.",
+    },
+    Entry {
+        code: E_CASE_EMITS_UNKNOWN_EVENT,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown emitted event",
+        meaning: "`unknown event '<event>' emitted by <what> in case '<case>'` — an `emits` name is declared by no imported `.evt` contract (CM4); the case's emissions resolve with the EV1 identity, so the contract is part of the artifact.",
+        fix: "Import the `.evt` contract declaring the event, or correct the name.",
     },
 ];
