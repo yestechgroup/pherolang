@@ -314,7 +314,7 @@ complete it), or on a discretionary item (who may plan it):
 case RefundDesk {
     requires: RaiseRefund;
     roles {
-        role finance as Finance;
+        role finance;
     }
     discretionary task ApproveRefund {
         performer: finance;

@@ -95,7 +95,7 @@
     "contextualWords": {
       "patterns": [
         {
-          "match": "^[\\t ]*((?:discretionary|compatible|case_file|milestone|performer|decision|required|execute|invokes|outputs|repeats|service|inputs|entry|roles|stage|auto|case|exit|role|task))\\b",
+          "match": "^[\\t ]*((?:discretionary|compatible|case_file|milestone|performer|decision|required|requires|execute|invokes|outputs|repeats|service|inputs|entry|roles|stage|auto|case|exit|role|task))\\b",
           "captures": {
             "1": {
               "name": "keyword.control.pherolang"

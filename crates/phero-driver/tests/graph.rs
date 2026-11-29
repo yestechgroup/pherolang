@@ -2263,6 +2263,8 @@ fn affected_by_raise_refund_returns_the_support_desk_wiring() {
         // carrying the capability, and the use case requiring it.
         actor(ACTOR, "Support.Agent"),
         capability(ACTOR, "Support.ApproveRefund"),
+        // The case whose start requires the capability (CM3, `carries`).
+        format!("{}:{CMMN}#RefundDesk", kinds::CASE),
         format!(
             "{}:examples/support/support.intent#REFUND-001",
             kinds::INTENT
@@ -2281,6 +2283,8 @@ fn affected_by_raise_refund_returns_the_support_desk_wiring() {
             "{}:examples/support/support.intent#REFUND-002",
             kinds::INTENT
         ),
+        // The plan item requiring the excluded capability (CM3).
+        plan_item(CMMN, "RefundDesk.ApproveRefund"),
         plan_item(CMMN, "RefundDesk.AssessRefund"),
         format!("{}:{DDD}#SupportDesk.desk.TicketService", kinds::SERVICE),
         service_operation(DDD, "SupportDesk.desk.TicketService.approveRefund"),
@@ -2290,13 +2294,11 @@ fn affected_by_raise_refund_returns_the_support_desk_wiring() {
         // the plan items whose criteria watch `AssessRefund` (`triggeredBy`,
         // pherolang#430).
         action(IFML, "ApproveRefund"),
-        format!("{}:{CMMN}#RefundDesk", kinds::CASE),
         case_role(CMMN, "RefundDesk.escalation"),
         case_role(CMMN, "RefundDesk.finance"),
         component(IFML, "Queue.intake"),
         format!("{}:{IFML}#support", kinds::FLOW),
         module(DDD, "SupportDesk.desk"),
-        plan_item(CMMN, "RefundDesk.ApproveRefund"),
         plan_item(CMMN, "RefundDesk.AssessAuthority"),
         plan_item(CMMN, "RefundDesk.CloseTicket"),
         plan_item(CMMN, "RefundDesk.RefundSettled"),
