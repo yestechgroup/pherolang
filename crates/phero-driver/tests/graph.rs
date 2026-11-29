@@ -2543,3 +2543,42 @@ fn intent_traceability_edges_are_walkable() {
         "the expressing view is a dependency: {dependency_ids:#?}"
     );
 }
+
+/// Owned cases are not counted twice (CM1, ADR 0014): `support.ddd` owns
+/// `support.cmmn`, and the case still appears in the graph exactly once —
+/// as the `.cmmn` file's own node, in the same application as the design
+/// that owns it. The design artifact's `modules[].cases` contribute no
+/// second node.
+#[test]
+fn an_owned_case_is_one_graph_node_in_its_owners_application() {
+    let graph = build(&support_inputs());
+    let cases: Vec<&phero_ir::graph::GraphNode> = graph
+        .nodes
+        .iter()
+        .filter(|node| node.kind == kinds::CASE)
+        .collect();
+    assert_eq!(
+        cases.len(),
+        1,
+        "{:?}",
+        cases.iter().map(|node| &node.id).collect::<Vec<_>>()
+    );
+    let owner_application = graph
+        .applications
+        .iter()
+        .find(|application| {
+            application
+                .files
+                .iter()
+                .any(|file| file.ends_with("support.ddd"))
+        })
+        .expect("the design's application");
+    assert!(
+        owner_application
+            .files
+            .iter()
+            .any(|file| file.ends_with("support.cmmn")),
+        "the owned case shares its owner's application: {:?}",
+        owner_application.files
+    );
+}

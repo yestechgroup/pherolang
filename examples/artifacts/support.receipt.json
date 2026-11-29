@@ -16,7 +16,7 @@
       "formatVersion": 3,
       "kind": "dddDesign",
       "path": "support.ddd.json",
-      "sha256": "7512d076ccebff3e142568cdfc15db582513a32bfad9c5499fdd50244af18dc7"
+      "sha256": "bf6fa214bb30cdce4bafcaade162d7c70a36ca13ca79edfa9f0e9a1838af63d3"
     },
     {
       "formatVersion": 2,
@@ -600,7 +600,7 @@
     },
     {
       "path": "examples/support/support.ddd",
-      "sha256": "3b0b4ec4b2dc3f22d52012e452de2f11d119ccdfeebee2d5335c1668c6f86028"
+      "sha256": "fad9823e4e69dfe46e8439b2eb7cc2144493f75186416a10e4b6fb45e5e68aaf"
     },
     {
       "path": "examples/support/support.deploy",
