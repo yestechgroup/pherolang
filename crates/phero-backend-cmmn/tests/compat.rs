@@ -103,9 +103,8 @@ fn cv2_an_added_when_tightens_a_dropped_when_relaxes() {
 fn cv2_a_new_alternative_entry_criterion_relaxes() {
     let old = lending();
     let mut new = old.clone();
-    let alternative = item(&mut new, "ApplicationReady").entry[0].clone();
-    let mut alternative = alternative;
-    alternative.on_parts.truncate(0);
+    let mut alternative = item(&mut new, "ApplicationReady").entry[0].clone();
+    alternative.on_parts.clear();
     alternative.when = Some("financials.size() > 0".into());
     item(&mut new, "ApplicationReady").entry.push(alternative);
     assert_eq!(rules(&old, &new), [("CV2", Impact::Additive)]);
