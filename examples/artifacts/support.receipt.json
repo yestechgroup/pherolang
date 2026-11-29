@@ -28,7 +28,7 @@
       "formatVersion": 2,
       "kind": "deployModel",
       "path": "support.deploy.json",
-      "sha256": "529b97e0b992e7fd861738aceec20429fc3fc6b0c6f35e22d8e987738c8660dc"
+      "sha256": "9ca88748c2c99ee21bb3ba773363b8907404c912bfdf97e206f193b991128084"
     },
     {
       "formatVersion": 2,
@@ -604,7 +604,7 @@
     },
     {
       "path": "examples/support/support.deploy",
-      "sha256": "9998af4f6e0a990d7534a9a419cdc63a0d3525e2bfa9e070c70e483906178445"
+      "sha256": "074132c66a8ea9f3586c792b5c0f55158c54a4e646d3a9f250ea1295425dc8d6"
     },
     {
       "path": "examples/support/support.dmn",

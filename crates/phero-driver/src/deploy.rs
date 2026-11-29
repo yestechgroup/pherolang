@@ -20,7 +20,7 @@
 //! platform-specific (capability names beyond the closed vocabulary,
 //! mapping resources, policy expressions) is carried as authored.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use phero_ir::ddd::DddModel;
 use phero_ir::deploy::{
@@ -49,7 +49,7 @@ use crate::pipeline;
 /// (issue pherolang#262): the semantic graph emits one `platformCapability`
 /// node per used word — a name no model file declares — and the editor
 /// lands on the first written `requires` mention.
-pub const PLATFORM_CAPABILITIES: [&str; 8] = [
+pub const PLATFORM_CAPABILITIES: [&str; 10] = [
     "longRunningProcess",
     "persistentFilesystem",
     "sqlDatabase",
@@ -58,7 +58,25 @@ pub const PLATFORM_CAPABILITIES: [&str; 8] = [
     "horizontalScaling",
     "edgeExecution",
     "statefulProcess",
+    "durableState",
+    "timers",
 ];
+
+/// The capabilities a component requires because the design module it binds
+/// **owns cases** (CM5, issue pherolang#429): a case instance outlives a
+/// request — it needs a durable case store — and its timer event listeners
+/// fire on deadlines — it needs timers. Implied, never authored.
+const CASE_HOSTING_CAPABILITIES: [&str; 2] = ["durableState", "timers"];
+
+/// The mapping resource that supplies [`CASE_HOSTING_CAPABILITIES`] on a
+/// target that does not provide them natively: Cloudflare Durable Objects
+/// (transactional storage plus alarms). A `cloudflareWorkers` profile that
+/// maps the hosting component's kind to it (`api -> cloudflare.durableObjects`)
+/// hosts cases; without it, a cased component is rejected by name.
+const CASE_HOSTING_MAPPING: &str = "cloudflare.durableObjects";
+
+/// The case-store engines (CM5): the database engines plus Durable Objects.
+const CASE_STORES: &[&str] = &["sqlite", "postgres", "d1", "durableObjects"];
 
 /// Whether `name` is one of the closed [`PLATFORM_CAPABILITIES`] — the words
 /// a `.deploy` `requires` clause may name.
@@ -91,6 +109,8 @@ fn target_capabilities(target: DeployTarget) -> &'static [&'static str] {
             "sqlDatabase",
             "backgroundWorker",
             "statefulProcess",
+            "durableState",
+            "timers",
         ],
         DeployTarget::DockerCompose | DeployTarget::Kubernetes => &[
             "longRunningProcess",
@@ -100,6 +120,8 @@ fn target_capabilities(target: DeployTarget) -> &'static [&'static str] {
             "statefulProcess",
             "container",
             "horizontalScaling",
+            "durableState",
+            "timers",
         ],
         DeployTarget::CloudflareWorkers => &["sqlDatabase", "horizontalScaling", "edgeExecution"],
     }
@@ -168,6 +190,7 @@ fn component_settings(kind: ComponentKind) -> Vec<(&'static str, SettingSpec)> {
             ("port", SettingSpec::Int),
             ("health", SettingSpec::Text),
             ("cors", SettingSpec::Text),
+            ("caseStore", SettingSpec::Word(CASE_STORES)),
         ],
         ComponentKind::Worker => vec![
             (
@@ -177,6 +200,7 @@ fn component_settings(kind: ComponentKind) -> Vec<(&'static str, SettingSpec)> {
             ("replicas", SettingSpec::Int),
             ("port", SettingSpec::Int),
             ("health", SettingSpec::Text),
+            ("caseStore", SettingSpec::Word(CASE_STORES)),
         ],
         ComponentKind::Database => vec![
             ("engine", SettingSpec::Word(ENGINES)),
@@ -257,7 +281,8 @@ pub(crate) fn compile_deploy_file(
     stage_imports(path, ast, designs, flows, &mut local);
     stage_applications(path, ast, designs, flows, &mut model, &mut local);
     stage_profiles(source, ast, &mut model, &mut local);
-    stage_deployments(ast, &mut model, &mut local);
+    let cased = cased_components(path, &model, designs);
+    stage_deployments(ast, &mut model, &cased, &mut local);
 
     pipeline::engine_finish(path, local, diags, model)
 }
@@ -658,7 +683,47 @@ fn stage_profiles(
 /// then the per-deployment rules — effective settings (component
 /// baselines ⊕ profile defaults ⊕ overrides), capabilities, engines, and
 /// policy enforcement.
-fn stage_deployments(ast: &dsl::DeployFile, model: &mut DeployModel, local: &mut Vec<Diagnostic>) {
+/// The `(application, component)` pairs whose bound design module **owns
+/// cases** (CM5, issue pherolang#429): a `design "<path>#<Module>"` binding
+/// whose module carries `cases`, or a module-less `design "<path>"` binding
+/// whose design carries any. Read from the already-validated bindings; an
+/// unresolved binding has been reported by rule 6 and hosts nothing.
+fn cased_components(
+    deploy_path: &str,
+    model: &DeployModel,
+    designs: &[(String, DddModel)],
+) -> BTreeSet<(String, String)> {
+    let mut cased = BTreeSet::new();
+    for application in &model.applications {
+        for component in &application.components {
+            let hosts_cases = component.designs.iter().any(|binding| {
+                designs
+                    .iter()
+                    .find(|(provided, _)| import_matches(&binding.source, deploy_path, provided))
+                    .is_some_and(|(_, design)| {
+                        design.modules.iter().any(|module| {
+                            binding
+                                .module
+                                .as_deref()
+                                .is_none_or(|name| name == module.name)
+                                && !module.cases.is_empty()
+                        })
+                    })
+            });
+            if hosts_cases {
+                cased.insert((application.name.clone(), component.name.clone()));
+            }
+        }
+    }
+    cased
+}
+
+fn stage_deployments(
+    ast: &dsl::DeployFile,
+    model: &mut DeployModel,
+    cased: &BTreeSet<(String, String)>,
+    local: &mut Vec<Diagnostic>,
+) {
     // Deployments: unique names, known application and profile, then the
     // per-deployment rules — effective settings, capabilities, engines,
     // and policy enforcement.
@@ -809,6 +874,53 @@ fn stage_deployments(ast: &dsl::DeployFile, model: &mut DeployModel, local: &mut
             continue; // unknown profile: the remaining rules need a target
         };
 
+        // Rule 12 (CM5) — the case store: a component hosting cases stores
+        // them in its `caseStore`, which defaults to the engine of the
+        // database it `connects` to. The default lands in the effective
+        // settings before capabilities and policies read them, so
+        // `require (api.caseStore == "postgres")` sees it.
+        let hosts_cases =
+            |component: &str| cased.contains(&(application.name.clone(), component.to_string()));
+        for component in &application.components {
+            if !hosts_cases(&component.name) {
+                continue;
+            }
+            if effective[&component.name].contains_key("caseStore") {
+                continue;
+            }
+            let database_engine = application
+                .connections
+                .iter()
+                .filter(|connection| connection.from == component.name)
+                .filter_map(|connection| {
+                    application
+                        .components
+                        .iter()
+                        .find(|candidate| {
+                            candidate.name == connection.to
+                                && candidate.kind == ComponentKind::Database
+                        })
+                        .and_then(|database| {
+                            effective_word(&effective[&database.name], "engine").map(str::to_string)
+                        })
+                })
+                .next();
+            if let Some(engine) = database_engine {
+                effective
+                    .get_mut(&component.name)
+                    .expect("every component has an effective map")
+                    .insert("caseStore".to_string(), DeployValue::Word(engine));
+            }
+        }
+        // A target hosts cases natively, or — `cloudflareWorkers` — through
+        // a Durable Objects mapping of the component's kind.
+        let maps_case_hosting = |kind: ComponentKind| {
+            profile
+                .mappings
+                .iter()
+                .any(|mapping| mapping.kind == kind && mapping.resource == CASE_HOSTING_MAPPING)
+        };
+
         // Rule 9 — capability validation: each component's intrinsic and
         // declared requirements must be covered by the target.
         for component in &application.components {
@@ -826,6 +938,14 @@ fn stage_deployments(ast: &dsl::DeployFile, model: &mut DeployModel, local: &mut
             if effective_word(settings, "runtime") == Some("container") {
                 required.push("container");
             }
+            let case_host = hosts_cases(&component.name);
+            if case_host {
+                for capability in CASE_HOSTING_CAPABILITIES {
+                    if !required.contains(&capability) {
+                        required.push(capability);
+                    }
+                }
+            }
             for capability in &component.requires {
                 // The closed vocabulary was already validated at the
                 // application, so this is only a lookup convenience.
@@ -839,7 +959,24 @@ fn stage_deployments(ast: &dsl::DeployFile, model: &mut DeployModel, local: &mut
                 }
             }
             for capability in required {
-                if !target_capabilities(profile.target).contains(&capability) {
+                let mapped = CASE_HOSTING_CAPABILITIES.contains(&capability)
+                    && maps_case_hosting(component.kind);
+                if !target_capabilities(profile.target).contains(&capability) && !mapped {
+                    let help = if case_host && CASE_HOSTING_CAPABILITIES.contains(&capability) {
+                        format!(
+                            "component '{}' binds a design module that owns cases; target '{}' \
+                             hosts them only through a `{} -> {CASE_HOSTING_MAPPING}` mapping",
+                            component.name,
+                            profile.target.keyword(),
+                            component.kind.keyword()
+                        )
+                    } else {
+                        format!(
+                            "target '{}' provides: {}",
+                            profile.target.keyword(),
+                            target_capabilities(profile.target).join(", ")
+                        )
+                    };
                     local.push(
                         Diagnostic::error(
                             format!(
@@ -851,12 +988,61 @@ fn stage_deployments(ast: &dsl::DeployFile, model: &mut DeployModel, local: &mut
                             ),
                             Some(span),
                         )
-                        .with_help(format!(
-                            "target '{}' provides: {}",
-                            profile.target.keyword(),
-                            target_capabilities(profile.target).join(", ")
-                        )),
+                        .with_help(help),
                     );
+                }
+            }
+
+            // Rule 12 (CM5) — a cased component's case store must exist
+            // and be hostable: a database engine the target hosts, or
+            // Durable Objects through the mapping.
+            if case_host {
+                let target = profile.target.keyword();
+                match effective_word(settings, "caseStore") {
+                    None => local.push(
+                        Diagnostic::error(
+                            format!(
+                                "component '{}' hosts cases but has no case store on target '{}'",
+                                component.name, target
+                            ),
+                            Some(span),
+                        )
+                        .with_help(
+                            "set `caseStore`, or connect the component to a database component \
+                             whose engine it then defaults to",
+                        ),
+                    ),
+                    Some("durableObjects") if !maps_case_hosting(component.kind) => local.push(
+                        Diagnostic::error(
+                            format!(
+                                "component '{}' case store 'durableObjects' needs a `{} -> \
+                                 {CASE_HOSTING_MAPPING}` mapping on target '{}'",
+                                component.name,
+                                component.kind.keyword(),
+                                target
+                            ),
+                            Some(span),
+                        )
+                        .with_help("declare the mapping in the profile's `mappings` block"),
+                    ),
+                    Some("durableObjects") => {}
+                    Some(engine) if !target_engines(profile.target).contains(&engine) => {
+                        local.push(
+                            Diagnostic::error(
+                                format!(
+                                    "component '{}' case store '{}' is not available on target '{}'",
+                                    component.name, engine, target
+                                ),
+                                Some(span),
+                            )
+                            .with_help(format!(
+                                "target '{}' hosts: {}",
+                                target,
+                                target_engines(profile.target).join(", ")
+                            )),
+                        );
+                    }
+                    Some(_) => {}
                 }
             }
 

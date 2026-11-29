@@ -627,6 +627,36 @@ fn a_deploy_over_a_cased_design_needs_no_deploy_change() {
         &phero_driver::CompileInputs::from(pairs),
     );
     assert_clean("support.deploy (gathered)", &compilation.diagnostics);
+
+    // CM5 (pherolang#429): both projections host the case — the cluster
+    // natively, the edge only through its Durable Objects mapping. Without
+    // the mapping the edge deployment is rejected by name.
+    let source = read(&deploy_path).replace("        api -> cloudflare.durableObjects\n", "");
+    let pairs = phero_driver::project::gather_deploy_imports(
+        deploy_path.to_str().expect("utf-8 path"),
+        &source,
+        |source| phero_driver::project::import_paths(phero_driver::SurfaceKind::Deploy, source),
+        &mut |resolved| std::fs::read_to_string(resolved).ok(),
+    )
+    .expect("the deploy closure gathers");
+    let unmapped = phero_driver::compile_deploy_str(
+        deploy_path.to_str().expect("utf-8 path"),
+        &source,
+        &phero_driver::CompileInputs::from(pairs),
+    );
+    let messages: Vec<&str> = unmapped
+        .diagnostics
+        .iter()
+        .map(|(_, diagnostic)| diagnostic.message.as_str())
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "component 'api' requires capability 'durableState', which target 'cloudflareWorkers' does not provide",
+            "component 'api' requires capability 'timers', which target 'cloudflareWorkers' does not provide",
+        ],
+        "the edge outcome without the mapping is pinned"
+    );
 }
 
 /// Compiles one `.cmmn` case example against its four buckets, resolved

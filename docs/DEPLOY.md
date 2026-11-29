@@ -275,11 +275,24 @@ warnings do not):
    `runtime: container` adds `container`), and declared `requires` must
    all be provided by the target. Target capability tables:
    - `standalone` — longRunningProcess, persistentFilesystem,
-     sqlDatabase, backgroundWorker, statefulProcess;
+     sqlDatabase, backgroundWorker, statefulProcess, durableState, timers;
    - `dockerCompose`, `kubernetes` — those plus `container` and
      `horizontalScaling`;
    - `cloudflareWorkers` — sqlDatabase, horizontalScaling,
      edgeExecution (no long-running processes, no local filesystem).
+
+   **Cased components** (CM5, issue
+   [#429](https://github.com/yestechgroup/pherolang/issues/429)): a
+   component whose `design` binding names a module that **owns cases**
+   ([ADR 0014](adr/0014-ddd-applications-own-their-cases.md); a module-less
+   binding, any module of the design) additionally requires `durableState`
+   (a case instance outlives a request) and `timers` (timer listeners fire
+   on deadlines). Nothing is authored: the requirement is read from the
+   imported design artifact. **Decision:** `cloudflareWorkers` provides
+   neither natively; a profile that maps the component's kind to Durable
+   Objects (`api -> cloudflare.durableObjects` — transactional storage plus
+   alarms) supplies both, and without it the cased component is rejected by
+   name, the help naming the missing mapping.
 
    The closed vocabulary is also the semantic graph's `platformCapability`
    node kind: one node per application and word, with no declaration site
@@ -292,6 +305,16 @@ warnings do not):
     effective settings; violations are errors naming the deployment and
     the policy. The typed operational settings are addressable (`port`,
     `health`, `cors`); env entries are not.
+11. **Case store** (CM5) — `api` and `worker` components carry a
+    `caseStore` setting (`sqlite`, `postgres`, `d1`, `durableObjects`).
+    For a cased component it **defaults to the effective engine of the
+    database the component `connects` to**, and the default joins the
+    effective settings before capabilities and policies read them — so
+    `require (api.caseStore == "postgres")` works like any typed setting.
+    A cased component must end with a store the target hosts: a database
+    engine from rule 9's table, or `durableObjects` only with the Durable
+    Objects mapping above. No store at all (no `caseStore`, no connected
+    database) is an error.
 
 Diagnostics are ordered deterministically: parse diagnostics first, then
 the file's semantic diagnostics in declaration order (applications,

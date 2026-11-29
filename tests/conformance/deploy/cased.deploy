@@ -1,0 +1,46 @@
+// A deployment over a design module that owns cases (CM5, issue #429): the
+// component hosting it requires durableState + timers, which the cluster
+// provides natively and the edge provides through a Durable Objects mapping.
+// The case store defaults to the engine of the database the component
+// connects to.
+import "../ddd/owned/desk.ddd"
+
+application Desk {
+    component api: api {
+        design "../ddd/owned/desk.ddd#desk"
+    }
+    component db: database {
+        storage: managed
+    }
+    connects api -> db
+}
+
+profile cluster {
+    target: kubernetes
+    defaults {
+        api.runtime: container
+        db.engine: postgres
+    }
+    require (api.caseStore == "postgres")
+}
+
+profile edge {
+    target: cloudflareWorkers
+    defaults {
+        api.runtime: worker
+        db.engine: d1
+        db.storage: external
+    }
+    mappings {
+        api -> cloudflare.durableObjects
+        database -> cloudflare.d1
+    }
+}
+
+deployment production for Desk {
+    use cluster
+}
+
+deployment edgeLive for Desk {
+    use edge
+}
