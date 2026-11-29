@@ -815,6 +815,9 @@ impl PheroBackend {
                         &root_text,
                         &gathered.fragments,
                     ));
+                // The owned cases (CM1): the shared closure, so the graph
+                // snapshot's design is the artifact `ir` writes.
+                let inputs = gathered.with_owned_cases(inputs);
                 let compilation =
                     phero_driver::compile_ddd_app_str(&root_path, &root_text, &fragments, &inputs);
                 (

@@ -444,6 +444,35 @@ pub struct DddAppImports {
     /// Every written `.ddd` import across the root and its fragments, in
     /// visit order.
     pub sites: Vec<DddFragmentSite>,
+    /// The owned `.cmmn` case files (CM1, issue pherolang#425): every
+    /// `case "<path>";` member of the root and its fragments, resolved
+    /// relative to its declaring file, as `(resolved key, source)`. A member
+    /// the fetch cannot provide is simply absent — the driver's `E0417`
+    /// names it, spanned at the member.
+    pub cases: Vec<(String, String)>,
+    /// The owned cases' own imports, compiled (CM1): their domains joined
+    /// [`DddAppImports::domains`]; the designs, actors, contracts, and
+    /// decision models they import land here, **minus the owning root**,
+    /// which the owned compile supplies itself (ADR 0014). Feed both through
+    /// [`DddAppImports::with_owned_cases`].
+    pub case_buckets: CmmnBuckets,
+    /// Import failures of the owned cases' own imports (unreadable files,
+    /// non-compiling artifacts, a design↔case cycle), in visit order. What
+    /// to do about them is host policy: the CLI reports the first, the LSP
+    /// degrades.
+    pub case_errors: Vec<String>,
+}
+
+impl DddAppImports {
+    /// Adds the gathered owned cases to a compile bundle (CM1): the raw case
+    /// sources plus their compiled import buckets. Every host compiling a
+    /// design root calls this, so an owned case resolves the same way
+    /// everywhere.
+    pub fn with_owned_cases(&self, inputs: CompileInputs) -> CompileInputs {
+        inputs
+            .with_cases(self.cases.clone())
+            .with_case_buckets(self.case_buckets.clone())
+    }
 }
 
 /// Gathers a `.ddd` root's whole import closure: fragments (transitively), and
@@ -465,6 +494,9 @@ pub fn gather_ddd_app_imports(
         missing_domains: Vec::new(),
         cycles: fragments.cycles,
         sites: fragments.sites,
+        cases: Vec::new(),
+        case_buckets: CmmnBuckets::default(),
+        case_errors: Vec::new(),
     };
     gather_ddd_domains(
         path_key,
@@ -482,7 +514,118 @@ pub fn gather_ddd_app_imports(
             &mut gathered.missing_domains,
         );
     }
+    let files: Vec<(String, String)> = std::iter::once((path_key.to_string(), source.to_string()))
+        .chain(gathered.fragments.iter().cloned())
+        .collect();
+    gather_owned_cases(path_key, &files, fetch, &mut gathered);
     gathered
+}
+
+thread_local! {
+    /// The design roots whose owned cases are being gathered on this thread
+    /// — the guard against a design↔case cycle through a *non-owner*
+    /// design (case A of D imports E, whose case B imports D).
+    static GATHERING_CASES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The `case "<path>";` members one `.ddd` source declares, in source order
+/// (root application modules first, then top-level fragment modules).
+fn ddd_case_members(source: &str) -> Vec<String> {
+    let Some(ast) = phero_syntax::parse_ddd(source).ast else {
+        return Vec::new();
+    };
+    ast.application
+        .iter()
+        .flat_map(|application| &application.modules)
+        .chain(&ast.fragments)
+        .flat_map(|module| module.cases.iter().map(|case| case.path.clone()))
+        .collect()
+}
+
+/// Gathers every owned case of a design root (CM1, issue pherolang#425): each
+/// member resolves relative to its declaring file; each case's own imports
+/// gather through [`gather_case_imports`] with the **owning root dropped** —
+/// the owned compile supplies the application being compiled in its place
+/// (ADR 0014), so gathering never recompiles the owner.
+fn gather_owned_cases(
+    root_key: &str,
+    files: &[(String, String)],
+    fetch: &mut Fetch<'_>,
+    gathered: &mut DddAppImports,
+) {
+    let members: Vec<Site> = files
+        .iter()
+        .flat_map(|(file, source)| {
+            ddd_case_members(source)
+                .into_iter()
+                .map(move |member| Site::new(file, &member))
+        })
+        .collect();
+    if members.is_empty() {
+        return;
+    }
+    let reentered = GATHERING_CASES.with(|stack| {
+        let mut stack = stack.borrow_mut();
+        if stack.iter().any(|key| same_path(key, root_key)) {
+            true
+        } else {
+            stack.push(root_key.to_string());
+            false
+        }
+    });
+    if reentered {
+        gathered
+            .case_errors
+            .push(format!("design import cycle through {root_key} (via its owned cases)"));
+        return;
+    }
+    for member in members {
+        if gathered.cases.iter().any(|(key, _)| same_path(key, &member.resolved)) {
+            continue;
+        }
+        let Some(text) = fetch(&member.resolved) else {
+            // The driver's E0417 names the unprovided member, spanned.
+            continue;
+        };
+        let owner_free = |case_source: &str| -> Vec<String> {
+            import_paths(crate::SurfaceKind::Cmmn, case_source)
+                .into_iter()
+                .filter(|written| {
+                    !same_path(&Site::new(&member.resolved, written).resolved, root_key)
+                })
+                .collect()
+        };
+        match gather_case_imports(&member.resolved, &text, &owner_free, fetch) {
+            Ok(buckets) => {
+                merge_keyed(&mut gathered.domains, buckets.domains);
+                merge_keyed(&mut gathered.case_buckets.designs, buckets.designs);
+                merge_keyed(&mut gathered.case_buckets.actors, buckets.actors);
+                merge_keyed(&mut gathered.case_buckets.events, buckets.events);
+                merge_keyed(&mut gathered.case_buckets.decisions, buckets.decisions);
+            }
+            Err(error) => gathered.case_errors.push(error),
+        }
+        gathered.cases.push((member.resolved, text));
+    }
+    GATHERING_CASES.with(|stack| {
+        stack.borrow_mut().pop();
+    });
+}
+
+/// `true` when two host keys name the same file lexically (`a/./b` ==
+/// `a/b`, `a/x/../b` == `a/b`).
+fn same_path(left: &str, right: &str) -> bool {
+    crate::import_matches(left, "", right)
+}
+
+/// Appends keyed entries not already present (by key), keeping first-seen
+/// order.
+fn merge_keyed<T>(into: &mut Vec<(String, T)>, from: Vec<(String, T)>) {
+    for (key, value) in from {
+        if !into.iter().any(|(existing, _)| same_path(existing, &key)) {
+            into.push((key, value));
+        }
+    }
 }
 
 /// The `.mox` imports one `.ddd` source declares (`.ddd` fragments, `.dmn`
@@ -498,6 +641,8 @@ fn ddd_domain_imports(source: &str) -> Vec<String> {
                     !import.ends_with(".ddd")
                         && !import.ends_with(".dmn")
                         && !import.ends_with(".evt")
+                        // A design never imports a case (E0418, CM1).
+                        && !import.ends_with(".cmmn")
                 })
                 .collect()
         })
@@ -833,7 +978,12 @@ fn gather_design_model(
     if let Some(cycle) = gathered.cycles.first() {
         return Err(format!("design import cycle through {cycle}"));
     }
-    let inputs = domain_inputs(&gathered.domains)?;
+    if let Some(error) = gathered.case_errors.first() {
+        return Err(error.clone());
+    }
+    // A cased design compiles whole (CM1): its owned cases ride along, so a
+    // `.uc`/`.cmmn`/`.deploy` importer sees the same artifact `ir` writes.
+    let inputs = gathered.with_owned_cases(domain_inputs(&gathered.domains)?);
     let fragments: Vec<crate::DddFragment> = gathered
         .fragments
         .iter()

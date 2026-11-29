@@ -90,6 +90,11 @@ pub struct CompileInputs {
     /// with the owning application as their design, so they arrive as
     /// source, never as a pre-compiled artifact.
     cases: Vec<(String, String)>,
+    /// The owned cases' own import buckets, compiled (CM1): designs other
+    /// than the owner, actors, contracts, and decision models the case
+    /// files import. Read only by the owned-case compile, unioned with the
+    /// bundle's own buckets — so they never widen the design's validation.
+    case_buckets: CmmnBuckets,
 }
 
 impl CompileInputs {
@@ -206,6 +211,25 @@ impl CompileInputs {
     /// resolved path.
     pub fn cases(&self) -> &[(String, String)] {
         &self.cases
+    }
+
+    /// Adds the owned cases' own compiled import buckets (CM1) — what
+    /// [`crate::project::DddAppImports::with_owned_cases`] supplies. Their
+    /// `domains` join the bundle's domain set; the artifact buckets are read
+    /// only by the owned-case compile.
+    pub fn with_case_buckets(mut self, buckets: CmmnBuckets) -> Self {
+        for (key, source) in &buckets.domains {
+            if !self.domains.iter().any(|(existing, _)| existing == key) {
+                self.domains.push((key.clone(), source.clone()));
+            }
+        }
+        self.case_buckets = buckets;
+        self
+    }
+
+    /// The owned cases' own compiled import buckets (CM1).
+    pub fn case_buckets(&self) -> &CmmnBuckets {
+        &self.case_buckets
     }
 
     /// The raw `.mox` domain texts keyed by resolved path.

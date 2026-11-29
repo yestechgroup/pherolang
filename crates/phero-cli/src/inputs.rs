@@ -684,6 +684,10 @@ pub(crate) fn read_ddd_design(
     if let Some(cycle) = gathered.cycles.first() {
         anyhow::bail!("design import cycle through {cycle}");
     }
+    if let Some(error) = gathered.case_errors.first() {
+        anyhow::bail!("{error}");
+    }
+    let owned_cases = gathered.with_owned_cases(phero_driver::CompileInputs::new());
     let domains = gathered.domains;
     let mut import_keys = render_keys(file, &read.imports, &domains);
     // A fragment's `.mox` import renders under its own as-written string; the
@@ -718,7 +722,12 @@ pub(crate) fn read_ddd_design(
     }
     Ok(DddDesignPair {
         pair: read.pair_with_keys(import_keys, domains, |inputs| {
-            inputs.with_machines(machine_sources)
+            // The owned cases (CM1): their sources and compiled import
+            // buckets ride in the design's own bundle.
+            inputs
+                .with_machines(machine_sources)
+                .with_cases(owned_cases.cases().to_vec())
+                .with_case_buckets(owned_cases.case_buckets().clone())
         })?,
         fragments: gathered.fragments,
     })
