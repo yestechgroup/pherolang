@@ -799,7 +799,8 @@ pub(crate) fn case_decl<'src>() -> impl Parser<'src, Tokens<'src>, CmmnCase, Mox
                     CmmnCaseMember::Item(item) => case.plan_items.push(*item),
                     CmmnCaseMember::Requires((capability, clause, name_span)) => {
                         if case.requires.is_some() {
-                            emitter.emit(Rich::custom(clause, "duplicate `requires` clause in case"));
+                            emitter
+                                .emit(Rich::custom(clause, "duplicate `requires` clause in case"));
                         } else {
                             case.requires = Some((capability, name_span));
                         }

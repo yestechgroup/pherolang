@@ -317,12 +317,22 @@ fn an_unreachable_service_capability_is_a_coded_warning() {
         "{HEADER}case C {{\nroles {{\n role analyst as CreditAnalyst;\n}}\nservice S {{\n execute lending.CreditAssessmentService.assess;\n}}\ntask T {{\n performer: analyst;\n requires: AssessCredit;\n}}\n}}\n"
     );
     let compilation = compile(&source, &buckets);
-    assert!(compilation.diagnostics.is_empty(), "{:?}", compilation.diagnostics);
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        compilation.diagnostics
+    );
     let case = &compilation.model.expect("artifact").cases[0];
-    let task = case.plan_items.iter().find(|item| item.name == "T").expect("T");
+    let task = case
+        .plan_items
+        .iter()
+        .find(|item| item.name == "T")
+        .expect("T");
     assert_eq!(task.requires.as_deref(), Some("AssessCredit"));
     assert_eq!(
-        task.requires_ref.as_ref().and_then(|reference| reference.declared_in.as_deref()),
+        task.requires_ref
+            .as_ref()
+            .and_then(|reference| reference.declared_in.as_deref()),
         Some("Lending")
     );
 }

@@ -36,12 +36,12 @@ use phero_diagnostics::cmmn::{
     E_AMBIGUOUS_CASE_EVENT, E_AMBIGUOUS_EXECUTE_SERVICE, E_DECISION_INPUT_UNSUPPLIED,
     E_DECISION_OUTPUT_UNMATCHED, E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE,
     E_INVALID_CASE_VERSION, E_INVALID_CRITERION_CONDITION, E_MILESTONE_EXIT_CRITERIA,
-    E_MISPLACED_REQUIRES, E_PERFORMER_NOT_GRANTED, E_SERVICE_CAPABILITY_UNREACHABLE,
-    E_UNKNOWN_CASE_CAPABILITY,
-    E_MISPLACED_CLAUSE, E_MISSING_EXECUTE, E_MISSING_INVOKES, E_NON_BOOLEAN_CRITERION_CONDITION,
-    E_UNKNOWN_CASE_EVENT, E_UNKNOWN_DECISION_BINDING, E_UNKNOWN_DECISION_SERVICE,
-    E_UNKNOWN_DESIGN_ALIAS, E_UNKNOWN_EXECUTE_OPERATION, E_UNKNOWN_EXECUTE_SERVICE,
-    E_UNKNOWN_ON_PART_SOURCE, E_UNKNOWN_PERFORMER_ROLE, E_UNKNOWN_ROLE_ACTOR, E_UNKNOWN_TRANSITION,
+    E_MISPLACED_CLAUSE, E_MISPLACED_REQUIRES, E_MISSING_EXECUTE, E_MISSING_INVOKES,
+    E_NON_BOOLEAN_CRITERION_CONDITION, E_PERFORMER_NOT_GRANTED, E_SERVICE_CAPABILITY_UNREACHABLE,
+    E_UNKNOWN_CASE_CAPABILITY, E_UNKNOWN_CASE_EVENT, E_UNKNOWN_DECISION_BINDING,
+    E_UNKNOWN_DECISION_SERVICE, E_UNKNOWN_DESIGN_ALIAS, E_UNKNOWN_EXECUTE_OPERATION,
+    E_UNKNOWN_EXECUTE_SERVICE, E_UNKNOWN_ON_PART_SOURCE, E_UNKNOWN_PERFORMER_ROLE,
+    E_UNKNOWN_ROLE_ACTOR, E_UNKNOWN_TRANSITION,
 };
 use phero_diagnostics::dmn::{
     E_AMBIGUOUS_SERVICE_VERSION, E_NO_USABLE_SERVICE_VERSION, E_PINNED_VERSION_NOT_AVAILABLE,
@@ -1665,7 +1665,12 @@ fn capability_ref(
     actors
         .iter()
         .flat_map(|(_, model)| &model.blocks)
-        .find(|block| block.capabilities.iter().any(|known| known.name == capability))
+        .find(|block| {
+            block
+                .capabilities
+                .iter()
+                .any(|known| known.name == capability)
+        })
         .map(|block| {
             phero_ir::ddd::CapabilityRef::new(capability).with_declared_in(Some(block.name.clone()))
         })
@@ -1677,7 +1682,8 @@ fn capability_ref(
 /// it. A `when` guard is satisfiable (the analytics' may-analysis), so a
 /// guarded permit counts and a guarded forbid does not block.
 fn actor_may(actor: &str, capability: &str, actors: &[(String, ActorModel)]) -> bool {
-    let blocks: Vec<&phero_ir::ActorsDef> = actors.iter().flat_map(|(_, model)| &model.blocks).collect();
+    let blocks: Vec<&phero_ir::ActorsDef> =
+        actors.iter().flat_map(|(_, model)| &model.blocks).collect();
     let mut lineage: Vec<&str> = Vec::new();
     let mut current = Some(actor);
     while let Some(name) = current {
