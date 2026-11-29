@@ -574,13 +574,17 @@ fn gather_owned_cases(
         }
     });
     if reentered {
-        gathered
-            .case_errors
-            .push(format!("design import cycle through {root_key} (via its owned cases)"));
+        gathered.case_errors.push(format!(
+            "design import cycle through {root_key} (via its owned cases)"
+        ));
         return;
     }
     for member in members {
-        if gathered.cases.iter().any(|(key, _)| same_path(key, &member.resolved)) {
+        if gathered
+            .cases
+            .iter()
+            .any(|(key, _)| same_path(key, &member.resolved))
+        {
             continue;
         }
         let Some(text) = fetch(&member.resolved) else {
