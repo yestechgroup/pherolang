@@ -15,7 +15,9 @@ use chrono::{DateTime, TimeZone, Utc};
 use cmmn_core::definition::{CaseDefinition, TaskCompositionKind};
 use cmmn_core::ids::{CaseFileItemId, CaseId, PlanItemDefinitionId};
 use cmmn_core::runtime::{CaseInstance, PlanItemState};
-use cmmn_engine::{CaseAction, CaseEngine, TaskExecutionError, TaskExecutor, TaskRequest, TaskResult};
+use cmmn_engine::{
+    CaseAction, CaseEngine, TaskExecutionError, TaskExecutor, TaskRequest, TaskResult,
+};
 use serde_json::json;
 
 /// Every `CaseDefinition` golden the backend's suites pin, workspace-relative.
@@ -60,7 +62,10 @@ fn the_golden_list_covers_every_committed_case_definition() {
     found.sort();
     let mut listed: Vec<String> = GOLDENS.iter().map(|s| s.to_string()).collect();
     listed.sort();
-    assert_eq!(found, listed, "GOLDENS must list every committed .case.json");
+    assert_eq!(
+        found, listed,
+        "GOLDENS must list every committed .case.json"
+    );
 }
 
 /// Answers every composed (`Process`) task as completed with no outputs,
@@ -175,7 +180,10 @@ fn lending_case_reaches_assessment_after_intake() {
     complete_item(&engine, &mut case, "VerifyBorrower", t(3));
 
     // `ApplicationReady` occurs on intake, which opens the assessment.
-    assert_eq!(state_of(&case, "ApplicationReady"), PlanItemState::Completed);
+    assert_eq!(
+        state_of(&case, "ApplicationReady"),
+        PlanItemState::Completed
+    );
     activate(&engine, &mut case, "Assessment", t(4));
     assert_eq!(state_of(&case, "Assessment"), PlanItemState::Active);
     activate(&engine, &mut case, "CreditAssessment", t(5));
