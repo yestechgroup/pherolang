@@ -4,9 +4,9 @@
 // (support.actor) names the role bindings, and the decision model
 // (support.dmn) is the decision layer a `decision` task consults. The case
 // reacts to the ticket's creation (a case-file transition, which the
-// engine's sentries watch); the `.evt` contracts remain the wider
-// integration vocabulary — TicketRaised and friends are what other
-// services subscribe to. The case owns the work around a ticket — triage,
+// engine's sentries watch) and to its machine's `resolve` transition; the
+// `.evt` contracts remain the wider integration vocabulary — TicketRaised
+// and friends are what other services subscribe to. The case owns the work around a ticket — triage,
 // assessment, approval, closure — never the ticket's own state, which
 // stays in the domain.
 import "support.mox"
@@ -89,5 +89,11 @@ case RefundDesk {
             exit on decision.create;
             required;
         }
+    }
+    /// The ticket's own resolution, watched through its machine: `resolve`
+    /// is the only way into `Resolved`, so the reference lowering observes
+    /// it as a case-file update whose state is `Resolved` (pherolang#452).
+    milestone TicketSettled {
+        entry on ticket.resolve;
     }
 }

@@ -1364,11 +1364,46 @@ fn resolve<'a>(
     file: &SnapshotFile,
     reference: &IndexedReference,
 ) -> Option<&'a GraphNode> {
+    if reference.context == ReferenceContext::CaseMember {
+        return owned_case(index, file, reference);
+    }
     index.resolve_in(
         reference.target_kinds,
         &reference.name,
         index.application_of(&file.display),
     )
+}
+
+/// Binds a `.ddd` `case "<path>";` member (pherolang#454): the path, as
+/// written, resolves relative to the declaring file's display path, and the
+/// member names the one `case` node that file contributes to the graph. A
+/// path naming no snapshot file, or a file declaring several cases, binds
+/// nothing — no location, never a guess.
+fn owned_case<'a>(
+    index: &GraphIndex<'a>,
+    file: &SnapshotFile,
+    reference: &IndexedReference,
+) -> Option<&'a GraphNode> {
+    let mut segments: Vec<&str> = file.display.split('/').collect();
+    segments.pop();
+    for segment in reference.name.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop()?;
+            }
+            other => segments.push(other),
+        }
+    }
+    let display = segments.join("/");
+    let mut cases = index
+        .nodes_in_file(&display)
+        .iter()
+        .filter(|node| node.kind == kinds::CASE);
+    match (cases.next(), cases.next()) {
+        (Some(case), None) => Some(case),
+        _ => None,
+    }
 }
 
 /// The node a **definition** request lands on: an action's bound designed
@@ -1607,6 +1642,14 @@ fn hover_markdown(index: &GraphIndex<'_>, node: &GraphNode, facts: &[String]) ->
         }
         kinds::ERROR => {
             push_line(&mut lines, "raised by", holder_names(kinds::THROWS));
+        }
+        // CM1 (ADR 0014; pherolang#454): the reverse ownership link — the
+        // design module whose `case "<path>";` member owns the case.
+        kinds::CASE => {
+            push_line(&mut lines, "owned by", holder_names(kinds::OWNS));
+        }
+        kinds::MODULE => {
+            push_line(&mut lines, "owns", target_names(kinds::OWNS));
         }
         kinds::RUNE_TYPE | kinds::RUNE_ENUM => {
             push_line(&mut lines, "lowered as", holder_names(kinds::LOWERS_FROM));

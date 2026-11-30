@@ -480,6 +480,36 @@ pub struct Criterion {
     pub when: Option<String>,
 }
 
+impl CaseDef {
+    /// The machine transition `criterion` watches when the transition is
+    /// **observable through the case file** (pherolang#452): the criterion's
+    /// only on-part is a [`OnPart::Transition`] whose
+    /// [`sole_entry`](OnPart::Transition::sole_entry) holds, over a
+    /// single-valued case-file item of this case. Then "the item was updated
+    /// and its `machine` field is `to`" is exactly "the trigger fired", and a
+    /// lowering may watch the case-file `update` with that state test as an
+    /// if-part. Returns the item, the machine's state field, and `to`.
+    pub fn state_observed_transition<'a>(
+        &'a self,
+        criterion: &'a Criterion,
+    ) -> Option<(&'a CaseFileItem, &'a str, &'a str)> {
+        let [OnPart::Transition {
+            item,
+            machine,
+            to,
+            sole_entry: true,
+            ..
+        }] = criterion.on_parts.as_slice()
+        else {
+            return None;
+        };
+        self.case_file
+            .iter()
+            .find(|candidate| &candidate.name == item && !candidate.multiplicity.is_many())
+            .map(|candidate| (candidate, machine.as_str(), to.as_str()))
+    }
+}
+
 /// One on-part of a [`Criterion`]: what the criterion reacts to.
 ///
 /// Adjacently tagged: `{"type": "item", "value": {...}}`,
@@ -520,6 +550,15 @@ pub enum OnPart {
         from: Vec<String>,
         /// The transition's target state.
         to: String,
+        /// `true` when observing the state field become [`to`](Self) is
+        /// observing this trigger (pherolang#452): every transition the
+        /// trigger fires enters `to`, every transition into `to` carries the
+        /// trigger, none of them is a self-loop, and `to` is not the
+        /// machine's initial state. A case-file `update` whose state is `to`
+        /// is then this transition — the reference case lowering relies on
+        /// it. Additive; omitted when `false`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        sole_entry: bool,
     },
     /// A **domain event an operation emits** on the aggregate a case-file
     /// item references (CM2): `on ticket.RefundRequested`, resolved through
@@ -530,8 +569,11 @@ pub enum OnPart {
         item: String,
         /// The resolved emitted event (the design's companion shape).
         event: crate::ddd::EventRef,
-        /// The emitting operation, `<Service>.<operation>`.
-        operation: String,
+        /// Every operation acting on the item's aggregate that emits the
+        /// event, in declaration order: `<Service>.<operation>`, or
+        /// `<Design>.<operation>` for a child-scoped operation of the root
+        /// (pherolang#453). Never empty.
+        operations: Vec<String>,
     },
 }
 

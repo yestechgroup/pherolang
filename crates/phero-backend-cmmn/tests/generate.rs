@@ -296,6 +296,7 @@ fn a_lifecycle_on_part_is_a_named_error() {
         machine: "status".to_string(),
         from: vec!["Pending".to_string()],
         to: "Verified".to_string(),
+        sole_entry: false,
     }];
     let error = generate(&model, &domains).expect_err("rejected");
     assert_eq!(
@@ -306,4 +307,54 @@ fn a_lifecycle_on_part_is_a_named_error() {
             on_part: "borrower.verify".to_string(),
         }
     );
+}
+
+/// pherolang#452: a machine transition the case file can observe — the
+/// trigger is the only way into its target state — lowers to a case-file
+/// `Update` on-part plus the state test as the if-part, and-ed before the
+/// criterion's own `when`.
+#[test]
+fn a_state_observed_transition_lowers_to_a_case_file_update_with_a_state_test() {
+    let (mut model, domains) = conformance_inputs();
+    let milestone = model.cases[0]
+        .plan_items
+        .iter_mut()
+        .find(|item| item.name == "ApplicationReady")
+        .expect("milestone");
+    milestone.entry[0].on_parts = vec![phero_ir::cmmn::OnPart::Transition {
+        item: "borrower".to_string(),
+        trigger: "verify".to_string(),
+        machine: "status".to_string(),
+        from: vec!["Pending".to_string()],
+        to: "Verified".to_string(),
+        sole_entry: true,
+    }];
+    milestone.entry[0].when = Some("borrower != null".to_string());
+    let generated = generate(&model, &domains).expect("lowers");
+    let json: serde_json::Value = serde_json::from_str(&generated[0].json).expect("json");
+    let sentry = &json["plan_model"]["sentries"]["sentry_ApplicationReady_entry_0"];
+    assert_eq!(
+        sentry["on_parts"],
+        serde_json::json!([{"CaseFileItem": {"source": "borrower", "transition": "Update"}}])
+    );
+    assert_eq!(
+        sentry["if_part"]["source"],
+        "(borrower.status = \"Verified\") and (borrower != {})"
+    );
+
+    // Beside another on-part the state test would gate that one too: the
+    // transition is not observed, and stays the named rejection.
+    let milestone = model.cases[0]
+        .plan_items
+        .iter_mut()
+        .find(|item| item.name == "ApplicationReady")
+        .expect("milestone");
+    milestone.entry[0].on_parts.push(phero_ir::cmmn::OnPart::CaseFile {
+        item: "borrower".to_string(),
+        transition: phero_ir::cmmn::CaseFileTransition::Create,
+    });
+    assert!(matches!(
+        generate(&model, &domains),
+        Err(GenerateError::LifecycleOnPart { .. })
+    ));
 }

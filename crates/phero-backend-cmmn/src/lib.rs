@@ -67,11 +67,25 @@
 //! Cedar-backend convention: the backend rejects what it cannot map,
 //! naming the case and plan item.
 //!
-//! Two more rejections document today's engine gaps honestly: a **bare
+//! More rejections document today's engine gaps honestly: a **bare
 //! event on-part** (`.evt` events — the engine's `OnPart` is plan-item and
-//! case-file transitions only), and a **plan-item predicate inside a
-//! `when`** (the engine evaluates if-parts against the case-file scope
-//! alone; plan-item states are on-parts, not scope lookups).
+//! case-file transitions only), a **domain-event on-part** on an aggregate,
+//! a **machine-transition on-part** the case file cannot observe, and a
+//! **plan-item predicate inside a `when`** (the engine evaluates if-parts
+//! against the case-file scope alone; plan-item states are on-parts, not
+//! scope lookups).
+//!
+//! # Machine transitions through the case file
+//!
+//! A criterion whose only on-part is a machine transition the artifact
+//! marks `soleEntry`, over a single-valued case-file item
+//! ([`CaseDef::state_observed_transition`](phero_ir::cmmn::CaseDef::state_observed_transition)),
+//! lowers to a case-file `Update` on-part plus the if-part
+//! `<item>.<machine> = "<to>"` (and-ed before any `when`): the trigger is
+//! the only way into `to`, so the state becoming `to` is the transition
+//! (pherolang#452). The host reflects each save of the by-identity
+//! aggregate as a case-file update. Any other transition stays the named
+//! [`GenerateError::LifecycleOnPart`] rejection.
 //!
 //! # Determinism
 //!
@@ -110,10 +124,12 @@ pub enum GenerateError {
         event: String,
     },
     /// A criterion watches the referenced aggregate's own lifecycle — a
-    /// machine transition or a domain event an operation emits (CM2,
-    /// pherolang#426). The engine's sentries see case-file transitions
-    /// only; the design-artifact consumer wires these from the domain
-    /// side.
+    /// domain event an operation emits, or a machine transition the case
+    /// file cannot observe (CM2, pherolang#426). The engine's sentries see
+    /// case-file transitions only; the design-artifact consumer wires these
+    /// from the domain side. A transition
+    /// [`CaseDef::state_observed_transition`](phero_ir::cmmn::CaseDef::state_observed_transition)
+    /// accepts lowers instead (pherolang#452).
     #[error("case '{case}': plan item '{item}': on-part '{on_part}' watches the aggregate's lifecycle; the case engine reacts to plan-item and case-file transitions only")]
     LifecycleOnPart {
         /// The declaring case.
@@ -774,8 +790,27 @@ impl<'a> CaseDefinitionEmitter<'a> {
         criterion: &Criterion,
     ) -> Result<EngineCriterion, GenerateError> {
         let mut on_parts = Vec::new();
+        // A machine transition observable through the case file
+        // (pherolang#452): watch the item's `update` and test the state.
+        let case_def: &'a CaseDef = self.case;
+        let observed = case_def.state_observed_transition(criterion);
+        let mut state_test = None;
         for part in &criterion.on_parts {
             on_parts.push(match part {
+                OnPart::Transition { .. } if observed.is_some() => {
+                    let Some((source, machine, to)) = observed else {
+                        unreachable!("guarded above");
+                    };
+                    state_test = Some(format!(
+                        "{}.{machine} = \"{}\"",
+                        source.name,
+                        to.replace('\\', "\\\\").replace('"', "\\\"")
+                    ));
+                    EngineOnPart::CaseFileItem {
+                        source: source.name.clone(),
+                        transition: case_file_transition(CaseFileTransition::Update),
+                    }
+                }
                 OnPart::Item {
                     item: source,
                     event,
@@ -821,13 +856,18 @@ impl<'a> CaseDefinitionEmitter<'a> {
                 }
             });
         }
-        let if_part = match &criterion.when {
-            Some(text) => Some(EngineExpression {
-                language: "Feel",
-                source: self.translate_when(case, item, text)?,
-            }),
+        let when = match &criterion.when {
+            Some(text) => Some(self.translate_when(case, item, text)?),
             None => None,
         };
+        let if_part = match (state_test, when) {
+            (Some(state), Some(when)) => Some(format!("({state}) and ({when})")),
+            (state, when) => state.or(when),
+        }
+        .map(|source| EngineExpression {
+            language: "Feel",
+            source,
+        });
         let sentry_id = format!("sentry_{item}_{side}_{index}");
         self.sentries.insert(
             sentry_id.clone(),

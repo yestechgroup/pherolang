@@ -2056,6 +2056,13 @@ An owned case is judged against the design it lives in: a design error
 blocks the artifact before the cases run, and any case error (tagged with
 the case file's path) discards the artifact.
 
+In the semantic graph the module **owns** the case — one `owns` edge module
+→ case, onto the case node the `.cmmn` file already contributes — so
+`affected-by` on the case reaches the owning module, and `dependencies` on
+the module reaches the case. In the editor the member's path navigates to
+that case, and the case's hover names its owner (pherolang#454;
+[GRAPH.md](GRAPH.md#definition-targets)).
+
 ### Wire shape
 
 Owned cases land under their module as a sparse `cases` list — omitted when

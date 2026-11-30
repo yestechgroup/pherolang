@@ -31,6 +31,10 @@ class Note {
     container Ticket ticket opposite notes
     String text
 }
+
+class Queue {
+    id readonly String code
+}
 "#;
 
 const EVENTS: &str = r#"import "desk.mox"
@@ -62,6 +66,11 @@ application Desk {
         service TicketService {
             inject TicketRepository;
             boolean approve(String ticketNo) emits TicketApproved;
+            autoApprove => TicketRepository.save emits TicketApproved;
+        }
+        service QueueService {
+            inject QueueRepository;
+            boolean purge(String ticketNo) emits TicketClosed;
         }
         entity Ticket root
             repository TicketRepository {
@@ -75,6 +84,11 @@ application Desk {
                 terminal Closed;
             }
         entity Note
+        entity Queue root
+            repository QueueRepository {
+                findById;
+                save;
+            }
     }
 }
 "#;
@@ -119,9 +133,13 @@ fn events() -> phero_ir::events::EventModel {
 }
 
 fn design() -> phero_ir::ddd::DddModel {
+    design_from(DESIGN)
+}
+
+fn design_from(source: &str) -> phero_ir::ddd::DddModel {
     let compiled = compile_ddd_str(
         "desk.ddd",
-        DESIGN,
+        source,
         &CompileInputs::from_domains(&domains()).with_events([("desk.evt".to_string(), events())]),
     );
     assert!(
@@ -133,11 +151,15 @@ fn design() -> phero_ir::ddd::DddModel {
 }
 
 fn compile(case: &str) -> phero_driver::CmmnCompilation {
+    compile_with(case, design())
+}
+
+fn compile_with(case: &str, design: phero_ir::ddd::DddModel) -> phero_driver::CmmnCompilation {
     compile_cmmn_str(
         "desk.cmmn",
         case,
         &CompileInputs::from_domains(&domains())
-            .with_designs([("desk.ddd".to_string(), design())])
+            .with_designs([("desk.ddd".to_string(), design)])
             .with_events([("desk.evt".to_string(), events())]),
     )
 }
@@ -184,8 +206,27 @@ fn an_on_part_names_a_machine_transition_of_the_referenced_aggregate() {
             machine: "state".to_string(),
             from: vec!["Open".to_string()],
             to: "Approved".to_string(),
+            // `approve` is the only way into `Approved` (pherolang#452).
+            sole_entry: true,
         }
     );
+}
+
+#[test]
+fn a_transition_sharing_its_target_state_is_not_sole_entry() {
+    // A second trigger into `Approved`: the state becoming `Approved` no
+    // longer identifies `approve`, so the case file cannot observe it
+    // (pherolang#452).
+    let design = design_from(&DESIGN.replace(
+        "                Approved -> Closed via close;\n",
+        "                Approved -> Closed via close;\n                Open -> Approved via fastTrack;\n",
+    ));
+    let compiled = compile_with(CASE, design);
+    let model = compiled.model.expect("case artifact");
+    let OnPart::Transition { sole_entry, .. } = on_part(&model, "Review") else {
+        panic!("a transition on-part");
+    };
+    assert!(!sole_entry);
 }
 
 #[test]
@@ -194,7 +235,7 @@ fn an_on_part_names_a_domain_event_an_operation_emits() {
     let OnPart::DomainEvent {
         item,
         event,
-        operation,
+        operations,
     } = on_part(&model, "Notify")
     else {
         panic!("a domain-event on-part");
@@ -202,7 +243,32 @@ fn an_on_part_names_a_domain_event_an_operation_emits() {
     assert_eq!(item, "ticket");
     assert_eq!(event.name, "TicketApproved");
     assert_eq!(event.contract.as_deref(), Some("desk.evt"));
-    assert_eq!(operation, "TicketService.approve");
+    // Every operation acting on the aggregate that emits it, in declaration
+    // order — the declared one (its service injects only the ticket
+    // repository) and the delegation to it (pherolang#453).
+    assert_eq!(
+        operations,
+        &["TicketService.approve", "TicketService.autoApprove"]
+    );
+}
+
+#[test]
+fn an_event_only_another_aggregate_emits_is_not_this_items_lifecycle() {
+    // `QueueService.purge` emits `TicketClosed` on the `Queue` aggregate of
+    // the same module: watching it on `ticket` is the closed-vocabulary
+    // E0615, and the did-you-mean vocabulary is the narrowed one
+    // (pherolang#453).
+    let compiled = compile(&CASE.replace("ticket.TicketApproved", "ticket.TicketClosed"));
+    let (_, diagnostic) = compiled
+        .diagnostics
+        .iter()
+        .find(|(_, diagnostic)| diagnostic.message.starts_with("E0615"))
+        .expect("E0615");
+    assert_eq!(
+        diagnostic.message,
+        "E0615 unknown transition 'TicketClosed' on case-file item 'ticket' in case 'Desk'"
+    );
+    assert_ne!(diagnostic.help.as_deref(), Some("did you mean 'TicketClosed'?"));
 }
 
 #[test]
@@ -329,11 +395,18 @@ fn a_subscription_no_channel_publishes_is_x0018_and_lifecycle_on_parts_x0016() {
         ),
         "{messages:?}"
     );
-    for on_part in ["ticket.approve", "ticket.TicketApproved"] {
-        assert!(
-            messages.iter().any(|message| message.starts_with("X0016")
-                && message.contains(&format!("the aggregate lifecycle '{on_part}'"))),
-            "{messages:?}"
-        );
-    }
+    assert!(
+        messages.iter().any(|message| message.starts_with("X0016")
+            && message.contains("the aggregate lifecycle 'ticket.TicketApproved'")),
+        "{messages:?}"
+    );
+    // `ticket.approve` is the only way into `Approved`: the reference
+    // lowering observes it through the case file, so it is not warned
+    // (pherolang#452).
+    assert!(
+        !messages
+            .iter()
+            .any(|message| message.contains("'ticket.approve'")),
+        "{messages:?}"
+    );
 }

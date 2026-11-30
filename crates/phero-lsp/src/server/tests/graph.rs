@@ -862,6 +862,60 @@ async fn hover_on_a_case_file_item_names_its_case() {
     );
 }
 
+/// pherolang#454: a `.ddd` module's `case "<path>";` member navigates to the
+/// case the named `.cmmn` file declares, and the case hovers with its owning
+/// module (the graph's `owns` edge).
+#[tokio::test]
+async fn ddd_case_member_definition_lands_on_the_owned_case() {
+    let fixture = Fixture::new("case-member");
+    let design = fixture.text("app.ddd");
+    let design = design.replacen(
+        "            capability ReadTicket\n        }\n    }\n}",
+        "            capability ReadTicket\n        }\n        case \"app.cmmn\";\n    }\n}",
+        1,
+    );
+    assert!(design.contains("case \"app.cmmn\";"), "the member was added");
+    std::fs::write(fixture.path("app.ddd"), &design).expect("write app.ddd");
+    let (mut service, mut socket) = initialized_service().await;
+    open_file(&mut service, &mut socket, &fixture, "app.ddd").await;
+
+    let case = fixture.text("app.cmmn");
+    let found = definition(
+        &mut service,
+        &fixture.uri("app.ddd"),
+        position(&design, "case \"app.cmmn\"", 0, "case \"".len() + 2),
+    )
+    .await
+    .expect("the owned case resolves");
+    assert_eq!(
+        found,
+        location(
+            &case,
+            &fixture.uri("app.cmmn"),
+            "case RefundDesk",
+            0,
+            "case ".len(),
+            "RefundDesk".len()
+        )
+    );
+
+    let markdown = hover(
+        &mut service,
+        &fixture.uri("app.ddd"),
+        position(&design, "case \"app.cmmn\"", 0, "case \"".len()),
+    )
+    .await
+    .expect("the member hovers");
+    assert!(
+        markdown.contains("case RefundDesk"),
+        "the member hovers as the case: {markdown}"
+    );
+    assert!(
+        markdown.contains("owned by `GraphDesk.desk`"),
+        "the case names its owning module: {markdown}"
+    );
+}
+
 #[tokio::test]
 async fn hover_on_a_use_case_participant_type_resolves_to_its_class() {
     let fixture = Fixture::new("uc-participant-hover");

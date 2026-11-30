@@ -135,6 +135,11 @@ pub enum ReferenceContext {
     StateEnum,
     /// An operation's `throws <Error>` name (DD7).
     Throws,
+    /// A `.ddd` module's `case "<path>";` member (CM1, ADR 0014;
+    /// pherolang#454): the mention's name is the path as written, resolved
+    /// relative to the declaring file — the editor binds it to the case the
+    /// named `.cmmn` file declares, never by name.
+    CaseMember,
 
     // --- `.evt` -----------------------------------------------------------
     /// A subscription's `consumer <Component>`.
@@ -276,6 +281,7 @@ impl ReferenceContext {
             Self::MachineField => "machine-field",
             Self::StateEnum => "state-enum",
             Self::Throws => "throws",
+            Self::CaseMember => "case-member",
             Self::Consumer => "consumer",
             Self::Subscribes => "subscribes",
             Self::Publishes => "publishes",

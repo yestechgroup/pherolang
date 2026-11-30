@@ -339,6 +339,7 @@ on a Rune type reaches the lowered class and everything that uses it.
 | `triggers` | serviceOperation → transition | `ambiguous` |
 | `throws` | serviceOperation/repositoryOperation → error | — (a prelude `throws` reference emits no edge: the prelude is implicit and has no node) |
 | `assignedTo` | planItem → caseRole | — |
+| `owns` | module → case (a `.ddd` `case "<path>";` member; CM1, ADR 0014 — the case node the `.cmmn` file contributes, resolved by the member's path relative to its declaring file, else by name in the application; pherolang#454) | `ambiguous` |
 | `triggeredBy` | planItem → planItem, caseFileItem, event | `criterion` (`entry` / `exit`); `transition` (a dotted on-part's standard event or case-file transition); `ambiguous` — one edge per criterion on-part; a bare on-part resolves as an event of the application by last segment (pherolang#430) |
 | `provides` | decisionService → decision | — |
 | `usesProfile` | deployment → profile | — |
@@ -774,9 +775,11 @@ parse.
   `.uc` (`UcDecl`/`UcParticipant`/`UcStep` name+type+operation spans,
   `UcStep.requires` now a `Vec<Name>`), `.cmmn` (case/role/case-file
   item/plan item names, the `performer` role name, the `execute`/`invokes`
-  mentions, the on-part source), and `.deploy`
+  mentions, the on-part source), `.deploy`
   (`DeployBindingDecl.reference_span`, the string's contents inside the
-  quotes). All additive fields — no format or golden change.
+  quotes), and `.ddd` (`DddCaseRef.path_span`, the `case "<path>";`
+  member's path inside the quotes — pherolang#454). All additive fields — no
+  format or golden change.
 - `rune_index(source)` runs over the parser's recovered AST and recovers
   each name span as the identifier token inside its node's span, by binary
   search over the sorted token table. Its definitions mirror the graph's
@@ -808,7 +811,10 @@ fact a source-only index cannot know: the `file` node (a display path), the
 node (one word of the driver's closed target vocabulary — see [platform
 capabilities](#platform-capabilities-pherolang262)). Transitions are the one
 composite node key, so the span test skips the `->`; `.ifml` spans are the
-quoted string token. The unit-test fixture is the self-contained
+quoted string token. A `.ddd` `case "<path>";` member is a reference, not a
+definition: `every_case_member_maps_to_the_owned_case_node` pins that its
+path names exactly one case node, owned from a design module by one `owns`
+edge (pherolang#454). The unit-test fixture is the self-contained
 `tests/conformance/graph/app.*` application
 (`navigation/test_support::fixture_graph`, compiled once).
 
@@ -1030,6 +1036,7 @@ and fails when a row and its test drift apart.
 | `.ddd` | `entity C`, class references | `.mox` class | `ddd_entity_definition_lands_on_the_mox_class` |
 | `.ddd` | machine `on` field / state enum | `.mox` feature / enum (the `via <Trigger>` row has no source-side node: the graph encodes the trigger as an operation → `transition` `triggers` edge) | `ddd_machine_field_definition_lands_on_the_mox_feature`, `ddd_machine_state_enum_definition_lands_on_the_mox_enum` |
 | `.ddd` | delegated operation `=> Repo.op` | `repositoryOperation` (the `forwardsTo` edge's target) | `ddd_delegation_forward_definition_lands_on_the_repository_operation` |
+| `.ddd` | module member `case "<path>";` | the `case` the named `.cmmn` file declares — the path resolves relative to the declaring file, never by name; a file declaring several cases binds nothing (pherolang#454). Hover on the case names its owner (`owned by`, the `owns` edge) | `ddd_case_member_definition_lands_on_the_owned_case` |
 | `.evt` | subscription `consumer C` | `.deploy` component | `evt_consumer_definition_lands_on_the_deploy_component` |
 | `.evt` | `publishes` / `events` names, field types | event / domain type | `evt_field_type_definition_lands_on_the_mox_enum` |
 | `.ifml` | `requires:` / `roles:` | capability / actor | `ifml_requires_definition_lands_on_the_capability`, `ifml_roles_definition_lands_on_the_actor` |

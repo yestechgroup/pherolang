@@ -478,6 +478,42 @@ fn query_list_filters_by_kind_file_application() {
         .all(|node| node["kind"] == "capability" && node["application"] == "SupportDesk"));
 }
 
+/// pherolang#454: the design module owns its `.cmmn` case (`owns`, module →
+/// case), so the case's impact answer reaches the owning module and, through
+/// its `memberOf` chain, the design application; `dependencies` on the
+/// module reaches the case.
+#[test]
+fn query_affected_by_an_owned_case_reaches_its_module() {
+    const CASE: &str = "case:support/support.cmmn#RefundDesk";
+    const MODULE: &str = "module:support/support.ddd#SupportDesk.desk";
+    let output = query_examples(&["affected-by", CASE, "--pretty"]);
+    let actual = stdout(&output);
+    assert_eq!(
+        actual,
+        query_golden_text("examples.affected-by.case-refund-desk.json", &actual)
+    );
+    let envelope = parsed(&query_examples(&["affected-by", CASE]));
+    let module = envelope["results"]
+        .as_array()
+        .expect("results")
+        .iter()
+        .find(|node| node["id"] == MODULE)
+        .expect("the owning module is affected");
+    assert_eq!(module["via"], "owns");
+    assert_eq!(module["parent"], CASE);
+    let results = envelope["results"].as_array().expect("results");
+    assert!(results
+        .iter()
+        .any(|node| node["id"] == "designApplication:support/support.ddd#SupportDesk"));
+
+    let envelope = parsed(&query_examples(&["dependencies", MODULE]));
+    assert!(envelope["results"]
+        .as_array()
+        .expect("results")
+        .iter()
+        .any(|node| node["id"] == CASE && node["via"] == "owns"));
+}
+
 /// The exit-gate answer, pinned exactly (derived from the committed artifact,
 /// not snapshotted from the implementation): the capability, the operation,
 /// the service, the `desk` module, the `SupportDesk` design application, the

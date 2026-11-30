@@ -17,8 +17,10 @@
 //! capabilities, `invokes`/`inject decision` name decisions or decision
 //! services, `emits` names events, `inject`/body-receiver names name
 //! repositories, design and search class names name domain classes,
-//! `=> Repo.op` delegations name repository operations, and machine `via`
-//! triggers name transitions. Binding is the graph index's job.
+//! `=> Repo.op` delegations name repository operations, machine `via`
+//! triggers name transitions, and a `case "<path>";` member names the case
+//! its `.cmmn` file declares (by path — pherolang#454). Binding is the graph
+//! index's job.
 
 use phero_syntax::ast::{DddDecisionRef, DddDesign, DddModule};
 
@@ -330,6 +332,18 @@ fn module_index(index: &mut SurfaceIndex, application: &str, module: &DddModule)
         }
     }
 
+    // CM1 (ADR 0014; pherolang#454): an owned case is a mention of the case
+    // the named file declares. The name is the path as written; the editor
+    // binds it through the graph's `owns` resolution, never by name.
+    for case in &module.cases {
+        index.push_reference(
+            &[kinds::CASE],
+            case.path.clone(),
+            case.path_span,
+            ReferenceContext::CaseMember,
+        );
+    }
+
     for search in &module.searches {
         index.push_definition(
             kinds::SEARCH,
@@ -405,6 +419,21 @@ mod tests {
                 display,
             );
         }
+    }
+
+    #[test]
+    fn a_case_member_is_a_case_reference_spanning_its_path() {
+        // pherolang#454: `case "support.cmmn";` names the case its file
+        // declares, by path.
+        let (source, index) = support_index();
+        let member = index
+            .references
+            .iter()
+            .find(|reference| reference.context == ReferenceContext::CaseMember)
+            .expect("the case member");
+        assert_eq!(member.target_kinds, &[kinds::CASE]);
+        assert_eq!(member.name, "support.cmmn");
+        assert_eq!(&source[member.span.start..member.span.end], "support.cmmn");
     }
 
     #[test]

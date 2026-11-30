@@ -247,6 +247,30 @@ fn module_edges(
         ));
     }
 
+    // CM1 (ADR 0014; pherolang#454) — the module owns its `.cmmn` cases: one
+    // `owns` edge module → case. The case node is the one the case file
+    // already contributes to this application; the member path resolves
+    // relative to the declaring file, falling back to the application's
+    // cases of that name (a fragment-declared member).
+    for owned in &module.cases {
+        let candidates = symbols.all(kinds::CASE, &owned.case.name, application);
+        let at_path: Vec<&super::resolve::Symbol> = candidates
+            .iter()
+            .copied()
+            .filter(|symbol| crate::union::import_matches(&owned.source, display, &symbol.file))
+            .collect();
+        pooled(
+            edges,
+            &module_id,
+            kinds::OWNS,
+            if at_path.is_empty() {
+                candidates
+            } else {
+                at_path
+            },
+        );
+    }
+
     // Service operations, kept for the trigger pass at the end of the module.
     let mut operations: Vec<(String, String, &ServiceOperation)> = Vec::new();
     for service in &module.services {
