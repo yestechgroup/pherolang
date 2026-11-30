@@ -214,7 +214,7 @@ impl CompileInputs {
     }
 
     /// Adds the owned cases' own compiled import buckets (CM1) — what
-    /// [`crate::project::DddAppImports::with_owned_cases`] supplies. Their
+    /// [`crate::project::DddAppImports::with_companions`] supplies. Their
     /// `domains` join the bundle's domain set; the artifact buckets are read
     /// only by the owned-case compile.
     pub fn with_case_buckets(mut self, buckets: CmmnBuckets) -> Self {

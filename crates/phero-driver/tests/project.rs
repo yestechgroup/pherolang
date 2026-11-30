@@ -216,6 +216,83 @@ fn compile_actor_imports_reports_a_non_compiling_policy() {
     );
 }
 
+/// pherolang#458: the issue's cross-package pair — `dep` uses `base`'s
+/// `Identifier` by bare name, legal in a multi-package `.mox` compile.
+const BASE_MOX: &str = "package nz.example.base\ntype Identifier wraps String\n";
+
+const DEP_MOX: &str = "package nz.example.dep\nenum Status {\n    Open = 0\n    Closed = 1\n}\nclass Ticket {\n    id readonly Identifier ticketId\n    Status status\n}\n";
+
+fn pair(path: &str, source: &str) -> (String, String) {
+    (path.to_string(), source.to_string())
+}
+
+#[test]
+fn compile_domain_union_resolves_bare_cross_package_types() {
+    let union = compile_domain_union(&[pair("base.mox", BASE_MOX), pair("dep.mox", DEP_MOX)])
+        .expect("the cross-package union compiles (pherolang#458)");
+    let names: Vec<&str> = union
+        .packages
+        .iter()
+        .map(|package| package.name.as_str())
+        .collect();
+    assert_eq!(names, vec!["nz.example.base", "nz.example.dep"]);
+    let json = serde_json::to_value(&union).expect("serializes");
+    let ticket_id = json["packages"][1]["classes"]
+        .as_array()
+        .and_then(|classes| classes.iter().find(|class| class["name"] == "Ticket"))
+        .and_then(|class| class["features"].as_array())
+        .and_then(|features| {
+            features
+                .iter()
+                .find(|feature| feature["name"] == "ticketId")
+        })
+        .expect("Ticket.ticketId is lowered")
+        .to_string();
+    assert!(
+        ticket_id.contains("nz.example.base") && ticket_id.contains("Identifier"),
+        "ticketId is typed as the base package's Identifier: {ticket_id}"
+    );
+}
+
+#[test]
+fn compile_domain_union_still_rejects_a_genuinely_unknown_type() {
+    let dep = DEP_MOX.replace("Identifier ticketId", "Nope ticketId");
+    let error = compile_domain_union(&[pair("base.mox", BASE_MOX), pair("dep.mox", &dep)])
+        .expect_err("an unknown type still fails the union");
+    assert!(
+        error.starts_with("imported domain dep.mox does not compile") && error.contains("Nope"),
+        "unexpected error: {error}"
+    );
+}
+
+/// The parity contract (pherolang#458): over the same sources, the union
+/// accepts exactly what the multi-file `.mox` compile accepts.
+#[test]
+fn compile_domain_union_accepts_what_compile_files_accepts() {
+    let unknown = DEP_MOX.replace("Identifier ticketId", "Nope ticketId");
+    let sets: Vec<Vec<(String, String)>> = vec![
+        vec![pair("base.mox", BASE_MOX), pair("dep.mox", DEP_MOX)],
+        vec![pair("dep.mox", DEP_MOX), pair("base.mox", BASE_MOX)],
+        vec![pair("w.mox", WIDGET_MOX), pair("g.mox", GADGET_MOX)],
+        vec![pair("base.mox", BASE_MOX), pair("dep.mox", &unknown)],
+        vec![pair("dep.mox", DEP_MOX)],
+    ];
+    for set in sets {
+        let files = phero_driver::compile_files(&set, &phero_driver::DomainImports::default());
+        let accepted = files.model.is_some() && files.diagnostics.is_empty();
+        let union = compile_domain_union(&set);
+        assert_eq!(
+            union.is_ok(),
+            accepted,
+            "parity broke for {:?}: union {union:?}",
+            set.iter().map(|(path, _)| path).collect::<Vec<_>>()
+        );
+        if let Ok(union) = union {
+            assert_eq!(Some(union), files.model);
+        }
+    }
+}
+
 #[test]
 fn compile_domain_union_unions_packages_and_reports_diagnostics() {
     let union = compile_domain_union(&[
@@ -357,4 +434,106 @@ fn gather_deploy_imports_errors_on_a_missing_flow() {
         error.contains("cannot read imported file lib/gui.ifml"),
         "unexpected error: {error}"
     );
+}
+
+// --- imported designs carry their machine files (pherolang#460) ------------
+
+const SHOP_MOX: &str = "package nz.example.shop\nenum OrderStatusKind {\n    Pending = 0\n    Shipped = 1\n}\nclass Order {\n    id readonly String orderId\n    OrderStatusKind orderStatus\n}\n";
+
+const SHOP_MACHINE: &str = "import { createMachine } from 'xstate';\nexport const orderMachine = createMachine({\n  id: 'order',\n  initial: 'Pending',\n  states: {\n    Pending: { on: { Ship: 'Shipped' } },\n    Shipped: { type: 'final' },\n  },\n});\n";
+
+const SHOP_DDD: &str = "import \"shop.mox\";\n\napplication Shop {\n    base nz.example.shop\n    module orders {\n        service OrderService {\n            inject OrderRepository;\n            ship => OrderRepository.save transition OrderStatusKind.Ship when (orderStatus == Pending);\n        }\n        entity Order scaffold repository OrderRepository {\n            findById;\n            save;\n        }\n        machine orderStatus: OrderStatusKind from \"machines/order.machine.ts\";\n    }\n}\n";
+
+fn shop_files() -> BTreeMap<&'static str, &'static str> {
+    BTreeMap::from([
+        ("lib/shop.mox", SHOP_MOX),
+        ("lib/shop.ddd", SHOP_DDD),
+        ("lib/machines/order.machine.ts", SHOP_MACHINE),
+    ])
+}
+
+#[test]
+fn gather_deploy_imports_provides_an_imported_designs_machine_files() {
+    let files = shop_files();
+    let mut asked: Vec<String> = Vec::new();
+    let mut host = |key: &str| -> Option<String> {
+        asked.push(key.to_string());
+        files.get(key).map(|text| text.to_string())
+    };
+    let imports = |_: &str| vec!["shop.ddd".to_string()];
+    let pairs = gather_deploy_imports("lib/app.deploy", "// deploy", imports, &mut host)
+        .expect("the design compiles with its machine file (pherolang#460)");
+    assert_eq!(pairs.designs.len(), 1);
+    assert!(
+        asked
+            .iter()
+            .any(|key| key == "lib/machines/order.machine.ts"),
+        "the machine file is read relative to the declaring design: {asked:?}"
+    );
+    let design = serde_json::to_string(&pairs.designs[0].1).expect("serializes");
+    assert!(
+        design.contains("machines/order.machine.ts"),
+        "the design's machine reference keeps the written path: {design}"
+    );
+}
+
+/// The companion gatherer reads each declaring file's references once,
+/// keyed by the written path and resolved relative to that file.
+#[test]
+fn gather_ddd_app_imports_records_the_machine_references_unread() {
+    let files = shop_files();
+    let mut host = path_fetch(files.clone());
+    let gathered =
+        phero_driver::project::gather_ddd_app_imports("lib/shop.ddd", SHOP_DDD, &mut host);
+    assert_eq!(
+        gathered.machine_refs,
+        vec![phero_driver::project::MachineRef {
+            design: "lib/shop.ddd".to_string(),
+            written: "machines/order.machine.ts".to_string(),
+            resolved: "lib/machines/order.machine.ts".to_string(),
+        }]
+    );
+}
+
+/// The shared-companion guard (pherolang#460): every host of a `.ddd` — the
+/// root compile and each importing surface's gatherer — compiles the same
+/// artifact, so the next companion kind cannot be missed by one host.
+#[test]
+fn every_design_host_receives_the_same_companions() {
+    let files = shop_files();
+    let mut host = path_fetch(files.clone());
+    let gathered =
+        phero_driver::project::gather_ddd_app_imports("lib/shop.ddd", SHOP_DDD, &mut host);
+    let inputs = gathered.with_companions(
+        phero_driver::CompileInputs::from_domains(&gathered.domains),
+        &mut host,
+    );
+    let root = phero_driver::compile_ddd_app_str("lib/shop.ddd", SHOP_DDD, &[], &inputs);
+    assert!(root.diagnostics.is_empty(), "{:?}", root.diagnostics);
+    let root = serde_json::to_string(&root.model.expect("the root compiles")).expect("json");
+
+    let imports = |_: &str| vec!["shop.ddd".to_string()];
+    let deploy = gather_deploy_imports("lib/app.deploy", "// deploy", imports, &mut host)
+        .expect("deploy gathers");
+    let usecase = gather_usecase_imports("lib/app.uc", "// uc", imports, &mut host)
+        .expect("use case gathers");
+    let case = phero_driver::project::gather_case_imports(
+        "lib/app.cmmn",
+        "// cmmn",
+        &|_: &str| vec!["shop.ddd".to_string()],
+        &mut host,
+    )
+    .expect("case gathers");
+    for (host_name, designs) in [
+        ("deploy", &deploy.designs),
+        ("usecase", &usecase.designs),
+        ("cmmn", &case.designs),
+    ] {
+        assert_eq!(designs.len(), 1, "{host_name}");
+        assert_eq!(
+            serde_json::to_string(&designs[0].1).expect("json"),
+            root,
+            "{host_name} compiles the design with every companion"
+        );
+    }
 }

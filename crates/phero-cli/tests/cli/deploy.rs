@@ -1,5 +1,7 @@
 //! `pherolang` CLI tests: deploy.
 
+use std::path::PathBuf;
+
 use crate::support::*;
 
 // --- `.deploy` deployment files ------------------------------------------------
@@ -184,4 +186,75 @@ fn missing_deploy_import_error_text_is_pinned() {
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr).as_ref(), expected);
     assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+}
+
+// --- an imported design carries its machine files (pherolang#460) -----------
+
+const SHOP_MOX: &str = "package nz.example.shop\nenum OrderStatusKind {\n    Pending = 0\n    Shipped = 1\n}\nclass Order {\n    id readonly String orderId\n    OrderStatusKind orderStatus\n}\n";
+
+const SHOP_MACHINE: &str = "import { createMachine } from 'xstate';\nexport const orderMachine = createMachine({\n  id: 'order',\n  initial: 'Pending',\n  states: {\n    Pending: { on: { Ship: 'Shipped' } },\n    Shipped: { type: 'final' },\n  },\n});\n";
+
+const SHOP_DDD: &str = "import \"shop.mox\";\n\napplication Shop {\n    base nz.example.shop\n    module orders {\n        service OrderService {\n            inject OrderRepository;\n            ship => OrderRepository.save transition OrderStatusKind.Ship when (orderStatus == Pending);\n        }\n        entity Order scaffold repository OrderRepository {\n            findById;\n            save;\n        }\n        machine orderStatus: OrderStatusKind from \"machines/order.machine.ts\";\n    }\n}\n";
+
+const SHOP_DEPLOY: &str = "import \"shop.ddd\"\n\napplication ShopApp {\n    component orders: api {\n        design \"shop.ddd\"\n    }\n}\n";
+
+fn write_shop() -> (PathBuf, PathBuf) {
+    std::fs::create_dir_all(scratch_dir().join("machines")).expect("machines dir");
+    write_source("shop.mox", SHOP_MOX);
+    write_source("machines/order.machine.ts", SHOP_MACHINE);
+    let design = write_source("shop.ddd", SHOP_DDD);
+    let deploy = write_source("shop.deploy", SHOP_DEPLOY);
+    (design, deploy)
+}
+
+#[test]
+fn check_deploy_importing_a_design_with_a_machine_file_succeeds() {
+    let (design, deploy) = write_shop();
+    for file in [&design, &deploy] {
+        let output = pherolang()
+            .args(["check", file.to_str().unwrap()])
+            .output()
+            .expect("run pherolang check");
+        assert!(
+            output.status.success(),
+            "{}: stderr: {:?}",
+            file.display(),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let output = pherolang()
+        .args(["ir", deploy.to_str().unwrap()])
+        .output()
+        .expect("run pherolang ir");
+    assert!(
+        output.status.success(),
+        "stderr: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let artifact: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("deploy artifact JSON");
+    assert!(
+        artifact.to_string().contains("\"orders\""),
+        "the deploy artifact carries the component: {artifact}"
+    );
+}
+
+/// The same design imported by a `.uc` gets its machine file too — every
+/// importer of a `.ddd` shares the companion helper.
+#[test]
+fn check_usecase_importing_a_design_with_a_machine_file_succeeds() {
+    write_shop();
+    let usecase = write_source(
+        "shop.uc",
+        "import \"shop.mox\"\nimport \"shop.ddd\" as shop\n\nusecase TrackOrder {\n    subject Order: Order\n}\n",
+    );
+    let output = pherolang()
+        .args(["check", usecase.to_str().unwrap()])
+        .output()
+        .expect("run pherolang check");
+    assert!(
+        output.status.success(),
+        "the imported design compiles with its machine file: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 }

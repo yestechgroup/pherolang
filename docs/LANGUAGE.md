@@ -797,7 +797,7 @@ is a tested property, not an aspiration.
 
 | Command | Purpose |
 |---|---|
-| `pherolang check <file>...` | validate; ariadne-rendered diagnostics grouped per file (every surface: `.mox`, `.actor`, `.ddd`, `.evt`, `.deploy`, `.uc`, `.cmmn`, `.ifml`; a directory argument enters **project mode**: every supported surface under it is gathered into one snapshot and checked independently, each file's imports resolving map-first from the snapshot and sibling artifacts reused compile-once) |
+| `pherolang check <file>...` | validate; ariadne-rendered diagnostics grouped per file (every surface: `.mox`, `.actor`, `.ddd`, `.evt`, `.deploy`, `.uc`, `.cmmn`, `.ifml`; a directory argument enters **project mode**: every supported surface under it is gathered into one snapshot and checked independently, each file's imports resolving map-first from the snapshot and sibling artifacts reused compile-once; an explicit list of several files dispatches each by its extension the same way, its `.mox` files compiling as one multi-package model) |
 | `pherolang ir <file>... -o <out>` | emit the Core IR artifact (`.actor`: the ActorModel artifact; `.ddd`: the DDD design artifact; `.evt`: the EventModel artifact; `.uc`/`.cmmn`: the standalone artifact; several `.mox`: one multi-package model) |
 | `pherolang build <paths>... -o <dir>` | one JSON artifact per supported input file at `<dir>/<input path>.json` — the `pherolang ir` artifact for that surface; the output directory defaults to `target/phero`; directories enter project mode like `check`; exits `1` when any file fails, while compiling files still emit |
 | `pherolang gen rust <file>... -o <dir>` | arena-based Rust models |

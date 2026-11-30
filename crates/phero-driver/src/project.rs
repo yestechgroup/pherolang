@@ -287,31 +287,67 @@ pub fn compile_decision_imports(
     Ok(models)
 }
 
-/// Compiles every gathered `.mox` domain and unions the packages into one Core
-/// IR model — the union [`phero_ifml::check_ifml`] binds expressions against.
-/// Any diagnostics in any domain fail the union as ``imported domain {path}
-/// does not compile``; the empty input is the valid empty union (what empty
-/// means is host policy).
+/// Compiles every gathered `.mox` domain as **one** union and returns the
+/// multi-package Core IR model — the union [`phero_ifml::check_ifml`] binds
+/// expressions against. The semantics are exactly `pherolang check a.mox
+/// b.mox …`'s (pherolang#458): one domain compiles alone, several compile
+/// through [`compile_files`](crate::compile_files) as one namespace, so a
+/// domain may use another imported domain's types by bare name. Any
+/// diagnostic in any domain fails the union as ``imported domain {path} does
+/// not compile`` (naming the first file with diagnostics); the empty input
+/// is the valid empty union (what empty means is host policy). Packages keep
+/// the input order.
 pub fn compile_domain_union(domains: &[(String, String)]) -> Result<phero_ir::Model, String> {
-    let mut union = phero_ir::Model::new();
-    if domains.is_empty() {
-        return Ok(union);
-    }
     let imports = domain_imports(domains)?;
-    for (path, source) in domains {
-        let compilation = compile_str(path, source, &imports);
-        if !compilation.diagnostics.is_empty() {
-            let rendered = render(path, source, &compilation.diagnostics);
-            return Err(format!(
-                "imported domain {path} does not compile:\n{rendered}"
-            ));
+    match domains {
+        [] => Ok(phero_ir::Model::new()),
+        [(path, source)] => {
+            let compilation = compile_str(path, source, &imports);
+            if !compilation.diagnostics.is_empty() {
+                let rendered = render(path, source, &compilation.diagnostics);
+                return Err(format!(
+                    "imported domain {path} does not compile:\n{rendered}"
+                ));
+            }
+            compilation
+                .model
+                .ok_or_else(|| format!("imported domain {path} does not compile"))
         }
-        let Some(model) = compilation.model else {
-            return Err(format!("imported domain {path} does not compile"));
-        };
-        union.packages.extend(model.packages);
+        _ => {
+            let compilation = crate::compile_files(domains, &imports);
+            let tagged = compilation
+                .diagnostics
+                .iter()
+                .chain(&compilation.sigil_diagnostics);
+            if let Some((first, _)) = tagged.clone().next() {
+                let mut rendered = String::new();
+                for (path, source) in domains {
+                    let own: Vec<Diagnostic> = tagged
+                        .clone()
+                        .filter(|(file, _)| file == path)
+                        .map(|(_, diagnostic)| diagnostic.clone())
+                        .collect();
+                    if !own.is_empty() {
+                        rendered.push_str(&render(path, source, &own));
+                    }
+                }
+                // A sigil diagnostic is tagged with its rosetta key, which
+                // names no domain: render those path-only.
+                for (file, diagnostic) in tagged.clone() {
+                    if !domains.iter().any(|(path, _)| path == file) {
+                        rendered.push_str(&format!("{file}: {}\n", diagnostic.message));
+                    }
+                }
+                return Err(format!(
+                    "imported domain {first} does not compile:\n{rendered}"
+                ));
+            }
+            compilation.model.ok_or_else(|| {
+                let path = &domains[0].0;
+                format!("imported domain {path} does not compile")
+            })
+        }
     }
-    Ok(union)
 }
 
 /// Gathers the `.mox` domains one domain-surface file imports, each resolved
@@ -454,24 +490,74 @@ pub struct DddAppImports {
     /// [`DddAppImports::domains`]; the designs, actors, contracts, and
     /// decision models they import land here, **minus the owning root**,
     /// which the owned compile supplies itself (ADR 0014). Feed both through
-    /// [`DddAppImports::with_owned_cases`].
+    /// [`DddAppImports::with_companions`].
     pub case_buckets: CmmnBuckets,
     /// Import failures of the owned cases' own imports (unreadable files,
     /// non-compiling artifacts, a design↔case cycle), in visit order. What
     /// to do about them is host policy: the CLI reports the first, the LSP
     /// degrades.
     pub case_errors: Vec<String>,
+    /// The `machine … from "<path>"` references of the root and every
+    /// fragment (issue pherolang#388), **unread**: each declaring file's
+    /// references, deduplicated per file, resolved relative to it. The
+    /// texts are read by [`DddAppImports::with_companions`] through the
+    /// host's raw-file fetch (pherolang#460).
+    pub machine_refs: Vec<MachineRef>,
+}
+
+/// One unread machine reference of a design application (issue
+/// pherolang#388): the driver keys the provided text by the
+/// **(declaring file, written path)** pair; `resolved` is where a host
+/// reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MachineRef {
+    /// The declaring `.ddd` file's key (for a fragment, the fragment).
+    pub design: String,
+    /// The machine path as written in the source.
+    pub written: String,
+    /// The written path resolved relative to the declaring file.
+    pub resolved: String,
 }
 
 impl DddAppImports {
-    /// Adds the gathered owned cases to a compile bundle (CM1): the raw case
-    /// sources plus their compiled import buckets. Every host compiling a
-    /// design root calls this, so an owned case resolves the same way
-    /// everywhere.
-    pub fn with_owned_cases(&self, inputs: CompileInputs) -> CompileInputs {
+    /// Adds **every** `.ddd` companion to a compile bundle — the single
+    /// place a design application's non-import inputs attach
+    /// (pherolang#460), so no host compiling a design (a root, or a design
+    /// imported by a `.deploy`/`.uc`/`.cmmn`) can miss one kind:
+    ///
+    /// - the machine-reference texts (issue pherolang#388), each read through
+    ///   `raw_fetch` at its resolved path and keyed by (declaring file,
+    ///   written path); a miss is simply not provided — the driver's E0403
+    ///   names the written path;
+    /// - the owned cases (CM1): the raw case sources plus their compiled
+    ///   import buckets.
+    ///
+    /// `raw_fetch` is host policy: a root host reads machine files from disk
+    /// (a `.ts` file is not a phero surface, so it never joins a snapshot
+    /// or the open documents — the dmn-table posture); a design gathered as
+    /// an import reads them through the importer's fetch, as an imported
+    /// `.dmn` model's decision tables are.
+    pub fn with_companions(
+        &self,
+        inputs: CompileInputs,
+        raw_fetch: &mut Fetch<'_>,
+    ) -> CompileInputs {
         inputs
+            .with_machines(self.machine_sources(raw_fetch))
             .with_cases(self.cases.clone())
             .with_case_buckets(self.case_buckets.clone())
+    }
+
+    /// The machine-reference texts [`DddAppImports::with_companions`]
+    /// provides, as `(declaring file, written path, text)`.
+    pub fn machine_sources(&self, raw_fetch: &mut Fetch<'_>) -> Vec<(String, String, String)> {
+        self.machine_refs
+            .iter()
+            .filter_map(|reference| {
+                raw_fetch(&reference.resolved)
+                    .map(|text| (reference.design.clone(), reference.written.clone(), text))
+            })
+            .collect()
     }
 }
 
@@ -497,6 +583,7 @@ pub fn gather_ddd_app_imports(
         cases: Vec::new(),
         case_buckets: CmmnBuckets::default(),
         case_errors: Vec::new(),
+        machine_refs: Vec::new(),
     };
     gather_ddd_domains(
         path_key,
@@ -516,6 +603,10 @@ pub fn gather_ddd_app_imports(
     }
     let files: Vec<(String, String)> = std::iter::once((path_key.to_string(), source.to_string()))
         .chain(gathered.fragments.iter().cloned())
+        .collect();
+    gathered.machine_refs = files
+        .iter()
+        .flat_map(|(file, source)| ddd_machine_refs(file, source))
         .collect();
     gather_owned_cases(path_key, &files, fetch, &mut gathered);
     gathered
@@ -985,9 +1076,12 @@ fn gather_design_model(
     if let Some(error) = gathered.case_errors.first() {
         return Err(error.clone());
     }
-    // A cased design compiles whole (CM1): its owned cases ride along, so a
+    // A design compiles whole with every companion (CM1, pherolang#460):
+    // its machine files and owned cases ride along, so a
     // `.uc`/`.cmmn`/`.deploy` importer sees the same artifact `ir` writes.
-    let inputs = gathered.with_owned_cases(domain_inputs(&gathered.domains)?);
+    // Machine files read through the importer's fetch, as an imported
+    // `.dmn` model's decision tables do.
+    let inputs = gathered.with_companions(domain_inputs(&gathered.domains)?, fetch);
     let fragments: Vec<crate::DddFragment> = gathered
         .fragments
         .iter()
@@ -1149,17 +1243,29 @@ pub fn gather_ddd_machines(
     source: &str,
     fetch: &mut Fetch<'_>,
 ) -> Vec<(String, String, String)> {
-    let mut machines: Vec<(String, String, String)> = Vec::new();
+    DddAppImports {
+        machine_refs: ddd_machine_refs(path_key, source),
+        ..DddAppImports::default()
+    }
+    .machine_sources(fetch)
+}
+
+/// The unread machine references one `.ddd` source declares, deduplicated by
+/// written path, each resolved relative to `path_key`'s directory.
+fn ddd_machine_refs(path_key: &str, source: &str) -> Vec<MachineRef> {
+    let mut refs: Vec<MachineRef> = Vec::new();
     for written in ddd_machine_ref_paths(source) {
-        if machines.iter().any(|(_, existing, _)| existing == &written) {
+        if refs.iter().any(|existing| existing.written == written) {
             continue;
         }
         let resolved = crate::engine_common::dir_of(path_key).join(&written);
-        if let Some(content) = fetch(resolved.to_string_lossy().as_ref()) {
-            machines.push((path_key.to_string(), written, content));
-        }
+        refs.push(MachineRef {
+            design: path_key.to_string(),
+            resolved: resolved.to_string_lossy().into_owned(),
+            written,
+        });
     }
-    machines
+    refs
 }
 
 /// Gathers the `.evt` contracts one `.dmn` file imports, each resolved relative

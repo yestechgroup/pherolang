@@ -805,19 +805,15 @@ impl PheroBackend {
                         source: source.clone(),
                     })
                     .collect();
-                let inputs = super::pipeline::domain_inputs(&gathered.domains)
-                    // The machine references (issue pherolang#388): disk
-                    // reads relative to each declaring file — a `.ts` file
-                    // is not a phero surface and never joins the open
-                    // documents.
-                    .with_machines(super::pipeline::gather_machines(
-                        &root_path,
-                        &root_text,
-                        &gathered.fragments,
-                    ));
-                // The owned cases (CM1): the shared closure, so the graph
-                // snapshot's design is the artifact `ir` writes.
-                let inputs = gathered.with_owned_cases(inputs);
+                // Every companion through the one helper (pherolang#460):
+                // the machine references (pherolang#388, disk reads — a
+                // `.ts` file never joins the open documents) and the owned
+                // cases (CM1), so the graph snapshot's design is the
+                // artifact `ir` writes.
+                let inputs = gathered.with_companions(
+                    super::pipeline::domain_inputs(&gathered.domains),
+                    &mut super::pipeline::read_machine_file,
+                );
                 let compilation =
                     phero_driver::compile_ddd_app_str(&root_path, &root_text, &fragments, &inputs);
                 (

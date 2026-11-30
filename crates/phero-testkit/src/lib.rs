@@ -812,20 +812,20 @@ pub fn assert_definitions_match_graph(index: &SurfaceIndex, graph: &GraphModel, 
     }
 }
 
-/// Adds a design root's owned `.cmmn` cases (CM1, ADR 0014) to a compile
-/// bundle, gathered from disk through the shared
-/// [`phero_driver::project::gather_ddd_app_imports`] closure — what every
-/// host does before compiling a design. A design that owns no case is
-/// unaffected.
+/// Adds a design root's companions — its owned `.cmmn` cases (CM1, ADR 0014)
+/// and its machine-reference files (pherolang#388) — to a compile bundle,
+/// gathered from disk through the shared
+/// [`phero_driver::project::gather_ddd_app_imports`] closure and attached by
+/// `DddAppImports::with_companions` — what every host does before compiling
+/// a design (pherolang#460). A design with no companion is unaffected.
 pub fn with_owned_cases(
     path: &str,
     source: &str,
     inputs: phero_driver::CompileInputs,
 ) -> phero_driver::CompileInputs {
-    phero_driver::project::gather_ddd_app_imports(path, source, &mut |resolved| {
-        std::fs::read_to_string(resolved).ok()
-    })
-    .with_owned_cases(inputs)
+    let mut disk = |resolved: &str| std::fs::read_to_string(resolved).ok();
+    phero_driver::project::gather_ddd_app_imports(path, source, &mut disk)
+        .with_companions(inputs, &mut disk)
 }
 
 /// Writes a golden atomically: the bytes go to a hidden sibling of `path`

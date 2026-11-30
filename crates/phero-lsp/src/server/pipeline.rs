@@ -191,18 +191,14 @@ impl PheroBackend {
                 let inputs = domain_inputs(&gathered.domains)
                     .with_actors(actors)
                     .with_decisions(decisions)
-                    .with_events(events)
-                    // The machine references (issue pherolang#388): each
-                    // participating file's references resolve relative to
-                    // that file and read from disk — a `.ts` file is not a
-                    // phero surface, so it never joins the open documents
-                    // (the dmn-table posture). A miss is simply not
-                    // provided; the driver's E0403 names the written path.
-                    .with_machines(gather_machines(&root_path, &root_text, &gathered.fragments));
-                // The owned cases (CM1): the same closure every host
-                // gathers; their import failures degrade to the driver's
-                // own diagnostics.
-                let inputs = gathered.with_owned_cases(inputs);
+                    .with_events(events);
+                // Every companion through the one helper (pherolang#460):
+                // the machine references (pherolang#388) read from disk —
+                // a `.ts` file is not a phero surface, so it never joins
+                // the open documents (the dmn-table posture) — and the
+                // owned cases (CM1), whose import failures degrade to the
+                // driver's own diagnostics.
+                let inputs = gathered.with_companions(inputs, &mut read_machine_file);
                 phero_driver::compile_ddd_app_str(&root_path, &root_text, &fragments, &inputs)
                     .diagnostics
                     .iter()
@@ -704,7 +700,8 @@ impl PheroBackend {
                     source: source.clone(),
                 })
                 .collect();
-            let inputs = gathered.with_owned_cases(domain_inputs(&gathered.domains));
+            let inputs =
+                gathered.with_companions(domain_inputs(&gathered.domains), &mut read_machine_file);
             let compilation = phero_driver::compile_ddd_app_str(&key, &text, &fragments, &inputs);
             if let Some(model) = compilation.model {
                 models.push((key, model));
@@ -1060,27 +1057,13 @@ pub(super) fn domain_inputs(domains: &[(String, String)]) -> phero_driver::Compi
     })
 }
 
-/// The machine-reference TypeScript sources of one `.ddd` application
-/// (issue pherolang#388): the root's and every fragment's references, each
-/// resolved relative to its declaring file and read from disk — a `.ts`
-/// file is not a phero surface, so it never joins the open documents (the
-/// dmn-table posture). A miss is simply not provided; the driver's E0403
-/// names the written path.
-pub(super) fn gather_machines(
-    root_path: &str,
-    root_text: &str,
-    fragments: &[(String, String)],
-) -> Vec<(String, String, String)> {
-    let mut fetch = |resolved: &str| -> Option<String> { std::fs::read_to_string(resolved).ok() };
-    let mut machines = phero_driver::project::gather_ddd_machines(root_path, root_text, &mut fetch);
-    for (fragment_path, fragment_source) in fragments {
-        machines.extend(phero_driver::project::gather_ddd_machines(
-            fragment_path,
-            fragment_source,
-            &mut fetch,
-        ));
-    }
-    machines
+/// The raw fetch for a design's machine-reference files (issue
+/// pherolang#388), handed to `DddAppImports::with_companions`: a disk read —
+/// a `.ts` file is not a phero surface, so it never joins the open documents
+/// (the dmn-table posture). A miss is simply not provided; the driver's
+/// E0403 names the written path.
+pub(super) fn read_machine_file(resolved: &str) -> Option<String> {
+    std::fs::read_to_string(resolved).ok()
 }
 
 /// Converts an `.ifml` diagnostic — the workspace's shared record tagged
