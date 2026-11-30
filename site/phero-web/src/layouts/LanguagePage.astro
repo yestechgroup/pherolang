@@ -31,7 +31,7 @@ import CodeBlock from '@ui/CodeBlock.astro';
 import Card from '@ui/Card.astro';
 import StatusPill from '@ui/StatusPill.astro';
 
-import { loadExcerpt } from '../../../packages/highlighting/src/excerpts.mjs';
+import { loadExcerpt, wholeBlockProblem } from '../../../packages/highlighting/src/excerpts.mjs';
 
 import {
   inlineCode,
@@ -107,20 +107,6 @@ function readRepositoryFile(relative: string) {
 // checks mean the cited range is a complete block of the real source, not a
 // fragment that happens to start and stop somewhere.
 // ---------------------------------------------------------------------------
-function delimitersBalance(source: string): number {
-  const stripped = source
-    .replace(/"(?:[^"\\]|\\.)*"/g, '""')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\/\/[^\n]*/g, '');
-
-  let balance = 0;
-  for (const character of stripped) {
-    if (character === '{' || character === '[' || character === '(') balance += 1;
-    else if (character === '}' || character === ']' || character === ')') balance -= 1;
-  }
-  return balance;
-}
-
 const { start, end, note } = entry.excerpt;
 const quoted = loadExcerpt(surface.id, repositoryRoot);
 
@@ -138,38 +124,15 @@ if (quoted.start !== start || quoted.end !== end) {
 }
 
 const excerpt = quoted.text;
-const excerptLines = excerpt.split('\n');
-const excerptLastLine = excerptLines[excerptLines.length - 1]?.trim() ?? '';
 
-// Rune (`.rosetta`) blocks are indentation-delimited, not braced: a whole
-// block there is a range whose last line is code and whose next source line
-// is blank or the end of the file.
-const INDENTED_SURFACES = new Set(['rosetta']);
-if (INDENTED_SURFACES.has(surface.id)) {
-  const sourceLines = readRepositoryFile(surface.example).toString('utf8').split(/\r?\n/);
-  const following = sourceLines[end] ?? '';
-  if (excerptLastLine === '' || following.trim() !== '') {
-    throw new Error(
-      `LanguagePage: ${surface.id} cites ${surface.example} lines ${start}–${end}, ` +
-        'which do not cover a whole indented block (the range must end on code, ' +
-        'followed by a blank line or the end of the file). Update the catalogue range.',
-    );
-  }
-} else if (excerptLastLine !== '}') {
-  throw new Error(
-    `LanguagePage: ${surface.id} cites ${surface.example} lines ${start}–${end}, ` +
-      `which end on '${excerptLastLine}' instead of a closing brace — the range no longer ` +
-      'covers a whole block. Update the catalogue range.',
-  );
-}
-
-const imbalance = delimitersBalance(excerpt);
-if (imbalance !== 0) {
-  throw new Error(
-    `LanguagePage: ${surface.id} cites ${surface.example} lines ${start}–${end}, ` +
-      `which leave ${imbalance} delimiter(s) unbalanced — the range is not a complete block.`,
-  );
-}
+// The whole-block rule lives once, in excerpts.mjs, shared with the Rust
+// gate's `site-inputs` step (scripts/check-inputs.mjs).
+const blockProblem = wholeBlockProblem(
+  surface.id,
+  { ...quoted, surface: surface.id },
+  readRepositoryFile(surface.example).toString('utf8'),
+);
+if (blockProblem) throw new Error(`LanguagePage: ${blockProblem}`);
 
 // ---------------------------------------------------------------------------
 // 2. The compiled artifact.

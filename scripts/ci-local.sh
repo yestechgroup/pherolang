@@ -18,7 +18,7 @@
 # plus the informational disk-budget print/warning before the build (issue
 # #261). On a beefier machine you can drop the nice and the job cap.
 #
-# Usage: scripts/ci-local.sh [all|build|rebrand|docs-lint|test|clippy|fmt|receipt|docs|audit|mutants]
+# Usage: scripts/ci-local.sh [all|build|rebrand|site-inputs|docs-lint|test|clippy|fmt|receipt|docs|audit|mutants]
 #        (default: all — the full sequence; ~30-60 min cold)
 #
 # Exit status: non-zero when any step printed a *-FAIL marker. `all` still
@@ -117,9 +117,19 @@ step_build() {
 # regression no other gate can see. The contracts they enforce are
 # docs/adr/0004 and docs/NAMING.md.
 step_rebrand() {
-  step "CI 2/8: platform + rebrand guards (scripts/check-platforms.sh, scripts/check-rebrand.sh)"
+  step "CI 2/8: platform + rebrand + site-input guards (scripts/check-platforms.sh, scripts/check-rebrand.sh, site/scripts/check-inputs.mjs)"
   ./scripts/check-platforms.sh && echo "PLATFORMS-STEP-OK" || fail "PLATFORMS-STEP-FAIL"
   ./scripts/check-rebrand.sh && echo "REBRAND-STEP-OK" || fail "REBRAND-STEP-FAIL"
+  site_inputs
+}
+
+# The site's inputs, checked from the DSL side (pherolang#449): the Site
+# workflow fires on `site/**` only, so a DSL PR that moves an excerpted
+# block of examples/support/* or edits a docs fence must fail here instead
+# of merging green and breaking the next site build. Node builtins only —
+# no pnpm install, no binary — so it rides with the cheap guards.
+site_inputs() {
+  node site/scripts/check-inputs.mjs && echo "SITE-INPUTS-OK" || fail "SITE-INPUTS-FAIL"
 }
 
 # The documentation quality gate (docs/documentation/EDITORIAL_POLICY.md and
@@ -262,6 +272,7 @@ step_rune_oracle() {
 case "${1:-all}" in
   build)  step_build ;;
   rebrand) step_rebrand ;;
+  site-inputs) step "site-input guard (site/scripts/check-inputs.mjs)"; site_inputs ;;
   docs-lint) step_docs_lint ;;
   test)   step_test ;;
   clippy) step_clippy ;;
@@ -283,7 +294,7 @@ case "${1:-all}" in
     echo "ALL EIGHT STEPS MUST END IN *-OK BEFORE PUSHING."
     ;;
   *)
-    echo "usage: scripts/ci-local.sh [all|build|rebrand|docs-lint|test|clippy|fmt|receipt|docs|audit|mutants|rune-oracle]" >&2
+    echo "usage: scripts/ci-local.sh [all|build|rebrand|site-inputs|docs-lint|test|clippy|fmt|receipt|docs|audit|mutants|rune-oracle]" >&2
     exit 2
     ;;
 esac

@@ -154,6 +154,12 @@ build time and never fetch a grammar or a tokenizer at request time.
   every excerpt in `site/packages/highlighting/excerpts.json`. The docs fence
   bytes equal Expressive Code's plaintext normalization; the sync script fails
   with the file and line when they do not.
+- The Site workflow fires on `site/**` only, so the DSL side of those inputs is
+  guarded in `CI` instead: `node site/scripts/check-inputs.mjs` (the
+  `site-inputs` subcommand of `scripts/ci-local.sh`, run inside its cheap-guards
+  step) fails when a language excerpt no longer covers a whole block, or when a
+  docs fence, example, or excerpt has no `spans.json` entry (pherolang#449).
+  It needs node alone — no install, no binary.
 - The generated TextMate grammars and language configurations under
   `site/packages/highlighting/` are a committed golden, not a site runtime
   dependency. `cargo run -q -p phero-cli -- grammar --check site/packages/highlighting`

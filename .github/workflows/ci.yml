@@ -110,7 +110,10 @@ jobs:
       # or test can see. Cheap, so both run before the expensive test step.
       # The contracts are docs/adr/0004 and docs/NAMING.md; the allowlists
       # live in scripts/check-platforms.sh and scripts/check-rebrand.sh.
-      - name: Platform and rebrand guards
+      # The same step runs the site-input guard (site/scripts/check-inputs.mjs,
+      # pherolang#449): the Site workflow fires on site/** only, so a DSL PR
+      # that moves an excerpted example block or edits a docs fence fails here.
+      - name: Platform, rebrand, and site-input guards
         if: ${{ !cancelled() }}
         run: scripts/ci-local.sh rebrand
       # The documentation quality gate (docs/documentation/EDITORIAL_POLICY.md):

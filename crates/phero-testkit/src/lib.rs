@@ -827,3 +827,40 @@ pub fn with_owned_cases(
     })
     .with_owned_cases(inputs)
 }
+
+/// Writes a golden atomically: the bytes go to a hidden sibling of `path`
+/// (parents created) which is then renamed over it, so a test reading the
+/// same golden concurrently under `PHERO_UPDATE_FIXTURES` sees either the
+/// old bytes or the new ones — never a truncated file (pherolang#455). A
+/// file whose bytes already match is left untouched.
+///
+/// # Panics
+///
+/// Panics, naming the path, when a directory or file cannot be written.
+pub fn write_golden_atomic(path: &Path, bytes: impl AsRef<[u8]>) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    let bytes = bytes.as_ref();
+    if std::fs::read(path).is_ok_and(|current| current == bytes) {
+        return;
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .unwrap_or_else(|e| panic!("create {}: {e}", parent.display()));
+    }
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("golden");
+    let staging = path.with_file_name(format!(
+        ".{name}.tmp-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(&staging, bytes).unwrap_or_else(|e| panic!("write {}: {e}", staging.display()));
+    if let Err(e) = std::fs::rename(&staging, path) {
+        let _ = std::fs::remove_file(&staging);
+        panic!("rename {} over {}: {e}", staging.display(), path.display());
+    }
+}
