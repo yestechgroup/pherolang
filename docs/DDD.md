@@ -1414,7 +1414,12 @@ deprecation once consumers prove out).
 file** (the `import schema` precedent; a fragment's reference names the
 file relative to the fragment). Machine files are not phero surfaces:
 hosts read them from disk, with no open-buffer preference (the `.dmn`
-table posture). Guards are **names, not expressions** — the serialized
+table posture). Every host attaches them through the one companion
+helper, `DddAppImports::with_companions`, so a design compiled as an
+**import** of a `.deploy`/`.uc`/`.cmmn` gets its machine files exactly as
+`pherolang check` on the design does (pherolang#460); there they read
+through the importer's fetch, as an imported `.dmn` model's tables do.
+Guards are **names, not expressions** — the serialized
 XState v5 forms (a plain string, or a `{ type, params }` object whose
 `params` ride the IR verbatim); an inline guard function is a compile
 error carrying the parser's typed message.
@@ -2042,8 +2047,8 @@ every in-tree host (the CLI's `check`/`build`/`ir`/`verify`, the LSP, and the
 downstream `.uc`/`.cmmn`/`.deploy` importers) gathers them through the one
 closure `phero_driver::project::gather_ddd_app_imports`, which also compiles
 each case's own `.actor`/`.evt`/`.dmn`/other-design imports (`case_buckets`,
-the owning root dropped) and hands both over with
-`DddAppImports::with_owned_cases`. A `.deploy` component binding a cased
+the owning root dropped) and hands both over — with the design's machine
+files — through `DddAppImports::with_companions`. A `.deploy` component binding a cased
 module needs no `.deploy` change: the design it imports already carries its
 cases.
 

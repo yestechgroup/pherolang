@@ -173,3 +173,148 @@ fn gen_rust_accepts_multiple_files() {
     assert!(models.contains("pub struct Book"));
     assert!(models.contains("pub struct Shelf"));
 }
+
+// --- explicit lists dispatch per extension (pherolang#459) -------------------
+
+const LIST_MOX: &str = "package nz.example.m\nclass Thing {\n    id readonly String thingId\n}\n";
+
+fn list_actor(policy: &str, actor: &str, capability: &str) -> String {
+    format!(
+        "import \"m.mox\"\nactors {policy} {{\n    actor {actor}\n    capability {capability} on Thing\n    grant {actor} {{\n        permit {capability}\n    }}\n}}\n"
+    )
+}
+
+fn check_list(files: &[&std::path::Path]) -> std::process::Output {
+    pherolang()
+        .arg("check")
+        .args(files)
+        .output()
+        .expect("run pherolang check")
+}
+
+fn ok_lines(output: &std::process::Output) -> std::collections::BTreeSet<String> {
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix("OK ").map(str::to_string))
+        .collect()
+}
+
+#[test]
+fn check_an_explicit_list_of_actor_files_dispatches_each() {
+    write_source("m.mox", LIST_MOX);
+    let one = write_source("one.actor", &list_actor("One", "Reader", "ReadThing"));
+    let two = write_source("two.actor", &list_actor("Two", "Writer", "WriteThing"));
+    let output = check_list(&[&one, &two]);
+    assert!(
+        output.status.success(),
+        "stderr: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        ok_lines(&output),
+        [one.display().to_string(), two.display().to_string()].into()
+    );
+}
+
+#[test]
+fn check_a_mixed_list_compiles_each_surface_against_the_listed_domains() {
+    let m = write_source("m.mox", LIST_MOX);
+    let one = write_source("one.actor", &list_actor("One", "Reader", "ReadThing"));
+    let output = check_list(&[&m, &one]);
+    assert!(
+        output.status.success(),
+        "stderr: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        ok_lines(&output),
+        [m.display().to_string(), one.display().to_string()].into()
+    );
+}
+
+/// The `.mox` files of a mixed list still form one union: `multi_b` uses
+/// `alpha.Book` and `uses` uses `Shelf` by bare name.
+#[test]
+fn check_a_mixed_list_keeps_the_domain_union() {
+    let a = write_source("multi_a.mox", MULTI_A);
+    let b = write_source("multi_b.mox", MULTI_B);
+    let c = write_source(
+        "uses.mox",
+        "package gamma\n\nclass Library { refers Shelf[] shelves }\n",
+    );
+    write_source("m.mox", LIST_MOX);
+    let one = write_source("one.actor", &list_actor("One", "Reader", "ReadThing"));
+    let output = check_list(&[&a, &b, &c, &one]);
+    assert!(
+        output.status.success(),
+        "stderr: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(ok_lines(&output).len(), 4);
+}
+
+#[test]
+fn check_a_list_with_an_unknown_extension_names_it() {
+    let m = write_source("m.mox", LIST_MOX);
+    let notes = write_source("notes.txt", "not a model\n");
+    let output = check_list(&[&m, &notes]);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(&format!("cannot check {}", notes.display()))
+            && stderr.contains(".mox, ")
+            && !stderr.contains("missing `package` declaration"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn ir_refuses_a_list_that_is_not_all_mox_by_name() {
+    write_source("m.mox", LIST_MOX);
+    let one = write_source("one.actor", &list_actor("One", "Reader", "ReadThing"));
+    let two = write_source("two.actor", &list_actor("Two", "Writer", "WriteThing"));
+    let output = pherolang()
+        .args(["ir", one.to_str().unwrap(), two.to_str().unwrap()])
+        .output()
+        .expect("run pherolang ir");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("only when all are `.mox`") && stderr.contains("one.actor"),
+        "stderr: {stderr}"
+    );
+}
+
+/// Directory mode and the explicit list of the same files give the same
+/// per-file verdicts (pherolang#459).
+#[test]
+fn check_a_directory_and_its_file_list_agree() {
+    let dir = workspace_root().join("examples/support");
+    let by_dir = pherolang()
+        .args(["check", dir.to_str().unwrap()])
+        .output()
+        .expect("run pherolang check <dir>");
+    let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+        .expect("read examples/support")
+        .map(|entry| entry.expect("entry").path())
+        .filter(|path| {
+            path.extension()
+                .and_then(|extension| extension.to_str())
+                .and_then(phero_driver::SurfaceKind::of_extension)
+                .is_some()
+        })
+        .collect();
+    files.sort();
+    assert!(files.len() > 2, "the fixture has several surfaces");
+    let refs: Vec<&std::path::Path> = files.iter().map(std::path::PathBuf::as_path).collect();
+    let by_list = check_list(&refs);
+    assert_eq!(
+        by_dir.status.code(),
+        by_list.status.code(),
+        "dir stderr: {:?}\nlist stderr: {:?}",
+        String::from_utf8_lossy(&by_dir.stderr),
+        String::from_utf8_lossy(&by_list.stderr)
+    );
+    assert!(by_dir.status.success());
+    assert_eq!(ok_lines(&by_dir), ok_lines(&by_list));
+}

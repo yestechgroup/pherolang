@@ -572,3 +572,50 @@ fn fmt_rewrites_scrambled_ifml() {
     let formatted = std::fs::read_to_string(&flow).unwrap();
     assert_eq!(formatted, "view \"A\" {\n    label \"x\";\n}\n");
 }
+
+// --- the domain union is one multi-package compile (pherolang#458) -----------
+
+const UNION_BASE: &str = "package nz.example.base\ntype Identifier wraps String\n";
+
+const UNION_DEP: &str = "package nz.example.dep\nenum Status {\n    Open = 0\n    Closed = 1\n}\nclass Ticket {\n    id readonly Identifier ticketId\n    Status status\n}\n";
+
+fn union_flow(filter: &str) -> String {
+    format!(
+        "import \"base.mox\";\nimport \"dep.mox\";\n\ndomain \"dep\" {{\n    schema \"dep\";\n}}\n\nview \"Tickets\" {{\n    component \"tickets\" {{\n        type: list;\n        data: Ticket;\n        fields: [ticketId, status];\n        filter: {filter};\n    }}\n}}\n"
+    )
+}
+
+#[test]
+fn check_ifml_types_against_a_cross_package_domain_union() {
+    write_source("base.mox", UNION_BASE);
+    write_source("dep.mox", UNION_DEP);
+    let flow = write_source("flow.ifml", &union_flow("status == Status.Open"));
+    let output = pherolang()
+        .args(["check", flow.to_str().unwrap()])
+        .output()
+        .expect("run pherolang check");
+    assert!(
+        output.status.success(),
+        "stderr: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// The filter is typed against the union, not silently deferred: a string
+/// compared against the enum is still the closed-set error.
+#[test]
+fn check_ifml_cross_package_union_still_reports_type_errors() {
+    write_source("base.mox", UNION_BASE);
+    write_source("dep.mox", UNION_DEP);
+    let flow = write_source("flow.ifml", &union_flow("status == \"Open\""));
+    let output = pherolang()
+        .args(["check", flow.to_str().unwrap()])
+        .output()
+        .expect("run pherolang check");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("E0101") && !stderr.contains("does not compile"),
+        "stderr: {stderr}"
+    );
+}

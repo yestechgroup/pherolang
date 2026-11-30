@@ -13,8 +13,10 @@
 //!   a directory enters **project mode**: every supported surface under it
 //!   is gathered into one snapshot and checked independently, each file's
 //!   imports resolving map-first from the snapshot and sibling artifacts
-//!   reused compile-once; several `.mox` files passed explicitly compile as
-//!   one multi-package model.
+//!   reused compile-once. An explicit list of several files dispatches
+//!   each by its extension the same way (pherolang#459): its `.mox` files
+//!   compile as one multi-package model, every other file checks on its
+//!   own against them, and an unknown extension is refused by name.
 //! * `pherolang ir <file>... [-o <out>]` — compile and emit the Core IR JSON
 //!   to stdout or to a file; exits `1` on errors. On `.actor` files the
 //!   standalone ActorModel artifact is emitted; on `.ddd` files the
@@ -145,7 +147,9 @@ enum Command {
     /// grouped per file.
     Check {
         /// Files to compile, or directories (batch mode: every supported
-        /// surface under them is checked independently).
+        /// surface under them is checked independently). Several explicit
+        /// files dispatch per extension; their `.mox` files form one
+        /// multi-package model.
         files: Vec<PathBuf>,
         /// Also exit `1` when only warning-severity diagnostics were
         /// found: the `.ifml` lints (`W0150`–`W0154`) and the union

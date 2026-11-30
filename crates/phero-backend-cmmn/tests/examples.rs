@@ -45,7 +45,10 @@ fn support_cmmn_lowers_to_the_engine_definition() {
             &design_source,
             &mut |resolved| std::fs::read_to_string(resolved).ok(),
         )
-        .with_owned_cases(phero_driver::CompileInputs::from_domains(&domain)),
+        .with_companions(
+            phero_driver::CompileInputs::from_domains(&domain),
+            &mut |resolved| std::fs::read_to_string(resolved).ok(),
+        ),
     );
     for (what, diagnostics) in [
         ("support.evt", &events.diagnostics),

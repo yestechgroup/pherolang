@@ -166,8 +166,9 @@ pub(crate) fn compile_one(
 
 /// The per-surface pipeline behind `check`, `ir`, and `build`: one file
 /// compiles through [`compile_one`] (an unknown extension keeps compiling
-/// as a domain, the historical default), several compile as one
-/// multi-package `.mox` model. `expand` is `ir --expand`'s opt-in inlining
+/// as a domain, the historical default); several `.mox` files compile as
+/// one multi-package model, several `.rosetta` files as one Rune model, and
+/// any other list is refused by name (pherolang#459). `expand` is `ir --expand`'s opt-in inlining
 /// of `.ifml` module uses; check, build, graph, and verify pass `false`.
 pub(crate) fn compile_surface(
     files: &[PathBuf],
@@ -193,7 +194,27 @@ pub(crate) fn compile_surface(
         {
             compile_rune_files(files, &mut ctx)
         }
-        _ => compile_domains(files, &mut ctx),
+        _ if files
+            .iter()
+            .all(|file| SurfaceKind::of_path(file) == Some(SurfaceKind::Mox)) =>
+        {
+            compile_domains(files, &mut ctx)
+        }
+        // Never a silent `.mox` parse of another surface (pherolang#459):
+        // `check` dispatches a mixed list per file before reaching here;
+        // a one-model command (`ir`, `gen`) refuses it by name.
+        _ => {
+            let others = files
+                .iter()
+                .filter(|file| SurfaceKind::of_path(file) != Some(SurfaceKind::Mox))
+                .map(|file| file.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            anyhow::bail!(
+                "several files compile as one model only when all are `.mox` (or all \
+                 `.rosetta`); not `.mox`: {others}"
+            )
+        }
     }
 }
 

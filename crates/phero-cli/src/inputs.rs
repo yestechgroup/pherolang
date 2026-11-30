@@ -687,8 +687,7 @@ pub(crate) fn read_ddd_design(
     if let Some(error) = gathered.case_errors.first() {
         anyhow::bail!("{error}");
     }
-    let owned_cases = gathered.with_owned_cases(phero_driver::CompileInputs::new());
-    let domains = gathered.domains;
+    let domains = gathered.domains.clone();
     let mut import_keys = render_keys(file, &read.imports, &domains);
     // A fragment's `.mox` import renders under its own as-written string; the
     // first spelling of a duplicate key wins (the map is for diagnostics).
@@ -703,31 +702,18 @@ pub(crate) fn read_ddd_design(
             }
         }
     }
-    // The machine references (issue pherolang#388): each participating
-    // file's references resolve relative to that file and read from disk —
-    // machine files are not phero surfaces, so they never join the project
-    // snapshot map and carry no open-buffer preference (the dmn-table
-    // posture). A miss is simply not provided; the driver's E0403 names
-    // the written path.
-    let mut machine_sources =
-        phero_driver::project::gather_ddd_machines(&read.path, &read.source, &mut |resolved| {
-            std::fs::read_to_string(resolved).ok()
-        });
-    for (fragment_path, fragment_source) in &gathered.fragments {
-        machine_sources.extend(phero_driver::project::gather_ddd_machines(
-            fragment_path,
-            fragment_source,
-            &mut |resolved| std::fs::read_to_string(resolved).ok(),
-        ));
-    }
     Ok(DddDesignPair {
         pair: read.pair_with_keys(import_keys, domains, |inputs| {
-            // The owned cases (CM1): their sources and compiled import
-            // buckets ride in the design's own bundle.
-            inputs
-                .with_machines(machine_sources)
-                .with_cases(owned_cases.cases().to_vec())
-                .with_case_buckets(owned_cases.case_buckets().clone())
+            // Every companion through the one helper (pherolang#460): the
+            // machine references (pherolang#388) read from disk relative to
+            // each declaring file — machine files are not phero surfaces, so
+            // they never join the project snapshot map (the dmn-table
+            // posture); a miss is simply not provided and the driver's E0403
+            // names the written path — and the owned cases (CM1) with their
+            // compiled import buckets.
+            gathered.with_companions(inputs, &mut |resolved| {
+                std::fs::read_to_string(resolved).ok()
+            })
         })?,
         fragments: gathered.fragments,
     })
