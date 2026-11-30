@@ -1858,7 +1858,7 @@ fn emitted_kinds_are_the_published_vocabulary() {
         kinds::DEPLOYMENT,
         kinds::PLATFORM_CAPABILITY,
     ];
-    const EDGE_KINDS: [&str; 44] = [
+    const EDGE_KINDS: [&str; 45] = [
         kinds::TRIGGERED_BY,
         kinds::IMPORTS,
         kinds::MEMBER_OF,
@@ -1898,6 +1898,7 @@ fn emitted_kinds_are_the_published_vocabulary() {
         kinds::TRIGGERS,
         kinds::THROWS,
         kinds::ASSIGNED_TO,
+        kinds::OWNS,
         kinds::PROVIDES,
         kinds::USES_PROFILE,
         kinds::DEPLOYS,
@@ -2273,8 +2274,9 @@ fn affected_by_raise_refund_returns_the_support_desk_wiring() {
         use_case(UC, "RaiseRefund"),
         // Depth 2 — the `.ifml` action bound to the operation, the actors
         // reached through `permits`/`extends`, the case wiring, the
-        // requirement expressing the operation, and the service owning the
-        // operation (`memberOf` walks forward).
+        // requirement expressing the operation, the `desk` module owning the
+        // case (`owns`, pherolang#454), and the service owning the operation
+        // (`memberOf` walks forward).
         action(IFML, "RaiseRefund"),
         actor(ACTOR, "Support.Finance"),
         actor(ACTOR, "Support.Manager"),
@@ -2283,37 +2285,36 @@ fn affected_by_raise_refund_returns_the_support_desk_wiring() {
             "{}:examples/support/support.intent#REFUND-002",
             kinds::INTENT
         ),
+        module(DDD, "SupportDesk.desk"),
         // The plan item requiring the excluded capability (CM3).
         plan_item(CMMN, "RefundDesk.ApproveRefund"),
         plan_item(CMMN, "RefundDesk.AssessRefund"),
         format!("{}:{DDD}#SupportDesk.desk.TicketService", kinds::SERVICE),
         service_operation(DDD, "SupportDesk.desk.TicketService.approveRefund"),
         use_case(UC, "ApproveRefund"),
-        // Depth 3 — the excluded operation's action, the case, the `desk`
-        // module, the flow the action is declared in, the refunds view, and
-        // the plan items whose criteria watch `AssessRefund` (`triggeredBy`,
-        // pherolang#430).
+        // Depth 3 — the excluded operation's action, the case roles, the
+        // design application owning the module, the deploy component
+        // binding it, the flow the action is declared in, and the plan items
+        // whose criteria watch `AssessRefund` (`triggeredBy`, pherolang#430).
         action(IFML, "ApproveRefund"),
         case_role(CMMN, "RefundDesk.escalation"),
         case_role(CMMN, "RefundDesk.finance"),
         component(IFML, "Queue.intake"),
+        deploy_component(DEPLOY, "SupportDesk.api"),
+        format!("{}:{DDD}#SupportDesk", kinds::DESIGN_APPLICATION),
         format!("{}:{IFML}#support", kinds::FLOW),
-        module(DDD, "SupportDesk.desk"),
         plan_item(CMMN, "RefundDesk.AssessAuthority"),
         plan_item(CMMN, "RefundDesk.CloseTicket"),
         plan_item(CMMN, "RefundDesk.RefundSettled"),
         plan_item(CMMN, "RefundDesk.ReviewTicket"),
-        // Depth 4 — the design application owning the module, the deploy
-        // components binding the module and the flow, and the remaining
-        // case plan item.
+        // Depth 4 — the refunds view, the deploy application the `api`
+        // component belongs to, the component binding the flow, and the
+        // remaining case plan item.
         component(IFML, "Queue.refunds"),
-        deploy_component(DEPLOY, "SupportDesk.api"),
-        deploy_component(DEPLOY, "SupportDesk.web"),
-        format!("{}:{DDD}#SupportDesk", kinds::DESIGN_APPLICATION),
-        plan_item(CMMN, "RefundDesk.Escalate"),
-        // Depth 5 — the deploy application the `api` component belongs to
-        // and its two deployments.
         format!("{}:{DEPLOY}#SupportDesk", kinds::DEPLOY_APPLICATION),
+        deploy_component(DEPLOY, "SupportDesk.web"),
+        plan_item(CMMN, "RefundDesk.Escalate"),
+        // Depth 5 — the deploy application's two deployments.
         format!("{}:{DEPLOY}#SupportDesk.edgeLive", kinds::DEPLOYMENT),
         format!("{}:{DEPLOY}#SupportDesk.production", kinds::DEPLOYMENT),
     ];

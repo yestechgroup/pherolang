@@ -10,13 +10,13 @@
       "formatVersion": 2,
       "kind": "cmmnModel",
       "path": "support.cmmn.json",
-      "sha256": "6f0aced317f7503bad185ab1b23fa91adaf4788efd385305fb9425578e85e121"
+      "sha256": "79550b973e637292ea236ccd635fc6880969dc9d48cc8a8bf213ac0ee6075106"
     },
     {
       "formatVersion": 3,
       "kind": "dddDesign",
       "path": "support.ddd.json",
-      "sha256": "42ed813d49805bea826b0923db6bf70219438a337dc9c2e7e6054337f5c340da"
+      "sha256": "f5744d11320fca1bdce363b25cf86b22d27c59cbc755dab3b4ed830625f52cf5"
     },
     {
       "formatVersion": 2,
@@ -596,11 +596,11 @@
     },
     {
       "path": "examples/support/support.cmmn",
-      "sha256": "7716679208259cd107fed0a6e0e31251c89f0d5ca8f67824d06999745c76f1f2"
+      "sha256": "c282722e78ae0350840a823ac76a12dba09157ca999af435b72f0a66364e2587"
     },
     {
       "path": "examples/support/support.ddd",
-      "sha256": "fad9823e4e69dfe46e8439b2eb7cc2144493f75186416a10e4b6fb45e5e68aaf"
+      "sha256": "84b729a8c796aca9cafd06e981aaa4c8cb3403050065e3547b46dcb4590d9aab"
     },
     {
       "path": "examples/support/support.deploy",

@@ -358,6 +358,33 @@
           "control": {
             "required": true
           }
+        },
+        {
+          "name": "TicketSettled",
+          "description": "The ticket's own resolution, watched through its machine: `resolve`\nis the only way into `Resolved`, so the reference lowering observes\nit as a case-file update whose state is `Resolved` (pherolang#452).",
+          "kind": {
+            "type": "milestone"
+          },
+          "entry": [
+            {
+              "onParts": [
+                {
+                  "type": "transition",
+                  "value": {
+                    "item": "ticket",
+                    "trigger": "resolve",
+                    "machine": "state",
+                    "from": [
+                      "InProgress",
+                      "Open"
+                    ],
+                    "to": "Resolved",
+                    "soleEntry": true
+                  }
+                }
+              ]
+            }
+          ]
         }
       ]
     }

@@ -557,7 +557,11 @@ pub enum OnPart {
         /// machine's initial state. A case-file `update` whose state is `to`
         /// is then this transition — the reference case lowering relies on
         /// it. Additive; omitted when `false`.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[serde(
+            rename = "soleEntry",
+            default,
+            skip_serializing_if = "std::ops::Not::not"
+        )]
         sole_entry: bool,
     },
     /// A **domain event an operation emits** on the aggregate a case-file

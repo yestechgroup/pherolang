@@ -2172,6 +2172,7 @@ const DEFINITION_MATRIX_TESTS: &[&str] = &[
     "ddd_injected_repository_definition_lands_on_the_repository",
     "ddd_entity_definition_lands_on_the_mox_class",
     "ddd_delegation_forward_definition_lands_on_the_repository_operation",
+    "ddd_case_member_definition_lands_on_the_owned_case",
     "ddd_machine_field_definition_lands_on_the_mox_feature",
     "ddd_machine_state_enum_definition_lands_on_the_mox_enum",
     "evt_consumer_definition_lands_on_the_deploy_component",

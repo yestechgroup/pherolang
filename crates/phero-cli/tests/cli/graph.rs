@@ -552,6 +552,8 @@ fn query_affected_by_prints_the_golden() {
         "command:support/cli.ifml#tickets",
         // The requirement expressing the raised operation (#363).
         "intent:support/support.intent#REFUND-002",
+        // The `desk` module owning the case (`owns`, pherolang#454).
+        "module:support/support.ddd#SupportDesk.desk",
         "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
         "planItem:support/support.cmmn#RefundDesk.AssessRefund",
         "service:support/support.ddd#SupportDesk.desk.TicketService",
@@ -561,20 +563,19 @@ fn query_affected_by_prints_the_golden() {
         "caseRole:support/support.cmmn#RefundDesk.escalation",
         "caseRole:support/support.cmmn#RefundDesk.finance",
         "component:support/support.ifml#Queue.intake",
+        "deployComponent:support/support.deploy#SupportDesk.api",
+        "designApplication:support/support.ddd#SupportDesk",
         "flow:support/cli.ifml#cli",
         "flow:support/support.ifml#support",
-        "module:support/support.ddd#SupportDesk.desk",
         // The plan items whose criteria watch `AssessRefund` (pherolang#430).
         "planItem:support/support.cmmn#RefundDesk.AssessAuthority",
         "planItem:support/support.cmmn#RefundDesk.CloseTicket",
         "planItem:support/support.cmmn#RefundDesk.RefundSettled",
         "planItem:support/support.cmmn#RefundDesk.ReviewTicket",
         "component:support/support.ifml#Queue.refunds",
-        "deployComponent:support/support.deploy#SupportDesk.api",
-        "deployComponent:support/support.deploy#SupportDesk.web",
-        "designApplication:support/support.ddd#SupportDesk",
-        "planItem:support/support.cmmn#RefundDesk.Escalate",
         "deployApplication:support/support.deploy#SupportDesk",
+        "deployComponent:support/support.deploy#SupportDesk.web",
+        "planItem:support/support.cmmn#RefundDesk.Escalate",
         "deployment:support/support.deploy#SupportDesk.edgeLive",
         "deployment:support/support.deploy#SupportDesk.production",
     ];

@@ -134,6 +134,16 @@
       "via": "expresses"
     },
     {
+      "id": "module:support/support.ddd#SupportDesk.desk",
+      "kind": "module",
+      "name": "SupportDesk.desk",
+      "file": "support/support.ddd",
+      "application": "SupportDesk",
+      "depth": 2,
+      "parent": "case:support/support.cmmn#RefundDesk",
+      "via": "owns"
+    },
+    {
       "id": "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
       "kind": "planItem",
       "name": "RefundDesk.ApproveRefund",
@@ -224,6 +234,26 @@
       "via": "invokesAction"
     },
     {
+      "id": "deployComponent:support/support.deploy#SupportDesk.api",
+      "kind": "deployComponent",
+      "name": "SupportDesk.api",
+      "file": "support/support.deploy",
+      "application": "SupportDesk",
+      "depth": 3,
+      "parent": "module:support/support.ddd#SupportDesk.desk",
+      "via": "bindsDesign"
+    },
+    {
+      "id": "designApplication:support/support.ddd#SupportDesk",
+      "kind": "designApplication",
+      "name": "SupportDesk",
+      "file": "support/support.ddd",
+      "application": "SupportDesk",
+      "depth": 3,
+      "parent": "module:support/support.ddd#SupportDesk.desk",
+      "via": "memberOf"
+    },
+    {
       "id": "flow:support/cli.ifml#cli",
       "kind": "flow",
       "name": "cli",
@@ -241,16 +271,6 @@
       "application": "SupportDesk",
       "depth": 3,
       "parent": "action:support/support.ifml#RaiseRefund",
-      "via": "memberOf"
-    },
-    {
-      "id": "module:support/support.ddd#SupportDesk.desk",
-      "kind": "module",
-      "name": "SupportDesk.desk",
-      "file": "support/support.ddd",
-      "application": "SupportDesk",
-      "depth": 3,
-      "parent": "service:support/support.ddd#SupportDesk.desk.TicketService",
       "via": "memberOf"
     },
     {
@@ -304,14 +324,14 @@
       "via": "invokesAction"
     },
     {
-      "id": "deployComponent:support/support.deploy#SupportDesk.api",
-      "kind": "deployComponent",
-      "name": "SupportDesk.api",
+      "id": "deployApplication:support/support.deploy#SupportDesk",
+      "kind": "deployApplication",
+      "name": "SupportDesk",
       "file": "support/support.deploy",
       "application": "SupportDesk",
       "depth": 4,
-      "parent": "module:support/support.ddd#SupportDesk.desk",
-      "via": "bindsDesign"
+      "parent": "deployComponent:support/support.deploy#SupportDesk.api",
+      "via": "memberOf"
     },
     {
       "id": "deployComponent:support/support.deploy#SupportDesk.web",
@@ -320,18 +340,8 @@
       "file": "support/support.deploy",
       "application": "SupportDesk",
       "depth": 4,
-      "parent": "flow:support/support.ifml#support",
-      "via": "bindsFlow"
-    },
-    {
-      "id": "designApplication:support/support.ddd#SupportDesk",
-      "kind": "designApplication",
-      "name": "SupportDesk",
-      "file": "support/support.ddd",
-      "application": "SupportDesk",
-      "depth": 4,
-      "parent": "module:support/support.ddd#SupportDesk.desk",
-      "via": "memberOf"
+      "parent": "deployComponent:support/support.deploy#SupportDesk.api",
+      "via": "connects"
     },
     {
       "id": "planItem:support/support.cmmn#RefundDesk.Escalate",
@@ -344,22 +354,12 @@
       "via": "assignedTo"
     },
     {
-      "id": "deployApplication:support/support.deploy#SupportDesk",
-      "kind": "deployApplication",
-      "name": "SupportDesk",
-      "file": "support/support.deploy",
-      "application": "SupportDesk",
-      "depth": 5,
-      "parent": "deployComponent:support/support.deploy#SupportDesk.web",
-      "via": "memberOf"
-    },
-    {
       "id": "deployment:support/support.deploy#SupportDesk.edgeLive",
       "kind": "deployment",
       "name": "SupportDesk.edgeLive",
       "file": "support/support.deploy",
       "application": "SupportDesk",
-      "depth": 6,
+      "depth": 5,
       "parent": "deployApplication:support/support.deploy#SupportDesk",
       "via": "deploys"
     },
@@ -369,7 +369,7 @@
       "name": "SupportDesk.production",
       "file": "support/support.deploy",
       "application": "SupportDesk",
-      "depth": 6,
+      "depth": 5,
       "parent": "deployApplication:support/support.deploy#SupportDesk",
       "via": "deploys"
     }

@@ -42,7 +42,7 @@
     },
     {
       "file": "docs/CMMN.md",
-      "line": 360,
+      "line": 384,
       "surface": "cmmn",
       "degraded": false,
       "spans": 27,
@@ -56,7 +56,7 @@
     },
     {
       "file": "docs/CMMN.md",
-      "line": 398,
+      "line": 422,
       "surface": "cmmn",
       "degraded": false,
       "spans": 13,
@@ -91,7 +91,7 @@
     },
     {
       "file": "docs/DDD.md",
-      "line": 2264,
+      "line": 2271,
       "surface": "ddd",
       "degraded": false,
       "spans": 270,
