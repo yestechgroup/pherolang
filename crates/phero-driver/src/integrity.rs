@@ -187,7 +187,10 @@ pub fn check_integrity(
 
 /// The cases' constructs the reference lowering (`phero-backend-cmmn`)
 /// rejects at generate time (pherolang#430): a bare on-part watching a
-/// domain event, and a `when` condition naming a plan item. Mirrors the
+/// domain event, an aggregate-lifecycle on-part the case file cannot
+/// observe (a domain event, or a transition outside
+/// `CaseDef::state_observed_transition` — pherolang#452), and a `when`
+/// condition naming a plan item. Mirrors the
 /// backend's own detection — any bare name equal to a plan item of the
 /// case — so the lint and the rejection agree. Warning severity; silent
 /// with no cases.
@@ -205,12 +208,16 @@ fn check_case_backend_rejections(cases: &[(String, CmmnModel)]) -> Vec<(String, 
                     for part in &criterion.on_parts {
                         // CM2 — the aggregate-lifecycle on-parts are named
                         // backend rejections too, warned at check time.
+                        // A transition observable through the case file
+                        // lowers (pherolang#452), so it stays silent.
                         let lifecycle = match part {
                             phero_ir::cmmn::OnPart::Transition {
                                 item: source,
                                 trigger,
                                 ..
-                            } => Some(format!("{source}.{trigger}")),
+                            } if case.state_observed_transition(criterion).is_none() => {
+                                Some(format!("{source}.{trigger}"))
+                            }
                             phero_ir::cmmn::OnPart::DomainEvent {
                                 item: source,
                                 event,

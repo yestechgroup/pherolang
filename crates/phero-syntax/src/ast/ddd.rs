@@ -372,6 +372,9 @@ pub struct DddCaseRef {
     /// The case file path, as written (resolved relative to the declaring
     /// file).
     pub path: String,
+    /// Span of the path between the quotes — the mention the editor binds
+    /// to the owned case (pherolang#454).
+    pub path_span: Span,
     /// Span of the whole member, `case` keyword included.
     pub span: Span,
 }

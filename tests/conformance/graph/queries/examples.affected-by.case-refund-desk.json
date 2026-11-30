@@ -1,0 +1,87 @@
+{
+  "formatVersion": 1,
+  "query": "affectedBy",
+  "reference": "case:support/support.cmmn#RefundDesk",
+  "resolved": "case:support/support.cmmn#RefundDesk",
+  "direction": "dependents",
+  "results": [
+    {
+      "id": "case:support/support.cmmn#RefundDesk",
+      "kind": "case",
+      "name": "RefundDesk",
+      "file": "support/support.cmmn",
+      "application": "SupportDesk",
+      "depth": 0
+    },
+    {
+      "id": "module:support/support.ddd#SupportDesk.desk",
+      "kind": "module",
+      "name": "SupportDesk.desk",
+      "file": "support/support.ddd",
+      "application": "SupportDesk",
+      "depth": 1,
+      "parent": "case:support/support.cmmn#RefundDesk",
+      "via": "owns"
+    },
+    {
+      "id": "deployComponent:support/support.deploy#SupportDesk.api",
+      "kind": "deployComponent",
+      "name": "SupportDesk.api",
+      "file": "support/support.deploy",
+      "application": "SupportDesk",
+      "depth": 2,
+      "parent": "module:support/support.ddd#SupportDesk.desk",
+      "via": "bindsDesign"
+    },
+    {
+      "id": "designApplication:support/support.ddd#SupportDesk",
+      "kind": "designApplication",
+      "name": "SupportDesk",
+      "file": "support/support.ddd",
+      "application": "SupportDesk",
+      "depth": 2,
+      "parent": "module:support/support.ddd#SupportDesk.desk",
+      "via": "memberOf"
+    },
+    {
+      "id": "deployApplication:support/support.deploy#SupportDesk",
+      "kind": "deployApplication",
+      "name": "SupportDesk",
+      "file": "support/support.deploy",
+      "application": "SupportDesk",
+      "depth": 3,
+      "parent": "deployComponent:support/support.deploy#SupportDesk.api",
+      "via": "memberOf"
+    },
+    {
+      "id": "deployComponent:support/support.deploy#SupportDesk.web",
+      "kind": "deployComponent",
+      "name": "SupportDesk.web",
+      "file": "support/support.deploy",
+      "application": "SupportDesk",
+      "depth": 3,
+      "parent": "deployComponent:support/support.deploy#SupportDesk.api",
+      "via": "connects"
+    },
+    {
+      "id": "deployment:support/support.deploy#SupportDesk.edgeLive",
+      "kind": "deployment",
+      "name": "SupportDesk.edgeLive",
+      "file": "support/support.deploy",
+      "application": "SupportDesk",
+      "depth": 4,
+      "parent": "deployApplication:support/support.deploy#SupportDesk",
+      "via": "deploys"
+    },
+    {
+      "id": "deployment:support/support.deploy#SupportDesk.production",
+      "kind": "deployment",
+      "name": "SupportDesk.production",
+      "file": "support/support.deploy",
+      "application": "SupportDesk",
+      "depth": 4,
+      "parent": "deployApplication:support/support.deploy#SupportDesk",
+      "via": "deploys"
+    }
+  ]
+}

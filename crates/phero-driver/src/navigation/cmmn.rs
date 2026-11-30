@@ -432,7 +432,11 @@ case RefundDesk {
             .iter()
             .filter(|definition| definition.kind == kinds::PLAN_ITEM)
             .collect();
-        assert_eq!(items.len(), 8, "the stage plus its seven children");
+        assert_eq!(
+            items.len(),
+            9,
+            "the stage, its seven children, and the top-level milestone"
+        );
         assert!(items
             .iter()
             .any(|definition| definition.name == "RefundDesk.CloseTicket"));

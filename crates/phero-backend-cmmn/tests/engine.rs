@@ -169,6 +169,47 @@ fn support_refund_desk_runs_triage_then_the_designed_service() {
 }
 
 #[test]
+fn support_refund_desk_observes_the_tickets_resolve_transition() {
+    // `entry on ticket.resolve;` lowers to a case-file update whose state is
+    // `Resolved` (pherolang#452): the host reflects each save of the
+    // by-identity ticket into the case file.
+    let executor = Arc::new(RecordingExecutor::default());
+    let engine = engine("examples/artifacts/support.case.json", executor);
+    let (mut case, _) = engine.start(CaseId::new("refund_2"), t(0)).expect("start");
+    let update = |engine: &CaseEngine, case: &mut CaseInstance, state: &str, at| {
+        engine
+            .apply(
+                case,
+                CaseAction::CaseFileUpdate(
+                    CaseFileItemId::new("ticket"),
+                    Some(json!({"ticketNo": "T-2", "state": state})),
+                ),
+                at,
+            )
+            .unwrap_or_else(|e| panic!("update ticket to {state}: {e}"));
+    };
+    engine
+        .apply(
+            &mut case,
+            CaseAction::CaseFileCreate(
+                CaseFileItemId::new("ticket"),
+                Some(json!({"ticketNo": "T-2", "state": "Open"})),
+            ),
+            t(1),
+        )
+        .expect("create ticket");
+    assert_eq!(state_of(&case, "TicketSettled"), PlanItemState::Available);
+
+    // Claiming is another transition: the milestone keeps waiting.
+    update(&engine, &mut case, "InProgress", t(2));
+    assert_eq!(state_of(&case, "TicketSettled"), PlanItemState::Available);
+
+    // `resolve` lands the ticket in `Resolved`: the milestone occurs.
+    update(&engine, &mut case, "Resolved", t(3));
+    assert_eq!(state_of(&case, "TicketSettled"), PlanItemState::Completed);
+}
+
+#[test]
 fn lending_case_reaches_assessment_after_intake() {
     let executor = Arc::new(RecordingExecutor::default());
     let engine = engine("tests/conformance/cmmn/lending.case.json", executor);

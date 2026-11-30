@@ -1888,11 +1888,87 @@ fn designed<'a>(
 
 /// The lifecycle a case-file item's aggregate exposes to criteria (CM2,
 /// pherolang#426): the design's machine transitions (by trigger) and the
-/// domain events its module's operations emit (through `emittedRefs`).
+/// domain events the operations **acting on that aggregate** emit (through
+/// `emittedRefs`; pherolang#453 — never module-wide).
 pub(crate) struct Lifecycle {
     item: String,
     machine: Option<phero_ir::ddd::StateMachine>,
-    events: Vec<(phero_ir::ddd::EventRef, String)>,
+    /// Each emitted event with every acting operation that emits it, in
+    /// declaration order (`<Service>.<operation>`, or `<Design>.<operation>`
+    /// for a child-scoped operation of the root).
+    events: Vec<(phero_ir::ddd::EventRef, Vec<String>)>,
+}
+
+/// Whether a service operation acts on the aggregate `design` shapes
+/// (pherolang#453): it delegates to — or binds as its body receiver — the
+/// design's repository, its `transition` clause names the design's machine,
+/// or it is a declared operation of a service whose only injected repository
+/// is the design's.
+fn acts_on(
+    module: &phero_ir::ddd::Module,
+    design: &phero_ir::ddd::Design,
+    service: &phero_ir::ddd::Service,
+    operation: &phero_ir::ddd::ServiceOperation,
+) -> bool {
+    let repository = design.repository.as_ref().map(|repo| repo.name.as_str());
+    let own_repository = |name: &str, target: Option<&phero_ir::ddd::TargetRef>| {
+        Some(name) == repository
+            && target.is_none_or(|target| {
+                target.kind == phero_ir::ddd::TargetKind::Repository && target.module == module.name
+            })
+    };
+    if let Some(delegation) = &operation.delegation {
+        if own_repository(&delegation.target, delegation.target_ref.as_ref()) {
+            return true;
+        }
+    }
+    if let Some(receiver) = &operation.body_receiver {
+        if own_repository(receiver, None) {
+            return true;
+        }
+    }
+    if let (Some(transition), Some(machine)) = (&operation.transition, &design.machine) {
+        let enum_name = match &machine.enum_type {
+            TypeRef::Enum { name, .. } | TypeRef::Class { name, .. } => Some(name.as_str()),
+            _ => None,
+        };
+        if transition.machine.is_some() && transition.machine.as_deref() == enum_name {
+            return true;
+        }
+    }
+    if operation.delegation.is_none() && operation.body_receiver.is_none() {
+        // A declared operation names no receiver; it is attributed to an
+        // aggregate only when its service injects exactly one repository
+        // of this module, and that repository is the design's.
+        let repositories: Vec<&str> = service
+            .dependencies
+            .iter()
+            .zip(
+                service
+                    .dependency_refs
+                    .iter()
+                    .map(Some)
+                    .chain(std::iter::repeat(None)),
+            )
+            .filter(|(name, target)| match target {
+                Some(target) => {
+                    target.kind == phero_ir::ddd::TargetKind::Repository
+                        && target.module == module.name
+                }
+                None => module.designs.iter().any(|candidate| {
+                    candidate
+                        .repository
+                        .as_ref()
+                        .is_some_and(|repo| &repo.name == *name)
+                }),
+            })
+            .map(|(name, _)| name.as_str())
+            .collect();
+        if let [only] = repositories.as_slice() {
+            return Some(*only) == repository;
+        }
+    }
+    false
 }
 
 impl Lifecycle {
@@ -1904,16 +1980,43 @@ impl Lifecycle {
                 events: Vec::new(),
             };
         };
-        let mut events: Vec<(phero_ir::ddd::EventRef, String)> = Vec::new();
-        for service in &module.services {
-            for operation in &service.operations {
-                for reference in &operation.emitted_refs {
-                    if !events.iter().any(|(seen, _)| seen.name == reference.name) {
-                        events.push((
-                            reference.clone(),
-                            format!("{}.{}", service.name, operation.name),
-                        ));
+        let design_name = design
+            .type_ref
+            .as_ref()
+            .and_then(|ty| match ty {
+                TypeRef::Class { name, .. } => Some(name.clone()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let acting = module
+            .services
+            .iter()
+            .flat_map(|service| {
+                service
+                    .operations
+                    .iter()
+                    .filter(|operation| acts_on(module, design, service, operation))
+                    .map(|operation| (format!("{}.{}", service.name, operation.name), operation))
+            })
+            .chain(
+                design
+                    .child_operations
+                    .iter()
+                    .map(|operation| (format!("{design_name}.{}", operation.name), operation)),
+            );
+        let mut events: Vec<(phero_ir::ddd::EventRef, Vec<String>)> = Vec::new();
+        for (qualified, operation) in acting {
+            for reference in &operation.emitted_refs {
+                match events
+                    .iter_mut()
+                    .find(|(seen, _)| seen.name == reference.name)
+                {
+                    Some((_, operations)) => {
+                        if !operations.contains(&qualified) {
+                            operations.push(qualified.clone());
+                        }
                     }
+                    None => events.push((reference.clone(), vec![qualified.clone()])),
                 }
             }
         }
@@ -1940,22 +2043,33 @@ impl Lifecycle {
                     .collect();
                 from.sort();
                 from.dedup();
+                let to = &first.to;
+                let sole_entry = transitions.iter().all(|transition| &transition.to == to)
+                    && machine
+                        .transitions
+                        .iter()
+                        .filter(|transition| &transition.to == to)
+                        .all(|transition| {
+                            transition.trigger.as_deref() == Some(word) && &transition.from != to
+                        })
+                    && &machine.initial != to;
                 return Some(OnPart::Transition {
                     item: item.to_string(),
                     trigger: word.to_string(),
                     machine: machine.field.clone(),
                     from,
-                    to: first.to.clone(),
+                    to: to.clone(),
+                    sole_entry,
                 });
             }
         }
         self.events
             .iter()
             .find(|(reference, _)| reference.name == word)
-            .map(|(reference, operation)| OnPart::DomainEvent {
+            .map(|(reference, operations)| OnPart::DomainEvent {
                 item: item.to_string(),
                 event: reference.clone(),
-                operation: operation.clone(),
+                operations: operations.clone(),
             })
     }
 

@@ -2504,10 +2504,21 @@ pub(crate) fn ddd_extend_decl<'src>(
 pub(crate) fn ddd_case_ref<'src>(
 ) -> impl Parser<'src, Tokens<'src>, DddCaseRef, MoxExtra<'src>> + Clone {
     ddd_keyword(ddd::CASE)
-        .ignore_then(string_lit())
+        .ignore_then(string_lit().map_with(|path: String, e| {
+            // The token's span covers the quotes; the mention is the path
+            // between them (the `.deploy` binding precedent).
+            let span: Span = e.span();
+            let inner = if span.end > span.start + 1 {
+                (span.start + 1..span.end - 1).into()
+            } else {
+                span
+            };
+            (path, inner)
+        }))
         .then_ignore(kw(Token::Other(';')))
-        .map_with(|path, e| DddCaseRef {
+        .map_with(|(path, path_span), e| DddCaseRef {
             path,
+            path_span,
             span: e.span(),
         })
 }

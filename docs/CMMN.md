@@ -321,10 +321,26 @@ on-part over such an item may name
 - a **machine transition** of its design, by trigger — `entry on
   ticket.approve;` lowers to `{"type": "transition", "value": {item,
   trigger, machine, from, to}}`;
-- a **domain event an operation of its module emits** — `entry on
-  ticket.TicketApproved;` lowers to `{"type": "domainEvent", "value":
-  {item, event, operation}}`, the event carrying the design's resolved
-  `emittedRefs` companion (contract and owning arm, EV1/EV2).
+- a **domain event an operation acting on its aggregate emits** — `entry
+  on ticket.TicketApproved;` lowers to `{"type": "domainEvent", "value":
+  {item, event, operations}}`, the event carrying the design's resolved
+  `emittedRefs` companion (contract and owning arm, EV1/EV2) and
+  `operations` naming every emitting operation in declaration order
+  (pherolang#453).
+
+An operation **acts on** the item's aggregate when it delegates to (or
+binds as its body receiver) the design's repository, its `transition`
+clause names the design's machine, it is a child-scoped operation of the
+root (`children`, named `<Design>.<operation>`), or it is a declared
+operation of a service whose only injected repository of the module is the
+design's. An event only another aggregate's operations emit is not this
+item's lifecycle: watching it is `E0615`.
+
+A transition on-part carries `soleEntry: true` when the trigger is the only
+way into its target state — every transition the trigger fires enters
+`to`, every transition into `to` carries the trigger, none is a self-loop,
+and `to` is not the initial state — so the state becoming `to` *is* the
+transition (pherolang#452).
 
 Any other word is the closed-vocabulary `E0615` with a did-you-mean over
 the standard transitions, the machine's triggers, and the emitted events.
@@ -343,10 +359,18 @@ case (`subscriptions[]`: the event, its contract, and the watching plan
 items) for the consumer to wire to a channel; the union integrity pass warns
 when no channel of the application publishes it (`X0018`).
 
-The reference lowering (`phero-backend-cmmn`) cannot map lifecycle or event
-on-parts — the engine's sentries see plan-item and case-file transitions
-only — so they are named generate-time rejections, warned at check time by
-`X0016`. In the semantic graph a case and its milestones `emits` their
+The reference lowering (`phero-backend-cmmn`) maps a `soleEntry`
+transition that is its criterion's only on-part, over a single-valued
+item, to the case-file `Update` on-part plus the if-part
+`<item>.<machine> = "<to>"` (and-ed before any `when`). The host wires it
+by reflecting each save of the by-identity aggregate into the case file
+(`CaseFileUpdate` with the aggregate's wire state). Every other lifecycle
+or event on-part — the engine's sentries see plan-item and case-file
+transitions only — is a named generate-time rejection, warned at check
+time by `X0016`; the design-artifact consumer (codegraph, #433) wires
+those from the domain side: it raises the criterion when the emitting
+operation's outbox row, the machine transition, or the subscribed
+`.evt` delivery lands. In the semantic graph a case and its milestones `emits` their
 events, the case `subscribes` to its subscriptions, and lifecycle on-parts
 add `triggeredBy` edges.
 

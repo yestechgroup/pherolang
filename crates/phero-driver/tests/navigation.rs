@@ -568,3 +568,51 @@ fn span_slices_equal_the_written_name() {
         }
     }
 }
+
+/// pherolang#454: a `.ddd` `case "<path>";` member is a span-table mention
+/// whose path names one `.cmmn` file of the application, and the graph owns
+/// exactly that file's case from the declaring module (`owns`) — the member,
+/// the edge, and the case node cannot drift apart.
+#[test]
+fn every_case_member_maps_to_the_owned_case_node() {
+    use phero_ir::graph::kinds;
+    let graph = phero_testkit::support_graph();
+    let (_, index) = phero_testkit::surface_index(fixtures::SUPPORT_DDD);
+    let members: Vec<_> = index
+        .references
+        .iter()
+        .filter(|reference| {
+            reference.context == phero_driver::navigation::ReferenceContext::CaseMember
+        })
+        .collect();
+    assert!(!members.is_empty(), "the support design owns a case");
+    let directory = fixtures::SUPPORT_DDD
+        .rsplit_once('/')
+        .map_or("", |(directory, _)| directory);
+    for member in members {
+        assert!(member.targets_kind(kinds::CASE));
+        let display = format!("{directory}/{}", member.name);
+        let cases: Vec<_> = graph
+            .nodes
+            .iter()
+            .filter(|node| node.kind == kinds::CASE && node.file == display)
+            .collect();
+        assert_eq!(cases.len(), 1, "{display} declares one case node");
+        let owners: Vec<_> = graph
+            .edges
+            .iter()
+            .filter(|edge| edge.kind == kinds::OWNS && edge.to == cases[0].id)
+            .collect();
+        assert_eq!(
+            owners.len(),
+            1,
+            "one module owns {}: {owners:?}",
+            cases[0].id
+        );
+        assert!(
+            owners[0].from.starts_with("module:"),
+            "the owner is a design module: {}",
+            owners[0].from
+        );
+    }
+}

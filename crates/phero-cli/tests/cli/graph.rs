@@ -478,6 +478,42 @@ fn query_list_filters_by_kind_file_application() {
         .all(|node| node["kind"] == "capability" && node["application"] == "SupportDesk"));
 }
 
+/// pherolang#454: the design module owns its `.cmmn` case (`owns`, module →
+/// case), so the case's impact answer reaches the owning module and, through
+/// its `memberOf` chain, the design application; `dependencies` on the
+/// module reaches the case.
+#[test]
+fn query_affected_by_an_owned_case_reaches_its_module() {
+    const CASE: &str = "case:support/support.cmmn#RefundDesk";
+    const MODULE: &str = "module:support/support.ddd#SupportDesk.desk";
+    let output = query_examples(&["affected-by", CASE, "--pretty"]);
+    let actual = stdout(&output);
+    assert_eq!(
+        actual,
+        query_golden_text("examples.affected-by.case-refund-desk.json", &actual)
+    );
+    let envelope = parsed(&query_examples(&["affected-by", CASE]));
+    let module = envelope["results"]
+        .as_array()
+        .expect("results")
+        .iter()
+        .find(|node| node["id"] == MODULE)
+        .expect("the owning module is affected");
+    assert_eq!(module["via"], "owns");
+    assert_eq!(module["parent"], CASE);
+    let results = envelope["results"].as_array().expect("results");
+    assert!(results
+        .iter()
+        .any(|node| node["id"] == "designApplication:support/support.ddd#SupportDesk"));
+
+    let envelope = parsed(&query_examples(&["dependencies", MODULE]));
+    assert!(envelope["results"]
+        .as_array()
+        .expect("results")
+        .iter()
+        .any(|node| node["id"] == CASE && node["via"] == "owns"));
+}
+
 /// The exit-gate answer, pinned exactly (derived from the committed artifact,
 /// not snapshotted from the implementation): the capability, the operation,
 /// the service, the `desk` module, the `SupportDesk` design application, the
@@ -516,6 +552,8 @@ fn query_affected_by_prints_the_golden() {
         "command:support/cli.ifml#tickets",
         // The requirement expressing the raised operation (#363).
         "intent:support/support.intent#REFUND-002",
+        // The `desk` module owning the case (`owns`, pherolang#454).
+        "module:support/support.ddd#SupportDesk.desk",
         "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
         "planItem:support/support.cmmn#RefundDesk.AssessRefund",
         "service:support/support.ddd#SupportDesk.desk.TicketService",
@@ -525,20 +563,19 @@ fn query_affected_by_prints_the_golden() {
         "caseRole:support/support.cmmn#RefundDesk.escalation",
         "caseRole:support/support.cmmn#RefundDesk.finance",
         "component:support/support.ifml#Queue.intake",
+        "deployComponent:support/support.deploy#SupportDesk.api",
+        "designApplication:support/support.ddd#SupportDesk",
         "flow:support/cli.ifml#cli",
         "flow:support/support.ifml#support",
-        "module:support/support.ddd#SupportDesk.desk",
         // The plan items whose criteria watch `AssessRefund` (pherolang#430).
         "planItem:support/support.cmmn#RefundDesk.AssessAuthority",
         "planItem:support/support.cmmn#RefundDesk.CloseTicket",
         "planItem:support/support.cmmn#RefundDesk.RefundSettled",
         "planItem:support/support.cmmn#RefundDesk.ReviewTicket",
         "component:support/support.ifml#Queue.refunds",
-        "deployComponent:support/support.deploy#SupportDesk.api",
-        "deployComponent:support/support.deploy#SupportDesk.web",
-        "designApplication:support/support.ddd#SupportDesk",
-        "planItem:support/support.cmmn#RefundDesk.Escalate",
         "deployApplication:support/support.deploy#SupportDesk",
+        "deployComponent:support/support.deploy#SupportDesk.web",
+        "planItem:support/support.cmmn#RefundDesk.Escalate",
         "deployment:support/support.deploy#SupportDesk.edgeLive",
         "deployment:support/support.deploy#SupportDesk.production",
     ];

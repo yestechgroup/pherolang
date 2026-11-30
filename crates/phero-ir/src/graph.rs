@@ -466,6 +466,11 @@ pub mod kinds {
     /// (the resolved `throws` clause). Prelude references emit no edge — the
     /// prelude is implicit and has no node.
     pub const THROWS: &str = "throws";
+    /// Edge: design module → the `.cmmn` case it owns through a
+    /// `case "<path>";` member (CM1, ADR 0014; pherolang#454). A
+    /// non-ownership edge: a changed case affects its owning module, and the
+    /// module depends on the case.
+    pub const OWNS: &str = "owns";
     /// Edge: plan item → assigned case role.
     pub const ASSIGNED_TO: &str = "assignedTo";
     /// Edge: plan item → the plan item, case-file item, or event one of its
@@ -694,6 +699,7 @@ mod tests {
             (kinds::INJECTS, "injects"),
             (kinds::TRIGGERS, "triggers"),
             (kinds::ASSIGNED_TO, "assignedTo"),
+            (kinds::OWNS, "owns"),
             (kinds::PROVIDES, "provides"),
             (kinds::USES_PROFILE, "usesProfile"),
             (kinds::DEPLOYS, "deploys"),
