@@ -268,7 +268,10 @@ fn an_event_only_another_aggregate_emits_is_not_this_items_lifecycle() {
         diagnostic.message,
         "E0615 unknown transition 'TicketClosed' on case-file item 'ticket' in case 'Desk'"
     );
-    assert_ne!(diagnostic.help.as_deref(), Some("did you mean 'TicketClosed'?"));
+    assert_ne!(
+        diagnostic.help.as_deref(),
+        Some("did you mean 'TicketClosed'?")
+    );
 }
 
 #[test]

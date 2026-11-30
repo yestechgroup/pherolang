@@ -603,7 +603,12 @@ fn every_case_member_maps_to_the_owned_case_node() {
             .iter()
             .filter(|edge| edge.kind == kinds::OWNS && edge.to == cases[0].id)
             .collect();
-        assert_eq!(owners.len(), 1, "one module owns {}: {owners:?}", cases[0].id);
+        assert_eq!(
+            owners.len(),
+            1,
+            "one module owns {}: {owners:?}",
+            cases[0].id
+        );
         assert!(
             owners[0].from.starts_with("module:"),
             "the owner is a design module: {}",

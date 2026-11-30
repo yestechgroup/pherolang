@@ -874,7 +874,10 @@ async fn ddd_case_member_definition_lands_on_the_owned_case() {
         "            capability ReadTicket\n        }\n        case \"app.cmmn\";\n    }\n}",
         1,
     );
-    assert!(design.contains("case \"app.cmmn\";"), "the member was added");
+    assert!(
+        design.contains("case \"app.cmmn\";"),
+        "the member was added"
+    );
     std::fs::write(fixture.path("app.ddd"), &design).expect("write app.ddd");
     let (mut service, mut socket) = initialized_service().await;
     open_file(&mut service, &mut socket, &fixture, "app.ddd").await;

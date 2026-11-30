@@ -2028,6 +2028,7 @@ fn emitted_kinds_are_the_published_vocabulary() {
         kinds::DEPLOYS,
         kinds::EXPRESSES,
         kinds::VERIFIED_BY,
+        kinds::OWNS,
     ] {
         assert!(seen_edges.contains(kind), "no {kind} edge emitted");
         seen_edges.remove(kind);

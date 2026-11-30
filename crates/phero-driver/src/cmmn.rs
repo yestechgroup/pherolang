@@ -1914,8 +1914,7 @@ fn acts_on(
     let own_repository = |name: &str, target: Option<&phero_ir::ddd::TargetRef>| {
         Some(name) == repository
             && target.is_none_or(|target| {
-                target.kind == phero_ir::ddd::TargetKind::Repository
-                    && target.module == module.name
+                target.kind == phero_ir::ddd::TargetKind::Repository && target.module == module.name
             })
     };
     if let Some(delegation) = &operation.delegation {

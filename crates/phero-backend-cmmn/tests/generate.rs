@@ -349,10 +349,12 @@ fn a_state_observed_transition_lowers_to_a_case_file_update_with_a_state_test() 
         .iter_mut()
         .find(|item| item.name == "ApplicationReady")
         .expect("milestone");
-    milestone.entry[0].on_parts.push(phero_ir::cmmn::OnPart::CaseFile {
-        item: "borrower".to_string(),
-        transition: phero_ir::cmmn::CaseFileTransition::Create,
-    });
+    milestone.entry[0]
+        .on_parts
+        .push(phero_ir::cmmn::OnPart::CaseFile {
+            item: "borrower".to_string(),
+            transition: phero_ir::cmmn::CaseFileTransition::Create,
+        });
     assert!(matches!(
         generate(&model, &domains),
         Err(GenerateError::LifecycleOnPart { .. })
