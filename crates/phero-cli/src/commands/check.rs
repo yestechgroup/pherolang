@@ -94,14 +94,13 @@ fn check_project(
         failed += 1;
     }
     let mut checked_clean: std::collections::BTreeSet<String> = Default::default();
-    let mut record = |outcome: anyhow::Result<(ExitCode, Vec<String>)>, files: usize| {
-        match outcome {
-            Ok((ExitCode::SUCCESS, ok)) => checked_clean.extend(ok),
-            Ok(_) => failed += files,
-            Err(error) => {
-                eprintln!("Error: {error:#}");
-                failed += files;
-            }
+    let mut record = |outcome: anyhow::Result<(ExitCode, Vec<String>)>, files: usize| match outcome
+    {
+        Ok((ExitCode::SUCCESS, ok)) => checked_clean.extend(ok),
+        Ok(_) => failed += files,
+        Err(error) => {
+            eprintln!("Error: {error:#}");
+            failed += files;
         }
     };
     if !domains.is_empty() {
@@ -118,7 +117,11 @@ fn check_project(
             continue;
         }
         record(
-            check_files(std::slice::from_ref(file), Some(&mut project), deny_warnings),
+            check_files(
+                std::slice::from_ref(file),
+                Some(&mut project),
+                deny_warnings,
+            ),
             1,
         );
     }
@@ -137,9 +140,7 @@ fn check_project(
         eprintln!("{failed} of {} files failed", expanded.len());
     }
     if integrity_errors > 0 {
-        eprintln!(
-            "{integrity_errors} cross-surface integrity errors in the checked applications"
-        );
+        eprintln!("{integrity_errors} cross-surface integrity errors in the checked applications");
         return Ok(ExitCode::FAILURE);
     }
     if failed > 0 {

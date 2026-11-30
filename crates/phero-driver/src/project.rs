@@ -537,7 +537,11 @@ impl DddAppImports {
     /// or the open documents — the dmn-table posture); a design gathered as
     /// an import reads them through the importer's fetch, as an imported
     /// `.dmn` model's decision tables are.
-    pub fn with_companions(&self, inputs: CompileInputs, raw_fetch: &mut Fetch<'_>) -> CompileInputs {
+    pub fn with_companions(
+        &self,
+        inputs: CompileInputs,
+        raw_fetch: &mut Fetch<'_>,
+    ) -> CompileInputs {
         inputs
             .with_machines(self.machine_sources(raw_fetch))
             .with_cases(self.cases.clone())
@@ -550,13 +554,8 @@ impl DddAppImports {
         self.machine_refs
             .iter()
             .filter_map(|reference| {
-                raw_fetch(&reference.resolved).map(|text| {
-                    (
-                        reference.design.clone(),
-                        reference.written.clone(),
-                        text,
-                    )
-                })
+                raw_fetch(&reference.resolved)
+                    .map(|text| (reference.design.clone(), reference.written.clone(), text))
             })
             .collect()
     }

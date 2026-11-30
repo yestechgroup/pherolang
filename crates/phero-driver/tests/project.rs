@@ -241,7 +241,11 @@ fn compile_domain_union_resolves_bare_cross_package_types() {
         .as_array()
         .and_then(|classes| classes.iter().find(|class| class["name"] == "Ticket"))
         .and_then(|class| class["features"].as_array())
-        .and_then(|features| features.iter().find(|feature| feature["name"] == "ticketId"))
+        .and_then(|features| {
+            features
+                .iter()
+                .find(|feature| feature["name"] == "ticketId")
+        })
         .expect("Ticket.ticketId is lowered")
         .to_string();
     assert!(
@@ -461,7 +465,9 @@ fn gather_deploy_imports_provides_an_imported_designs_machine_files() {
         .expect("the design compiles with its machine file (pherolang#460)");
     assert_eq!(pairs.designs.len(), 1);
     assert!(
-        asked.iter().any(|key| key == "lib/machines/order.machine.ts"),
+        asked
+            .iter()
+            .any(|key| key == "lib/machines/order.machine.ts"),
         "the machine file is read relative to the declaring design: {asked:?}"
     );
     let design = serde_json::to_string(&pairs.designs[0].1).expect("serializes");
