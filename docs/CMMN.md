@@ -451,6 +451,18 @@ the standard transitions, the machine's triggers, and the emitted events.
 `when` guards read the machine state like any domain feature, enum-closed
 (`ticket.state == TicketState.Approved`; a non-member is an error).
 
+**Repository saves are case-file updates** (pherolang#466). There is no
+separate "repository save" on-part, and none is planned: the engine's
+sentries see plan-item and case-file transitions only, so a save is observed
+the way the reference lowering already observes a machine transition — the
+host reflects each save of the by-identity aggregate into the case file. The
+aggregate's **first** save is the case-file `create` (`on ticket.create`,
+and the case's `start on ticket.create`); every later save is an `update`
+(`on ticket.update`, guarded with `when (...)` over the saved state when only
+some saves matter). A save that is *also* a machine transition or emits a
+domain event can be watched more precisely through those on-parts; a plain
+save is exactly a case-file update, which is the only engine-runnable form.
+
 **Events out.** `emits <Event>, ...;` on a milestone (published when it is
 reached) or on the case (published when it completes) resolves against the
 imported `.evt` contracts (`E0630` unknown, `E0629` on any other plan item);
