@@ -324,6 +324,68 @@ test('buildHoverSample rejects a symbol with no matching span of its classes', (
   );
 });
 
+// The same source with `borrow` repeated: the declaration, then a use of it.
+const DOUBLED_SOURCE = 'package demo\n\nclass Book {\n  op boolean borrow(int days) { borrow }\n}\n';
+const DOUBLED_SECOND = DOUBLED_SOURCE.lastIndexOf('borrow');
+
+function doubledInputs() {
+  const spans = [
+    { start: DOUBLED_SOURCE.indexOf('Book'), end: DOUBLED_SOURCE.indexOf('Book') + 4, class: 'type', modifiers: ['declaration'] },
+    { start: DOUBLED_SOURCE.indexOf('borrow'), end: DOUBLED_SOURCE.indexOf('borrow') + 6, class: 'function', modifiers: [] },
+    { start: DOUBLED_SECOND, end: DOUBLED_SECOND + 6, class: 'function', modifiers: [] },
+  ];
+  return {
+    artifact: syntheticArtifact('mox', DOUBLED_SOURCE, spans),
+    excerpt: { key: 'demo', surface: 'mox', text: DOUBLED_SOURCE },
+  };
+}
+
+function borrowWith(fields) {
+  const borrow = { ...symbolAt(1), declaration: undefined, ...fields };
+  delete borrow.declaration;
+  return withSymbols(symbolAt(0), borrow);
+}
+
+test('buildHoverSample still requires exactly one span for a repeated name without occurrence', () => {
+  const result = sampleOf(borrowWith({}), doubledInputs());
+  assert.equal(result.ok, false);
+  assert.ok(
+    result.errors.some((error) => /expected exactly one function span for "borrow", found 2/.test(error)),
+    result.errors.join('; '),
+  );
+});
+
+test('buildHoverSample picks the named occurrence of a repeated name, in source order', () => {
+  const second = sampleOf(borrowWith({ occurrence: 2 }), doubledInputs());
+  assert.equal(second.ok, true, second.errors.join('; '));
+  const borrow = second.annotations.find((annotation) => annotation.key === 'borrow');
+  assert.equal(borrow.spanStart, DOUBLED_SECOND);
+
+  const first = sampleOf(borrowWith({ occurrence: 1 }), doubledInputs());
+  assert.equal(first.ok, true, first.errors.join('; '));
+  assert.equal(
+    first.annotations.find((annotation) => annotation.key === 'borrow').spanStart,
+    DOUBLED_SOURCE.indexOf('borrow'),
+  );
+});
+
+test('buildHoverSample rejects an occurrence past the matches or not a positive integer', () => {
+  const past = sampleOf(borrowWith({ occurrence: 3 }), doubledInputs());
+  assert.equal(past.ok, false);
+  assert.ok(
+    past.errors.some((error) => /occurrence 3 of function span for "borrow" requested, found 2/.test(error)),
+    past.errors.join('; '),
+  );
+  for (const bad of [0, 1.5, '1']) {
+    const result = sampleOf(borrowWith({ occurrence: bad }), doubledInputs());
+    assert.equal(result.ok, false);
+    assert.ok(
+      result.errors.some((error) => /occurrence must be a positive integer/.test(error)),
+      result.errors.join('; '),
+    );
+  }
+});
+
 test('buildHoverSample rejects an excerpt whose surface differs from the example', () => {
   const result = sampleOf(syntheticExample(), { excerpt: syntheticExcerpt('ddd') });
   assert.equal(result.ok, false);

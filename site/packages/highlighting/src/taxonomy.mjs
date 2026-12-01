@@ -100,6 +100,9 @@ export const EXEMPT_DOC_LANGS = new Set([
   // Emacs editor setup (docs/rune/lsp.md): the eglot registration snippet is
   // Emacs Lisp, left to Shiki like the Lua one.
   'elisp',
+  // Generated Cedar policies (docs/CEDAR.md): a foreign policy language,
+  // left to Shiki like the editor snippets above.
+  'cedar',
   'xml',
   'diff',
   'sql',
