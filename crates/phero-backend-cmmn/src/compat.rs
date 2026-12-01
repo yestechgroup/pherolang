@@ -8,7 +8,7 @@
 //!
 //! | Rule | Additive | Breaking |
 //! |---|---|---|
-//! | CV1 plan items | a new item that is not `required` (discretionary, optional, or a milestone) | a new `required` item; a removed or renamed item; a changed kind; an item turned `required` |
+//! | CV1 plan items | a new item that is not `required` (discretionary, optional, a milestone, or a timer) | a new `required` item; a removed or renamed item; a changed kind; an item turned `required`; a changed timer duration or repetition |
 //! | CV2 criteria | a new alternative criterion, or a criterion whose `when` is dropped (relaxed) | a removed criterion, an added or changed `when` (tightened), any exit-criterion change |
 //! | CV3 case file | a new optional item (lower bound 0) | a new required item; a removed item; a changed type or multiplicity |
 //! | CV4 roles | a new role | a removed role; a changed actor binding; a changed performer |
@@ -97,6 +97,7 @@ fn kind_label(kind: &PlanItemKind) -> &'static str {
         PlanItemKind::Task(_) => "task",
         PlanItemKind::Service(_) => "service",
         PlanItemKind::Milestone => "milestone",
+        PlanItemKind::Timer(_) => "timer",
         PlanItemKind::Stage(_) => "stage",
     }
 }
@@ -144,6 +145,17 @@ fn plan_items(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
                             kind_label(&next.kind)
                         ),
                     ));
+                }
+                if let (PlanItemKind::Timer(before), PlanItemKind::Timer(after)) =
+                    (&item.kind, &next.kind)
+                {
+                    if before != after {
+                        changes.push(change(
+                            "CV1",
+                            Impact::Breaking,
+                            format!("timer '{}' changed its duration or repetition", item.name),
+                        ));
+                    }
                 }
                 if !is_required(item) && is_required(next) {
                     changes.push(change(

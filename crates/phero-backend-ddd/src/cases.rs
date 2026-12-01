@@ -170,7 +170,7 @@ fn check_case(
                     }
                 }
             }
-            PlanItemKind::Milestone => {}
+            PlanItemKind::Milestone | PlanItemKind::Timer(_) => {}
         }
         if let Some(binding) = &item.decision_task {
             for (field, names) in [("inputs", &binding.inputs), ("outputs", &binding.outputs)] {

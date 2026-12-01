@@ -323,7 +323,9 @@ fn the_case_shape_lowers_as_declared() {
             "Assessment",
             "CreditAssessment",
             "ScoreApplication",
-            "AssessmentComplete"
+            "AssessmentComplete",
+            "AssessmentSla",
+            "EscalateAssessment"
         ]
     );
     let intake = &case.plan_items[0];

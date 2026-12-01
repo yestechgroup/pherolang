@@ -36,6 +36,13 @@
 //!   engine instantiates only the containment tree at case start) and
 //!   becomes a `discretionaryItem` plus a `planningTable` attached to the
 //!   stage it was declared in (or the root stage for top-level items).
+//! * A timer (pherolang#464) lowers to the engine's timer event listener,
+//!   `{"EventListener": {"Timer": {"duration_iso": "<duration>"}}}`, with no
+//!   criteria or control (the engine validates both away). `repeat <n>;` is
+//!   the named [`GenerateError::TimerRepetition`] rejection (the engine
+//!   defers ISO-8601 repetition), as is a year/month duration
+//!   ([`GenerateError::TimerCalendarUnit`]). The host fires an armed timer
+//!   with `CaseAction::TimerFired` once `CaseEngine::due_timers` lists it.
 //! * `required;` lowers to `requiredRule {condition: null}`, `repeats;` to
 //!   `repetitionRule {condition: null}`, and `auto;` to
 //!   `manualActivationRule {condition: Feel("false")}` — an explicit FALSE
@@ -180,6 +187,30 @@ pub enum GenerateError {
         /// The milestone.
         item: String,
     },
+    /// A timer declares `repeat <n>;`. The engine's timer listener fires
+    /// once; ISO-8601 repetition (`R<n>/`) is deferred in cmmn-rs, so the
+    /// reference lowering rejects it rather than dropping it (pherolang#464).
+    #[error("case '{case}': timer '{item}' repeats {count} times; the case engine's timer listener fires once (repetition is deferred)")]
+    TimerRepetition {
+        /// The declaring case.
+        case: String,
+        /// The timer.
+        item: String,
+        /// The declared repeat count.
+        count: u32,
+    },
+    /// A timer's duration uses a year (`Y`) or month (`M`) designator,
+    /// whose length is calendar-dependent; the engine's timer needs a fixed
+    /// duration (pherolang#464).
+    #[error("case '{case}': timer '{item}' duration '{duration}' uses a year or month designator; the case engine supports fixed durations (W, D, H, M, S) only")]
+    TimerCalendarUnit {
+        /// The declaring case.
+        case: String,
+        /// The timer.
+        item: String,
+        /// The duration as written.
+        duration: String,
+    },
     /// A case-file item's multiplicity is outside the engine's vocabulary.
     #[error("case '{case}': case-file item '{item}' has multiplicity [{lower}..{upper}]; the engine supports [0..1], [1..1], [0..*], and [1..*]")]
     UnsupportedMultiplicity {
@@ -322,6 +353,19 @@ enum EngineKind {
     Stage(EngineStage),
     /// A milestone (the engine `MilestoneDefinition` is empty).
     Milestone {},
+    /// An event listener; the payload is the engine
+    /// `EventListenerDefinition` (pherolang#464).
+    EventListener(EngineEventListener),
+}
+
+/// The engine `EventListenerDefinition` (externally tagged).
+#[derive(Serialize)]
+enum EngineEventListener {
+    /// A timer listener: `{"Timer": {"duration_iso": "PT72H"}}`.
+    Timer {
+        /// The ISO-8601 duration.
+        duration_iso: String,
+    },
 }
 
 /// The engine `TaskDefinition`.
@@ -678,6 +722,25 @@ impl<'a> CaseDefinitionEmitter<'a> {
                 })),
             }),
             PlanItemKind::Milestone => EngineKind::Milestone {},
+            PlanItemKind::Timer(timer) => {
+                if let Some(count) = timer.repeat {
+                    return Err(GenerateError::TimerRepetition {
+                        case: case.to_string(),
+                        item: item.name.clone(),
+                        count,
+                    });
+                }
+                if calendar_dependent(&timer.duration) {
+                    return Err(GenerateError::TimerCalendarUnit {
+                        case: case.to_string(),
+                        item: item.name.clone(),
+                        duration: timer.duration.clone(),
+                    });
+                }
+                EngineKind::EventListener(EngineEventListener::Timer {
+                    duration_iso: timer.duration.clone(),
+                })
+            }
             PlanItemKind::Stage(stage) => EngineKind::Stage(EngineStage {
                 // Discretionary children plan at runtime; they are not part
                 // of the containment tree.
@@ -1176,4 +1239,13 @@ fn translate(
         }
     }
     Ok(())
+}
+
+/// `true` when an ISO-8601 duration's date part carries a year (`Y`) or
+/// month (`M`) designator — calendar-dependent lengths the engine's fixed
+/// timer duration cannot represent.
+fn calendar_dependent(duration: &str) -> bool {
+    let date = duration.strip_prefix('P').unwrap_or(duration);
+    let date = date.split_once('T').map_or(date, |(date, _)| date);
+    date.contains('Y') || date.contains('M')
 }

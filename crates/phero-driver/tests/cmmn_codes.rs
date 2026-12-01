@@ -224,6 +224,16 @@ fn reproducers() -> Vec<(&'static str, String, &'static str)> {
             case("case_file {\n Borrower[0..1] b;\n}\nstart on b.create;"),
             "invalid start trigger 'b.create' on case 'C'",
         ),
+        (
+            E_INVALID_TIMER,
+            case("timer T {\n after \"72 hours\";\n}"),
+            "invalid timer 'T' in case 'C': '72 hours' is not an ISO-8601 duration",
+        ),
+        (
+            E_TIMER_FORBIDDEN_MEMBER,
+            case("task A {}\ntimer T {\n after \"PT1H\";\n entry on A.complete;\n}"),
+            "timer 'T' in case 'C' cannot carry entry criteria",
+        ),
     ]
 }
 
@@ -353,4 +363,70 @@ fn an_unreachable_service_capability_is_a_coded_warning() {
             .and_then(|reference| reference.declared_in.as_deref()),
         Some("Lending")
     );
+}
+
+/// pherolang#464 — a timer: the duration grammar, the repeat count, the
+/// forbidden flags, and the misplaced clause; a valid timer lowers.
+#[test]
+fn timers_validate_and_lower() {
+    let buckets = buckets();
+    let case = |body: &str| format!("{HEADER}case C {{\n{body}\n}}\n");
+    for (body, expected) in [
+        (
+            "timer T {}",
+            "E0632 invalid timer 'T' in case 'C': no `after` duration",
+        ),
+        (
+            "timer T {\n after \"P\";\n}",
+            "E0632 invalid timer 'T' in case 'C': 'P' is not an ISO-8601 duration",
+        ),
+        (
+            "timer T {\n after \"PT\";\n}",
+            "E0632 invalid timer 'T' in case 'C': 'PT' is not an ISO-8601 duration",
+        ),
+        (
+            "timer T {\n after \"PT1M2H\";\n}",
+            "E0632 invalid timer 'T' in case 'C': 'PT1M2H' is not an ISO-8601 duration",
+        ),
+        (
+            "timer T {\n after \"PT1H\";\n repeat 0;\n}",
+            "E0632 invalid timer 'T' in case 'C': repeat count 0 is not a positive count",
+        ),
+        (
+            "timer T {\n after \"PT1H\";\n required;\n}",
+            "E0633 timer 'T' in case 'C' cannot carry `required`",
+        ),
+        (
+            "task A {\n after \"PT1H\";\n}",
+            "E0604 plan item 'A' in case 'C' cannot declare a timer duration",
+        ),
+    ] {
+        let compilation = compile(&case(body), &buckets);
+        assert!(
+            compilation
+                .diagnostics
+                .iter()
+                .any(|(_, diagnostic)| diagnostic.message == expected),
+            "{body}: expected {expected:?}, found {:?}",
+            compilation.diagnostics
+        );
+    }
+    for duration in ["PT72H", "P1DT12H", "P2W", "PT1M30.5S", "P1Y"] {
+        let compilation = compile(
+            &case(&format!(
+                "timer T {{\n after \"{duration}\";\n repeat 2;\n}}\ntask A {{\n entry on T.occur;\n}}"
+            )),
+            &buckets,
+        );
+        let model = compilation
+            .model
+            .unwrap_or_else(|| panic!("{duration}: {:?}", compilation.diagnostics));
+        assert_eq!(
+            model.cases[0].plan_items[0].kind,
+            phero_ir::cmmn::PlanItemKind::Timer(phero_ir::cmmn::TimerDef {
+                duration: duration.to_string(),
+                repeat: Some(2),
+            })
+        );
+    }
 }

@@ -38,5 +38,6 @@ case  CommercialLoan
             entry on financials.update,FinancialStatementsReceived when (financials.size() > 0);
             required ;
         }
+        timer AssessmentSla{ after  "PT72H" ; }
     }
 }

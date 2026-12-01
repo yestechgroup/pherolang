@@ -113,6 +113,14 @@ pub const E_CASE_EMITS_UNKNOWN_EVENT: &str = "E0630";
 /// `start on` member names no by-identity aggregate root's creation, machine
 /// trigger, or emitted domain event (pherolang#463).
 pub const E_INVALID_CASE_START: &str = "E0631";
+/// `invalid timer '<timer>' in case '<case>': <reason>` — a timer's `after`
+/// duration is missing or not an ISO-8601 duration, or its `repeat` count is
+/// not positive (pherolang#464).
+pub const E_INVALID_TIMER: &str = "E0632";
+/// `timer '<timer>' in case '<case>' cannot carry <what>` — a timer event
+/// listener carries no entry/exit criteria and no control flags (CMMN 1.1
+/// Table 5.24/5.55; pherolang#464).
+pub const E_TIMER_FORBIDDEN_MEMBER: &str = "E0633";
 
 /// The band's registry entries, in code order.
 pub(crate) const ENTRIES: &[Entry] = &[
@@ -371,5 +379,21 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Invalid start trigger",
         meaning: "`invalid start trigger '<item>.<trigger>' on case '<case>'` — a `start on <item>.<trigger>;` member must name a case-file item that holds an aggregate root **by identity** (an entity design that is its aggregate's root) and, as the trigger, `create`, one of its machine's triggers, or a domain event an operation acting on it emits (pherolang#463). The engine starts nothing itself; the host starts the case when that event lands, so the event must be one the aggregate observably raises.",
         fix: "Type the item by a designed aggregate root and name `create`, a machine trigger, or an emitted event (the help lists the item's vocabulary).",
+    },
+    Entry {
+        code: E_INVALID_TIMER,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Invalid timer",
+        meaning: "`invalid timer '<timer>' in case '<case>': <reason>` — a `timer` plan item (pherolang#464) needs an `after \"<duration>\";` whose text is an ISO-8601 duration (`P[nY][nM][nW][nD][T[nH][nM][nS]]`, at least one component, e.g. `PT72H`, `P1DT12H`), and an optional `repeat <n>;` whose count is positive.",
+        fix: "Write the duration as ISO-8601 (`after \"PT72H\";`) and give `repeat` a positive count.",
+    },
+    Entry {
+        code: E_TIMER_FORBIDDEN_MEMBER,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Timer carries a forbidden member",
+        meaning: "`timer '<timer>' in case '<case>' cannot carry <what>` — a timer is a CMMN event listener: it is armed while its stage is active and occurs when its duration elapses, so it carries no entry or exit criteria (Table 5.24) and no `required;`, `auto;`, or `repeats;` control rule (Table 5.55; pherolang#464).",
+        fix: "Drop the member; to make work wait on the timer, give that work `entry on <Timer>.occur;`.",
     },
 ];

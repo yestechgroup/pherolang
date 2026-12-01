@@ -230,3 +230,36 @@ fn lending_case_reaches_assessment_after_intake() {
     activate(&engine, &mut case, "CreditAssessment", t(5));
     assert_eq!(state_of(&case, "CreditAssessment"), PlanItemState::Active);
 }
+
+#[test]
+fn lending_sla_timer_fires_and_enables_the_escalation() {
+    // pherolang#464 — `timer AssessmentSla { after "PT72H"; }` arms when the
+    // assessment stage activates; firing it occurs the listener, whose
+    // `occur` enables the escalation task.
+    let executor = Arc::new(RecordingExecutor::default());
+    let engine = engine("tests/conformance/cmmn/lending.case.json", executor);
+    let (mut case, _) = engine.start(CaseId::new("loan_2"), t(0)).expect("start");
+    activate(&engine, &mut case, "Intake", t(1));
+    activate(&engine, &mut case, "VerifyBorrower", t(2));
+    complete_item(&engine, &mut case, "VerifyBorrower", t(3));
+    activate(&engine, &mut case, "Assessment", t(4));
+    assert_eq!(state_of(&case, "AssessmentSla"), PlanItemState::Available);
+    assert_eq!(
+        state_of(&case, "EscalateAssessment"),
+        PlanItemState::Available
+    );
+
+    // Not due before 72 hours have passed; due after.
+    assert!(engine.due_timers(&case, t(5)).is_empty());
+    let later = t(4) + chrono::Duration::hours(72);
+    let due = engine.due_timers(&case, later);
+    assert_eq!(due.len(), 1, "the SLA timer is armed: {due:?}");
+    engine
+        .apply(&mut case, CaseAction::TimerFired(due[0].0.clone()), later)
+        .expect("fire the SLA timer");
+    assert_eq!(state_of(&case, "AssessmentSla"), PlanItemState::Completed);
+    assert_eq!(
+        state_of(&case, "EscalateAssessment"),
+        PlanItemState::Enabled
+    );
+}

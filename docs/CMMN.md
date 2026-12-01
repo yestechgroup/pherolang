@@ -80,6 +80,15 @@ case CommercialLoan {
         milestone AssessmentComplete {
             entry on CreditAssessment.complete, ScoreApplication.complete;
         }
+        /// The assessment's service level: it breaches after 72 hours.
+        timer AssessmentSla {
+            after "PT72H";
+        }
+        /// A breached service level enables an escalation.
+        task EscalateAssessment {
+            performer: relationship_manager;
+            entry on AssessmentSla.occur;
+        }
     }
 }
 ```
@@ -99,8 +108,9 @@ case CommercialLoan {
   `service` (an `execute <alias>.<Service>.<operation>;` binding, the
   use-case `realizes` rule), `decision` (an `invokes <qualified-name>;`
   binding into a sibling `.dmn` decision model, [below](#decision-tasks)),
-  `milestone` (a goal; entry criteria only), and `stage` (grouping; the
-  only kind that nests plan items).
+  `milestone` (a goal; entry criteria only), `timer` (a timer event
+  listener, [below](#timers)), and `stage` (grouping; the only kind that
+  nests plan items).
 - **Criteria** — `entry on <part>, <part> when (...);` and `exit on ...;`.
   An on-part is `item.word` — a plan item standard event (`create`,
   `enable`, `start`, `complete`, `terminate`, `fail`, `occur`) or a
@@ -284,6 +294,46 @@ backend lowers a decision task exactly like a service task
 (`taskType: "Process"`, `processRef` = the **authored** `invokes` name —
 the key a decision-task executor registry resolves) and leaves the
 input/output mapping to that registry; it invents no engine fields.
+
+## Timers
+
+A **`timer`** plan item is a CMMN timer event listener (pherolang#464):
+
+```cmmn
+case Sla {
+    roles {
+        role manager;
+    }
+    timer ReviewOverdue {
+        after "PT72H";
+    }
+    task Escalate {
+        performer: manager;
+        entry on ReviewOverdue.occur;
+    }
+}
+```
+
+`after "<duration>";` is an ISO-8601 duration — `P[nY][nM][nW][nD][T[nH][nM][nS]]`,
+at least one component (`PT72H`, `P1DT12H`, `PT30M`); an optional
+`repeat <n>;` declares how many times it fires (a positive count). A missing
+or malformed duration, or a non-positive count, is `E0632`; `after`/`repeat`
+on any other plan item is `E0604`. A timer is an event listener: it is
+armed while its enclosing stage is active (from case start for a top-level
+timer) and **occurs** when the duration elapses, so it carries no entry or
+exit criteria and no `required;`/`auto;`/`repeats;` (`E0633`, CMMN 1.1
+Table 5.24/5.55) and is never `discretionary`. Work reacts to it with
+`on <Timer>.occur`.
+
+The artifact carries `{"type": "timer", "value": {"duration": "PT72H",
+"repeat": 3}}` (`repeat` omitted for a one-shot timer). The reference
+lowering emits the engine's `{"EventListener": {"Timer": {"duration_iso":
+"PT72H"}}}`; cmmn-rs timers are caller-driven — a scheduler polls
+`CaseEngine::due_timers` and fires `CaseAction::TimerFired`. Two named
+generate-time rejections mark today's engine gaps: `repeat` (the engine
+defers ISO-8601 `R<n>/` repetition) and a year/month designator (the
+engine needs a fixed-length duration). Under the versioning rules a new
+timer is additive and a changed duration or repetition breaking (CV1).
 
 ## Owned cases
 

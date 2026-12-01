@@ -105,7 +105,9 @@
               "children": [
                 "CreditAssessment",
                 "ScoreApplication",
-                "AssessmentComplete"
+                "AssessmentComplete",
+                "AssessmentSla",
+                "EscalateAssessment"
               ]
             }
           },
@@ -216,6 +218,39 @@
                   "value": {
                     "item": "ScoreApplication",
                     "event": "complete"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "AssessmentSla",
+          "description": "The assessment's service level: it breaches after 72 hours.",
+          "kind": {
+            "type": "timer",
+            "value": {
+              "duration": "PT72H"
+            }
+          }
+        },
+        {
+          "name": "EscalateAssessment",
+          "description": "A breached service level enables an escalation.",
+          "kind": {
+            "type": "task",
+            "value": {
+              "performer": "relationship_manager"
+            }
+          },
+          "entry": [
+            {
+              "onParts": [
+                {
+                  "type": "item",
+                  "value": {
+                    "item": "AssessmentSla",
+                    "event": "occur"
                   }
                 }
               ]

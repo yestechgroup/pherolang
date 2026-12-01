@@ -23,7 +23,7 @@ use std::collections::BTreeSet;
 use phero_ir::cmmn::{
     CaseDef, CaseFileItem, CaseFileTransition, CmmnModel, ControlRules, Criterion,
     DecisionTaskBinding, OnPart, OperationRef, PlanItem, PlanItemKind, PlanItemTransition,
-    PlanningMode, Role, ServiceDef, StageBody, TaskDef,
+    PlanningMode, Role, ServiceDef, StageBody, TaskDef, TimerDef,
 };
 use phero_ir::ddd::DddModel;
 use phero_ir::dmn::DmnModel;
@@ -36,13 +36,14 @@ use phero_diagnostics::cmmn::{
     E_AMBIGUOUS_CASE_EVENT, E_AMBIGUOUS_EXECUTE_SERVICE, E_CASE_EMITS_UNKNOWN_EVENT,
     E_CASE_FILE_NON_ROOT, E_DECISION_INPUT_UNSUPPLIED, E_DECISION_OUTPUT_UNMATCHED,
     E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE, E_INVALID_CASE_START,
-    E_INVALID_CASE_VERSION, E_INVALID_CRITERION_CONDITION, E_MILESTONE_EXIT_CRITERIA,
-    E_MISPLACED_CLAUSE, E_MISPLACED_EMITS, E_MISPLACED_REQUIRES, E_MISSING_EXECUTE,
-    E_MISSING_INVOKES, E_NON_BOOLEAN_CRITERION_CONDITION, E_PERFORMER_NOT_GRANTED,
-    E_SERVICE_CAPABILITY_UNREACHABLE, E_UNKNOWN_CASE_CAPABILITY, E_UNKNOWN_CASE_EVENT,
-    E_UNKNOWN_DECISION_BINDING, E_UNKNOWN_DECISION_SERVICE, E_UNKNOWN_DESIGN_ALIAS,
-    E_UNKNOWN_EXECUTE_OPERATION, E_UNKNOWN_EXECUTE_SERVICE, E_UNKNOWN_ON_PART_SOURCE,
-    E_UNKNOWN_PERFORMER_ROLE, E_UNKNOWN_ROLE_ACTOR, E_UNKNOWN_TRANSITION,
+    E_INVALID_CASE_VERSION, E_INVALID_CRITERION_CONDITION, E_INVALID_TIMER,
+    E_MILESTONE_EXIT_CRITERIA, E_MISPLACED_CLAUSE, E_MISPLACED_EMITS, E_MISPLACED_REQUIRES,
+    E_MISSING_EXECUTE, E_MISSING_INVOKES, E_NON_BOOLEAN_CRITERION_CONDITION,
+    E_PERFORMER_NOT_GRANTED, E_SERVICE_CAPABILITY_UNREACHABLE, E_TIMER_FORBIDDEN_MEMBER,
+    E_UNKNOWN_CASE_CAPABILITY, E_UNKNOWN_CASE_EVENT, E_UNKNOWN_DECISION_BINDING,
+    E_UNKNOWN_DECISION_SERVICE, E_UNKNOWN_DESIGN_ALIAS, E_UNKNOWN_EXECUTE_OPERATION,
+    E_UNKNOWN_EXECUTE_SERVICE, E_UNKNOWN_ON_PART_SOURCE, E_UNKNOWN_PERFORMER_ROLE,
+    E_UNKNOWN_ROLE_ACTOR, E_UNKNOWN_TRANSITION,
 };
 use phero_diagnostics::dmn::{
     E_AMBIGUOUS_SERVICE_VERSION, E_NO_USABLE_SERVICE_VERSION, E_PINNED_VERSION_NOT_AVAILABLE,
@@ -1117,6 +1118,11 @@ fn lower_plan_item(
         ));
     }
 
+    // pherolang#464 — timers: only a timer carries `after`/`repeat`; a timer
+    // needs a valid ISO-8601 duration and a positive repeat count, and — an
+    // event listener — carries no criteria or control flags.
+    let timer = timer_def(item, case, local);
+
     // Rule 11 — decision-task clauses: only a decision task invokes a
     // decision service (the execute-on-service precedent), and only a
     // decision task declares the `inputs`/`outputs` name lists. A stray
@@ -1551,6 +1557,10 @@ fn lower_plan_item(
         // shapes and the binding is the additive discriminator.
         dsl::CmmnItemKind::Decision => PlanItemKind::Task(TaskDef { performer: None }),
         dsl::CmmnItemKind::Milestone => PlanItemKind::Milestone,
+        dsl::CmmnItemKind::Timer => PlanItemKind::Timer(timer.unwrap_or(TimerDef {
+            duration: String::new(),
+            repeat: None,
+        })),
         dsl::CmmnItemKind::Stage { items } => PlanItemKind::Stage(StageBody {
             children: items.iter().map(|child| child.name.clone()).collect(),
         }),
@@ -1603,6 +1613,158 @@ fn lower_plan_item(
                 local,
             );
         }
+    }
+}
+
+/// Validates a plan item's timer clauses (pherolang#464) and, for a
+/// `timer`, returns its definition: `after`/`repeat` belong on a timer only
+/// (`E0604`); the duration is ISO-8601 and the repeat count positive
+/// (`E0632`); a timer carries no criteria or control flags (`E0633`).
+fn timer_def(
+    item: &dsl::CmmnItemDecl,
+    case: &str,
+    local: &mut Vec<Diagnostic>,
+) -> Option<TimerDef> {
+    if !matches!(item.kind, dsl::CmmnItemKind::Timer) {
+        for span in [
+            item.after.as_ref().map(|(_, span)| *span),
+            item.repeat.as_ref().map(|(_, span)| *span),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_MISPLACED_CLAUSE} plan item '{}' in case '{case}' cannot declare a \
+                         timer duration",
+                        item.name
+                    ),
+                    Some(span),
+                )
+                .with_help("`after` and `repeat` belong in a `timer` plan item"),
+            );
+        }
+        return None;
+    }
+    let invalid = |reason: String, span: Span| {
+        Diagnostic::error(
+            format!(
+                "{E_INVALID_TIMER} invalid timer '{}' in case '{case}': {reason}",
+                item.name
+            ),
+            Some(span),
+        )
+    };
+    let duration = match &item.after {
+        None => {
+            local.push(
+                invalid("no `after` duration".to_string(), item.span)
+                    .with_help("declare when it fires, e.g. `after \"PT72H\";`"),
+            );
+            String::new()
+        }
+        Some((text, span)) => {
+            if !is_iso8601_duration(text) {
+                local.push(
+                    invalid(format!("'{text}' is not an ISO-8601 duration"), *span).with_help(
+                        "write `P[nY][nM][nW][nD][T[nH][nM][nS]]` with at least one component, \
+                         e.g. `PT72H` or `P1DT12H`",
+                    ),
+                );
+            }
+            text.clone()
+        }
+    };
+    let repeat = match &item.repeat {
+        None => None,
+        Some((count, span)) => match u32::try_from(*count) {
+            Ok(count) if count > 0 => Some(count),
+            _ => {
+                local.push(invalid(
+                    format!("repeat count {count} is not a positive count"),
+                    *span,
+                ));
+                None
+            }
+        },
+    };
+    let forbidden = |what: &str, local: &mut Vec<Diagnostic>| {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_TIMER_FORBIDDEN_MEMBER} timer '{}' in case '{case}' cannot carry {what}",
+                    item.name
+                ),
+                Some(item.span),
+            )
+            .with_help(
+                "a timer is an event listener; give the work that waits on it `entry on \
+                 <Timer>.occur;`",
+            ),
+        );
+    };
+    if !item.entry.is_empty() {
+        forbidden("entry criteria", local);
+    }
+    if !item.exit.is_empty() {
+        forbidden("exit criteria", local);
+    }
+    if item.required {
+        forbidden("`required`", local);
+    }
+    if item.auto {
+        forbidden("`auto`", local);
+    }
+    if item.repeats {
+        forbidden("`repeats`", local);
+    }
+    Some(TimerDef { duration, repeat })
+}
+
+/// `true` when `text` is an ISO-8601 duration: `P`, then date components
+/// (`Y`, `M`, `W`, `D`, in order) and an optional `T` with time components
+/// (`H`, `M`, `S`, in order); at least one component overall and one after
+/// a `T`. Each value is an unsigned integer with an optional `.`/`,`
+/// fraction.
+pub(crate) fn is_iso8601_duration(text: &str) -> bool {
+    fn part(text: &str, units: &[char]) -> Option<usize> {
+        let mut count = 0;
+        let mut rest = text;
+        let mut allowed = units;
+        while !rest.is_empty() {
+            let digits = rest
+                .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == ','))
+                .unwrap_or(rest.len());
+            let value = &rest[..digits];
+            let valid_value = !value.is_empty()
+                && value.chars().next().is_some_and(|c| c.is_ascii_digit())
+                && value.chars().last().is_some_and(|c| c.is_ascii_digit())
+                && value.chars().filter(|c| *c == '.' || *c == ',').count() <= 1;
+            if !valid_value {
+                return None;
+            }
+            let unit = rest[digits..].chars().next()?;
+            let position = allowed.iter().position(|candidate| *candidate == unit)?;
+            allowed = &allowed[position + 1..];
+            rest = &rest[digits + unit.len_utf8()..];
+            count += 1;
+        }
+        Some(count)
+    }
+    let Some(rest) = text.strip_prefix('P') else {
+        return false;
+    };
+    let (date, time) = match rest.split_once('T') {
+        Some((date, time)) => (date, Some(time)),
+        None => (rest, None),
+    };
+    let Some(date_count) = part(date, &['Y', 'M', 'W', 'D']) else {
+        return false;
+    };
+    match time {
+        None => date_count > 0,
+        Some(time) => part(time, &['H', 'M', 'S']).is_some_and(|count| count > 0),
     }
 }
 

@@ -71,6 +71,7 @@ impl<'src> Formatter<'src> {
                     || text == cmmn::SERVICE
                     || text == cmmn::DECISION
                     || text == cmmn::MILESTONE
+                    || text == cmmn::TIMER
                     || text == cmmn::STAGE
                     || text == cmmn::DISCRETIONARY =>
             {
@@ -92,6 +93,7 @@ impl<'src> Formatter<'src> {
                     || text == cmmn::SERVICE
                     || text == cmmn::DECISION
                     || text == cmmn::MILESTONE
+                    || text == cmmn::TIMER
                     || text == cmmn::STAGE =>
             {
                 self.advance();
@@ -159,6 +161,17 @@ impl<'src> Formatter<'src> {
                     self.advance();
                     self.scan_raw_parens();
                 }
+                self.scan_cmmn_semicolon();
+            }
+            // `after "<duration>";` / `repeat <n>;` of a timer (pherolang#464).
+            Some(Token::Ident(text)) if text == cmmn::AFTER => {
+                self.advance();
+                self.take_if(|token| matches!(token, Token::Str(_)));
+                self.scan_cmmn_semicolon();
+            }
+            Some(Token::Ident(text)) if text == cmmn::REPEAT => {
+                self.advance();
+                self.take_if(|token| matches!(token, Token::Int(_)));
                 self.scan_cmmn_semicolon();
             }
             Some(Token::Ident(text))
@@ -353,4 +366,6 @@ const CMMN_DECISION_LIST_STOPS: &[&str] = &[
     cmmn::REQUIRED,
     cmmn::REPEATS,
     cmmn::AUTO,
+    cmmn::AFTER,
+    cmmn::REPEAT,
 ];

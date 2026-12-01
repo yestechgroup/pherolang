@@ -739,3 +739,29 @@ fn a_start_trigger_parses_and_formats() {
     let missing = parse_cmmn("case U {\n    start ticket.create;\n}\n");
     assert!(!missing.errors.is_empty(), "a missing `on` is reported");
 }
+
+/// pherolang#464 — a `timer` plan item carries `after "<duration>";` and an
+/// optional `repeat <n>;`, both formatted canonically.
+#[test]
+fn a_timer_parses_and_formats() {
+    let source =
+        "case U {\n    timer Sla {\n        after \"PT72H\";\n        repeat 3;\n    }\n}\n";
+    let file = parse_ok(source);
+    let timer = &expect_case(&file, "U").plan_items[0];
+    assert!(matches!(timer.kind, CmmnItemKind::Timer));
+    assert_eq!(
+        timer.after.as_ref().map(|(text, _)| text.as_str()),
+        Some("PT72H")
+    );
+    assert_eq!(timer.repeat.as_ref().map(|(count, _)| *count), Some(3));
+    assert_eq!(format_cmmn(source).expect("format"), source);
+    assert_eq!(
+        format_cmmn("case U {\ntimer Sla{after  \"PT72H\" repeat 3}\n}\n").expect("format"),
+        source
+    );
+    assert!(
+        !parse_cmmn("case U {\n    timer Sla {\n        after;\n    }\n}\n")
+            .errors
+            .is_empty()
+    );
+}

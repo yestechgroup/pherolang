@@ -475,6 +475,8 @@ const DECISION_NAME_LIST_STOPS: &[&str] = &[
     cmmn::REQUIRED,
     cmmn::REPEATS,
     cmmn::AUTO,
+    cmmn::AFTER,
+    cmmn::REPEAT,
 ];
 
 /// An `inputs { <name>* }` / `outputs { <name>* }` bare name list of a
@@ -503,6 +505,48 @@ pub(crate) fn flag_decl<'src>(
     })
 }
 
+/// The `after "<ISO-8601 duration>";` clause of a timer body
+/// (pherolang#464). Committed once `after` matched: a missing string or `;`
+/// is a reported error.
+pub(crate) fn after_clause<'src>(
+) -> impl Parser<'src, Tokens<'src>, (String, Span), MoxExtra<'src>> + Clone {
+    cmmn_keyword(cmmn::AFTER)
+        .ignore_then(string_lit().or_not())
+        .then(kw(Token::Other(';')).or_not())
+        .map_with(|(duration, semi), e| (duration, semi, e.span()))
+        .validate(|(duration, semi, span), _e, emitter| {
+            if duration.is_none() {
+                emitter.emit(Rich::custom(
+                    span,
+                    "expected an ISO-8601 duration string after `after`",
+                ));
+            }
+            if semi.is_none() {
+                emitter.emit(Rich::custom(span, "expected `;` after the after clause"));
+            }
+            (duration.unwrap_or_default(), span)
+        })
+}
+
+/// The `repeat <n>;` clause of a timer body (pherolang#464). Committed once
+/// `repeat` matched: a missing count or `;` is a reported error.
+pub(crate) fn repeat_clause<'src>(
+) -> impl Parser<'src, Tokens<'src>, (i64, Span), MoxExtra<'src>> + Clone {
+    cmmn_keyword(cmmn::REPEAT)
+        .ignore_then(int_lit().or_not())
+        .then(kw(Token::Other(';')).or_not())
+        .map_with(|(count, semi), e| (count, semi, e.span()))
+        .validate(|(count, semi, span), _e, emitter| {
+            if count.is_none() {
+                emitter.emit(Rich::custom(span, "expected a count after `repeat`"));
+            }
+            if semi.is_none() {
+                emitter.emit(Rich::custom(span, "expected `;` after the repeat clause"));
+            }
+            (count.unwrap_or_default(), span)
+        })
+}
+
 /// One member of a plan item body: a `performer` clause, an `execute`
 /// clause, an `invokes` clause, an `inputs`/`outputs` name list, a
 /// criterion, a control flag, or — inside a stage — a nested plan item.
@@ -520,6 +564,8 @@ pub(crate) enum CmmnBodyMember {
         criterion: CmmnCriterion,
     },
     Flag(Span, &'static str),
+    After((String, Span)),
+    Repeat((i64, Span)),
     Item(Box<CmmnItemDecl>),
 }
 
@@ -538,6 +584,8 @@ pub(crate) struct CmmnBody {
     required: bool,
     auto: bool,
     repeats: bool,
+    after: Option<(String, Span)>,
+    repeat: Option<(i64, Span)>,
     problems: Vec<(Span, String)>,
 }
 
@@ -592,6 +640,22 @@ impl CmmnBody {
                 w if w == cmmn::REPEATS => self.repeats = true,
                 _ => self.problems.push((span, format!("unknown flag `{word}`"))),
             },
+            CmmnBodyMember::After(after) => {
+                if self.after.is_none() {
+                    self.after = Some(after);
+                } else {
+                    self.problems
+                        .push((after.1, "duplicate `after` clause".to_string()));
+                }
+            }
+            CmmnBodyMember::Repeat(repeat) => {
+                if self.repeat.is_none() {
+                    self.repeat = Some(repeat);
+                } else {
+                    self.problems
+                        .push((repeat.1, "duplicate `repeat` clause".to_string()));
+                }
+            }
             CmmnBodyMember::Item(_) => {}
         }
     }
@@ -615,6 +679,8 @@ pub(crate) fn plan_item_body<'src>(
         criterion_decl()
             .map(|(is_exit, criterion)| CmmnBodyMember::Criterion { is_exit, criterion }),
         flag_decl().map(|(span, word)| CmmnBodyMember::Flag(span, word)),
+        after_clause().map(CmmnBodyMember::After),
+        repeat_clause().map(CmmnBodyMember::Repeat),
     ));
     let member: Boxed<'src, 'src, Tokens<'src>, CmmnBodyMember, MoxExtra<'src>> = if nested {
         choice((plain, decl.map(|item| CmmnBodyMember::Item(Box::new(item))))).boxed()
@@ -643,7 +709,8 @@ pub(crate) fn plan_item_body<'src>(
         })
 }
 
-/// A plan item declaration: a `task`, `service`, `milestone`, or `stage`
+/// A plan item declaration: a `task`, `service`, `decision`, `milestone`,
+/// `timer`, or `stage`
 /// (optionally prefixed `discretionary`), with its optional body. Stages
 /// may nest plan items; the other kinds may not.
 pub(crate) fn plan_item_decl<'src>(
@@ -669,6 +736,8 @@ pub(crate) fn plan_item_decl<'src>(
                         CmmnItemKind::Service
                     } else if word == cmmn::DECISION {
                         CmmnItemKind::Decision
+                    } else if word == cmmn::TIMER {
+                        CmmnItemKind::Timer
                     } else {
                         CmmnItemKind::Milestone
                     };
@@ -697,6 +766,8 @@ pub(crate) fn plan_item_decl<'src>(
                         required: body.required,
                         auto: body.auto,
                         repeats: body.repeats,
+                        after: body.after,
+                        repeat: body.repeat,
                         span,
                     }
                 })
@@ -750,6 +821,8 @@ pub(crate) fn plan_item_decl<'src>(
                     required: body.required,
                     auto: body.auto,
                     repeats: body.repeats,
+                    after: body.after,
+                    repeat: body.repeat,
                     span,
                 }
             });
@@ -759,6 +832,7 @@ pub(crate) fn plan_item_decl<'src>(
             simple(cmmn::SERVICE),
             simple(cmmn::DECISION),
             simple(cmmn::MILESTONE),
+            simple(cmmn::TIMER),
             stage,
         ))
     })

@@ -387,8 +387,25 @@ pub enum PlanItemKind {
     /// A milestone: a goal in the case plan, reached when its entry
     /// criteria satisfy. Milestones carry no exit criteria.
     Milestone,
+    /// A timer event listener (pherolang#464): occurs once its duration
+    /// elapses while it is available (`{"type": "timer", "value": {...}}`).
+    /// A timer carries no criteria or control rules (CMMN 1.1 Table
+    /// 5.24/5.55); downstream items react to its `occur`.
+    Timer(TimerDef),
     /// A stage grouping child plan items.
     Stage(StageBody),
+}
+
+/// A timer event listener's definition (pherolang#464).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimerDef {
+    /// The ISO-8601 duration as written (`PT72H`), validated by the driver.
+    pub duration: String,
+    /// How many times the timer fires (`repeat <n>;`, the ISO-8601
+    /// `R<n>/` repetition), when declared. Omitted for a one-shot timer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<u32>,
 }
 
 /// A human [`PlanItemKind::Task`]: work performed by a case role.

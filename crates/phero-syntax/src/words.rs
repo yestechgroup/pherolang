@@ -303,6 +303,9 @@ pub const CMMN_CONTEXTUAL: &[&str] = &[
     "service",
     "decision",
     "milestone",
+    "timer",
+    "after",
+    "repeat",
 ];
 
 /// The real lexer keywords the `.dmn` grammar recognizes.

@@ -99,7 +99,7 @@ pub struct CmmnFileItem {
 }
 
 /// A plan item declaration: a `task`, `service`, `decision`, `milestone`,
-/// or `stage` (optionally prefixed `discretionary` for tasks, services,
+/// `timer`, or `stage` (optionally prefixed `discretionary` for tasks, services,
 /// and decisions), with its body members folded into per-kind fields.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CmmnItemDecl {
@@ -151,6 +151,13 @@ pub struct CmmnItemDecl {
     pub auto: bool,
     /// The `repeats;` control flag.
     pub repeats: bool,
+    /// The `after "<ISO-8601 duration>";` clause of a timer body
+    /// (pherolang#464), as written with the span of the clause — the driver
+    /// validates that only a timer carries one.
+    pub after: Option<(String, Span)>,
+    /// The `repeat <n>;` clause of a timer body (pherolang#464), with the
+    /// span of the clause.
+    pub repeat: Option<(i64, Span)>,
     /// Span of the whole declaration.
     pub span: Span,
 }
@@ -166,6 +173,9 @@ pub enum CmmnItemKind {
     Decision,
     /// A milestone: a case goal reached when its entry criteria satisfy.
     Milestone,
+    /// A timer event listener (pherolang#464): occurs once its `after`
+    /// duration elapses while it is available.
+    Timer,
     /// A stage grouping nested plan items.
     Stage {
         /// The nested plan items in source order.

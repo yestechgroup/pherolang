@@ -195,7 +195,7 @@ fn plan_item_edges(
                 }
             }
         }
-        PlanItemKind::Milestone | PlanItemKind::Stage(_) => {}
+        PlanItemKind::Milestone | PlanItemKind::Timer(_) | PlanItemKind::Stage(_) => {}
     }
     if let Some(binding) = &item.decision_task {
         // `invokes <Model>.Service` — the trailing segment names the
