@@ -142,7 +142,11 @@ impl<'src> Formatter<'src> {
             }
             Some(Token::Ident(text)) if text == cmmn::INPUTS || text == cmmn::OUTPUTS => {
                 self.advance();
-                self.scan_dmn_name_list(CMMN_DECISION_LIST_STOPS);
+                if self.cmmn_list_has_bindings() {
+                    self.scan_cmmn_binding_list();
+                } else {
+                    self.scan_dmn_name_list(CMMN_DECISION_LIST_STOPS);
+                }
             }
             Some(Token::Ident(text)) if text == cmmn::ENTRY || text == cmmn::EXIT => {
                 self.advance();
@@ -181,6 +185,120 @@ impl<'src> Formatter<'src> {
                 self.scan_cmmn_semicolon();
             }
             _ => self.scan_cmmn_junk_member("expected a plan item member"),
+        }
+    }
+
+    /// `true` when the braced list at the front carries a `=` binding
+    /// (pherolang#467) before its `}`.
+    fn cmmn_list_has_bindings(&self) -> bool {
+        if !matches!(self.front(), Some(Node::Token(Token::LBrace, _))) {
+            return false;
+        }
+        for node in &self.nodes[self.pos + 1..] {
+            match node {
+                Node::Token(Token::RBrace, _) => return false,
+                Node::Token(Token::Eq, _) => return true,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// An `inputs { ... }` list carrying `<parameter> = <item>.<path>`
+    /// bindings (pherolang#467): inline when the source list is one line
+    /// and fits, otherwise one entry per line.
+    fn scan_cmmn_binding_list(&mut self) {
+        let open_span = match self.front() {
+            Some(Node::Token(_, span)) => *span,
+            _ => return,
+        };
+        // Measure the entries: each is `name` or `name = a.b.c`.
+        let mut entries: Vec<String> = Vec::new();
+        let mut close = None;
+        let mut junk = false;
+        let mut index = self.pos + 1;
+        while let Some(node) = self.nodes.get(index) {
+            match node {
+                Node::Token(Token::RBrace, span) => {
+                    close = Some((index, *span));
+                    break;
+                }
+                Node::Token(Token::Ident(text) | Token::IdentEscaped(text), _) => {
+                    let escaped = matches!(node, Node::Token(Token::IdentEscaped(_), _));
+                    let mut entry = format!("{}{text}", if escaped { "^" } else { "" });
+                    index += 1;
+                    if matches!(self.nodes.get(index), Some(Node::Token(Token::Eq, _))) {
+                        entry.push_str(" =");
+                        index += 1;
+                        // `a(.b)*`: a segment, then a segment after each dot.
+                        let mut separator = " ";
+                        while let Some(Node::Token(
+                            token @ (Token::Ident(text) | Token::IdentEscaped(text)),
+                            _,
+                        )) = self.nodes.get(index)
+                        {
+                            entry.push_str(separator);
+                            if matches!(token, Token::IdentEscaped(_)) {
+                                entry.push('^');
+                            }
+                            entry.push_str(text);
+                            index += 1;
+                            if matches!(self.nodes.get(index), Some(Node::Token(Token::Dot, _))) {
+                                index += 1;
+                                separator = ".";
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                    entries.push(entry);
+                }
+                _ => {
+                    junk = true;
+                    index += 1;
+                }
+            }
+        }
+        let region_end = close.map(|(_, span)| span.start).unwrap_or(open_span.end);
+        let multiline = self.source[open_span.end..region_end.max(open_span.end)].contains('\n');
+        let fits = self.line_indent * 4 + self.line.len() + 1 + entries.join(" ").len() + 4 <= 100; // the `.dmn` name-list budget
+        match close {
+            Some((close, _)) if !junk && !multiline && fits => {
+                self.bump_token();
+                self.pos = close + 1;
+                self.push_text("{", false);
+                for entry in &entries {
+                    self.push_text(entry, false);
+                }
+                self.push_text("}", false);
+            }
+            _ => {
+                self.bump_token();
+                self.push_text("{", false);
+                self.flush_line();
+                self.indent += 1;
+                loop {
+                    self.flush_pending(self.indent);
+                    match self.peek_tok() {
+                        Some(Token::RBrace) | None => break,
+                        Some(Token::Ident(_) | Token::IdentEscaped(_)) => {
+                            self.advance();
+                            if matches!(self.peek_tok(), Some(Token::Eq)) {
+                                self.advance();
+                                self.scan_qname();
+                            }
+                            self.flush_line();
+                        }
+                        Some(_) => {
+                            self.advance();
+                            self.flush_line();
+                        }
+                    }
+                }
+                self.indent -= 1;
+                self.take_if(|token| matches!(token, Token::RBrace));
+                self.flush_line();
+            }
         }
     }
 

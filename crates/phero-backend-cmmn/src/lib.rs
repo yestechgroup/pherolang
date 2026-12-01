@@ -28,10 +28,17 @@
 //!   [`DecisionTaskBinding`](phero_ir::cmmn::DecisionTaskBinding)) lowers
 //!   exactly like a service task: `taskType: "Process"` whose `processRef`
 //!   is the **authored** `invokes` qualified name — the key a
-//!   decision-task executor registry resolves. The binding's
-//!   `inputs`/`outputs` case-file names have no slot in the engine's
-//!   `CaseDefinition` shape: the input/output mapping is a runtime
-//!   executor-registry concern, never an engine field.
+//!   decision-task executor registry resolves.
+//! * Parameter mappings (pherolang#467): a service task's resolved
+//!   `parameters` lower to engine `Input` mappings, a decision task's
+//!   `inputSources` to `Input` and its `outputTargets` to `Output` mappings
+//!   (both compositions are blocking, so outputs are allowed). A mapping
+//!   whose source is a feature of the item carries the FEEL transformation
+//!   `value.<path>`. The engine then hands the executor the mapped values
+//!   (`TaskRequest.inputs`) and writes a decision's outputs back into the
+//!   case file. Decision tasks keep the `Process` composition (the
+//!   executor-registry key consumers already register); the engine's
+//!   `Decision` composition is a follow-up.
 //! * A discretionary task is **excluded from its stage's children** (the
 //!   engine instantiates only the containment tree at case start) and
 //!   becomes a `discretionaryItem` plus a `planningTable` attached to the
@@ -117,8 +124,8 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use phero_ir::cmmn::{
-    CaseDef, CaseFileItem, CaseFileTransition, CmmnModel, Criterion, OnPart, PlanItem,
-    PlanItemKind, PlanItemTransition, PlanningMode,
+    CaseDef, CaseFileItem, CaseFileTransition, CmmnModel, Criterion, OnPart, ParameterSource,
+    PlanItem, PlanItemKind, PlanItemTransition, PlanningMode,
 };
 use phero_ir::{Model, PrimitiveType, TypeRef};
 
@@ -394,12 +401,33 @@ struct EngineProcess {
     mappings: Vec<EngineMapping>,
 }
 
-/// The engine `ParameterMapping` (never emitted by v1: the execute binding
-/// is the process reference; parameter mappings are an engine-side
-/// integration concern).
+/// The engine `ParameterMapping` (pherolang#467): a resolved parameter
+/// binding of the artifact — the invoked side's parameter, the case-file
+/// item, and a FEEL `value.<path>` transformation when a feature of the
+/// item supplies the value.
 #[derive(Serialize)]
 #[serde(rename_all = "snake_case")]
-struct EngineMapping {}
+struct EngineMapping {
+    direction: &'static str,
+    parameter: String,
+    case_file_item: String,
+    transformation: Option<EngineExpression>,
+}
+
+impl EngineMapping {
+    /// One mapping from a resolved [`ParameterSource`].
+    fn of(direction: &'static str, source: &ParameterSource) -> Self {
+        Self {
+            direction,
+            parameter: source.parameter.clone(),
+            case_file_item: source.item.clone(),
+            transformation: source.path.as_ref().map(|path| EngineExpression {
+                language: "Feel",
+                source: format!("value.{path}"),
+            }),
+        }
+    }
+}
 
 /// The engine `StageDefinition`.
 #[derive(Serialize)]
@@ -689,9 +717,8 @@ impl<'a> CaseDefinitionEmitter<'a> {
                 // A decision task lowers exactly like a service task: a
                 // `Process` composition keyed by the authored `invokes`
                 // qualified name (the decision-task executor registry's
-                // `processRef`). The binding's `inputs`/`outputs` have no
-                // engine slot — the input/output mapping is a runtime
-                // executor-registry concern.
+                // `processRef`), its resolved input sources and output
+                // targets as the engine's parameter mappings (pherolang#467).
                 match &item.decision_task {
                     Some(binding) => EngineKind::Task(EngineTask {
                         task_type: "Process",
@@ -700,7 +727,19 @@ impl<'a> CaseDefinitionEmitter<'a> {
                         composition: Some(EngineComposition::Process(EngineProcess {
                             process_ref: binding.invokes.clone(),
                             is_blocking: true,
-                            mappings: Vec::new(),
+                            // Blocking, so output mappings are allowed
+                            // (Table 5.39).
+                            mappings: binding
+                                .input_sources
+                                .iter()
+                                .map(|source| EngineMapping::of("Input", source))
+                                .chain(
+                                    binding
+                                        .output_targets
+                                        .iter()
+                                        .map(|target| EngineMapping::of("Output", target)),
+                                )
+                                .collect(),
                         })),
                     }),
                     None => EngineKind::Task(EngineTask {
@@ -718,7 +757,11 @@ impl<'a> CaseDefinitionEmitter<'a> {
                 composition: Some(EngineComposition::Process(EngineProcess {
                     process_ref: service.execute.clone(),
                     is_blocking: true,
-                    mappings: Vec::new(),
+                    mappings: service
+                        .parameters
+                        .iter()
+                        .map(|source| EngineMapping::of("Input", source))
+                        .collect(),
                 })),
             }),
             PlanItemKind::Milestone => EngineKind::Milestone {},

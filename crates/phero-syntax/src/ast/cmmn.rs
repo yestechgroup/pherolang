@@ -138,6 +138,11 @@ pub struct CmmnItemDecl {
     /// The `inputs { <name>* }` lists of a decision body, merged in source
     /// order (the `.dmn` service-list rule: repeated blocks extend).
     pub inputs: Vec<Name>,
+    /// The `<parameter> = <item>(.<feature>)*` entries of the `inputs`
+    /// lists (pherolang#467): explicit parameter bindings of a service
+    /// task, in source order. The bare entries stay in
+    /// [`CmmnItemDecl::inputs`].
+    pub input_bindings: Vec<CmmnInputBinding>,
     /// The `outputs { <name>* }` lists of a decision body, merged in
     /// source order.
     pub outputs: Vec<Name>,
@@ -215,6 +220,21 @@ pub struct CmmnInvoke {
     /// (pherolang#154) — the same shape the `.ddd` decision references take.
     pub pin: Option<DddVersionPin>,
     /// Span of the whole clause, `;` included.
+    pub span: Span,
+}
+
+/// One `<parameter> = <item>(.<feature>)*` entry of an `inputs` list
+/// (pherolang#467): binds an executed operation's parameter to a case-file
+/// item, or to a feature path inside it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CmmnInputBinding {
+    /// The bound parameter, as written.
+    pub parameter: Name,
+    /// The case-file item supplying it.
+    pub item: Name,
+    /// The feature path inside the item, in order (empty: the item itself).
+    pub path: Vec<Name>,
+    /// Span of the whole entry.
     pub span: Span,
 }
 

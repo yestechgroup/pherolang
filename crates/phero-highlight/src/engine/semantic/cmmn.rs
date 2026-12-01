@@ -76,6 +76,13 @@ fn walk_plan_item(ctx: &mut Ctx, item: &CmmnItemDecl) {
     for input in &item.inputs {
         ctx.push(input.span, HighlightClass::Property);
     }
+    for binding in &item.input_bindings {
+        ctx.push(binding.parameter.span, HighlightClass::Parameter);
+        ctx.push(binding.item.span, HighlightClass::Property);
+        for segment in &binding.path {
+            ctx.push(segment.span, HighlightClass::Property);
+        }
+    }
     for output in &item.outputs {
         ctx.push(output.span, HighlightClass::Property);
     }

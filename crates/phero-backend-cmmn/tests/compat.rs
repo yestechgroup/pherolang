@@ -243,3 +243,18 @@ fn cv8_a_new_start_trigger_is_additive_a_changed_one_breaking() {
     changed.start = Some(start(CaseFileTransition::Update));
     assert_eq!(rules(&new, &changed), [("CV8", Impact::Breaking)]);
 }
+
+/// CV5 (pherolang#467): a changed parameter binding is breaking.
+#[test]
+fn cv5_a_changed_parameter_binding_is_breaking() {
+    let old = lending();
+    let mut new = old.clone();
+    if let PlanItemKind::Service(service) = &mut item(&mut new, "ScoreApplication").kind {
+        assert!(
+            !service.parameters.is_empty(),
+            "the fixture binds its inputs"
+        );
+        service.parameters[0].item = "borrower".to_string();
+    }
+    assert_eq!(rules(&old, &new), [("CV5", Impact::Breaking)]);
+}

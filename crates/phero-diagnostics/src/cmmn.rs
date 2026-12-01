@@ -121,6 +121,12 @@ pub const E_INVALID_TIMER: &str = "E0632";
 /// listener carries no entry/exit criteria and no control flags (CMMN 1.1
 /// Table 5.24/5.55; pherolang#464).
 pub const E_TIMER_FORBIDDEN_MEMBER: &str = "E0633";
+/// `parameter '<parameter>' of '<Service.operation>' is not bound on service
+/// task '<task>' in case '<case>'` / `input binding '<entry>' on <kind>
+/// '<item>' in case '<case>' does not resolve` — a service task with an
+/// `inputs` clause binds every operation parameter to a case-file item
+/// (pherolang#467).
+pub const E_UNBOUND_SERVICE_PARAMETER: &str = "E0634";
 
 /// The band's registry entries, in code order.
 pub(crate) const ENTRIES: &[Entry] = &[
@@ -395,5 +401,13 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Timer carries a forbidden member",
         meaning: "`timer '<timer>' in case '<case>' cannot carry <what>` — a timer is a CMMN event listener: it is armed while its stage is active and occurs when its duration elapses, so it carries no entry or exit criteria (Table 5.24) and no `required;`, `auto;`, or `repeats;` control rule (Table 5.55; pherolang#464).",
         fix: "Drop the member; to make work wait on the timer, give that work `entry on <Timer>.occur;`.",
+    },
+    Entry {
+        code: E_UNBOUND_SERVICE_PARAMETER,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Unbound service parameter",
+        meaning: "`parameter '<parameter>' of '<Service.operation>' is not bound on service task '<task>' in case '<case>'` (or `input binding '<entry>' … does not resolve`) — a service task that declares an `inputs` clause binds **every** parameter of its executed operation to a case-file item (pherolang#467): an explicit `<parameter> = <item>(.<feature>)*` entry, else a listed item of the parameter's name, else a unique same-named feature of a listed item, each of a compatible type. An explicit entry must name a parameter of the operation and resolve to a compatible item or feature; on a decision task, inputs bind by name only. The resolved bindings are carried as `ServiceDef.parameters` and lowered to engine parameter mappings.",
+        fix: "Add `<parameter> = <item>` (or `<item>.<feature>`) to the `inputs` list, or list the item that supplies the parameter by name.",
     },
 ];

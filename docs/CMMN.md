@@ -74,6 +74,7 @@ case CommercialLoan {
         }
         service ScoreApplication {
             execute lending.CreditAssessmentService.assess;
+            inputs { statements = financials borrower }
             entry on financials.create, financials.update when (financials.size() > 0);
             required;
         }
@@ -286,14 +287,65 @@ diagnostics for `inputs`/`outputs` on a non-decision item).
   The universe is assembled on the `phero_expr::DomainTypes`
   (`insert_class`) — never a fake model.
 
-**Documented deferral.** The compile checks that the bindings *agree*
-(rule 13); it does not prescribe the runtime value mapping — that stays
-the decision-task executor's. The engine `CaseDefinition` has no slot for
-task inputs/outputs either: the
-backend lowers a decision task exactly like a service task
-(`taskType: "Process"`, `processRef` = the **authored** `invokes` name —
-the key a decision-task executor registry resolves) and leaves the
-input/output mapping to that registry; it invents no engine fields.
+**Resolved mappings (pherolang#467).** Rule 13's agreement is also
+recorded: the binding carries `inputSources` — for each supplied service
+input, the case-file item and, when a feature of a class-typed item supplies
+it, the feature `path` (`{"parameter": "amount", "item": "application",
+"path": "amount"}`) — and `outputTargets`, one per bound output item, naming
+the decision whose result lands in it (`{"parameter": "LoanAssessment",
+"item": "assessment"}`). Both are sparse (absent when the service did not
+resolve). The reference lowering emits them as the engine's parameter
+mappings — see [service task inputs](#service-task-inputs).
+
+## Service task inputs
+
+A service task hands its executed operation arguments from the case file
+(pherolang#467). An optional `inputs` list on the service names where each
+operation parameter comes from:
+
+```cmmn
+import "../tests/conformance/cmmn/lending.mox"
+import "../tests/conformance/cmmn/lending.ddd" as lending
+
+case Scoring {
+    case_file {
+        FinancialStatements[] financials;
+        Borrower[0..1] borrower;
+    }
+    service Score {
+        execute lending.CreditAssessmentService.assess;
+        inputs { statements = financials borrower }
+    }
+}
+```
+
+An entry is either a case-file item name, or an explicit binding
+`<parameter> = <item>(.<feature>)*`. Each parameter of the executed
+operation binds, in order: an explicit entry; else a listed item named like
+the parameter; else a unique same-named **feature** of a listed class-typed
+item (`ticketNo` from `ticket.ticketNo`). The types must agree (the rule-13
+`compatible`: equal, or any two numerics; a DTO-typed parameter binds by
+name alone). With an `inputs` list every parameter must bind and every entry
+resolve — otherwise `E0634`. Without one, the same by-name binding runs over
+all case-file items, best-effort: it lowers only when it binds every
+parameter and reports nothing otherwise, so existing cases keep compiling.
+The `=` form is a service-task form; decision inputs bind by name (`E0634`
+on a decision task). Multiplicity is not compared: a many-valued item hands
+over its collection.
+
+The artifact carries the result as `ServiceDef.parameters` (one
+`{parameter, item, path?}` per operation parameter, in order; sparse). The
+reference lowering turns service `parameters` and decision `inputSources`
+into engine `Input` parameter mappings and decision `outputTargets` into
+`Output` mappings (both compositions are blocking, so outputs are allowed);
+a `path` becomes the mapping's FEEL transformation `value.<path>`. The
+engine reads each input item when the task starts — an item that is not yet
+available faults the start with `TaskMapping`/`InputUnavailable`, so a host
+seeds the items a task maps before starting it — hands the values to the
+executor as `TaskRequest.inputs`, and writes a decision's outputs back into
+the case file. Decision tasks keep the `Process` composition, the executor
+registry key consumers already register; moving them to the engine's
+`Decision` composition is a follow-up. Changing a mapping is CV5-breaking.
 
 ## Timers
 
@@ -534,7 +586,7 @@ each difference with its rule. The classification is
 | CV2 criteria | a new alternative entry criterion; an entry criterion whose `when` is dropped (relaxed) | a removed entry criterion; an added or changed `when` (tightened); any exit-criterion change |
 | CV3 case file | a new optional item (lower bound 0) | a new required item; a removed item; a changed type or multiplicity |
 | CV4 roles | a new role | a removed role; a changed actor binding; a changed performer |
-| CV5 bindings | — | a changed `execute` or `invokes` binding |
+| CV5 bindings | — | a changed `execute` or `invokes` binding; a changed parameter binding or input/output mapping |
 | CV8 start trigger | a new start trigger | a changed or removed start trigger |
 
 The version rule (`check_versions`) then decides: a breaking change under an
@@ -566,7 +618,9 @@ file items (multiplicity vocabulary, domain-class features as properties),
 a synthetic root stage, generated sentries, `User` tasks with
 `requiredRole`, service tasks and decision tasks as `Process` compositions
 keyed by their binding (the `execute` reference and the **authored**
-`invokes` name respectively — the engine's executor-seam `processRef`), and
+`invokes` name respectively — the engine's executor-seam `processRef`) with
+their resolved parameter mappings ([above](#service-task-inputs)), timers as
+timer event listeners, and
 discretionary tasks as planning tables. `when` conditions translate
 phero-expr → FEEL within a documented subset (`&&`→`and`, `size()`→`count`,
 `case_file.x`→`x`, `if/then/else`, and an item-level `x == null` → `x = {}` — the engine surfaces an uncreated case-file item as an empty context, never `null` — …); everything outside the subset is a

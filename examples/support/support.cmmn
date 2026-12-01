@@ -55,6 +55,9 @@ case RefundDesk {
         /// designed service operation.
         service AssessRefund {
             execute support.TicketService.raiseRefund;
+            // The ticket number reads off the ticket; the amount is the
+            // requested one (pherolang#467).
+            inputs { ticket cents = requested_cents }
             entry on ReviewTicket.complete when (decision == null);
             required;
         }

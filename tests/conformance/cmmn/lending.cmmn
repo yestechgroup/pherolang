@@ -33,6 +33,7 @@ case CommercialLoan {
         }
         service ScoreApplication {
             execute lending.CreditAssessmentService.assess;
+            inputs { statements = financials borrower }
             entry on financials.create, financials.update when (financials.size() > 0);
             required;
         }

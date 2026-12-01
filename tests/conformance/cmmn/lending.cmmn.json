@@ -170,7 +170,17 @@
                 "service": "Lending.lending.CreditAssessmentService",
                 "module": "lending",
                 "operation": "assess"
-              }
+              },
+              "parameters": [
+                {
+                  "parameter": "statements",
+                  "item": "financials"
+                },
+                {
+                  "parameter": "borrower",
+                  "item": "borrower"
+                }
+              ]
             }
           },
           "entry": [

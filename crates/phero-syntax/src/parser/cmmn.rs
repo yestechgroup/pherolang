@@ -487,6 +487,43 @@ pub(crate) fn decision_name_list<'src>(
     keyword_block(keyword, dmn_bare_name(DECISION_NAME_LIST_STOPS).map(Some))
 }
 
+/// One entry of an `inputs` list: a bare case-file item name, or an
+/// explicit `<parameter> = <item>(.<feature>)*` binding (pherolang#467).
+#[derive(Clone)]
+pub(crate) enum CmmnInputEntry {
+    Bare(Name),
+    Bound(CmmnInputBinding),
+}
+
+/// An `inputs { <entry>* }` list: the decision name-list shape, whose
+/// entries may also be `<parameter> = <item>(.<feature>)*` bindings of a
+/// service task's operation parameters (pherolang#467). Committed once the
+/// `=` matched: a missing item name is a reported error.
+pub(crate) fn input_list<'src>(
+) -> impl Parser<'src, Tokens<'src>, Vec<CmmnInputEntry>, MoxExtra<'src>> + Clone {
+    let entry = dmn_bare_name(DECISION_NAME_LIST_STOPS)
+        .then(kw(Token::Eq).ignore_then(qname().or_not()).or_not())
+        .map_with(|(name, bound), e| (name, bound, e.span()))
+        .validate(|(name, bound, span), _e, emitter| match bound {
+            None => Some(CmmnInputEntry::Bare(name)),
+            Some(None) => {
+                emitter.emit(Rich::custom(span, "expected a case-file item after `=`"));
+                None
+            }
+            Some(Some(target)) => {
+                let mut segments = target.segments.into_iter();
+                let item = segments.next()?;
+                Some(CmmnInputEntry::Bound(CmmnInputBinding {
+                    parameter: name,
+                    item,
+                    path: segments.collect(),
+                    span,
+                }))
+            }
+        });
+    keyword_block(cmmn::INPUTS, entry)
+}
+
 /// A control flag: `required;`, `repeats;`, or `auto;`.
 pub(crate) fn flag_decl<'src>(
 ) -> impl Parser<'src, Tokens<'src>, (Span, &'static str), MoxExtra<'src>> + Clone {
@@ -557,7 +594,7 @@ pub(crate) enum CmmnBodyMember {
     Emits(Vec<Name>),
     Execute(CmmnExecute),
     Invoke(CmmnInvoke),
-    Inputs(Vec<Name>),
+    Inputs(Vec<CmmnInputEntry>),
     Outputs(Vec<Name>),
     Criterion {
         is_exit: bool,
@@ -578,6 +615,7 @@ pub(crate) struct CmmnBody {
     execute: Option<CmmnExecute>,
     invokes: Option<CmmnInvoke>,
     inputs: Vec<Name>,
+    input_bindings: Vec<CmmnInputBinding>,
     outputs: Vec<Name>,
     entry: Vec<CmmnCriterion>,
     exit: Vec<CmmnCriterion>,
@@ -625,7 +663,14 @@ impl CmmnBody {
                         .push((invoke.span, "duplicate `invokes` clause".to_string()));
                 }
             }
-            CmmnBodyMember::Inputs(names) => self.inputs.extend(names),
+            CmmnBodyMember::Inputs(entries) => {
+                for entry in entries {
+                    match entry {
+                        CmmnInputEntry::Bare(name) => self.inputs.push(name),
+                        CmmnInputEntry::Bound(binding) => self.input_bindings.push(binding),
+                    }
+                }
+            }
             CmmnBodyMember::Outputs(names) => self.outputs.extend(names),
             CmmnBodyMember::Criterion { is_exit, criterion } => {
                 if is_exit {
@@ -674,7 +719,7 @@ pub(crate) fn plan_item_body<'src>(
         emits_clause().map(|(names, _)| CmmnBodyMember::Emits(names)),
         execute_clause().map(CmmnBodyMember::Execute),
         invoke_clause().map(CmmnBodyMember::Invoke),
-        decision_name_list(cmmn::INPUTS).map(CmmnBodyMember::Inputs),
+        input_list().map(CmmnBodyMember::Inputs),
         decision_name_list(cmmn::OUTPUTS).map(CmmnBodyMember::Outputs),
         criterion_decl()
             .map(|(is_exit, criterion)| CmmnBodyMember::Criterion { is_exit, criterion }),
@@ -760,6 +805,7 @@ pub(crate) fn plan_item_decl<'src>(
                         execute: body.execute,
                         invokes: body.invokes,
                         inputs: body.inputs,
+                        input_bindings: body.input_bindings,
                         outputs: body.outputs,
                         entry: body.entry,
                         exit: body.exit,
@@ -815,6 +861,7 @@ pub(crate) fn plan_item_decl<'src>(
                     execute: body.execute,
                     invokes: body.invokes,
                     inputs: body.inputs,
+                    input_bindings: body.input_bindings,
                     outputs: body.outputs,
                     entry: body.entry,
                     exit: body.exit,

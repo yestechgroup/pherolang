@@ -431,6 +431,13 @@ pub struct ServiceDef {
     /// omitted when the binding did not resolve against a supplied design.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execute_ref: Option<OperationRef>,
+    /// The resolved parameter bindings of the executed operation
+    /// (pherolang#467): one entry per operation parameter, in parameter
+    /// order, naming the case-file item (and feature path) that supplies it
+    /// — what a host hands the operation when the task runs. Sparse: omitted
+    /// when the operation did not resolve or could not be bound completely.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parameters: Vec<ParameterSource>,
 }
 
 /// A resolved service-operation reference: the identity behind one
@@ -494,6 +501,34 @@ pub struct DecisionTaskBinding {
     /// binding did not join a supplied decision model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invokes_ref: Option<crate::ddd::DecisionRef>,
+    /// Where each service input comes from (pherolang#467): one entry per
+    /// supplied service input, in service order — the case-file item and,
+    /// when a feature of a class-typed item supplies it, the feature path.
+    /// Sparse: omitted when the service did not resolve.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub input_sources: Vec<ParameterSource>,
+    /// Where each service output lands (pherolang#467): one entry per bound
+    /// output item, naming the decision whose result it receives as the
+    /// `parameter`. Sparse: omitted when the service did not resolve.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub output_targets: Vec<ParameterSource>,
+}
+
+/// One resolved parameter mapping (pherolang#467): a named parameter of an
+/// invoked operation or decision service, and the case-file item — with an
+/// optional feature path into it — on the case's side.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParameterSource {
+    /// The parameter on the invoked side (an operation parameter, a decision
+    /// service input, or — for an output — the decision).
+    pub parameter: String,
+    /// The case-file item on the case's side.
+    pub item: String,
+    /// The dotted feature path inside the item, when a feature rather than
+    /// the whole item supplies the value (`ticketNo`, `owner.email`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
 }
 
 /// A [`PlanItemKind::Stage`]: a grouping of child plan items, referenced by

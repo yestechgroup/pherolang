@@ -202,7 +202,20 @@
               "Process": {
                 "process_ref": "lending.CreditAssessmentService.assess",
                 "is_blocking": true,
-                "mappings": []
+                "mappings": [
+                  {
+                    "direction": "Input",
+                    "parameter": "statements",
+                    "case_file_item": "financials",
+                    "transformation": null
+                  },
+                  {
+                    "direction": "Input",
+                    "parameter": "borrower",
+                    "case_file_item": "borrower",
+                    "transformation": null
+                  }
+                ]
               }
             }
           }

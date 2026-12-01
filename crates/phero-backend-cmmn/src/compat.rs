@@ -12,7 +12,7 @@
 //! | CV2 criteria | a new alternative criterion, or a criterion whose `when` is dropped (relaxed) | a removed criterion, an added or changed `when` (tightened), any exit-criterion change |
 //! | CV3 case file | a new optional item (lower bound 0) | a new required item; a removed item; a changed type or multiplicity |
 //! | CV4 roles | a new role | a removed role; a changed actor binding; a changed performer |
-//! | CV5 bindings | — | a changed `execute` or `invokes` binding |
+//! | CV5 bindings | — | a changed `execute` or `invokes` binding; a changed parameter or input/output mapping |
 //! | CV8 start trigger | a new start trigger | a changed or removed start trigger |
 //!
 //! [`check_versions`] then applies the version rule: a **breaking change
@@ -385,7 +385,8 @@ fn roles(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
 }
 
 /// CV5 — the `execute` and `invokes` bindings (the authored spellings; a
-/// consumer wires running work by them).
+/// consumer wires running work by them) and their parameter mappings
+/// (pherolang#467): running work hands its executor what they map.
 fn bindings(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
     for item in &old.plan_items {
         let Some(next) = new
@@ -407,6 +408,12 @@ fn bindings(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
                         item.name, before.execute, after.execute
                     ),
                 ));
+            } else if before.parameters != after.parameters {
+                changes.push(change(
+                    "CV5",
+                    Impact::Breaking,
+                    format!("service '{}' changed its parameter bindings", item.name),
+                ));
             }
         }
         let before = item
@@ -423,6 +430,27 @@ fn bindings(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
                 Impact::Breaking,
                 format!("decision task '{}' changed its invokes binding", item.name),
             ));
+        } else {
+            let mappings = |binding: &phero_ir::cmmn::DecisionTaskBinding| {
+                (
+                    binding.inputs.clone(),
+                    binding.outputs.clone(),
+                    binding.input_sources.clone(),
+                    binding.output_targets.clone(),
+                )
+            };
+            if item.decision_task.as_ref().map(mappings)
+                != next.decision_task.as_ref().map(mappings)
+            {
+                changes.push(change(
+                    "CV5",
+                    Impact::Breaking,
+                    format!(
+                        "decision task '{}' changed its input/output mappings",
+                        item.name
+                    ),
+                ));
+            }
         }
     }
 }

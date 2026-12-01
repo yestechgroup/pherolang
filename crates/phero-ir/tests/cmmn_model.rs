@@ -125,6 +125,7 @@ fn lending_model() -> CmmnModel {
                     kind: PlanItemKind::Service(ServiceDef {
                         execute: "lending.CreditAssessmentService.assess".into(),
                         execute_ref: None,
+                        parameters: Vec::new(),
                     }),
                     entry: vec![Criterion {
                         on_parts: vec![
@@ -216,6 +217,7 @@ fn cmmn_model_round_trips_through_json() {
         PlanItemKind::Service(ServiceDef {
             execute: "lending.CreditAssessmentService.assess".into(),
             execute_ref: None,
+            parameters: Vec::new(),
         })
     );
     assert_eq!(service.entry[0].on_parts.len(), 2);

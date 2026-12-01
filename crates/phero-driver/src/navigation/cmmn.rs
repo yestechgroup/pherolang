@@ -143,6 +143,15 @@ fn plan_item(index: &mut SurfaceIndex, case: &CmmnCase, item: &CmmnItemDecl) {
             ReferenceContext::DecisionInput,
         );
     }
+    // pherolang#467 — an explicit parameter binding names a case-file item.
+    for binding in &item.input_bindings {
+        index.push_reference(
+            &[kinds::CASE_FILE_ITEM],
+            binding.item.text.clone(),
+            binding.item.span,
+            ReferenceContext::DecisionInput,
+        );
+    }
     for output in &item.outputs {
         index.push_reference(
             &[kinds::CASE_FILE_ITEM],

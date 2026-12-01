@@ -279,7 +279,7 @@ const BANDS: &[Band] = &[
         range: "E0600–E0649",
         owner: "phero-driver `.cmmn` case-management checks",
         severity_note: "error",
-        next_free: "E0634",
+        next_free: "E0635",
     },
 ];
 

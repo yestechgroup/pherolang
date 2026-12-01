@@ -9,8 +9,8 @@ use phero_driver::{
     CmmnCompilation,
 };
 use phero_ir::cmmn::{
-    CaseFileTransition, DecisionTaskBinding, OnPart, PlanItemKind, PlanItemTransition, ServiceDef,
-    StageBody, TaskDef,
+    CaseFileTransition, DecisionTaskBinding, OnPart, ParameterSource, PlanItemKind,
+    PlanItemTransition, ServiceDef, StageBody, TaskDef,
 };
 
 const CMMN_PATH: &str = "tests/conformance/cmmn/lending.cmmn";
@@ -783,6 +783,19 @@ fn the_decision_binding_lowers_as_authored() {
                 phero_ir::ddd::DecisionRef::new("LoanAssessmentService")
                     .with_contract(Some("decision.dmn".to_string()))
             ),
+            // The resolved mappings (pherolang#467): the service input is a
+            // feature of the bound application; the multi-output decision
+            // lands in the assessment.
+            input_sources: vec![ParameterSource {
+                parameter: "amount".to_string(),
+                item: "application".to_string(),
+                path: Some("amount".to_string()),
+            }],
+            output_targets: vec![ParameterSource {
+                parameter: "LoanAssessment".to_string(),
+                item: "assessment".to_string(),
+                path: None,
+            }],
         })
     );
 }

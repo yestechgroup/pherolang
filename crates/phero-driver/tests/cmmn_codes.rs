@@ -234,6 +234,11 @@ fn reproducers() -> Vec<(&'static str, String, &'static str)> {
             case("task A {}\ntimer T {\n after \"PT1H\";\n entry on A.complete;\n}"),
             "timer 'T' in case 'C' cannot carry entry criteria",
         ),
+        (
+            E_UNBOUND_SERVICE_PARAMETER,
+            case("case_file {\n Borrower[0..1] borrower;\n}\nservice S {\n execute lending.CreditAssessmentService.assess;\n inputs { borrower }\n}"),
+            "parameter 'statements' of 'CreditAssessmentService.assess' is not bound on service task 'S' in case 'C'",
+        ),
     ]
 }
 
@@ -428,5 +433,84 @@ fn timers_validate_and_lower() {
                 repeat: Some(2),
             })
         );
+    }
+}
+
+/// pherolang#467 — a service task's `inputs` binds every operation
+/// parameter: explicit entries, then listed items by name. The resolved
+/// bindings lower as `parameters`; without an `inputs` clause the by-name
+/// binding is best-effort (complete or nothing, never an error).
+#[test]
+fn service_parameters_bind_and_lower() {
+    use phero_ir::cmmn::{ParameterSource, PlanItemKind};
+    let buckets = buckets();
+    let case = |body: &str| format!("{HEADER}case C {{\n{body}\n}}\n");
+    let file = "case_file {\n FinancialStatements[] financials;\n Borrower[0..1] borrower;\n}\n";
+    let parameters = |source: &str| {
+        let compilation = compile(&case(source), &buckets);
+        let model = compilation
+            .model
+            .unwrap_or_else(|| panic!("{source}: {:?}", compilation.diagnostics));
+        let PlanItemKind::Service(service) = &model.cases[0]
+            .plan_items
+            .iter()
+            .find(|item| item.name == "S")
+            .expect("service")
+            .kind
+        else {
+            panic!("a service task")
+        };
+        service.parameters.clone()
+    };
+    let source = |parameter: &str, item: &str| ParameterSource {
+        parameter: parameter.to_string(),
+        item: item.to_string(),
+        path: None,
+    };
+    assert_eq!(
+        parameters(&format!(
+            "{file}service S {{\n execute lending.CreditAssessmentService.assess;\n inputs {{ statements = financials borrower }}\n}}"
+        )),
+        [source("statements", "financials"), source("borrower", "borrower")]
+    );
+    // No `inputs` clause: `borrower` binds by name, `statements` cannot, so
+    // nothing lowers and nothing is reported.
+    assert!(parameters(&format!(
+        "{file}service S {{\n execute lending.CreditAssessmentService.assess;\n}}"
+    ))
+    .is_empty());
+
+    for (body, expected) in [
+        (
+            "service S {\n execute lending.CreditAssessmentService.assess;\n inputs { nope = borrower borrower }\n}",
+            "E0634 input binding 'nope = borrower' on service task 'S' in case 'C' does not resolve",
+        ),
+        (
+            "service S {\n execute lending.CreditAssessmentService.assess;\n inputs { statements = borrower borrower }\n}",
+            "E0634 input binding 'statements = borrower' on service task 'S' in case 'C' does not resolve",
+        ),
+        (
+            "service S {\n execute lending.CreditAssessmentService.assess;\n inputs { statements = financials.nope borrower }\n}",
+            "E0634 input binding 'statements = financials.nope' on service task 'S' in case 'C' does not resolve",
+        ),
+        (
+            "service S {\n execute lending.CreditAssessmentService.assess;\n inputs { statements = financials ghost }\n}",
+            "E0634 input binding 'ghost' on service task 'S' in case 'C' does not resolve",
+        ),
+        (
+            "decision D {\n invokes LoanAssessmentService;\n inputs { amount = borrower }\n}",
+            "E0634 input binding 'amount = borrower' on decision task 'D' in case 'C' does not resolve",
+        ),
+    ] {
+        let compilation = compile(&case(&format!("{file}{body}")), &buckets);
+        assert!(
+            compilation
+                .diagnostics
+                .iter()
+                .any(|(_, diagnostic)| diagnostic.message == expected),
+            "{body}: expected {expected:?}, found {:?}",
+            compilation.diagnostics
+        );
+        assert!(compilation.model.is_none());
     }
 }

@@ -737,7 +737,8 @@
 //! execute_clause   := "execute" name "." name "." name ";"
 //! invoke_clause    := "invokes" qualified_name version_pin? ";"
 //! version_pin      := "version" ("compatible" | string)
-//! decision_name_list := ("inputs" | "outputs") "{" name* "}"
+//! decision_name_list := "inputs" "{" input_entry* "}" | "outputs" "{" name* "}"
+//! input_entry      := name ("=" name ("." name)*)?
 //! criterion_decl   := ("entry" | "exit") "on" on_part ("," on_part)*
 //!                     ("when" raw_parens)? ";"
 //! on_part          := name ("." name)?
@@ -792,6 +793,11 @@
 //!   placement, the duration, and that a timer carries no criteria or
 //!   control flags (CMMN 1.1 Table 5.24/5.55). A timer is not
 //!   `discretionary`. Downstream items react with `on <Timer>.occur`.
+//! * An `inputs` entry may be an explicit parameter binding,
+//!   `<parameter> = <item>(.<feature>)*` (pherolang#467): a service task
+//!   binds its executed operation's parameters to case-file items through
+//!   it. The driver allows `inputs` on service tasks too, and only there the
+//!   `=` form.
 //! * Semicolons follow the `.evt` rule: every statement line (`role`,
 //!   case-file item, `performer`, `execute`, `invokes`, criterion, flag)
 //!   ends in `;`; block declarations (`case`, `stage`, `task`, `service`,

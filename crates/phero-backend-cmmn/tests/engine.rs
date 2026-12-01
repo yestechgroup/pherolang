@@ -74,6 +74,9 @@ fn the_golden_list_covers_every_committed_case_definition() {
 #[derive(Debug, Default)]
 struct RecordingExecutor {
     calls: Mutex<Vec<String>>,
+    /// The mapped inputs of every call (pherolang#467), as
+    /// `(parameter, value)` pairs.
+    inputs: Mutex<Vec<Vec<(String, serde_json::Value)>>>,
 }
 
 impl TaskExecutor for RecordingExecutor {
@@ -82,6 +85,18 @@ impl TaskExecutor for RecordingExecutor {
             .lock()
             .expect("executor lock")
             .push(request.reference.clone().unwrap_or_default());
+        self.inputs.lock().expect("executor lock").push(
+            request
+                .inputs
+                .iter()
+                .map(|input| {
+                    (
+                        input.parameter.clone(),
+                        input.value.clone().unwrap_or_default(),
+                    )
+                })
+                .collect(),
+        );
         Ok(TaskResult {
             completed: true,
             outputs: Vec::new(),
@@ -142,11 +157,18 @@ fn support_refund_desk_runs_triage_then_the_designed_service() {
             &mut case,
             CaseAction::CaseFileCreate(
                 CaseFileItemId::new("ticket"),
-                Some(json!({"ticketId": "T-1"})),
+                Some(json!({"ticketNo": "T-1"})),
             ),
             t(1),
         )
         .expect("create ticket");
+    engine
+        .apply(
+            &mut case,
+            CaseAction::CaseFileCreate(CaseFileItemId::new("requested_cents"), Some(json!(2500))),
+            t(1),
+        )
+        .expect("record the requested amount");
     activate(&engine, &mut case, "Assessment", t(2));
     assert_eq!(state_of(&case, "Assessment"), PlanItemState::Active);
 
@@ -166,6 +188,18 @@ fn support_refund_desk_runs_triage_then_the_designed_service() {
         "the service task runs through the executor seam: {calls:?}"
     );
     assert_eq!(state_of(&case, "AssessRefund"), PlanItemState::Completed);
+
+    // The parameter mappings (pherolang#467) hand the operation its
+    // arguments: `ticketNo` read off the ticket (`value.ticketNo`), `cents`
+    // from the requested amount.
+    let inputs = executor.inputs.lock().expect("lock").clone();
+    assert_eq!(
+        inputs.first().cloned().unwrap_or_default(),
+        [
+            ("ticketNo".to_string(), json!("T-1")),
+            ("cents".to_string(), json!(2500)),
+        ]
+    );
 }
 
 #[test]
