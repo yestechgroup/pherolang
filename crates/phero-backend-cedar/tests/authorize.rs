@@ -184,3 +184,69 @@ fn a_human_only_grant_allows_human_sessions_and_denies_agent_sessions() {
         Decision::Deny
     );
 }
+
+const DECIMALS: &str = r#"package lending
+
+class Loan {
+    id String id
+    double rate
+    int principalCents
+}
+
+actors Lending {
+    actor Officer
+    capability ApproveLoan on Loan
+
+    grant Officer {
+        permit ApproveLoan when (rate <= 0.0725 && rate > 0.0 && principalCents < 100000)
+    }
+}
+"#;
+
+/// A Cedar `decimal` entity attribute in the JSON entity format.
+fn decimal(text: &str) -> serde_json::Value {
+    serde_json::json!({"__extn": {"fn": "decimal", "arg": text}})
+}
+
+#[test]
+fn a_decimal_condition_validates_strictly_and_authorizes_by_value() {
+    // pherolang#470: a stored `double` attribute is a Cedar `decimal`
+    // extension attribute, and the condition compares through its methods.
+    let block = block(DECIMALS, "Lending");
+    let loan = |rate: &str, cents: i64| {
+        (
+            "Lending::Loan",
+            serde_json::json!({"id": "l1", "rate": decimal(rate), "principalCents": cents}),
+        )
+    };
+    let none = serde_json::json!({});
+    assert_eq!(
+        block.decide(
+            ("Lending::Officer", "o"),
+            "ApproveLoan",
+            loan("0.0725", 5000),
+            none.clone()
+        ),
+        Decision::Allow,
+        "the bound itself is inside `<=`"
+    );
+    assert_eq!(
+        block.decide(
+            ("Lending::Officer", "o"),
+            "ApproveLoan",
+            loan("0.0726", 5000),
+            none.clone()
+        ),
+        Decision::Deny
+    );
+    assert_eq!(
+        block.decide(
+            ("Lending::Officer", "o"),
+            "ApproveLoan",
+            loan("0.0", 5000),
+            none
+        ),
+        Decision::Deny,
+        "`rate > 0.0` is strict"
+    );
+}

@@ -43,10 +43,7 @@ pub(super) fn schema_json(actors: &ActorsDef, model: &Model) -> anyhow::Result<S
         let mut attributes = serde_json::Map::new();
         for feature in &class.features {
             if let Some(cedar_type) = primitive_cedar_type(feature) {
-                attributes.insert(
-                    feature.name.clone(),
-                    serde_json::json!({"type": cedar_type}),
-                );
+                attributes.insert(feature.name.clone(), cedar_type.schema());
             }
         }
         entity_types.insert(

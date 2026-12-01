@@ -60,12 +60,17 @@ action whose entries are all `any` keeps an empty context.
 | `String`, `char` | `String` |
 | `int`, `long`, `short`, `byte` | `Long` |
 | `boolean` | `Boolean` |
-| `float`, `double` | not an attribute |
+| `float`, `double` | `{"type": "Extension", "name": "decimal"}` (pherolang#470) |
 | `Date` | not an attribute (Cedar has no date type) |
 
 References, containments, enums, datatypes, and derived features are not
 attributes. A `when` condition naming a non-attribute is a generate-time
 error naming the capability.
+
+Cedar's `decimal` holds four fractional digits in the range
+`-922337203685477.5808`..`922337203685477.5807`. The host builds a decimal
+attribute as `{"__extn": {"fn": "decimal", "arg": "0.0725"}}` (or with the
+`decimal("…")` constructor) and rounds values with more precision itself.
 
 ## Conditions
 
@@ -75,3 +80,22 @@ primitive attributes, unary/binary operators, and parentheses. Anything else
 literals, operation and function calls, date literals) is a generate-time
 error naming the capability and the construct — Cedar has no null, so
 silent mismatches are refused loudly.
+
+Rendering is type-directed where Cedar needs it:
+
+| Source | Cedar |
+|---|---|
+| `rate == 1.5`, `rate != 1.5` | `(resource.rate == decimal("1.5"))` — equality stays an operator |
+| `rate < 0.5` / `<=` / `>` / `>=` | `resource.rate.lessThan(decimal("0.5"))` / `lessThanOrEqual` / `greaterThan` / `greaterThanOrEqual` |
+| a float literal | `decimal("…")`; a negated literal folds in: `decimal("-1.25")` |
+| an integer literal beside a decimal | promoted to `decimal("N.0")` (defensive: the type checker's rule L2 already rejects mixing) |
+
+Named rejections, each a generate-time error naming the capability:
+
+- a decimal literal with more than four fractional digits, or outside the
+  decimal range;
+- arithmetic (`+`, `-`, `*`) or negation on a decimal value — Cedar's
+  decimal has comparison methods only;
+- comparing a decimal with an integer-valued expression that is not a
+  literal (Cedar cannot convert a `Long` to a decimal);
+- division `/` anywhere — Cedar has no division operator.

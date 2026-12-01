@@ -146,8 +146,14 @@ fn primitive_types_map_to_cedar_types() {
     assert_eq!(attributes["l"], serde_json::json!({"type": "Long"}));
     assert_eq!(attributes["sh"], serde_json::json!({"type": "Long"}));
     assert_eq!(attributes["b"], serde_json::json!({"type": "Long"}));
-    assert_eq!(attributes["f"], serde_json::json!({"type": "Double"}));
-    assert_eq!(attributes["d"], serde_json::json!({"type": "Double"}));
+    assert_eq!(
+        attributes["f"],
+        serde_json::json!({"type": "Extension", "name": "decimal"})
+    );
+    assert_eq!(
+        attributes["d"],
+        serde_json::json!({"type": "Extension", "name": "decimal"})
+    );
     assert_eq!(attributes["bo"], serde_json::json!({"type": "Boolean"}));
 }
 
@@ -993,4 +999,120 @@ fn mixed_purpose_delegations_keep_each_line_correct_in_ir_order() {
              // delegation Escalation: Manager -> Agent (1 capabilities)\n",
         "each line carries its own delegation's purpose, in IR order"
     );
+}
+
+// -- decimals (pherolang#470) ----------------------------------------------
+
+/// Generates `permit RaiseRefund when (<condition>)` over
+/// `Ticket { amount: int, rate: double }` and returns the result.
+fn decimal_condition(condition: &str) -> anyhow::Result<String> {
+    let mut actors = ActorsDef::new("Support");
+    actors = actors.actor(ActorDef::new("Agent"));
+    actors = actors.capability(CapabilityDef::new(
+        "RaiseRefund",
+        class_ref("demo", "Ticket"),
+    ));
+    actors = actors.grant(grant(
+        "Agent",
+        vec![GrantEntry::permit("RaiseRefund").when(condition)],
+    ));
+    let mut model = Model::new();
+    let mut package = Package::new("demo");
+    package.classes = vec![class(
+        "Ticket",
+        vec![
+            attribute("amount", PrimitiveType::Int),
+            attribute("rate", PrimitiveType::Double),
+        ],
+    )];
+    model.packages.push(package);
+    let files = generate(&ActorModel::new().block(actors), &model)?;
+    assert_strictly_valid(&files["Support.cedar"], &files["Support.cedarschema.json"]);
+    Ok(files["Support.cedar"].clone())
+}
+
+/// Asserts the pair parses, loads, and passes `cedar-policy` strict
+/// validation (the dev-dependency; the backend itself never links Cedar).
+fn assert_strictly_valid(policies: &str, schema: &str) {
+    use std::str::FromStr;
+    let policy_set = cedar_policy::PolicySet::from_str(policies)
+        .unwrap_or_else(|error| panic!("{error}\n{policies}"));
+    let schema = cedar_policy::Schema::from_json_str(schema).expect("schema loads");
+    let result = cedar_policy::Validator::new(schema)
+        .validate(&policy_set, cedar_policy::ValidationMode::Strict);
+    assert!(
+        result.validation_passed(),
+        "strict validation: {:?}\n{policies}",
+        result
+            .validation_errors()
+            .map(|error| error.to_string())
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn decimal_comparisons_render_as_methods_and_literals_as_constructors() {
+    let rendered: [(&str, &str); 8] = [
+        ("rate < 0.5", "resource.rate.lessThan(decimal(\"0.5\"))"),
+        (
+            "rate <= 2",
+            "resource.rate.lessThanOrEqual(decimal(\"2.0\"))",
+        ),
+        (
+            "rate > -1.25",
+            "resource.rate.greaterThan(decimal(\"-1.25\"))",
+        ),
+        (
+            "0.1 >= rate",
+            "decimal(\"0.1\").greaterThanOrEqual(resource.rate)",
+        ),
+        ("rate == 1.5", "(resource.rate == decimal(\"1.5\"))"),
+        ("rate != 3", "(resource.rate != decimal(\"3.0\"))"),
+        ("rate == -2", "(resource.rate == decimal(\"-2.0\"))"),
+        (
+            "rate >= 0.0001 && amount > 0",
+            "(resource.rate.greaterThanOrEqual(decimal(\"0.0001\")) && (resource.amount > 0))",
+        ),
+    ];
+    for (source, expected) in rendered {
+        let cedar = decimal_condition(source).expect("decimal condition maps");
+        assert!(
+            cedar.contains(&format!("when {{ {expected} }};")),
+            "{source}: {cedar}"
+        );
+    }
+}
+
+#[test]
+fn decimal_constructs_cedar_cannot_hold_are_refused_by_name() {
+    let refused: [(&str, &str); 7] = [
+        (
+            "rate < 0.00001",
+            "the decimal literal `0.00001` with more than four fractional digits \
+             (Cedar's decimal precision)",
+        ),
+        ("rate + 1.0 > 2.0", "arithmetic on a decimal value"),
+        ("rate * 2 > 1", "arithmetic on a decimal value"),
+        ("-rate < 0", "negation of a decimal value"),
+        (
+            "rate > amount",
+            "a comparison between a decimal and an integer value",
+        ),
+        ("amount / 2 > 1", "division (`/`)"),
+        (
+            "rate < 1000000000000000.0",
+            "the decimal literal `1000000000000000`, outside Cedar's decimal range",
+        ),
+    ];
+    for (source, construct) in refused {
+        let error = decimal_condition(source).expect_err("must be refused");
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "capability `RaiseRefund`: `when` condition uses {construct}, \
+                 which has no Cedar mapping"
+            ),
+            "source: {source}"
+        );
+    }
 }

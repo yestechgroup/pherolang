@@ -8,7 +8,7 @@
 //!   fully-qualified type (roots carry no key). One entity type per
 //!   capability class, shaped as a `Record` of the class's primitive-typed
 //!   stored attributes (`String`/`char` → `String`, `int`/`long`/`short`/
-//!   `byte` → `Long`, `float`/`double` → `Double`, `boolean` → `Boolean`).
+//!   `byte` → `Long`, `float`/`double` → the `decimal` extension, `boolean` → `Boolean`).
 //!   Refs, containments, enums, datatypes, and derived features are not
 //!   attributes. One action per capability; `principalTypes` are the actors
 //!   whose authority reaches the action — a direct grant entry (permit or

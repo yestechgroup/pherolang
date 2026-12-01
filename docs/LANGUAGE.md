@@ -645,11 +645,11 @@ actor file's blocks followed by every imported domain's inline blocks
 classes (`permit EscalateTicket when (amount > 0)` resolves `amount` on
 `Ticket`), and the separation-of-duty checks span files. `when` conditions
 are restricted to a decidable subset at Cedar generation time — literals,
-primitive attributes, and the operators — and anything without a Cedar
-mapping (`let`, `if`, lambdas, collection algebra, `?.`, `?:`, `null`, list
-literals, operation calls, and date attributes or `date("…")` literals,
-since Cedar has no date type) is a generate-time error naming the
-capability.
+primitive attributes (`float`/`double` as Cedar `decimal`s), and the operators
+— and anything without a Cedar mapping (`let`, `if`, lambdas, collection
+algebra, `?.`, `?:`, `null`, list literals, calls, `/`, decimal arithmetic,
+and dates, since Cedar has no date type) is a generate-time error naming the
+capability ([CEDAR.md](CEDAR.md#conditions)).
 
 `agent` declares an autonomous LLM agent; the plain `actor` remains the
 human principal. Both take the same optional `extends` clause, and a
