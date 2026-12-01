@@ -107,7 +107,9 @@ case CommercialLoan {
   namespace per case, so criterion references stay unambiguous.
 - **Plan items** — `task` (human work; optional `performer: <role>`),
   `service` (an `execute <alias>.<Service>.<operation>;` binding, the
-  use-case `realizes` rule), `decision` (an `invokes <qualified-name>;`
+  use-case `realizes` rule; executing an operation with no statement body,
+  delegation, or body receiver warns `E0635` — the design gives the task
+  nothing to run, pherolang#465), `decision` (an `invokes <qualified-name>;`
   binding into a sibling `.dmn` decision model, [below](#decision-tasks)),
   `milestone` (a goal; entry criteria only), `timer` (a timer event
   listener, [below](#timers)), and `stage` (grouping; the only kind that

@@ -32,6 +32,7 @@ use phero_ir::{ActorModel, Multiplicity, TypeRef};
 use phero_syntax::ast as dsl;
 use phero_syntax::Span;
 
+use phero_diagnostics::cmmn::E_EXECUTE_ABSTRACT_OPERATION;
 use phero_diagnostics::cmmn::{
     E_AMBIGUOUS_CASE_EVENT, E_AMBIGUOUS_EXECUTE_SERVICE, E_CASE_EMITS_UNKNOWN_EVENT,
     E_CASE_FILE_NON_ROOT, E_DECISION_INPUT_UNSUPPLIED, E_DECISION_OUTPUT_UNMATCHED,
@@ -1369,6 +1370,29 @@ fn lower_plan_item(
                             {
                                 execute_ref =
                                     operation_ref(design, &clause.service, &clause.operation);
+                                // pherolang#465 — an abstract operation gives
+                                // the task nothing to run.
+                                if operation.delegation.is_none()
+                                    && operation.bodies.is_empty()
+                                    && operation.body_receiver.is_none()
+                                {
+                                    local.push(
+                                        Diagnostic::warning(
+                                            format!(
+                                                "{E_EXECUTE_ABSTRACT_OPERATION} service task '{}' \
+                                                 in case '{case}' executes '{}.{}', which has no \
+                                                 body or delegation",
+                                                item.name, clause.service, clause.operation
+                                            ),
+                                            Some(clause.span),
+                                        )
+                                        .with_help(
+                                            "give the operation an orchestration body or a \
+                                             delegation in the design, or execute one that has \
+                                             one",
+                                        ),
+                                    );
+                                }
                                 parameters = bind_service_parameters(
                                     item,
                                     &format!("{}.{}", clause.service, clause.operation),

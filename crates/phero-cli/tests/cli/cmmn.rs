@@ -51,7 +51,9 @@ fn cmmn() -> SurfaceCase {
         good_name: "good.cmmn",
         good_source: GOOD_CMMN,
         canonical_fixture: Some("tests/conformance/cmmn/lending.cmmn"),
-        assert_stderr_empty: true,
+        // The lending design's `assess` is abstract, so the canonical
+        // fixture carries the E0635 warning (pherolang#465) on stderr.
+        assert_stderr_empty: false,
         broken_name: "broken.cmmn",
         broken_source: BROKEN_CMMN,
         broken_fragments: &[(

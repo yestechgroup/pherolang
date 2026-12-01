@@ -305,6 +305,8 @@ fn every_band_code_has_a_reproducer() {
     covered.insert(E_AMBIGUOUS_CASE_EVENT);
     covered.insert(E_AMBIGUOUS_EXECUTE_SERVICE);
     covered.insert(E_SERVICE_CAPABILITY_UNREACHABLE);
+    // A warning: reproduced by `executing_an_abstract_operation_warns`.
+    covered.insert(E_EXECUTE_ABSTRACT_OPERATION);
     // A warning over a designed aggregate: reproduced by
     // `cmmn_lifecycle::a_non_root_member_item_warns_and_stays_by_value`.
     covered.insert(E_CASE_FILE_NON_ROOT);
@@ -350,8 +352,13 @@ fn an_unreachable_service_capability_is_a_coded_warning() {
         "{HEADER}case C {{\nroles {{\n role analyst as CreditAnalyst;\n}}\nservice S {{\n execute lending.CreditAssessmentService.assess;\n}}\ntask T {{\n performer: analyst;\n requires: AssessCredit;\n}}\n}}\n"
     );
     let compilation = compile(&source, &buckets);
+    // `assess` is abstract: the E0635 warning (pherolang#465) is the one
+    // diagnostic left.
     assert!(
-        compilation.diagnostics.is_empty(),
+        compilation
+            .diagnostics
+            .iter()
+            .all(|(_, diagnostic)| diagnostic.message.starts_with(E_EXECUTE_ABSTRACT_OPERATION)),
         "{:?}",
         compilation.diagnostics
     );
@@ -513,4 +520,28 @@ fn service_parameters_bind_and_lower() {
         );
         assert!(compilation.model.is_none());
     }
+}
+
+/// pherolang#465 — `execute` naming an operation with no body, delegation,
+/// or body receiver is the E0635 warning; the artifact survives.
+#[test]
+fn executing_an_abstract_operation_warns() {
+    let buckets = buckets();
+    let source = format!(
+        "{HEADER}case C {{\nservice S {{\n execute lending.CreditAssessmentService.assess;\n}}\n}}\n"
+    );
+    let compilation = compile(&source, &buckets);
+    let expected = format!(
+        "{E_EXECUTE_ABSTRACT_OPERATION} service task 'S' in case 'C' executes \
+         'CreditAssessmentService.assess', which has no body or delegation"
+    );
+    assert!(
+        compilation
+            .diagnostics
+            .iter()
+            .any(|(_, diagnostic)| !diagnostic.is_error() && diagnostic.message == expected),
+        "{:?}",
+        compilation.diagnostics
+    );
+    assert!(compilation.model.is_some(), "a warning keeps the artifact");
 }

@@ -127,6 +127,11 @@ pub const E_TIMER_FORBIDDEN_MEMBER: &str = "E0633";
 /// `inputs` clause binds every operation parameter to a case-file item
 /// (pherolang#467).
 pub const E_UNBOUND_SERVICE_PARAMETER: &str = "E0634";
+/// *(warning)* `service task '<task>' in case '<case>' executes
+/// '<Service.operation>', which has no body or delegation` — the executed
+/// operation is abstract, so nothing runs when the task does
+/// (pherolang#465).
+pub const E_EXECUTE_ABSTRACT_OPERATION: &str = "E0635";
 
 /// The band's registry entries, in code order.
 pub(crate) const ENTRIES: &[Entry] = &[
@@ -409,5 +414,13 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Unbound service parameter",
         meaning: "`parameter '<parameter>' of '<Service.operation>' is not bound on service task '<task>' in case '<case>'` (or `input binding '<entry>' … does not resolve`) — a service task that declares an `inputs` clause binds **every** parameter of its executed operation to a case-file item (pherolang#467): an explicit `<parameter> = <item>(.<feature>)*` entry, else a listed item of the parameter's name, else a unique same-named feature of a listed item, each of a compatible type. An explicit entry must name a parameter of the operation and resolve to a compatible item or feature; on a decision task, inputs bind by name only. The resolved bindings are carried as `ServiceDef.parameters` and lowered to engine parameter mappings.",
         fix: "Add `<parameter> = <item>` (or `<item>.<feature>`) to the `inputs` list, or list the item that supplies the parameter by name.",
+    },
+    Entry {
+        code: E_EXECUTE_ABSTRACT_OPERATION,
+        band: CMMN_BAND,
+        severity: Severity::Warning,
+        title: "Service task executes an abstract operation",
+        meaning: "`service task '<task>' in case '<case>' executes '<Service.operation>', which has no body or delegation` — the operation an `execute` binding names declares neither a statement body, a delegation (`=> Repository.op`), nor a body receiver, so the design gives the task nothing to run (pherolang#465). A warning, not an error: an abstract operation is a legitimate design-first placeholder a host may implement by hand, but a generated executor has no behavior to call.",
+        fix: "Give the operation an orchestration body or a delegation in the `.ddd` design, or bind the task to an operation that has one.",
     },
 ];

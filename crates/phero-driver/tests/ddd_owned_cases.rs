@@ -113,18 +113,26 @@ fn inputs(case: &str) -> CompileInputs {
         .with_cases([("refund.cmmn".to_string(), case.to_string())])
 }
 
+/// The diagnostics a fixture must not produce: everything but the E0635
+/// warning (pherolang#465) — the fixture's `raiseRefund` is a design-first
+/// abstract operation, which the owned case's `execute` flags.
 fn messages(compiled: &phero_driver::DddCompilation) -> Vec<String> {
     compiled
         .diagnostics
         .iter()
+        .filter(|(_, diagnostic)| !abstract_operation_warning(diagnostic))
         .map(|(path, diagnostic)| format!("{path}: {}", diagnostic.message))
         .collect()
+}
+
+fn abstract_operation_warning(diagnostic: &phero_driver::Diagnostic) -> bool {
+    !diagnostic.is_error() && diagnostic.message.starts_with("E0635 ")
 }
 
 #[test]
 fn an_owned_case_compiles_inside_its_design_and_matches_the_golden() {
     let compiled = compile_ddd_str("desk.ddd", DESIGN, &inputs(CASE));
-    assert!(compiled.diagnostics.is_empty(), "{:?}", messages(&compiled));
+    assert!(messages(&compiled).is_empty(), "{:?}", messages(&compiled));
     let model = compiled.model.expect("design artifact");
     let module = &model.modules[0];
     assert_eq!(module.cases.len(), 1);
@@ -270,7 +278,10 @@ fn the_case_still_compiles_standalone_against_the_precompiled_design() {
             .with_actors([("desk.actor".to_string(), actor_model())]),
     );
     assert!(
-        compiled.diagnostics.is_empty(),
+        compiled
+            .diagnostics
+            .iter()
+            .all(|(_, diagnostic)| abstract_operation_warning(diagnostic)),
         "{:?}",
         compiled.diagnostics
     );
@@ -326,7 +337,7 @@ application Desk {
         }],
         &inputs,
     );
-    assert!(compiled.diagnostics.is_empty(), "{:?}", messages(&compiled));
+    assert!(messages(&compiled).is_empty(), "{:?}", messages(&compiled));
     let model = compiled.model.expect("artifact");
     assert_eq!(model.modules[0].cases[0].source, "refund.cmmn");
 
