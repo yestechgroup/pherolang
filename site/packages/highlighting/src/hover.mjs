@@ -259,7 +259,24 @@ export function buildHoverSample(example, { artifact, excerpt, graph, surfaces, 
       if (symbol.declaration === true && !(span.modifiers ?? []).includes('declaration')) return false;
       return spanText(excerpt.text, span, byteMap) === symbol.name;
     });
-    if (matches.length !== 1) {
+    // A name the excerpt repeats (a declaration and a call of it) is resolved
+    // by the authored index, never guessed: `occurrence` (1-based, in source
+    // order) picks one of the matching spans. Without it a symbol must match
+    // exactly once.
+    let matchIndex = 0;
+    if (symbol.occurrence !== undefined) {
+      if (!Number.isInteger(symbol.occurrence) || symbol.occurrence < 1) {
+        errors.push(`${prefix}: occurrence must be a positive integer, got ${JSON.stringify(symbol.occurrence)}`);
+        continue;
+      }
+      if (matches.length < symbol.occurrence) {
+        errors.push(
+          `${prefix}: occurrence ${symbol.occurrence} of ${symbol.classes.join('/')} span for ${JSON.stringify(symbol.name)} requested, found ${matches.length}`,
+        );
+        continue;
+      }
+      matchIndex = symbol.occurrence - 1;
+    } else if (matches.length !== 1) {
       errors.push(
         `${prefix}: expected exactly one ${symbol.classes.join('/')} span for ${JSON.stringify(symbol.name)}, found ${matches.length}`,
       );
@@ -271,7 +288,7 @@ export function buildHoverSample(example, { artifact, excerpt, graph, surfaces, 
       errors.push(`${prefix}: no docs page for graph node file ${JSON.stringify(node.file)}`);
     }
 
-    const match = matches[0];
+    const match = [...matches].sort((a, b) => a.start - b.start)[matchIndex];
     annotations.push({
       key: symbol.key,
       name: symbol.name,

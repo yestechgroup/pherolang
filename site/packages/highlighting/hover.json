@@ -1,5 +1,5 @@
 {
-  "//": "The authored symbol/doc index for the SH7 static hover prototype. Each entry names a compiler graph node id from site/data/graph.json, the SH4 span classes that identify the token, and a signature that MUST appear verbatim (whitespace-normalised) in the excerpt. node/signature/span are validated by hover.mjs and the hover site gate; the summary is the one authored sentence and the docs link is derived from the node's surface. Add an entry only when the compiler has already produced the symbol; this file is not a second symbol table.",
+  "//": "The authored symbol/doc index for the SH7 static hover prototype. Each entry names a compiler graph node id from site/data/graph.json, the SH4 span classes that identify the token, and a signature that MUST appear verbatim (whitespace-normalised) in the excerpt. node/signature/span are validated by hover.mjs and the hover site gate. A symbol must match exactly one span, unless its optional 1-based occurrence picks one of several (in source order) where the excerpt repeats the name; the summary is the one authored sentence and the docs link is derived from the node's surface. Add an entry only when the compiler has already produced the symbol; this file is not a second symbol table.",
   "formatVersion": 1,
   "examples": [
     {
@@ -60,6 +60,7 @@
           "name": "raiseRefund",
           "node": "serviceOperation:support/support.ddd#SupportDesk.desk.TicketService.raiseRefund",
           "classes": ["variable"],
+          "occurrence": 1,
           "signature": "boolean raiseRefund(String ticketNo, int cents) capability RaiseRefund emits RefundRequested",
           "summary": "Raises a refund for a ticket, emits RefundRequested, and is gated by the RaiseRefund capability."
         },
