@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/intent/overview.md]
 related: [docs/guide/intent/reference/intent-specifications.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-01
 ---
 
 # Requirements as data

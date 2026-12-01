@@ -9,7 +9,7 @@ status: stable
 docStatus: complete
 audience: [application developer]
 related: [docs/guide/intent/concepts/requirements-as-data.md, docs/guide/intent/reference/intent-specifications.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-01
 ---
 
 # Intent specifications (.intent)
