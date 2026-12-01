@@ -711,8 +711,10 @@
 //! cmmn_import      := "import" string ("as" name)?
 //! case_decl        := "case" name "{" case_member* "}"
 //! case_member      := version_decl | requires_clause | emits_clause
-//!                   | roles_block | case_file_block | plan_item_decl
+//!                   | start_decl | roles_block | case_file_block
+//!                   | plan_item_decl
 //! version_decl     := "version" string ";"
+//! start_decl       := "start" "on" on_part ";"
 //! requires_clause  := "requires" ":" name ";"
 //! emits_clause     := "emits" name ("," name)* ";"
 //! roles_block      := "roles" "{" role_decl* "}"
@@ -759,6 +761,11 @@
 //!   if-part is a `raw_parens` span — the driver slices strictly inside
 //!   the parens (the `when`-condition convention) and types the text with
 //!   phero-expr.
+//! * `start on <item>.<trigger>;` (pherolang#463) names the case-file event
+//!   that starts a case instance; it reuses the `on_part` production, and
+//!   the driver validates that the item is a by-identity aggregate root and
+//!   the tail is `create`, a machine trigger, or an emitted domain event.
+//!   At most one per case (a duplicate is a parse error).
 //! * The `discretionary` prefix is grammatical before a simple item
 //!   (`task`, `service`, `decision`, or `milestone`) but not before a
 //!   `stage`; the driver rejects it on milestones — discretionary

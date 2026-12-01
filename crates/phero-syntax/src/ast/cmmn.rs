@@ -45,7 +45,22 @@ pub struct CmmnCase {
     /// The case-level `emits <Event>, ...;` clause (CM4): the events the
     /// case's outcome publishes when it completes.
     pub emits: Vec<Name>,
+    /// The `start on <item>.<trigger>;` member (pherolang#463): the
+    /// case-file event that starts a case instance.
+    pub start: Option<CmmnStart>,
     /// Span of the whole declaration.
+    pub span: Span,
+}
+
+/// A `start on <item>.<trigger>;` case member (pherolang#463): the
+/// aggregate event — `create`, a machine trigger, or an emitted domain
+/// event of a by-identity case-file item — that starts a case instance.
+/// The driver validates the on-part; the grammar is the criterion on-part.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CmmnStart {
+    /// The watched on-part, as written.
+    pub on_part: CmmnOnPart,
+    /// Span of the whole member, `;` included.
     pub span: Span,
 }
 

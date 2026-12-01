@@ -38,6 +38,15 @@ impl<'src> Formatter<'src> {
             }
             // `emits <Event>, ...;` on the case (CM4).
             Some(Token::Ident(text)) if text == cmmn::EMITS => self.scan_cmmn_emits(),
+            // `start on <item>.<trigger>;` (pherolang#463).
+            Some(Token::Ident(text))
+                if text == cmmn::START && matches!(self.peek_tok_nth(1), Some(Token::On)) =>
+            {
+                self.advance();
+                self.advance();
+                self.scan_cmmn_on_part();
+                self.scan_cmmn_semicolon();
+            }
             // `requires: <Capability>;` on the case (CM3).
             Some(Token::Ident(text))
                 if text == cmmn::REQUIRES
@@ -138,14 +147,7 @@ impl<'src> Formatter<'src> {
                 if matches!(self.peek_tok(), Some(Token::On)) {
                     self.advance();
                     loop {
-                        // One on-part: `name` or `name.tail` (tight dots).
-                        self.take_name();
-                        if matches!(self.peek_tok(), Some(Token::Dot)) {
-                            self.advance();
-                            self.take_if(|token| {
-                                matches!(token, Token::Ident(_) | Token::IdentEscaped(_))
-                            });
-                        }
+                        self.scan_cmmn_on_part();
                         if matches!(self.peek_tok(), Some(Token::Comma)) {
                             self.advance();
                         } else {
@@ -166,6 +168,15 @@ impl<'src> Formatter<'src> {
                 self.scan_cmmn_semicolon();
             }
             _ => self.scan_cmmn_junk_member("expected a plan item member"),
+        }
+    }
+
+    /// One on-part: `name` or `name.tail` (tight dots).
+    pub(crate) fn scan_cmmn_on_part(&mut self) {
+        self.take_name();
+        if matches!(self.peek_tok(), Some(Token::Dot)) {
+            self.advance();
+            self.take_if(|token| matches!(token, Token::Ident(_) | Token::IdentEscaped(_)));
         }
     }
 

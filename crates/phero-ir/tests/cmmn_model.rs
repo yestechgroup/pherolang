@@ -23,6 +23,7 @@ fn lending_model() -> CmmnModel {
             name: "CommercialLoan".into(),
             description: Some("A commercial lending application case.".into()),
             version: None,
+            start: None,
             requires: None,
             requires_ref: None,
             emits: Vec::new(),

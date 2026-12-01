@@ -1381,6 +1381,7 @@ fn case_model(
         name: "Desk".to_string(),
         description: None,
         version: None,
+        start: None,
         requires: None,
         requires_ref: None,
         emits: Vec::new(),

@@ -221,3 +221,25 @@ fn the_public_report_renders_the_cli_text() {
     assert!(!removed.compatible);
     assert!(removed.errors().next().unwrap().ends_with("(CV1)"));
 }
+
+/// CV8 (pherolang#463): adding a start trigger is additive; changing or
+/// removing one is breaking.
+#[test]
+fn cv8_a_new_start_trigger_is_additive_a_changed_one_breaking() {
+    use phero_ir::cmmn::{CaseFileTransition, CaseStart, OnPart};
+    let old = lending();
+    let mut new = old.clone();
+    let start = |transition| CaseStart {
+        item: "borrower".to_string(),
+        on: OnPart::CaseFile {
+            item: "borrower".to_string(),
+            transition,
+        },
+    };
+    new.start = Some(start(CaseFileTransition::Create));
+    assert_eq!(rules(&old, &new), [("CV8", Impact::Additive)]);
+    assert_eq!(rules(&new, &old), [("CV8", Impact::Breaking)]);
+    let mut changed = new.clone();
+    changed.start = Some(start(CaseFileTransition::Update));
+    assert_eq!(rules(&new, &changed), [("CV8", Impact::Breaking)]);
+}

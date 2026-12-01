@@ -413,3 +413,69 @@ fn a_subscription_no_channel_publishes_is_x0018_and_lifecycle_on_parts_x0016() {
         "{messages:?}"
     );
 }
+
+/// pherolang#463 — `start on <item>.<trigger>;` resolves like a criterion
+/// on-part over a by-identity aggregate root: `create`, a machine trigger,
+/// or an emitted domain event.
+#[test]
+fn a_start_trigger_resolves_over_the_by_identity_aggregate() {
+    use phero_ir::cmmn::{CaseFileTransition, CaseStart};
+    let start = |trigger: &str| {
+        model(&CASE.replace(
+            "    emits TicketClosed;\n",
+            &format!("    emits TicketClosed;\n    start on ticket.{trigger};\n"),
+        ))
+        .cases[0]
+            .start
+            .clone()
+            .expect("start trigger")
+    };
+    assert_eq!(
+        start("create"),
+        CaseStart {
+            item: "ticket".to_string(),
+            on: OnPart::CaseFile {
+                item: "ticket".to_string(),
+                transition: CaseFileTransition::Create,
+            },
+        }
+    );
+    assert!(matches!(start("approve").on, OnPart::Transition { .. }));
+    assert!(matches!(
+        start("TicketApproved").on,
+        OnPart::DomainEvent { .. }
+    ));
+}
+
+/// E0631 — an in-case transition, an unknown word, a non-file item, or a
+/// by-value item cannot start a case.
+#[test]
+fn an_invalid_start_trigger_is_e0631() {
+    for (trigger, help) in [
+        (
+            "ticket.update",
+            Some("'ticket' starts a case on: TicketApproved, approve, close, create"),
+        ),
+        ("ticket.aprove", Some("did you mean 'approve'?")),
+        ("Review.complete", None),
+        ("ticket", None),
+    ] {
+        let compiled = compile(&CASE.replace(
+            "    emits TicketClosed;\n",
+            &format!("    emits TicketClosed;\n    start on {trigger};\n"),
+        ));
+        let (_, diagnostic) = compiled
+            .diagnostics
+            .iter()
+            .find(|(_, diagnostic)| diagnostic.message.starts_with("E0631"))
+            .unwrap_or_else(|| panic!("E0631 for {trigger}: {:?}", compiled.diagnostics));
+        assert_eq!(
+            diagnostic.message,
+            format!("E0631 invalid start trigger '{trigger}' on case 'Desk'")
+        );
+        if let Some(help) = help {
+            assert_eq!(diagnostic.help.as_deref(), Some(help));
+        }
+        assert!(compiled.model.is_none());
+    }
+}

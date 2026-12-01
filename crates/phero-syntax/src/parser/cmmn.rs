@@ -773,6 +773,31 @@ pub(crate) enum CmmnCaseMember {
     Version(String, Span),
     Requires((String, Span, Span)),
     Emits(Vec<Name>),
+    /// `None` when the member recovered without an on-part (reported).
+    Start(Option<CmmnStart>),
+}
+
+/// A `start on <item>.<trigger>;` case member (pherolang#463). Committed
+/// once `start` matched: a missing `on`, on-part, or `;` is a reported
+/// error.
+pub(crate) fn start_clause<'src>(
+) -> impl Parser<'src, Tokens<'src>, Option<CmmnStart>, MoxExtra<'src>> + Clone {
+    cmmn_keyword(cmmn::START)
+        .ignore_then(kw(Token::On).or_not())
+        .then(cmmn_on_part().or_not())
+        .then(kw(Token::Other(';')).or_not())
+        .map_with(|((on, part), semi), e| (on, part, semi, e.span()))
+        .validate(|(on, part, semi, span), _e, emitter| {
+            if on.is_none() {
+                emitter.emit(Rich::custom(span, "expected `on` after `start`"));
+            } else if part.is_none() {
+                emitter.emit(Rich::custom(span, "expected an on-part after `on`"));
+            }
+            if semi.is_none() {
+                emitter.emit(Rich::custom(span, "expected `;` after the start trigger"));
+            }
+            part.map(|on_part| CmmnStart { on_part, span })
+        })
 }
 
 /// A `case <name> { ... }` declaration. The three member kinds may be
@@ -789,6 +814,7 @@ pub(crate) fn case_decl<'src>() -> impl Parser<'src, Tokens<'src>, CmmnCase, Mox
         version,
         requires_clause().map(CmmnCaseMember::Requires),
         emits_clause().map(|(names, _)| CmmnCaseMember::Emits(names)),
+        start_clause().map(CmmnCaseMember::Start),
         roles_block().map(CmmnCaseMember::Roles),
         case_file_block().map(CmmnCaseMember::CaseFile),
         plan_item_decl().map(|item| CmmnCaseMember::Item(Box::new(item))),
@@ -820,6 +846,7 @@ pub(crate) fn case_decl<'src>() -> impl Parser<'src, Tokens<'src>, CmmnCase, Mox
                 version: None,
                 requires: None,
                 emits: Vec::new(),
+                start: None,
                 span,
             };
             for member in members.into_iter().flatten() {
@@ -828,6 +855,17 @@ pub(crate) fn case_decl<'src>() -> impl Parser<'src, Tokens<'src>, CmmnCase, Mox
                     CmmnCaseMember::CaseFile(items) => case.case_file.extend(items),
                     CmmnCaseMember::Item(item) => case.plan_items.push(*item),
                     CmmnCaseMember::Emits(names) => case.emits.extend(names),
+                    CmmnCaseMember::Start(None) => {}
+                    CmmnCaseMember::Start(Some(start)) => {
+                        if case.start.is_some() {
+                            emitter.emit(Rich::custom(
+                                start.span,
+                                "duplicate `start` trigger in case; a case declares one",
+                            ));
+                        } else {
+                            case.start = Some(start);
+                        }
+                    }
                     CmmnCaseMember::Requires((capability, clause, name_span)) => {
                         if case.requires.is_some() {
                             emitter

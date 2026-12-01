@@ -714,3 +714,28 @@ fn canonical_fixture_parses_cleanly() {
         result.errors
     );
 }
+
+/// pherolang#463 — `start on <item>.<trigger>;` is a case member reusing the
+/// on-part production; it formats canonically and a duplicate is reported.
+#[test]
+fn a_start_trigger_parses_and_formats() {
+    let source = "case U {\n    start on ticket.create;\n}\n";
+    let file = parse_ok(source);
+    let start = expect_case(&file, "U").start.as_ref().expect("start");
+    assert_eq!(start.on_part.source, "ticket");
+    assert_eq!(start.on_part.event.as_deref(), Some("create"));
+    assert_eq!(span_text(source, start.on_part.source_span), "ticket");
+    assert_eq!(format_cmmn(source).expect("format"), source);
+    assert_eq!(
+        format_cmmn("case U {\nstart   on ticket . create\n}\n").expect("format"),
+        source
+    );
+
+    let duplicate = parse_cmmn("case U {\n    start on a.create;\n    start on b.create;\n}\n");
+    assert!(duplicate
+        .errors
+        .iter()
+        .any(|error| error.message.contains("duplicate `start`")));
+    let missing = parse_cmmn("case U {\n    start ticket.create;\n}\n");
+    assert!(!missing.errors.is_empty(), "a missing `on` is reported");
+}

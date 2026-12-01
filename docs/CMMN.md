@@ -374,6 +374,46 @@ operation's outbox row, the machine transition, or the subscribed
 events, the case `subscribes` to its subscriptions, and lifecycle on-parts
 add `triggeredBy` edges.
 
+## Starting a case
+
+A case may name the aggregate event that **starts** an instance (pherolang#463):
+
+```cmmn
+import "../examples/support/support.mox"
+import "../examples/support/support.ddd" as support
+
+case RefundDesk {
+    start on ticket.create;
+    case_file {
+        Ticket[1..1] ticket;
+    }
+}
+```
+
+`start on <item>.<trigger>;` is a case member, at most one per case. The
+item must be a case-file item that holds an aggregate root **by identity**
+(`design.byIdentity`, [above](#domain-lifecycle-and-events)), and the trigger
+is `create` (the aggregate is created), one of its machine's triggers, or a
+domain event an operation acting on the aggregate emits — the criterion
+on-part vocabulary of that item, minus the in-case transitions (`update`,
+`delete`, ...). Anything else is `E0631`, with the item's vocabulary as help.
+
+The artifact carries it as `CaseDef.start` — `{"item": "ticket", "on":
+<OnPart>}`, the on-part resolved exactly like a criterion's
+(`caseFile`/`transition`/`domainEvent`). In the semantic graph the case is
+`triggeredBy` the case-file item (or event) with `criterion: "start"`.
+
+**Consumer contract.** The engine `CaseDefinition` has nowhere to put a
+start trigger — cmmn-rs starts a case only when its host calls
+`CaseEngine::start` — so the reference lowering leaves it out of the engine
+JSON. The host owns it: when the named event lands for an aggregate
+(the repository's first save for `create`; the transition or the emitted
+event otherwise), it starts one instance of the case and seeds the item
+with a `CaseFileCreate` carrying the aggregate's wire state. Correlating
+later events to that instance (by the aggregate's identity) is the host's
+concern too. Under the versioning rules adding a start trigger is additive
+and changing or removing one is breaking (**CV8**).
+
 ## Authorization
 
 A case declares what its work requires with a `requires:` clause (CM3,
@@ -445,6 +485,7 @@ each difference with its rule. The classification is
 | CV3 case file | a new optional item (lower bound 0) | a new required item; a removed item; a changed type or multiplicity |
 | CV4 roles | a new role | a removed role; a changed actor binding; a changed performer |
 | CV5 bindings | — | a changed `execute` or `invokes` binding |
+| CV8 start trigger | a new start trigger | a changed or removed start trigger |
 
 The version rule (`check_versions`) then decides: a breaking change under an
 **unchanged major version** is an error (**CV6**) — bump the major; a

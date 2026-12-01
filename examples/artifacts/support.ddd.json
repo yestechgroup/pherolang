@@ -835,6 +835,16 @@
             "name": "RefundDesk",
             "description": "A refund-desk case: the work coordinated around one support ticket\nthat needs money back.",
             "version": "1.0.0",
+            "start": {
+              "item": "ticket",
+              "on": {
+                "type": "caseFile",
+                "value": {
+                  "item": "ticket",
+                  "transition": "create"
+                }
+              }
+            },
             "requires": "RaiseRefund",
             "requiresRef": {
               "name": "RaiseRefund",

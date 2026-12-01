@@ -75,6 +75,15 @@
 //! against the case-file scope alone; plan-item states are on-parts, not
 //! scope lookups).
 //!
+//! # Start triggers are host metadata
+//!
+//! A case's `start on <item>.<trigger>;` ([`CaseDef::start`], pherolang#463)
+//! has no slot in the engine `CaseDefinition` — the engine starts a case
+//! only when its host calls `CaseEngine::start`. The backend therefore
+//! leaves it out of the emitted JSON; the artifact carries it, and the host
+//! starts an instance when the named aggregate event lands
+//! (`docs/CMMN.md#starting-a-case`).
+//!
 //! # Machine transitions through the case file
 //!
 //! A criterion whose only on-part is a machine transition the artifact

@@ -35,14 +35,14 @@ use phero_syntax::Span;
 use phero_diagnostics::cmmn::{
     E_AMBIGUOUS_CASE_EVENT, E_AMBIGUOUS_EXECUTE_SERVICE, E_CASE_EMITS_UNKNOWN_EVENT,
     E_CASE_FILE_NON_ROOT, E_DECISION_INPUT_UNSUPPLIED, E_DECISION_OUTPUT_UNMATCHED,
-    E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE, E_INVALID_CASE_VERSION,
-    E_INVALID_CRITERION_CONDITION, E_MILESTONE_EXIT_CRITERIA, E_MISPLACED_CLAUSE,
-    E_MISPLACED_EMITS, E_MISPLACED_REQUIRES, E_MISSING_EXECUTE, E_MISSING_INVOKES,
-    E_NON_BOOLEAN_CRITERION_CONDITION, E_PERFORMER_NOT_GRANTED, E_SERVICE_CAPABILITY_UNREACHABLE,
-    E_UNKNOWN_CASE_CAPABILITY, E_UNKNOWN_CASE_EVENT, E_UNKNOWN_DECISION_BINDING,
-    E_UNKNOWN_DECISION_SERVICE, E_UNKNOWN_DESIGN_ALIAS, E_UNKNOWN_EXECUTE_OPERATION,
-    E_UNKNOWN_EXECUTE_SERVICE, E_UNKNOWN_ON_PART_SOURCE, E_UNKNOWN_PERFORMER_ROLE,
-    E_UNKNOWN_ROLE_ACTOR, E_UNKNOWN_TRANSITION,
+    E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE, E_INVALID_CASE_START,
+    E_INVALID_CASE_VERSION, E_INVALID_CRITERION_CONDITION, E_MILESTONE_EXIT_CRITERIA,
+    E_MISPLACED_CLAUSE, E_MISPLACED_EMITS, E_MISPLACED_REQUIRES, E_MISSING_EXECUTE,
+    E_MISSING_INVOKES, E_NON_BOOLEAN_CRITERION_CONDITION, E_PERFORMER_NOT_GRANTED,
+    E_SERVICE_CAPABILITY_UNREACHABLE, E_UNKNOWN_CASE_CAPABILITY, E_UNKNOWN_CASE_EVENT,
+    E_UNKNOWN_DECISION_BINDING, E_UNKNOWN_DECISION_SERVICE, E_UNKNOWN_DESIGN_ALIAS,
+    E_UNKNOWN_EXECUTE_OPERATION, E_UNKNOWN_EXECUTE_SERVICE, E_UNKNOWN_ON_PART_SOURCE,
+    E_UNKNOWN_PERFORMER_ROLE, E_UNKNOWN_ROLE_ACTOR, E_UNKNOWN_TRANSITION,
 };
 use phero_diagnostics::dmn::{
     E_AMBIGUOUS_SERVICE_VERSION, E_NO_USABLE_SERVICE_VERSION, E_PINNED_VERSION_NOT_AVAILABLE,
@@ -411,10 +411,16 @@ pub(crate) fn compile_cmmn_file(
             || plan_items.iter().any(|item| !item.emits.is_empty()))
         .then(phero_ir::ddd::EmissionContract::outbox);
         let subscriptions = case_subscriptions(&plan_items, events);
+        // pherolang#463 — the start trigger: the aggregate event that starts
+        // a case instance, resolved like a criterion on-part.
+        let start = decl.start.as_ref().and_then(|start| {
+            resolve_start(start, &decl.name, &case_file, &lifecycles, &mut local)
+        });
         let mut lowered = CaseDef {
             name: decl.name.clone(),
             description: decl.description.clone(),
             version,
+            start,
             requires: None,
             requires_ref: None,
             emits: case_emits,
@@ -474,6 +480,98 @@ pub(crate) fn compile_cmmn_file(
         }
     }
     pipeline::engine_finish(path, local, diags, model)
+}
+
+/// Resolves a case's `start on <item>.<trigger>;` member (pherolang#463):
+/// the item is a case-file item holding an aggregate root **by identity**,
+/// and the trigger is `create` (the case-file creation), a machine trigger,
+/// or a domain event an operation acting on the aggregate emits — the
+/// criterion on-part resolution ([`Lifecycle::on_part`]), reused. Anything
+/// else is `E0631`.
+fn resolve_start(
+    start: &dsl::CmmnStart,
+    case: &str,
+    case_file: &[CaseFileItem],
+    lifecycles: &[Lifecycle],
+    local: &mut Vec<Diagnostic>,
+) -> Option<phero_ir::cmmn::CaseStart> {
+    let part = &start.on_part;
+    let written = match &part.event {
+        Some(word) => format!("{}.{word}", part.source),
+        None => part.source.clone(),
+    };
+    let error = |help: String| {
+        Diagnostic::error(
+            format!("{E_INVALID_CASE_START} invalid start trigger '{written}' on case '{case}'"),
+            Some(part.span),
+        )
+        .with_help(help)
+    };
+    let Some(word) = &part.event else {
+        local.push(error(
+            "a case starts on an event of a case-file item: `start on <item>.create;`, a \
+             machine trigger, or an emitted domain event"
+                .to_string(),
+        ));
+        return None;
+    };
+    let Some(item) = case_file
+        .iter()
+        .find(|candidate| candidate.name == part.source)
+    else {
+        let names: Vec<String> = case_file.iter().map(|item| item.name.clone()).collect();
+        local.push(error(format!(
+            "'{}' is not a case-file item; {}",
+            part.source,
+            case_file_items_help(&names, &part.source)
+        )));
+        return None;
+    };
+    if !item
+        .design
+        .as_ref()
+        .is_some_and(|design| design.by_identity)
+    {
+        local.push(error(format!(
+            "case-file item '{}' does not hold a designed aggregate root by identity; only an \
+             aggregate's own events can start a case",
+            item.name
+        )));
+        return None;
+    }
+    let lifecycle = lifecycles
+        .iter()
+        .find(|lifecycle| lifecycle.item == item.name);
+    let on = if word == "create" {
+        Some(OnPart::CaseFile {
+            item: item.name.clone(),
+            transition: CaseFileTransition::Create,
+        })
+    } else {
+        lifecycle.and_then(|lifecycle| lifecycle.on_part(&item.name, word))
+    };
+    match on {
+        Some(on) => Some(phero_ir::cmmn::CaseStart {
+            item: item.name.clone(),
+            on,
+        }),
+        None => {
+            let mut vocabulary: BTreeSet<String> = BTreeSet::from(["create".to_string()]);
+            if let Some(lifecycle) = lifecycle {
+                vocabulary.extend(lifecycle.vocabulary());
+            }
+            let help = match phero_diagnostics::did_you_mean_adaptive(word, &vocabulary) {
+                Some(suggestion) => format!("did you mean '{suggestion}'?"),
+                None => format!(
+                    "'{}' starts a case on: {}",
+                    item.name,
+                    vocabulary.iter().cloned().collect::<Vec<_>>().join(", ")
+                ),
+            };
+            local.push(error(help));
+            None
+        }
+    }
 }
 
 /// Collects the shared namespace of one case (rule 5): the case-file items

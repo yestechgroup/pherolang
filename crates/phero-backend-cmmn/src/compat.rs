@@ -13,6 +13,7 @@
 //! | CV3 case file | a new optional item (lower bound 0) | a new required item; a removed item; a changed type or multiplicity |
 //! | CV4 roles | a new role | a removed role; a changed actor binding; a changed performer |
 //! | CV5 bindings | — | a changed `execute` or `invokes` binding |
+//! | CV8 start trigger | a new start trigger | a changed or removed start trigger |
 //!
 //! [`check_versions`] then applies the version rule: a **breaking change
 //! under an unchanged major version is an error** (CV6), and an absent or
@@ -49,7 +50,7 @@ impl Impact {
 /// One classified difference between two case definitions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
-    /// The rule that classified it (`CV1`–`CV5`).
+    /// The rule that classified it (`CV1`–`CV5`, `CV8`).
     pub rule: &'static str,
     /// Its impact.
     pub impact: Impact,
@@ -109,6 +110,7 @@ pub fn classify(old: &CaseDef, new: &CaseDef) -> Classification {
     case_file(old, new, &mut changes);
     roles(old, new, &mut changes);
     bindings(old, new, &mut changes);
+    start(old, new, &mut changes);
     Classification {
         case: new.name.clone(),
         old_version: old.version.clone(),
@@ -410,6 +412,30 @@ fn bindings(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
                 format!("decision task '{}' changed its invokes binding", item.name),
             ));
         }
+    }
+}
+
+/// CV8 — the start trigger (pherolang#463): a host starts instances on it,
+/// so adding one is additive (nothing started before relied on it) while
+/// changing or removing one changes when instances start.
+fn start(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
+    match (&old.start, &new.start) {
+        (None, Some(start)) => changes.push(change(
+            "CV8",
+            Impact::Additive,
+            format!("new start trigger on '{}'", start.item),
+        )),
+        (Some(start), None) => changes.push(change(
+            "CV8",
+            Impact::Breaking,
+            format!("the start trigger on '{}' was removed", start.item),
+        )),
+        (Some(before), Some(after)) if before != after => changes.push(change(
+            "CV8",
+            Impact::Breaking,
+            format!("the start trigger changed from '{}'", before.item),
+        )),
+        _ => {}
     }
 }
 

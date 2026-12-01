@@ -27,6 +27,9 @@ pub(crate) const CASE: &str = "case";
 pub(crate) const ROLES: &str = "roles";
 /// The `role <name> (as <actor>)?;` keyword of a roles block.
 pub(crate) const ROLE: &str = "role";
+/// The `start on <item>.<trigger>;` case member (pherolang#463): the
+/// case-file event that starts a case instance.
+pub(crate) const START: &str = "start";
 /// The `case_file { ... }` keyword of a case body.
 pub(crate) const CASE_FILE: &str = "case_file";
 /// The `entry` criterion introducer of a plan item body.

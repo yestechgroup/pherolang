@@ -219,6 +219,11 @@ fn reproducers() -> Vec<(&'static str, String, &'static str)> {
             case("case_file {\n Application[1..1] app;\n}\ndecision D {\n invokes LoanAssessmentService;\n inputs { app }\n outputs { app }\n}"),
             "decision output 'app' (Application) on decision task 'D' in case 'C' matches no output of service 'LoanAssessmentService'",
         ),
+        (
+            E_INVALID_CASE_START,
+            case("case_file {\n Borrower[0..1] b;\n}\nstart on b.create;"),
+            "invalid start trigger 'b.create' on case 'C'",
+        ),
     ]
 }
 

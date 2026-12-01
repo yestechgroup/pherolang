@@ -12,7 +12,8 @@
 //! actor; a service task's `execute` names a design service operation; a
 //! decision task's `invokes` names a decision service; a performer names a
 //! case role; a dotted criterion on-part names a plan item or case-file item
-//! and a bare one names a domain event; and a decision task's
+//! and a bare one names a domain event; the case's `start on` trigger names a
+//! case-file item; and a decision task's
 //! `inputs`/`outputs` name case-file items. A
 //! stage's children are declarations of their own — they are indexed as
 //! `children` mentions too, the artifact's flat-graph containment spelling.
@@ -72,6 +73,19 @@ pub fn cmmn_index(source: &str) -> SurfaceIndex {
                 item.type_ref.span,
                 ReferenceContext::ItemType,
             );
+        }
+
+        // pherolang#463 — the start trigger's item is a case-file item (the
+        // criterion on-part reference, the case-file kind only).
+        if let Some(start) = &case.start {
+            if !start.on_part.source.is_empty() {
+                index.push_reference(
+                    &[kinds::CASE_FILE_ITEM],
+                    start.on_part.source.clone(),
+                    start.on_part.source_span,
+                    ReferenceContext::Criterion,
+                );
+            }
         }
 
         for item in &case.plan_items {

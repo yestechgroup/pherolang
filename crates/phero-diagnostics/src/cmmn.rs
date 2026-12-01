@@ -109,6 +109,10 @@ pub const E_MISPLACED_EMITS: &str = "E0629";
 /// `unknown event '<event>' emitted by <what> in case '<case>'` — an `emits`
 /// name no imported `.evt` contract declares (CM4).
 pub const E_CASE_EMITS_UNKNOWN_EVENT: &str = "E0630";
+/// `invalid start trigger '<item>.<trigger>' on case '<case>'` — a
+/// `start on` member names no by-identity aggregate root's creation, machine
+/// trigger, or emitted domain event (pherolang#463).
+pub const E_INVALID_CASE_START: &str = "E0631";
 
 /// The band's registry entries, in code order.
 pub(crate) const ENTRIES: &[Entry] = &[
@@ -359,5 +363,13 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Unknown emitted event",
         meaning: "`unknown event '<event>' emitted by <what> in case '<case>'` — an `emits` name is declared by no imported `.evt` contract (CM4); the case's emissions resolve with the EV1 identity, so the contract is part of the artifact.",
         fix: "Import the `.evt` contract declaring the event, or correct the name.",
+    },
+    Entry {
+        code: E_INVALID_CASE_START,
+        band: CMMN_BAND,
+        severity: Severity::Error,
+        title: "Invalid start trigger",
+        meaning: "`invalid start trigger '<item>.<trigger>' on case '<case>'` — a `start on <item>.<trigger>;` member must name a case-file item that holds an aggregate root **by identity** (an entity design that is its aggregate's root) and, as the trigger, `create`, one of its machine's triggers, or a domain event an operation acting on it emits (pherolang#463). The engine starts nothing itself; the host starts the case when that event lands, so the event must be one the aggregate observably raises.",
+        fix: "Type the item by a designed aggregate root and name `create`, a machine trigger, or an emitted event (the help lists the item's vocabulary).",
     },
 ];

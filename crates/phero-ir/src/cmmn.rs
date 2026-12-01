@@ -68,6 +68,10 @@
 //! - A [`Criterion`] is satisfied when **all** of its on-parts have
 //!   occurred (since the criterion's owner became available) and its `when`
 //!   if-part, if present, holds at that moment.
+//! - [`CaseDef::start`] (pherolang#463) names the aggregate event that
+//!   starts a case instance. The engine has nowhere to put it, so it is
+//!   host metadata: the host starts a case instance when the event lands
+//!   and seeds the case file with the aggregate.
 //! - [`Role::actor`] is pherolang-side metadata binding a case role to an
 //!   `.actor` surface actor; it is validated by the driver and carries no
 //!   CMMN semantics.
@@ -158,6 +162,12 @@ pub struct CaseDef {
     /// Additive; omitted for an unversioned case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// The case's start trigger (pherolang#463): the aggregate event that
+    /// starts a case instance. The engine `CaseDefinition` has no slot for
+    /// it, so it travels here as host metadata — a host starts the case
+    /// when the event lands. Additive; omitted when the case declares none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<CaseStart>,
     /// The capability starting the case requires (CM3, pherolang#427), as
     /// written. Additive; omitted when the case declares none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -330,6 +340,22 @@ pub struct PlanItem {
     /// when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub emits: Vec<crate::ddd::EventRef>,
+}
+
+/// A case's start trigger (pherolang#463): `start on <item>.<trigger>;`.
+/// The item is a case-file item holding an aggregate root **by identity**;
+/// the on-part is its creation ([`OnPart::CaseFile`] with
+/// [`CaseFileTransition::Create`]), a machine transition
+/// ([`OnPart::Transition`]), or a domain event an operation acting on the
+/// aggregate emits ([`OnPart::DomainEvent`]) — the criterion on-part
+/// resolution, reused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaseStart {
+    /// The case-file item whose aggregate starts the case.
+    pub item: String,
+    /// The resolved event that starts it.
+    pub on: OnPart,
 }
 
 /// One subscription of a case (CM4, pherolang#428): an `.evt` event the

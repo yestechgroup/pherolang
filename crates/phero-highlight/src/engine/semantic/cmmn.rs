@@ -30,6 +30,9 @@ fn walk_case(ctx: &mut Ctx, case: &CmmnCase) {
     for item in &case.case_file {
         walk_file_item(ctx, item);
     }
+    if let Some(start) = &case.start {
+        ctx.push(start.on_part.source_span, HighlightClass::Type);
+    }
     for item in &case.plan_items {
         walk_plan_item(ctx, item);
     }
