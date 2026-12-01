@@ -57,6 +57,7 @@ deliberately has no write path.
 | `phero-driver` `examples_artifacts` | `examples/artifacts/*.{evt,ddd,uc,deploy,cmmn,dmn,intent}.json` |
 | `phero-driver` `graph_analytics` | `tests/conformance/graph/app.graph.json`, `tests/conformance/graph/queries/*.json` |
 | `phero-backend-cedar` `golden` | `tests/conformance/cedar/Support.cedar`, `Support.cedarschema.json` |
+| `phero-backend-cedar` `cases` | `tests/conformance/cedar/Cases.cedar`, `Cases.cedarschema.json` (from `tests/conformance/cmmn/lending.cmmn.json`) |
 | `phero-backend-jsonschema` `golden_api` / `golden_wire` | `tests/conformance/schemas/*.api.schema.json` / `*.wire.schema.json` |
 | `phero-backend-rust` `codegen_end_to_end` | `tests/conformance/instances/library.instance.json` (plus the scratch crate under `target/scratch/`) |
 | `phero-backend-rust` scratch `example_assertions` | `examples/instances/*.instance.json` |

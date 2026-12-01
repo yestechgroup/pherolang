@@ -422,7 +422,9 @@ pub(crate) enum GenTarget {
     },
     /// Generate Cedar policies + schema for the `actors` blocks of `.mox`
     /// files, or of a `.actor` file plus its imported domain models
-    /// (`<Block>.cedar` + `<Block>.cedarschema.json`).
+    /// (`<Block>.cedar` + `<Block>.cedarschema.json`); `.cmmn` files given
+    /// beside the `.actor` add the case layer (`Cases.cedar` +
+    /// `Cases.cedarschema.json`, docs/CEDAR.md).
     Cedar {
         /// Paths to compile: `.mox`/`.actor` files, or directories scanned
         /// recursively for `*.mox`.
