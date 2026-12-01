@@ -340,7 +340,7 @@ on a Rune type reaches the lowered class and everything that uses it.
 | `throws` | serviceOperation/repositoryOperation → error | — (a prelude `throws` reference emits no edge: the prelude is implicit and has no node) |
 | `assignedTo` | planItem → caseRole | — |
 | `owns` | module → case (a `.ddd` `case "<path>";` member; CM1, ADR 0014 — the case node the `.cmmn` file contributes, resolved by the member's path relative to its declaring file, else by name in the application; pherolang#454) | `ambiguous` |
-| `triggeredBy` | planItem → planItem, caseFileItem, event | `criterion` (`entry` / `exit`); `transition` (a dotted on-part's standard event or case-file transition); `ambiguous` — one edge per criterion on-part; a bare on-part resolves as an event of the application by last segment (pherolang#430) |
+| `triggeredBy` | planItem → planItem, caseFileItem, event; case → caseFileItem, event | `criterion` (`entry` / `exit`, or `start` for a case's `start on` trigger, pherolang#463); `transition` (a dotted on-part's standard event or case-file transition); `ambiguous` — one edge per criterion on-part; a bare on-part resolves as an event of the application by last segment (pherolang#430) |
 | `provides` | decisionService → decision | — |
 | `usesProfile` | deployment → profile | — |
 | `deploys` | deployment → deployApplication | — |
