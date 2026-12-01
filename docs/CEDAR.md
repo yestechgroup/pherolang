@@ -39,6 +39,28 @@ validation instead of silently widening or narrowing a grant.
 | Attribute | Type | Present on | Meaning |
 |---|---|---|---|
 | `sessionKind` | `String` | actions with a `human`/`agent` grant entry | the kind of session the request was authenticated as: `"human"` or `"agent"` |
+| `performed` | `Set<String>` | actions guarded by a `never_both` forbid | the capability names the principal has already exercised — on the resource for an actor-block action, in the case instance for a `Cases` verb |
+
+The host owns the history behind `performed`: Cedar evaluates one request
+at a time and keeps no state, so separation of duty is exactly as strong as
+the history the host records.
+
+### `never_both`
+
+A `never_both { A, B }` group (pherolang#468) lowers to one forbid per
+ordered pair, after a review-evidence comment:
+
+```cedar
+// never_both: RaiseRefund, ApproveRefund
+
+forbid(principal, action == Support::Action::"ApproveRefund", resource) when { context.performed.contains("RaiseRefund") };
+
+forbid(principal, action == Support::Action::"RaiseRefund", resource) when { context.performed.contains("ApproveRefund") };
+```
+
+A side no principal reaches gets no forbid (it would be vacuous under
+default-deny, and strict validation refuses a policy no request can match).
+The driver still checks the group statically over grants and delegations.
 
 ### Session kinds
 
@@ -99,3 +121,59 @@ Named rejections, each a generate-time error naming the capability:
 - comparing a decimal with an integer-valued expression that is not a
   literal (Cedar cannot convert a `Long` to a decimal);
 - division `/` anywhere — Cedar has no division operator.
+
+## The case layer
+
+`generate_cases(actors, cases)` (pherolang#468) lowers the authorization a
+`.cmmn` case declares — its roles and `requires:` clauses — into
+`Cases.cedar` and `Cases.cedarschema.json`, namespace `Cases`.
+`pherolang gen cedar x.actor y.cmmn … -o DIR` writes them beside the actor
+block's pair; every `.cmmn` given joins the one `Cases` policy set.
+
+The schema declares only the `Cases` namespace and names principal types of
+the actor blocks' namespaces (`Support::Agent`), so a host loads it
+**together with** the `<Block>.cedarschema.json` fragments (one JSON object
+holding every namespace). Actor types are reused, never redeclared.
+
+### Entities
+
+| Entity | Shape | Meaning |
+|---|---|---|
+| `Cases::Case` | `{definition: String}` | a running case instance; `definition` is the case's declared name |
+| `Cases::PlanItem` (`in [Case]`) | `{definition: String, name: String, kind: String}` | a plan item of an instance; `name` is the declared plan-item name, `kind` the host's label (`task`, `service`, …) — informational, no policy reads it |
+| `Cases::System` | — | the engine, completing automated work |
+
+### Verbs
+
+Every policy is scoped to one case with `resource.definition == "<Case>"`
+(and to one item with `resource.name == "<Item>"`).
+
+| Action | Resource | Permitted principals |
+|---|---|---|
+| `StartCase` | `Case` | holders of the case's `requires:` capability; none when the case declares none |
+| `ReadCase` | `Case` | the actor bound by each case role (and its `extends` descendants) |
+| `ClaimTask`, `CompleteTask` | `PlanItem` | for a human task: the performer role's actor types, narrowed to holders of the item's `requires:` capability when it declares one; holders alone when there is no performer; none when neither is declared |
+| `PlanItem` | `PlanItem` | a discretionary item: the same rule as claiming |
+| `CompleteTask` | `PlanItem` | `Cases::System` for service tasks, decision tasks, and milestones |
+
+**Holders** of a capability are the actor types a grant entry on it reaches
+— the granted actor plus its `extends` descendants — mirroring the entry:
+a `forbid` entry becomes a forbid of the verb, and a `human`/`agent` entry
+gates on `context.sessionKind`. Every capability-derived policy carries
+`@requires("<Capability>")`. A grant's `when` condition reads the
+capability's domain class, not the case, so it is **not** evaluated here:
+the annotation names the capability whose actor-block authorization the
+host also checks when the work touches the domain resource. Delegations,
+as in the actor blocks, are the gateway's.
+
+A verb no case permits anyone keeps an empty `principalTypes`, and a
+missing performer or `requires:` is recorded as a default-deny comment.
+
+`never_both` applies per case with the same `context.performed` pattern:
+for each ordered pair, the case work requiring the guarded capability (the
+case's own `StartCase`, or an item's claim/complete/plan verbs) is
+forbidden to a principal whose case history contains the other:
+
+```cedar
+forbid(principal, action == Cases::Action::"ClaimTask", resource is Cases::PlanItem) when { resource.definition == "RefundDesk" && resource.name == "ApproveRefund" && context.performed.contains("RaiseRefund") };
+```

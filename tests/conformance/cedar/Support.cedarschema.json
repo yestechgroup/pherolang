@@ -4,7 +4,14 @@
       "ApproveRefund": {
         "appliesTo": {
           "context": {
-            "attributes": {},
+            "attributes": {
+              "performed": {
+                "element": {
+                  "type": "String"
+                },
+                "type": "Set"
+              }
+            },
             "type": "Record"
           },
           "principalTypes": [
@@ -19,7 +26,14 @@
       "RaiseRefund": {
         "appliesTo": {
           "context": {
-            "attributes": {},
+            "attributes": {
+              "performed": {
+                "element": {
+                  "type": "String"
+                },
+                "type": "Set"
+              }
+            },
             "type": "Record"
           },
           "principalTypes": [

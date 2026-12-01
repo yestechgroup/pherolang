@@ -750,11 +750,11 @@ delegation permits must already be an effective permit of the target agent
 — through its own grants, inherited ones included — so a delegation cannot
 confer authority the target does not already hold, and `to` must name an
 agent. `never_both` exclusivity is checked over grant and delegation
-permits combined. In Cedar output delegations surface only as evidence
-comments (`// delegation Name: from -> to (N capabilities)`, suffixed
-` purpose: <P>` when a purpose is declared); like `never_both`, the driver
-enforces them at compile time, and runtime enforcement — of permits and
-purpose alike — belongs to the authorization gateway. `pherolang gen tools`
+permits combined; in Cedar output each group also lowers to forbids keyed on
+the host-supplied `context.performed` history. Delegations surface only as
+evidence comments (`// delegation Name: from -> to (N capabilities)`, then
+` purpose: <P>`): the driver checks them, and runtime enforcement — of
+permits and purpose alike — belongs to the authorization gateway. `pherolang gen tools`
 projects this authorization model into each agent's tool manifest — the
 agent's effective grant permits plus the delegation bindings scoped to it;
 human actors are omitted.

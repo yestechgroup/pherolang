@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use super::mapping::{capability_class, primitive_cedar_type};
+use super::policy::never_both_pairs;
 use super::reach::reaches_capability;
 use phero_backend_common::canonical_key_order;
 use phero_ir::{ActorsDef, Model};
@@ -18,6 +19,12 @@ fn session_restricted(actors: &ActorsDef, capability: &str) -> bool {
             entry.cedar.is_none() && entry.capability == capability && !entry.session_kind.is_any()
         })
     })
+}
+
+/// The schema of the `performed` context attribute: the capability names
+/// the principal already exercised (on the resource, or in the case).
+pub(super) fn performed_schema() -> serde_json::Value {
+    serde_json::json!({"type": "Set", "element": {"type": "String"}})
 }
 
 /// Builds the Cedar JSON schema for one actors block.
@@ -75,6 +82,15 @@ pub(super) fn schema_json(actors: &ActorsDef, model: &Model) -> anyhow::Result<S
                 "sessionKind".to_string(),
                 serde_json::json!({"type": "String"}),
             );
+        }
+        // pherolang#468: an action guarded by a `never_both` forbid reads
+        // the host-supplied history `context.performed`.
+        if actors.never_both.iter().any(|group| {
+            never_both_pairs(actors, &group.capabilities)
+                .iter()
+                .any(|(_, guarded)| *guarded == capability.name)
+        }) {
+            context.insert("performed".to_string(), performed_schema());
         }
         actions.insert(
             capability.name.clone(),

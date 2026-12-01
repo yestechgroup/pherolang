@@ -1,11 +1,11 @@
 //! The Cedar policy-set emitter: one policy paragraph per grant-entry
-//! authority (with obligations joined into one annotation, session kinds
-//! gated on `context.sessionKind`, and delegation/never_both evidence as
-//! comments).
+//! authority (with obligations joined into one annotation and session kinds
+//! gated on `context.sessionKind`), `never_both` groups as forbids keyed on
+//! `context.performed`, and delegation evidence as comments.
 use super::banner;
 use super::condition::{cedar_string_literal, condition_text};
 use super::mapping::capability_class;
-use super::reach::actors_inheriting;
+use super::reach::{actors_inheriting, reaches_capability};
 use phero_ir::{ActorsDef, GrantEffect, Model, SessionKind};
 
 /// The session-kind gate (pherolang#469, superseding the v1 refusal of
@@ -35,6 +35,31 @@ pub(super) fn when_clause(kind: SessionKind, condition: Option<&str>) -> String 
             format!(" when {{ context.sessionKind == \"{kind}\" && ({condition}) }}")
         }
     }
+}
+
+/// The ordered `(performed, guarded)` pairs of one `never_both` group: for
+/// each capability `performed`, every other capability `guarded` of the
+/// group, in group order. A pair whose guarded action reaches no principal
+/// is dropped — the forbid would be vacuous under default-deny, and strict
+/// validation rejects a policy no request environment can match.
+pub(super) fn never_both_pairs<'a>(
+    actors: &ActorsDef,
+    capabilities: &'a [String],
+) -> Vec<(&'a str, &'a str)> {
+    let mut pairs = Vec::new();
+    for performed in capabilities {
+        for guarded in capabilities {
+            if guarded != performed
+                && actors
+                    .actors
+                    .iter()
+                    .any(|actor| reaches_capability(actors, &actor.name, guarded))
+            {
+                pairs.push((performed.as_str(), guarded.as_str()));
+            }
+        }
+    }
+    pairs
 }
 
 /// Builds the policy set for one actors block: banner, then one paragraph
@@ -89,15 +114,27 @@ pub(super) fn policy_set(actors: &ActorsDef, model: &Model) -> anyhow::Result<St
             }
         }
     }
+    // `never_both` (pherolang#468): one forbid per ordered pair, keyed on
+    // the host-supplied history of capabilities the principal already
+    // exercised (`context.performed`). The comment line stays as review
+    // evidence above the group's forbids.
     for constraint in &actors.never_both {
         paragraphs.push(format!(
             "// never_both: {}",
             constraint.capabilities.join(", ")
         ));
+        for (performed, guarded) in never_both_pairs(actors, &constraint.capabilities) {
+            paragraphs.push(format!(
+                "forbid(principal, action == {namespace}::Action::{guarded}, resource) \
+                 when {{ context.performed.contains({performed}) }};",
+                guarded = cedar_string_literal(guarded),
+                performed = cedar_string_literal(performed),
+            ));
+        }
     }
-    // Delegations are evidence comments only: like `never_both`, the driver
-    // enforces them at compile time and the authorization gateway enforces
-    // them at runtime, so neither policies nor schema change. The count is
+    // Delegations are evidence comments only: the driver enforces them at
+    // compile time and the authorization gateway enforces them at runtime,
+    // so neither policies nor schema change. The count is
     // the number of permit entries — what the gateway would grant. A
     // declared purpose appends ` purpose: <P>`; without one the line ends
     // right after the count.
