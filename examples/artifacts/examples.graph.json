@@ -2720,6 +2720,15 @@
       "kind": "emits"
     },
     {
+      "from": "case:support/support.cmmn#RefundDesk",
+      "to": "caseFileItem:support/support.cmmn#RefundDesk.ticket",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "start",
+        "transition": "create"
+      }
+    },
+    {
       "from": "caseFileItem:support/support.cmmn#RefundDesk.assessment",
       "to": "case:support/support.cmmn#RefundDesk",
       "kind": "memberOf"

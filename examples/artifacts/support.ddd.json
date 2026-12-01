@@ -104,6 +104,11 @@
                   "name": "RefundRequested",
                   "payload": [
                     {
+                      "field": "ticketNo",
+                      "expr": "ticketNo",
+                      "source": "explicit"
+                    },
+                    {
                       "field": "refundCents",
                       "expr": "cents",
                       "source": "explicit"
@@ -115,7 +120,17 @@
                 "publication": "transactionalOutbox",
                 "delivery": "atLeastOnce",
                 "firing": "afterCommitOnOwningArm"
-              }
+              },
+              "throws": [
+                {
+                  "name": "NotFound",
+                  "scope": "prelude"
+                }
+              ],
+              "bodies": {
+                "stmt": "{\"stmts\":[{\"kind\":\"letElse\",\"name\":\"ticket\",\"expr\":\"self.findById(ticketNo)\",\"error\":{\"variant\":\"NotFound\",\"args\":[\"\\\"Ticket\\\"\",\"ticketNo\"]}},{\"kind\":\"return\",\"expr\":\"ticket.raiseRefund(cents)\"}]}"
+              },
+              "bodyReceiver": "TicketRepository"
             },
             {
               "name": "approveRefund",

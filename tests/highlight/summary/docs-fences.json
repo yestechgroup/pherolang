@@ -6,24 +6,25 @@
       "line": 39,
       "surface": "cmmn",
       "degraded": false,
-      "spans": 141,
+      "spans": 171,
       "classes": {
-        "comment": 2,
-        "function": 8,
-        "keyword": 36,
+        "comment": 4,
+        "function": 10,
+        "keyword": 43,
         "namespace": 3,
         "number": 3,
-        "operator": 1,
-        "property": 2,
-        "punctuation": 55,
-        "string": 4,
-        "type": 16,
-        "variable": 11
+        "operator": 2,
+        "parameter": 1,
+        "property": 4,
+        "punctuation": 66,
+        "string": 5,
+        "type": 18,
+        "variable": 12
       }
     },
     {
       "file": "docs/CMMN.md",
-      "line": 199,
+      "line": 212,
       "surface": "cmmn",
       "degraded": false,
       "spans": 77,
@@ -42,7 +43,60 @@
     },
     {
       "file": "docs/CMMN.md",
-      "line": 384,
+      "line": 308,
+      "surface": "cmmn",
+      "degraded": false,
+      "spans": 43,
+      "classes": {
+        "function": 2,
+        "keyword": 8,
+        "namespace": 3,
+        "number": 2,
+        "operator": 1,
+        "parameter": 1,
+        "property": 4,
+        "punctuation": 17,
+        "string": 2,
+        "type": 2,
+        "variable": 1
+      }
+    },
+    {
+      "file": "docs/CMMN.md",
+      "line": 356,
+      "surface": "cmmn",
+      "degraded": false,
+      "spans": 31,
+      "classes": {
+        "function": 2,
+        "keyword": 9,
+        "namespace": 1,
+        "punctuation": 14,
+        "string": 1,
+        "type": 3,
+        "variable": 1
+      }
+    },
+    {
+      "file": "docs/CMMN.md",
+      "line": 497,
+      "surface": "cmmn",
+      "degraded": false,
+      "spans": 27,
+      "classes": {
+        "keyword": 7,
+        "namespace": 2,
+        "number": 2,
+        "property": 1,
+        "punctuation": 10,
+        "string": 2,
+        "type": 2,
+        "variable": 1
+      }
+    },
+    {
+      "file": "docs/CMMN.md",
+      "line": 540,
       "surface": "cmmn",
       "degraded": false,
       "spans": 27,
@@ -56,7 +110,7 @@
     },
     {
       "file": "docs/CMMN.md",
-      "line": 422,
+      "line": 578,
       "surface": "cmmn",
       "degraded": false,
       "spans": 13,
@@ -70,7 +124,7 @@
     },
     {
       "file": "docs/DDD.md",
-      "line": 1049,
+      "line": 1065,
       "surface": "ddd",
       "degraded": false,
       "spans": 118,
@@ -91,7 +145,7 @@
     },
     {
       "file": "docs/DDD.md",
-      "line": 2276,
+      "line": 2292,
       "surface": "ddd",
       "degraded": false,
       "spans": 270,
@@ -563,7 +617,7 @@
     },
     {
       "file": "docs/guide/intent/concepts/requirements-as-data.md",
-      "line": 90,
+      "line": 91,
       "surface": "intent",
       "degraded": false,
       "spans": 15,
@@ -578,7 +632,7 @@
     },
     {
       "file": "docs/guide/intent/reference/intent-specifications.md",
-      "line": 163,
+      "line": 172,
       "surface": "intent",
       "degraded": false,
       "spans": 5,

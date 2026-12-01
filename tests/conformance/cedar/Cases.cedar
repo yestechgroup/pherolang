@@ -22,3 +22,7 @@ permit(principal is Lending::CreditAnalyst, action == Cases::Action::"CompleteTa
 permit(principal is Cases::System, action == Cases::Action::"CompleteTask", resource is Cases::PlanItem) when { resource.definition == "CommercialLoan" && resource.name == "ScoreApplication" };
 
 permit(principal is Cases::System, action == Cases::Action::"CompleteTask", resource is Cases::PlanItem) when { resource.definition == "CommercialLoan" && resource.name == "AssessmentComplete" };
+
+permit(principal is Lending::RelationshipManager, action == Cases::Action::"ClaimTask", resource is Cases::PlanItem) when { resource.definition == "CommercialLoan" && resource.name == "EscalateAssessment" };
+
+permit(principal is Lending::RelationshipManager, action == Cases::Action::"CompleteTask", resource is Cases::PlanItem) when { resource.definition == "CommercialLoan" && resource.name == "EscalateAssessment" };
