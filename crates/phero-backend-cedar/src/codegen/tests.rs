@@ -591,40 +591,59 @@ fn date_conditions_are_refused_naming_the_capability() {
 }
 
 #[test]
-fn session_kind_grants_are_refused_naming_the_capability_and_actor() {
-    // Human-only permit: a security posture the Cedar backend cannot
-    // express — the refusal names capability and grant actor and states
-    // the deferral (pherolang#181).
+fn session_kind_grants_gate_on_the_context_session_kind() {
+    // pherolang#469: a human-only permit lowers to a policy gated on the
+    // host-supplied `context.sessionKind`, joined with the entry's own
+    // condition — never an unconditional (widened) permit.
     let actors = fixture_actors(vec![grant(
         "Agent",
-        vec![GrantEntry::permit("RaiseRefund").with_session_kind(SessionKind::Human)],
+        vec![GrantEntry::permit("RaiseRefund")
+            .with_session_kind(SessionKind::Human)
+            .when("amount <= 1000")],
     )]);
     let pair = fixture_pair(actors);
-    let error = generate(&pair.0, &pair.1).expect_err("must be refused");
+    let cedar = cedar_of(&pair);
+    assert!(
+        cedar.contains(
+            "permit(principal is Support::Agent, action == \
+             Support::Action::\"RaiseRefund\", resource is Support::Ticket) \
+             when { context.sessionKind == \"human\" && ((resource.amount <= 1000)) };"
+        ),
+        "human-only permit: {cedar}"
+    );
+    let schema = schema_of(&pair);
     assert_eq!(
-        error.to_string(),
-        "capability `RaiseRefund` granted to actor `Agent` applies only to human \
-             sessions, which the Cedar backend cannot express in v1: emitting it as \
-             an unconditional policy would widen the grant, so generation refuses \
-             (session-kind enforcement is deferred pending the codegraph security \
-             sign-off, pherolang#181)"
+        schema["Support"]["actions"]["RaiseRefund"]["appliesTo"]["context"],
+        serde_json::json!({
+            "type": "Record",
+            "attributes": {"sessionKind": {"type": "String"}},
+        }),
+        "the restricted action requires `sessionKind` in its context"
+    );
+    assert_eq!(
+        schema["Support"]["actions"]["ReadTicket"]["appliesTo"]["context"]["attributes"],
+        serde_json::json!({}),
+        "an unrestricted action keeps the empty context"
     );
 
-    // Agent-only forbid is refused the same way (any non-`any` kind).
+    // An agent-only forbid without a condition gates on the kind alone.
     let actors = fixture_actors(vec![grant(
         "Agent",
         vec![GrantEntry::forbid("RaiseRefund").with_session_kind(SessionKind::Agent)],
     )]);
-    let pair = fixture_pair(actors);
-    let error = generate(&pair.0, &pair.1).expect_err("must be refused");
+    let cedar = cedar_of(&fixture_pair(actors));
     assert!(
-        error.to_string().contains("agent sessions"),
-        "the refusal names the session kind: {error}"
+        cedar.contains(
+            "forbid(principal is Support::Agent, action == \
+             Support::Action::\"RaiseRefund\", resource is Support::Ticket) \
+             when { context.sessionKind == \"agent\" };"
+        ),
+        "agent-only forbid: {cedar}"
     );
 }
 
 #[test]
-fn session_kind_delegation_entries_are_refused_too() {
+fn session_kind_delegation_entries_annotate_the_evidence_line() {
     let mut actors = fixture_actors(vec![grant(
         "Customer",
         vec![GrantEntry::permit("ReadTicket")],
@@ -638,17 +657,25 @@ fn session_kind_delegation_entries_are_refused_too() {
         "Handoff",
         "Customer",
         "Helper",
-        vec![GrantEntry::permit("ReadTicket").with_session_kind(SessionKind::Agent)],
+        vec![
+            GrantEntry::permit("ReadTicket").with_session_kind(SessionKind::Agent),
+            GrantEntry::permit("RaiseRefund"),
+        ],
     ));
     let pair = fixture_pair(actors);
-    let error = generate(&pair.0, &pair.1).expect_err("must be refused");
+    let cedar = cedar_of(&pair);
     assert!(
-        error.to_string().contains("delegation `Handoff`"),
-        "the refusal names the delegation: {error}"
+        cedar.ends_with(
+            "// delegation Handoff: Customer -> Helper (2 capabilities) \
+             sessions: ReadTicket=agent\n"
+        ),
+        "delegation evidence names the restricted entry: {cedar}"
     );
-    assert!(
-        error.to_string().contains("capability `ReadTicket`"),
-        "the refusal names the capability: {error}"
+    // Delegations emit no policy, so the schema context stays empty.
+    let schema = schema_of(&pair);
+    assert_eq!(
+        schema["Support"]["actions"]["ReadTicket"]["appliesTo"]["context"]["attributes"],
+        serde_json::json!({})
     );
 }
 

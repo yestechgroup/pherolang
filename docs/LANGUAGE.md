@@ -703,15 +703,15 @@ The semantics are a closed three-valued set on the entry:
 | `agent` | automation (LLM-agent) sessions only | `"agent"` |
 | *(absent)* | any session kind — the default | `any` (omitted on the wire) |
 
-The modifier is **modeling-only in v1**: it is carried in the IR so models
-can express session-kind intent, but no enforcement mapping exists yet. The
-Cedar backend refuses any entry whose kind is not `any` as a generate-time
-error naming the capability and the grant authority (emitting a restricted
-entry as an unconditional policy would widen the grant), and the downstream
-enforcement semantics — how a human- or agent-session restriction joins the
-codegraph v1 API-key authentication model — are explicitly deferred pending
-the codegraph security sign-off (pherolang#181). Until that sign-off lands,
-session kinds change nothing about how credentials authorize sessions.
+The Cedar backend enforces the modifier through the request context
+(pherolang#469): a `human`/`agent` grant entry lowers to a policy gated on
+`context.sessionKind == "human"` (or `"agent"`) and joined with the entry's
+own condition, and the schema declares a **required** `sessionKind: String`
+on exactly the actions carrying such an entry. The host supplies the kind of
+session the request was authenticated as; a missing value fails request
+validation instead of widening the grant. All-`any` actions keep an empty
+context and byte-identical output; delegation evidence comments name each
+restricted entry (` sessions: <Capability>=<kind>`). See [CEDAR.md](CEDAR.md).
 
 `agent` is the real lexer keyword — a capability named `agent` needs the
 `^agent` escape, so an unescaped `agent` in the modifier position is always

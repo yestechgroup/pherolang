@@ -8,6 +8,18 @@ use super::reach::reaches_capability;
 use phero_backend_common::canonical_key_order;
 use phero_ir::{ActorsDef, Model};
 
+/// `true` if a grant entry emitted as a policy (not a verbatim splice) on
+/// `capability` is restricted to one session kind — the policy then reads
+/// `context.sessionKind`. Delegation entries emit no policy, so they never
+/// count.
+fn session_restricted(actors: &ActorsDef, capability: &str) -> bool {
+    actors.grants.iter().any(|grant| {
+        grant.entries.iter().any(|entry| {
+            entry.cedar.is_none() && entry.capability == capability && !entry.session_kind.is_any()
+        })
+    })
+}
+
 /// Builds the Cedar JSON schema for one actors block.
 pub(super) fn schema_json(actors: &ActorsDef, model: &Model) -> anyhow::Result<String> {
     let namespace = &actors.name;
@@ -56,6 +68,17 @@ pub(super) fn schema_json(actors: &ActorsDef, model: &Model) -> anyhow::Result<S
             .filter(|actor| reaches_capability(actors, &actor.name, &capability.name))
             .map(|actor| format!("{namespace}::{}", actor.name))
             .collect();
+        let mut context = serde_json::Map::new();
+        // pherolang#469: an action with a session-restricted grant entry
+        // reads `context.sessionKind`, so the host must supply it — a
+        // required attribute keeps strict validation sound. Actions with
+        // only `any` entries keep an empty context, byte-identical.
+        if session_restricted(actors, &capability.name) {
+            context.insert(
+                "sessionKind".to_string(),
+                serde_json::json!({"type": "String"}),
+            );
+        }
         actions.insert(
             capability.name.clone(),
             serde_json::json!({
@@ -64,7 +87,7 @@ pub(super) fn schema_json(actors: &ActorsDef, model: &Model) -> anyhow::Result<S
                     "resourceTypes": [format!("{namespace}::{}", class.name)],
                     "context": {
                         "type": "Record",
-                        "attributes": {},
+                        "attributes": context,
                     },
                 }
             }),
