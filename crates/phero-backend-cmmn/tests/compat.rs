@@ -4,7 +4,7 @@
 //! (`CV6`/`CV7`) refuses a breaking change without a major bump. The base
 //! definition is the committed `lending` conformance case.
 
-use phero_backend_cmmn::compat::{check_versions, classify, Impact};
+use phero_backend_cmmn::compat::{check_versions, classify, report, Impact, ReportLine};
 use phero_ir::cmmn::{CaseDef, CmmnModel, ControlRules, PlanItem, PlanItemKind, PlanningMode};
 
 fn lending() -> CaseDef {
@@ -182,4 +182,42 @@ fn cv7_a_breaking_change_between_unversioned_definitions_is_refused() {
         check_versions(&classify(&old, &new)).expect("CV7").rule,
         "CV7"
     );
+}
+
+/// The public report (pherolang#471) is the CLI's `--against` text: header
+/// and change lines as info, refusals as errors, and an incompatible verdict
+/// on a CV6 violation or a removed case.
+#[test]
+fn the_public_report_renders_the_cli_text() {
+    let old = lending();
+    let mut new = old.clone();
+    new.plan_items.push(milestone("Audited", true));
+    new.version = Some("1.1.0".to_string());
+    let rendered = report(std::slice::from_ref(&old), std::slice::from_ref(&new));
+    assert!(!rendered.compatible);
+    assert_eq!(
+        rendered.info().collect::<Vec<_>>(),
+        [
+            format!("case {} 1.0.0 -> 1.1.0: breaking", old.name).as_str(),
+            "  CV1 breaking: new required milestone 'Audited'",
+        ]
+    );
+    let errors: Vec<_> = rendered.errors().collect();
+    assert_eq!(errors.len(), 1);
+    assert!(errors[0].ends_with("(CV6)"), "{}", errors[0]);
+    assert!(rendered.to_string().contains("\nerror: case "));
+
+    let unchanged = report(std::slice::from_ref(&old), std::slice::from_ref(&old));
+    assert!(unchanged.compatible);
+    assert_eq!(
+        unchanged.lines,
+        [ReportLine::Info(format!(
+            "case {} 1.0.0 -> 1.0.0: unchanged",
+            old.name
+        ))]
+    );
+
+    let removed = report(std::slice::from_ref(&old), &[]);
+    assert!(!removed.compatible);
+    assert!(removed.errors().next().unwrap().ends_with("(CV1)"));
 }

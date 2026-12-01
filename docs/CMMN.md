@@ -454,6 +454,12 @@ A removed rather than renamed item is reported the same way (the artifact
 cannot tell the two apart), which is the safe reading for a running
 instance.
 
+The whole report is public: `phero_backend_cmmn::compat::report(old, new)`
+returns the `CompatReport` the CLI prints — its info lines (stdout) and
+error lines (stderr, after `error: <file>: `) in order, plus the
+`compatible` verdict — so a host classifies case versions without the CLI
+(pherolang#471).
+
 ## Tooling
 
 ```sh

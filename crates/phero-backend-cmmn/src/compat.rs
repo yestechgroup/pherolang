@@ -17,6 +17,11 @@
 //! [`check_versions`] then applies the version rule: a **breaking change
 //! under an unchanged major version is an error** (CV6), and an absent or
 //! malformed version on either side cannot vouch for anything (CV7).
+//!
+//! [`report`] composes both over two artifacts' cases into the
+//! [`CompatReport`] that `pherolang artifact check <new> --against <old>`
+//! prints (pherolang#471), so a host classifies case versions without
+//! copying the CLI's glue.
 
 use std::collections::BTreeSet;
 
@@ -470,4 +475,119 @@ pub fn check_versions(classification: &Classification) -> Option<VersionViolatio
 
 fn format_version((major, minor, patch): (u64, u64, u64)) -> String {
     format!("{major}.{minor}.{patch}")
+}
+
+/// One line of a [`CompatReport`]: an informational line (what the CLI
+/// prints on stdout) or an error (what it prints on stderr, prefixed with
+/// `error: <file>: `).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReportLine {
+    /// A classification line: a case header or an indented change.
+    Info(String),
+    /// A refusal: a version-rule violation or a removed case.
+    Error(String),
+}
+
+/// The compatibility report of an artifact's cases against a previous
+/// artifact's cases (issue pherolang#471): the text behind
+/// `pherolang artifact check <new> --against <old>`, built without printing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompatReport {
+    /// Every line, in report order.
+    pub lines: Vec<ReportLine>,
+    /// `false` when a version rule (CV6/CV7) fails or a case was removed.
+    pub compatible: bool,
+}
+
+impl CompatReport {
+    /// The informational lines (the CLI's stdout).
+    pub fn info(&self) -> impl Iterator<Item = &str> {
+        self.lines.iter().filter_map(|line| match line {
+            ReportLine::Info(text) => Some(text.as_str()),
+            ReportLine::Error(_) => None,
+        })
+    }
+
+    /// The error lines, unprefixed (the CLI's stderr, after `error: <file>: `).
+    pub fn errors(&self) -> impl Iterator<Item = &str> {
+        self.lines.iter().filter_map(|line| match line {
+            ReportLine::Error(text) => Some(text.as_str()),
+            ReportLine::Info(_) => None,
+        })
+    }
+}
+
+impl std::fmt::Display for CompatReport {
+    /// Every line in order, one per line, errors prefixed with `error: `.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for line in &self.lines {
+            match line {
+                ReportLine::Info(text) => writeln!(formatter, "{text}")?,
+                ReportLine::Error(text) => writeln!(formatter, "error: {text}")?,
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Classifies every case of `new` against the same-named case of `old`
+/// (CM7): one header line per case and one indented line per difference; a
+/// case new in `new` is additive, a case gone from it breaking. The report
+/// is incompatible when a version rule (CV6/CV7) fails or a case was
+/// removed.
+pub fn report(old: &[CaseDef], new: &[CaseDef]) -> CompatReport {
+    let mut lines = Vec::new();
+    let mut compatible = true;
+    let version = |version: &Option<String>| version.clone().unwrap_or_else(|| "-".to_string());
+    for case in new {
+        let Some(previous) = old.iter().find(|candidate| candidate.name == case.name) else {
+            lines.push(ReportLine::Info(format!(
+                "case {} (new, {}): additive",
+                case.name,
+                version(&case.version)
+            )));
+            continue;
+        };
+        let classification = classify(previous, case);
+        let verdict = match classification.impact() {
+            None => "unchanged",
+            Some(impact) => impact.label(),
+        };
+        lines.push(ReportLine::Info(format!(
+            "case {} {} -> {}: {verdict}",
+            case.name,
+            version(&previous.version),
+            version(&case.version)
+        )));
+        for change in &classification.changes {
+            lines.push(ReportLine::Info(format!(
+                "  {} {}: {}",
+                change.rule,
+                change.impact.label(),
+                change.detail
+            )));
+        }
+        if let Some(violation) = check_versions(&classification) {
+            lines.push(ReportLine::Error(format!(
+                "case '{}': {} ({})",
+                violation.case, violation.message, violation.rule
+            )));
+            compatible = false;
+        }
+    }
+    for case in old {
+        if !new.iter().any(|candidate| candidate.name == case.name) {
+            lines.push(ReportLine::Info(format!(
+                "case {} {} -> (removed): breaking",
+                case.name,
+                version(&case.version)
+            )));
+            lines.push(ReportLine::Error(format!(
+                "case '{}' was removed; running instances have no definition (CV1)",
+                case.name
+            )));
+            compatible = false;
+        }
+    }
+    CompatReport { lines, compatible }
 }
