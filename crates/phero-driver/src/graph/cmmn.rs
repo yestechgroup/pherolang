@@ -3,7 +3,9 @@
 //! task's `execute` (the designed operation), a decision task's `invokes`
 //! (the decision service), the role → actor binding, the case file's
 //! domain types, and every criterion on-part (`triggeredBy` — the plan
-//! item, case-file item, or `.evt` event the criterion watches; pherolang#430).
+//! item, case-file item, or `.evt` event the criterion watches; pherolang#430),
+//! plus one `triggeredBy` from the case to what its start trigger watches
+//! (`criterion: start`, pherolang#463).
 
 use phero_ir::cmmn::{CmmnModel, OnPart, PlanItem, PlanItemKind};
 use phero_ir::graph::{kinds, GraphEdge};
@@ -61,6 +63,18 @@ pub(super) fn edges(builder: &mut Builder, file: &FileRef, model: &CmmnModel) {
                     kinds::SUBSCRIBES,
                     symbols.events_named(&subscription.event.name, application),
                     &[],
+                );
+            }
+            // pherolang#463 — the aggregate event that starts the case.
+            if let Some(start) = &case.start {
+                on_part_edge(
+                    &mut edges,
+                    symbols,
+                    application,
+                    &case.name,
+                    &case_id,
+                    "start",
+                    &start.on,
                 );
             }
             // CM3 — the capability starting the case requires.
@@ -181,7 +195,7 @@ fn plan_item_edges(
                 }
             }
         }
-        PlanItemKind::Milestone | PlanItemKind::Stage(_) => {}
+        PlanItemKind::Milestone | PlanItemKind::Timer(_) | PlanItemKind::Stage(_) => {}
     }
     if let Some(binding) = &item.decision_task {
         // `invokes <Model>.Service` — the trailing segment names the
@@ -225,63 +239,78 @@ fn criterion_edges(
         .chain(item.exit.iter().map(|criterion| ("exit", criterion)));
     for (side, criterion) in criteria {
         for part in &criterion.on_parts {
-            let (target, transition) = match part {
-                OnPart::Item { item, event } => (
-                    symbols.one(
-                        kinds::PLAN_ITEM,
-                        &ids::plan_item_name(case_name, item),
-                        application,
-                    ),
-                    event.as_str(),
-                ),
-                OnPart::CaseFile { item, transition } => (
-                    symbols.one(
-                        kinds::CASE_FILE_ITEM,
-                        &ids::case_file_item_name(case_name, item),
-                        application,
-                    ),
-                    transition.as_str(),
-                ),
-                OnPart::Event(name) => {
-                    pooled_with(
-                        edges,
-                        item_id,
-                        kinds::TRIGGERED_BY,
-                        symbols.events_named(name, application),
-                        &[("criterion", side)],
-                    );
-                    continue;
-                }
-                // CM2 — a machine transition of the referenced aggregate is a
-                // transition of the case-file item that holds it.
-                OnPart::Transition { item, trigger, .. } => (
-                    symbols.one(
-                        kinds::CASE_FILE_ITEM,
-                        &ids::case_file_item_name(case_name, item),
-                        application,
-                    ),
-                    trigger.as_str(),
-                ),
-                // CM2 — a domain event an operation of the aggregate emits:
-                // the criterion is triggered by that event.
-                OnPart::DomainEvent { event, .. } => {
-                    pooled_with(
-                        edges,
-                        item_id,
-                        kinds::TRIGGERED_BY,
-                        symbols.events_named(&event.name, application),
-                        &[("criterion", side)],
-                    );
-                    continue;
-                }
-            };
-            if let Some(target) = target {
-                edges.push(
-                    GraphEdge::new(item_id, target.id.clone(), kinds::TRIGGERED_BY)
-                        .attribute("criterion", side)
-                        .attribute("transition", transition),
-                );
-            }
+            on_part_edge(edges, symbols, application, case_name, item_id, side, part);
         }
+    }
+}
+
+/// One on-part's `triggeredBy` edge from `source_id` (a plan item, or the
+/// case for its start trigger), its `criterion` attribute naming the side
+/// (`entry`, `exit`, or `start`).
+fn on_part_edge(
+    edges: &mut Vec<GraphEdge>,
+    symbols: &super::resolve::Symbols,
+    application: &str,
+    case_name: &str,
+    item_id: &str,
+    side: &str,
+    part: &OnPart,
+) {
+    let (target, transition) = match part {
+        OnPart::Item { item, event } => (
+            symbols.one(
+                kinds::PLAN_ITEM,
+                &ids::plan_item_name(case_name, item),
+                application,
+            ),
+            event.as_str(),
+        ),
+        OnPart::CaseFile { item, transition } => (
+            symbols.one(
+                kinds::CASE_FILE_ITEM,
+                &ids::case_file_item_name(case_name, item),
+                application,
+            ),
+            transition.as_str(),
+        ),
+        OnPart::Event(name) => {
+            pooled_with(
+                edges,
+                item_id,
+                kinds::TRIGGERED_BY,
+                symbols.events_named(name, application),
+                &[("criterion", side)],
+            );
+            return;
+        }
+        // CM2 — a machine transition of the referenced aggregate is a
+        // transition of the case-file item that holds it.
+        OnPart::Transition { item, trigger, .. } => (
+            symbols.one(
+                kinds::CASE_FILE_ITEM,
+                &ids::case_file_item_name(case_name, item),
+                application,
+            ),
+            trigger.as_str(),
+        ),
+        // CM2 — a domain event an operation of the aggregate emits: the
+        // criterion is triggered by that event.
+        OnPart::DomainEvent { event, .. } => {
+            pooled_with(
+                edges,
+                item_id,
+                kinds::TRIGGERED_BY,
+                symbols.events_named(&event.name, application),
+                &[("criterion", side)],
+            );
+            return;
+        }
+    };
+    if let Some(target) = target {
+        edges.push(
+            GraphEdge::new(item_id, target.id.clone(), kinds::TRIGGERED_BY)
+                .attribute("criterion", side)
+                .attribute("transition", transition),
+        );
     }
 }

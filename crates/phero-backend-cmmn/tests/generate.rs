@@ -360,3 +360,53 @@ fn a_state_observed_transition_lowers_to_a_case_file_update_with_a_state_test() 
         Err(GenerateError::LifecycleOnPart { .. })
     ));
 }
+
+/// pherolang#464 — the conformance timer lowers to the engine's timer event
+/// listener; `repeat` and year/month durations are named rejections.
+#[test]
+fn a_timer_lowers_to_a_timer_event_listener() {
+    let (model, domains) = conformance_inputs();
+    let json = &generate(&model, &domains).expect("generate")[0].json;
+    let definition: serde_json::Value = serde_json::from_str(json).expect("json");
+    assert_eq!(
+        definition["plan_model"]["plan_items"]["AssessmentSla"]["kind"],
+        serde_json::json!({"EventListener": {"Timer": {"duration_iso": "PT72H"}}})
+    );
+
+    fn timer(model: &mut CmmnModel) -> &mut phero_ir::cmmn::TimerDef {
+        match &mut model.cases[0]
+            .plan_items
+            .iter_mut()
+            .find(|item| item.name == "AssessmentSla")
+            .expect("timer")
+            .kind
+        {
+            phero_ir::cmmn::PlanItemKind::Timer(timer) => timer,
+            other => panic!("not a timer: {other:?}"),
+        }
+    }
+    let mut repeated = model.clone();
+    timer(&mut repeated).repeat = Some(3);
+    assert_eq!(
+        generate(&repeated, &domains).expect_err("repeat is rejected"),
+        GenerateError::TimerRepetition {
+            case: "CommercialLoan".into(),
+            item: "AssessmentSla".into(),
+            count: 3,
+        }
+    );
+    let mut monthly = model.clone();
+    timer(&mut monthly).duration = "P1M".to_string();
+    assert_eq!(
+        generate(&monthly, &domains).expect_err("months are rejected"),
+        GenerateError::TimerCalendarUnit {
+            case: "CommercialLoan".into(),
+            item: "AssessmentSla".into(),
+            duration: "P1M".into(),
+        }
+    );
+    // Minutes in the time part are a fixed length.
+    let mut minutes = model;
+    timer(&mut minutes).duration = "PT30M".to_string();
+    assert!(generate(&minutes, &domains).is_ok());
+}

@@ -406,6 +406,7 @@ fn cases() -> Vec<(String, phero_ir::cmmn::CmmnModel)> {
         name: name.to_string(),
         description: None,
         version: None,
+        start: None,
         requires: None,
         requires_ref: None,
         emits: Vec::new(),

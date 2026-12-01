@@ -27,6 +27,9 @@ pub(crate) const CASE: &str = "case";
 pub(crate) const ROLES: &str = "roles";
 /// The `role <name> (as <actor>)?;` keyword of a roles block.
 pub(crate) const ROLE: &str = "role";
+/// The `start on <item>.<trigger>;` case member (pherolang#463): the
+/// case-file event that starts a case instance.
+pub(crate) const START: &str = "start";
 /// The `case_file { ... }` keyword of a case body.
 pub(crate) const CASE_FILE: &str = "case_file";
 /// The `entry` criterion introducer of a plan item body.
@@ -74,5 +77,12 @@ pub(crate) const SERVICE: &str = "service";
 /// The `decision <name> { ... }` keyword: a plan item invoking a decision
 /// service declared in a sibling `.dmn` decision model.
 pub(crate) const DECISION: &str = "decision";
+/// The `timer <name> { ... }` keyword (pherolang#464): a timer event
+/// listener plan item.
+pub(crate) const TIMER: &str = "timer";
+/// The `after "<ISO-8601 duration>";` clause of a timer body.
+pub(crate) const AFTER: &str = "after";
+/// The `repeat <n>;` clause of a timer body.
+pub(crate) const REPEAT: &str = "repeat";
 /// The `milestone <name> { ... }` keyword.
 pub(crate) const MILESTONE: &str = "milestone";

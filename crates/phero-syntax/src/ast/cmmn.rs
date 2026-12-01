@@ -45,7 +45,22 @@ pub struct CmmnCase {
     /// The case-level `emits <Event>, ...;` clause (CM4): the events the
     /// case's outcome publishes when it completes.
     pub emits: Vec<Name>,
+    /// The `start on <item>.<trigger>;` member (pherolang#463): the
+    /// case-file event that starts a case instance.
+    pub start: Option<CmmnStart>,
     /// Span of the whole declaration.
+    pub span: Span,
+}
+
+/// A `start on <item>.<trigger>;` case member (pherolang#463): the
+/// aggregate event — `create`, a machine trigger, or an emitted domain
+/// event of a by-identity case-file item — that starts a case instance.
+/// The driver validates the on-part; the grammar is the criterion on-part.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CmmnStart {
+    /// The watched on-part, as written.
+    pub on_part: CmmnOnPart,
+    /// Span of the whole member, `;` included.
     pub span: Span,
 }
 
@@ -84,7 +99,7 @@ pub struct CmmnFileItem {
 }
 
 /// A plan item declaration: a `task`, `service`, `decision`, `milestone`,
-/// or `stage` (optionally prefixed `discretionary` for tasks, services,
+/// `timer`, or `stage` (optionally prefixed `discretionary` for tasks, services,
 /// and decisions), with its body members folded into per-kind fields.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CmmnItemDecl {
@@ -123,6 +138,11 @@ pub struct CmmnItemDecl {
     /// The `inputs { <name>* }` lists of a decision body, merged in source
     /// order (the `.dmn` service-list rule: repeated blocks extend).
     pub inputs: Vec<Name>,
+    /// The `<parameter> = <item>(.<feature>)*` entries of the `inputs`
+    /// lists (pherolang#467): explicit parameter bindings of a service
+    /// task, in source order. The bare entries stay in
+    /// [`CmmnItemDecl::inputs`].
+    pub input_bindings: Vec<CmmnInputBinding>,
     /// The `outputs { <name>* }` lists of a decision body, merged in
     /// source order.
     pub outputs: Vec<Name>,
@@ -136,6 +156,13 @@ pub struct CmmnItemDecl {
     pub auto: bool,
     /// The `repeats;` control flag.
     pub repeats: bool,
+    /// The `after "<ISO-8601 duration>";` clause of a timer body
+    /// (pherolang#464), as written with the span of the clause — the driver
+    /// validates that only a timer carries one.
+    pub after: Option<(String, Span)>,
+    /// The `repeat <n>;` clause of a timer body (pherolang#464), with the
+    /// span of the clause.
+    pub repeat: Option<(i64, Span)>,
     /// Span of the whole declaration.
     pub span: Span,
 }
@@ -151,6 +178,9 @@ pub enum CmmnItemKind {
     Decision,
     /// A milestone: a case goal reached when its entry criteria satisfy.
     Milestone,
+    /// A timer event listener (pherolang#464): occurs once its `after`
+    /// duration elapses while it is available.
+    Timer,
     /// A stage grouping nested plan items.
     Stage {
         /// The nested plan items in source order.
@@ -190,6 +220,21 @@ pub struct CmmnInvoke {
     /// (pherolang#154) — the same shape the `.ddd` decision references take.
     pub pin: Option<DddVersionPin>,
     /// Span of the whole clause, `;` included.
+    pub span: Span,
+}
+
+/// One `<parameter> = <item>(.<feature>)*` entry of an `inputs` list
+/// (pherolang#467): binds an executed operation's parameter to a case-file
+/// item, or to a feature path inside it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CmmnInputBinding {
+    /// The bound parameter, as written.
+    pub parameter: Name,
+    /// The case-file item supplying it.
+    pub item: Name,
+    /// The feature path inside the item, in order (empty: the item itself).
+    pub path: Vec<Name>,
+    /// Span of the whole entry.
     pub span: Span,
 }
 

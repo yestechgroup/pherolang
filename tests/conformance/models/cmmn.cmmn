@@ -35,8 +35,10 @@ case  CommercialLoan
         entry  on ApplicationReady.occur;
         service ScoreApplication {
             execute lending.CreditAssessmentService.assess ;
+            inputs{statements=financials   borrower}
             entry on financials.update,FinancialStatementsReceived when (financials.size() > 0);
             required ;
         }
+        timer AssessmentSla{ after  "PT72H" ; }
     }
 }
