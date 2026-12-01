@@ -965,6 +965,22 @@ classes, nor the DTO member typing, which reads the source class.
     - **Artifact** — the declarations lower to the model root's `errors`
       (application scope) and each module's `errors` (module scope), with the
       doc comment as `description`; the prelude lowers nothing.
+    - **Attachment** — an error belongs to the *design application*, and a
+      module-scoped error also to its module. It never belongs to a domain
+      package: `ErrorDecl` and `ErrorRef` carry no package, and neither
+      `base` nor the imported `.mox` package names take part. Module names
+      and domain package names are unrelated. In `examples/support`, the
+      `desk` module designs classes from package `nz.example.support`, and
+      the application-scoped `TicketAlreadyResolved` belongs to
+      `SupportDesk`, not to `desk` or `support`.
+
+      A consumer keys an application-scoped error on the application
+      (`application.name` in the artifact) and a module-scoped one on
+      `(application, ErrorRef.module)`. It must not fold errors into a
+      domain by matching module or package names. The semantic graph does
+      the same: it names an application error node `<App>.<Error>`, with
+      an edge to the application node, and a module error node
+      `<App>.<module>.<Error>`, with an edge to its module (pherolang#473).
 22. **`throws`** — a declared, delegated, or body service operation and a
     declared repository operation may carry `throws <Error>, …`; the clause
     is fixed between `transition` and `when` on a service operation and
