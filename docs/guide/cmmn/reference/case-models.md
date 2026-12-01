@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/cmmn/overview.md]
 related: [docs/guide/cmmn/concepts/cases-and-plan-items.md, docs/guide/cmmn/concepts/omg-cmmn-conformance.md]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-12-01
 ---
 
 # Case models
@@ -90,9 +90,11 @@ decision service. The declarations, in the order a case usually writes them:
 | Roles | `roles { role <name> ("as" <Actor>)?; … }` | The case roles a human task's `performer` names, optionally bound to an actor. |
 | Case file | `case_file { <Type>[<mult>]? <name>; … }` | The typed material the case works on. |
 | Human task | `task <name> { … }` | Work a person performs, with an optional `performer: <role>;`. |
-| Service task | `service <name> { execute <alias>.<Service>.<operation>; … }` | Work an application operation performs. |
+| Start trigger | `start on <item>.<trigger>;` | The aggregate event — `create`, a machine trigger, or an emitted domain event of a case-file item held by identity — on which a host starts the case. |
+| Service task | `service <name> { execute <alias>.<Service>.<operation>; inputs { … } … }` | Work an application operation performs; the optional `inputs` list binds its parameters (`<item>` or `<parameter> = <item>.<feature>`). |
 | Decision task | `decision <name> { invokes <name>( version <pin>)?; inputs { … } outputs { … } … }` | Work a decision service performs. |
 | Milestone | `milestone <name> { … }` | A goal, reached through an entry criterion only. |
+| Timer | `timer <name> { after "<ISO-8601 duration>"; (repeat <n>;)? }` | Occurs once the duration elapses while its stage is active; work waits on it with `on <name>.occur`. |
 | Stage | `stage <name> { … }` | A group of plan items, with its own criteria and nested items. |
 | Discretionary item | `discretionary task \| service \| decision <name> { … }` | Work a case worker may add at runtime. |
 | Entry criterion | `entry on <on-part>(, <on-part>)* (when (<expr>))?;` | What makes the item available. |
@@ -128,7 +130,20 @@ silent no-op.
 **A service task binds an application operation.** `execute` names a design
 alias, a service, and an operation: `execute support.TicketService.raiseRefund`.
 Every service task carries exactly one binding, and the alias must be the one an
-import declared.
+import declared. An `inputs` list says where the operation's arguments come
+from: each parameter binds to a listed item of its name, a same-named feature of
+a listed item, or an explicit `<parameter> = <item>.<feature>` entry, and every
+parameter must bind. An operation with no body or delegation still compiles, with
+a warning that the task has nothing to run.
+
+**A start trigger names when a case begins.** `start on ticket.create;` says a
+case starts when its aggregate is created; the trigger may also be a machine
+trigger or a domain event of that aggregate. The engine does not start cases on
+its own, so the application starts one when the event lands.
+
+**A timer is an event listener.** `timer Overdue { after "PT72H"; }` occurs
+72 hours after its stage activates. It carries no criteria or flags; other items
+react to it with `entry on Overdue.occur;`.
 
 **A decision task binds a decision service.** `invokes` names the service, which
 resolves by its last segment — `RefundDecisions.AssessRefund` and

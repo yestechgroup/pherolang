@@ -45,10 +45,15 @@ Every link is `kind:name;` under one of two slots:
 | Slot | Keyword | Kinds | Resolves against |
 |---|---|---|---|
 | element | `element` | `class`, `capability`, `event`, `view`, `command`, `op`, `case`, `planItem` | the imported domain union · the application's actor policies · its event contracts · its flows' views and CLI commands · its designs' operations (`Service.operation`) · its `.cmmn` cases and their plan items (`Case.Item`; pherolang#430) |
-| check | `check` | `invariant`, `decision` | a designed class carrying at least one invariant · a `.dmn` decision |
+| check | `check` | `invariant`, `decision`, `case`, `planItem` | a designed class carrying at least one invariant · a `.dmn` decision · a `.cmmn` case or plan item whose executed scenario verifies the intent (`Case.Item`; pherolang#472) |
 
-A kind in the wrong slot is a compile error (`E0453`); a repeated
-kind+name pair is `E0454`. **The artifact keeps every name exactly as
+`case` and `planItem` sit in **both** slots: a case expresses a requirement
+as work, and its executed scenario verifies it. The slot a link is written
+in — never its kind — decides whether it lands in the artifact's `elements`
+or `checks` and whether the graph emits `expresses` or `verifiedBy`. A kind
+outside its slot's list is a compile error (`E0453`); a repeated kind+name
+pair within one slot is `E0454` (`element case:X` and `check case:X`
+coexist). **The artifact keeps every name exactly as
 authored** — resolution is the coverage pass's job, never the wire's.
 
 ## The coverage pass
@@ -63,7 +68,9 @@ the compiled artifacts:
 - a link naming nothing of its kind **errors**, spanned, with a
   did-you-mean candidate when one is close (`X0011` / `X0012`);
 - a bare name matching several targets of its kind **errors** — the pass
-  refuses to guess a traceability target (`X0013`);
+  refuses to guess a traceability target (`X0013`; qualify a class as
+  `package.Class`, an operation as `Service.operation`, a plan item as
+  `Case.Item`);
 - a stable id declared twice across the application's intent files
   **errors** (`X0014`; within one file the surface check is `E0451`).
 
@@ -89,7 +96,8 @@ spanned diagnostics, the `.ifml` auth-sites discipline.
   integrity checks; it is not editor-hosted in v0.5.
 - Intent files contribute `intent` nodes plus one `expresses`/`verifiedBy`
   edge per resolved link (issue #363) — `affected-by` on an expressing
-  capability, class, event, view, command, operation, or decision reaches
+  capability, class, event, view, command, operation, case, plan item, or
+  decision reaches
   the requirement that states it. The coverage pass stays the authoring
   authority; a link the graph cannot bind uniquely emits **no edge**, never
   a guess. #137's intent → element → verification receipt table is the

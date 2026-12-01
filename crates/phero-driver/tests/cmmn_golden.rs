@@ -9,8 +9,8 @@ use phero_driver::{
     CmmnCompilation,
 };
 use phero_ir::cmmn::{
-    CaseFileTransition, DecisionTaskBinding, OnPart, PlanItemKind, PlanItemTransition, ServiceDef,
-    StageBody, TaskDef,
+    CaseFileTransition, DecisionTaskBinding, OnPart, ParameterSource, PlanItemKind,
+    PlanItemTransition, ServiceDef, StageBody, TaskDef,
 };
 
 const CMMN_PATH: &str = "tests/conformance/cmmn/lending.cmmn";
@@ -240,14 +240,20 @@ fn compile_with_decisions(source: &str, decisions: bool) -> CmmnCompilation {
 #[test]
 fn conformance_cmmn_file_matches_golden_artifact() {
     let compilation = compile_conformance();
-    assert!(
-        compilation.diagnostics.is_empty(),
-        "conformance fixture must compile clean: {:?}",
+    // The one diagnostic is the E0635 warning (pherolang#465): the lending
+    // design's `assess` is a design-first abstract operation.
+    assert_eq!(
         compilation
             .diagnostics
             .iter()
-            .map(|(_, diagnostic)| &diagnostic.message)
-            .collect::<Vec<_>>()
+            .map(|(_, diagnostic)| (diagnostic.is_error(), diagnostic.message.as_str()))
+            .collect::<Vec<_>>(),
+        [(
+            false,
+            "E0635 service task 'ScoreApplication' in case 'CommercialLoan' executes \
+             'CreditAssessmentService.assess', which has no body or delegation"
+        )],
+        "conformance fixture must compile clean but for the abstract-operation warning"
     );
     let model = compilation.model.expect("case artifact");
     assert_eq!(
@@ -323,7 +329,9 @@ fn the_case_shape_lowers_as_declared() {
             "Assessment",
             "CreditAssessment",
             "ScoreApplication",
-            "AssessmentComplete"
+            "AssessmentComplete",
+            "AssessmentSla",
+            "EscalateAssessment"
         ]
     );
     let intake = &case.plan_items[0];
@@ -781,6 +789,19 @@ fn the_decision_binding_lowers_as_authored() {
                 phero_ir::ddd::DecisionRef::new("LoanAssessmentService")
                     .with_contract(Some("decision.dmn".to_string()))
             ),
+            // The resolved mappings (pherolang#467): the service input is a
+            // feature of the bound application; the multi-output decision
+            // lands in the assessment.
+            input_sources: vec![ParameterSource {
+                parameter: "amount".to_string(),
+                item: "application".to_string(),
+                path: Some("amount".to_string()),
+            }],
+            output_targets: vec![ParameterSource {
+                parameter: "LoanAssessment".to_string(),
+                item: "assessment".to_string(),
+                path: None,
+            }],
         })
     );
 }

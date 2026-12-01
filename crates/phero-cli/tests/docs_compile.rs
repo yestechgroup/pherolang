@@ -396,12 +396,18 @@ fn compile_fence(fence: &Fence, workspace: &Path) -> String {
                 .designs
                 .iter()
                 .map(|(path, source)| {
-                    let compiled = phero_driver::compile_ddd_str(
-                        path,
-                        source,
-                        &phero_driver::CompileInputs::from_domains(&gathered.domains)
-                            .with_imports(empty.clone()),
-                    );
+                    // A design that owns cases (`case "x.cmmn";`) compiles
+                    // whole, with its cases attached, as every host does
+                    // (AGENTS.md: a hand-compiling harness must, or E0417).
+                    let mut disk = |resolved: &str| std::fs::read_to_string(resolved).ok();
+                    let inputs =
+                        phero_driver::project::gather_ddd_app_imports(path, source, &mut disk)
+                            .with_companions(
+                                phero_driver::CompileInputs::from_domains(&gathered.domains)
+                                    .with_imports(empty.clone()),
+                                &mut disk,
+                            );
+                    let compiled = phero_driver::compile_ddd_str(path, source, &inputs);
                     (path.clone(), compiled.model.expect("design artifact"))
                 })
                 .collect();
@@ -447,12 +453,18 @@ fn compile_fence(fence: &Fence, workspace: &Path) -> String {
                 .designs
                 .iter()
                 .map(|(path, source)| {
-                    let compiled = phero_driver::compile_ddd_str(
-                        path,
-                        source,
-                        &phero_driver::CompileInputs::from_domains(&gathered.domains)
-                            .with_imports(empty.clone()),
-                    );
+                    // A design that owns cases (`case "x.cmmn";`) compiles
+                    // whole, with its cases attached, as every host does
+                    // (AGENTS.md: a hand-compiling harness must, or E0417).
+                    let mut disk = |resolved: &str| std::fs::read_to_string(resolved).ok();
+                    let inputs =
+                        phero_driver::project::gather_ddd_app_imports(path, source, &mut disk)
+                            .with_companions(
+                                phero_driver::CompileInputs::from_domains(&gathered.domains)
+                                    .with_imports(empty.clone()),
+                                &mut disk,
+                            );
+                    let compiled = phero_driver::compile_ddd_str(path, source, &inputs);
                     (path.clone(), compiled.model.expect("design artifact"))
                 })
                 .collect();

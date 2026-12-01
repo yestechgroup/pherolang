@@ -100,7 +100,20 @@
             "invokesRef": {
               "service": "LoanAssessmentService",
               "contract": "decision.dmn"
-            }
+            },
+            "inputSources": [
+              {
+                "parameter": "amount",
+                "item": "application",
+                "path": "amount"
+              }
+            ],
+            "outputTargets": [
+              {
+                "parameter": "LoanAssessment",
+                "item": "assessment"
+              }
+            ]
           }
         },
         {

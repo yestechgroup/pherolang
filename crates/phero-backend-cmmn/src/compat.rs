@@ -8,15 +8,21 @@
 //!
 //! | Rule | Additive | Breaking |
 //! |---|---|---|
-//! | CV1 plan items | a new item that is not `required` (discretionary, optional, or a milestone) | a new `required` item; a removed or renamed item; a changed kind; an item turned `required` |
+//! | CV1 plan items | a new item that is not `required` (discretionary, optional, a milestone, or a timer) | a new `required` item; a removed or renamed item; a changed kind; an item turned `required`; a changed timer duration or repetition |
 //! | CV2 criteria | a new alternative criterion, or a criterion whose `when` is dropped (relaxed) | a removed criterion, an added or changed `when` (tightened), any exit-criterion change |
 //! | CV3 case file | a new optional item (lower bound 0) | a new required item; a removed item; a changed type or multiplicity |
 //! | CV4 roles | a new role | a removed role; a changed actor binding; a changed performer |
-//! | CV5 bindings | — | a changed `execute` or `invokes` binding |
+//! | CV5 bindings | — | a changed `execute` or `invokes` binding; a changed parameter or input/output mapping |
+//! | CV8 start trigger | a new start trigger | a changed or removed start trigger |
 //!
 //! [`check_versions`] then applies the version rule: a **breaking change
 //! under an unchanged major version is an error** (CV6), and an absent or
 //! malformed version on either side cannot vouch for anything (CV7).
+//!
+//! [`report`] composes both over two artifacts' cases into the
+//! [`CompatReport`] that `pherolang artifact check <new> --against <old>`
+//! prints (pherolang#471), so a host classifies case versions without
+//! copying the CLI's glue.
 
 use std::collections::BTreeSet;
 
@@ -44,7 +50,7 @@ impl Impact {
 /// One classified difference between two case definitions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
-    /// The rule that classified it (`CV1`–`CV5`).
+    /// The rule that classified it (`CV1`–`CV5`, `CV8`).
     pub rule: &'static str,
     /// Its impact.
     pub impact: Impact,
@@ -91,6 +97,7 @@ fn kind_label(kind: &PlanItemKind) -> &'static str {
         PlanItemKind::Task(_) => "task",
         PlanItemKind::Service(_) => "service",
         PlanItemKind::Milestone => "milestone",
+        PlanItemKind::Timer(_) => "timer",
         PlanItemKind::Stage(_) => "stage",
     }
 }
@@ -104,6 +111,7 @@ pub fn classify(old: &CaseDef, new: &CaseDef) -> Classification {
     case_file(old, new, &mut changes);
     roles(old, new, &mut changes);
     bindings(old, new, &mut changes);
+    start(old, new, &mut changes);
     Classification {
         case: new.name.clone(),
         old_version: old.version.clone(),
@@ -137,6 +145,17 @@ fn plan_items(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
                             kind_label(&next.kind)
                         ),
                     ));
+                }
+                if let (PlanItemKind::Timer(before), PlanItemKind::Timer(after)) =
+                    (&item.kind, &next.kind)
+                {
+                    if before != after {
+                        changes.push(change(
+                            "CV1",
+                            Impact::Breaking,
+                            format!("timer '{}' changed its duration or repetition", item.name),
+                        ));
+                    }
                 }
                 if !is_required(item) && is_required(next) {
                     changes.push(change(
@@ -366,7 +385,8 @@ fn roles(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
 }
 
 /// CV5 — the `execute` and `invokes` bindings (the authored spellings; a
-/// consumer wires running work by them).
+/// consumer wires running work by them) and their parameter mappings
+/// (pherolang#467): running work hands its executor what they map.
 fn bindings(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
     for item in &old.plan_items {
         let Some(next) = new
@@ -388,6 +408,12 @@ fn bindings(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
                         item.name, before.execute, after.execute
                     ),
                 ));
+            } else if before.parameters != after.parameters {
+                changes.push(change(
+                    "CV5",
+                    Impact::Breaking,
+                    format!("service '{}' changed its parameter bindings", item.name),
+                ));
             }
         }
         let before = item
@@ -404,7 +430,52 @@ fn bindings(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
                 Impact::Breaking,
                 format!("decision task '{}' changed its invokes binding", item.name),
             ));
+        } else {
+            let mappings = |binding: &phero_ir::cmmn::DecisionTaskBinding| {
+                (
+                    binding.inputs.clone(),
+                    binding.outputs.clone(),
+                    binding.input_sources.clone(),
+                    binding.output_targets.clone(),
+                )
+            };
+            if item.decision_task.as_ref().map(mappings)
+                != next.decision_task.as_ref().map(mappings)
+            {
+                changes.push(change(
+                    "CV5",
+                    Impact::Breaking,
+                    format!(
+                        "decision task '{}' changed its input/output mappings",
+                        item.name
+                    ),
+                ));
+            }
         }
+    }
+}
+
+/// CV8 — the start trigger (pherolang#463): a host starts instances on it,
+/// so adding one is additive (nothing started before relied on it) while
+/// changing or removing one changes when instances start.
+fn start(old: &CaseDef, new: &CaseDef, changes: &mut Vec<Change>) {
+    match (&old.start, &new.start) {
+        (None, Some(start)) => changes.push(change(
+            "CV8",
+            Impact::Additive,
+            format!("new start trigger on '{}'", start.item),
+        )),
+        (Some(start), None) => changes.push(change(
+            "CV8",
+            Impact::Breaking,
+            format!("the start trigger on '{}' was removed", start.item),
+        )),
+        (Some(before), Some(after)) if before != after => changes.push(change(
+            "CV8",
+            Impact::Breaking,
+            format!("the start trigger changed from '{}'", before.item),
+        )),
+        _ => {}
     }
 }
 
@@ -470,4 +541,119 @@ pub fn check_versions(classification: &Classification) -> Option<VersionViolatio
 
 fn format_version((major, minor, patch): (u64, u64, u64)) -> String {
     format!("{major}.{minor}.{patch}")
+}
+
+/// One line of a [`CompatReport`]: an informational line (what the CLI
+/// prints on stdout) or an error (what it prints on stderr, prefixed with
+/// `error: <file>: `).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReportLine {
+    /// A classification line: a case header or an indented change.
+    Info(String),
+    /// A refusal: a version-rule violation or a removed case.
+    Error(String),
+}
+
+/// The compatibility report of an artifact's cases against a previous
+/// artifact's cases (issue pherolang#471): the text behind
+/// `pherolang artifact check <new> --against <old>`, built without printing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompatReport {
+    /// Every line, in report order.
+    pub lines: Vec<ReportLine>,
+    /// `false` when a version rule (CV6/CV7) fails or a case was removed.
+    pub compatible: bool,
+}
+
+impl CompatReport {
+    /// The informational lines (the CLI's stdout).
+    pub fn info(&self) -> impl Iterator<Item = &str> {
+        self.lines.iter().filter_map(|line| match line {
+            ReportLine::Info(text) => Some(text.as_str()),
+            ReportLine::Error(_) => None,
+        })
+    }
+
+    /// The error lines, unprefixed (the CLI's stderr, after `error: <file>: `).
+    pub fn errors(&self) -> impl Iterator<Item = &str> {
+        self.lines.iter().filter_map(|line| match line {
+            ReportLine::Error(text) => Some(text.as_str()),
+            ReportLine::Info(_) => None,
+        })
+    }
+}
+
+impl std::fmt::Display for CompatReport {
+    /// Every line in order, one per line, errors prefixed with `error: `.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for line in &self.lines {
+            match line {
+                ReportLine::Info(text) => writeln!(formatter, "{text}")?,
+                ReportLine::Error(text) => writeln!(formatter, "error: {text}")?,
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Classifies every case of `new` against the same-named case of `old`
+/// (CM7): one header line per case and one indented line per difference; a
+/// case new in `new` is additive, a case gone from it breaking. The report
+/// is incompatible when a version rule (CV6/CV7) fails or a case was
+/// removed.
+pub fn report(old: &[CaseDef], new: &[CaseDef]) -> CompatReport {
+    let mut lines = Vec::new();
+    let mut compatible = true;
+    let version = |version: &Option<String>| version.clone().unwrap_or_else(|| "-".to_string());
+    for case in new {
+        let Some(previous) = old.iter().find(|candidate| candidate.name == case.name) else {
+            lines.push(ReportLine::Info(format!(
+                "case {} (new, {}): additive",
+                case.name,
+                version(&case.version)
+            )));
+            continue;
+        };
+        let classification = classify(previous, case);
+        let verdict = match classification.impact() {
+            None => "unchanged",
+            Some(impact) => impact.label(),
+        };
+        lines.push(ReportLine::Info(format!(
+            "case {} {} -> {}: {verdict}",
+            case.name,
+            version(&previous.version),
+            version(&case.version)
+        )));
+        for change in &classification.changes {
+            lines.push(ReportLine::Info(format!(
+                "  {} {}: {}",
+                change.rule,
+                change.impact.label(),
+                change.detail
+            )));
+        }
+        if let Some(violation) = check_versions(&classification) {
+            lines.push(ReportLine::Error(format!(
+                "case '{}': {} ({})",
+                violation.case, violation.message, violation.rule
+            )));
+            compatible = false;
+        }
+    }
+    for case in old {
+        if !new.iter().any(|candidate| candidate.name == case.name) {
+            lines.push(ReportLine::Info(format!(
+                "case {} {} -> (removed): breaking",
+                case.name,
+                version(&case.version)
+            )));
+            lines.push(ReportLine::Error(format!(
+                "case '{}' was removed; running instances have no definition (CV1)",
+                case.name
+            )));
+            compatible = false;
+        }
+    }
+    CompatReport { lines, compatible }
 }

@@ -1,0 +1,108 @@
+{
+  "Cases": {
+    "actions": {
+      "ClaimTask": {
+        "appliesTo": {
+          "context": {
+            "attributes": {},
+            "type": "Record"
+          },
+          "principalTypes": [
+            "Lending::CreditAnalyst",
+            "Lending::RelationshipManager"
+          ],
+          "resourceTypes": [
+            "Cases::PlanItem"
+          ]
+        }
+      },
+      "CompleteTask": {
+        "appliesTo": {
+          "context": {
+            "attributes": {},
+            "type": "Record"
+          },
+          "principalTypes": [
+            "Cases::System",
+            "Lending::CreditAnalyst",
+            "Lending::RelationshipManager"
+          ],
+          "resourceTypes": [
+            "Cases::PlanItem"
+          ]
+        }
+      },
+      "PlanItem": {
+        "appliesTo": {
+          "context": {
+            "attributes": {},
+            "type": "Record"
+          },
+          "principalTypes": [],
+          "resourceTypes": [
+            "Cases::PlanItem"
+          ]
+        }
+      },
+      "ReadCase": {
+        "appliesTo": {
+          "context": {
+            "attributes": {},
+            "type": "Record"
+          },
+          "principalTypes": [
+            "Lending::CreditAnalyst",
+            "Lending::RelationshipManager"
+          ],
+          "resourceTypes": [
+            "Cases::Case"
+          ]
+        }
+      },
+      "StartCase": {
+        "appliesTo": {
+          "context": {
+            "attributes": {},
+            "type": "Record"
+          },
+          "principalTypes": [],
+          "resourceTypes": [
+            "Cases::Case"
+          ]
+        }
+      }
+    },
+    "entityTypes": {
+      "Case": {
+        "shape": {
+          "attributes": {
+            "definition": {
+              "type": "String"
+            }
+          },
+          "type": "Record"
+        }
+      },
+      "PlanItem": {
+        "memberOfTypes": [
+          "Case"
+        ],
+        "shape": {
+          "attributes": {
+            "definition": {
+              "type": "String"
+            },
+            "kind": {
+              "type": "String"
+            },
+            "name": {
+              "type": "String"
+            }
+          },
+          "type": "Record"
+        }
+      },
+      "System": {}
+    }
+  }
+}

@@ -151,72 +151,22 @@ fn load_cases(file: &Path) -> anyhow::Result<Vec<phero_ir::cmmn::CaseDef>> {
     cases_of(kind, &text).map_err(|message| anyhow::anyhow!("{}: {message}", file.display()))
 }
 
-/// Prints the compatibility classification of every case of `new` against
-/// the same-named case of `old` (CM7), one header line per case and one
-/// indented line per difference; a case new in `new` is additive, a case
-/// gone from it breaking. Returns `false` when a version rule (CV6/CV7)
-/// fails.
+/// Prints the compatibility report of `new` against `old` (CM7): the text
+/// is `phero_backend_cmmn::compat::report`'s (pherolang#471) — info lines
+/// on stdout, errors on stderr naming the file. Returns `false` when the
+/// report is incompatible (a CV6/CV7 violation or a removed case).
 fn report_compatibility(
     file: &Path,
     old: &[phero_ir::cmmn::CaseDef],
     new: &[phero_ir::cmmn::CaseDef],
 ) -> bool {
-    use phero_backend_cmmn::compat::{check_versions, classify};
-    let mut ok = true;
-    let version = |version: &Option<String>| version.clone().unwrap_or_else(|| "-".to_string());
-    for case in new {
-        let Some(previous) = old.iter().find(|candidate| candidate.name == case.name) else {
-            println!(
-                "case {} (new, {}): additive",
-                case.name,
-                version(&case.version)
-            );
-            continue;
-        };
-        let classification = classify(previous, case);
-        let verdict = match classification.impact() {
-            None => "unchanged",
-            Some(impact) => impact.label(),
-        };
-        println!(
-            "case {} {} -> {}: {verdict}",
-            case.name,
-            version(&previous.version),
-            version(&case.version)
-        );
-        for change in &classification.changes {
-            println!(
-                "  {} {}: {}",
-                change.rule,
-                change.impact.label(),
-                change.detail
-            );
-        }
-        if let Some(violation) = check_versions(&classification) {
-            eprintln!(
-                "error: {}: case '{}': {} ({})",
-                file.display(),
-                violation.case,
-                violation.message,
-                violation.rule
-            );
-            ok = false;
+    use phero_backend_cmmn::compat::{report, ReportLine};
+    let report = report(old, new);
+    for line in &report.lines {
+        match line {
+            ReportLine::Info(text) => println!("{text}"),
+            ReportLine::Error(text) => eprintln!("error: {}: {text}", file.display()),
         }
     }
-    for case in old {
-        if !new.iter().any(|candidate| candidate.name == case.name) {
-            println!(
-                "case {} {} -> (removed): breaking",
-                case.name,
-                version(&case.version)
-            );
-            eprintln!(
-                "error: {}: case '{}' was removed; running instances have no definition (CV1)",
-                file.display(),
-                case.name
-            );
-            ok = false;
-        }
-    }
-    ok
+    report.compatible
 }

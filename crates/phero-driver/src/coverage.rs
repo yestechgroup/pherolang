@@ -46,6 +46,7 @@ use phero_ir::{Model, TypeRef};
 
 use crate::diagnostic::Diagnostic;
 use crate::intents::IntentLinkSite;
+use phero_syntax::ast::IntentLinkSlot;
 
 /// One application's resolution vocabulary: every name a link can target,
 /// per kind, collected once per application.
@@ -300,10 +301,15 @@ pub fn check_coverage(
         for intent in &model.intents {
             let mut resolved_elements = 0usize;
             let mut resolved_checks = 0usize;
-            for (slot, links) in [("element", &intent.elements), ("check", &intent.checks)] {
-                let code = match slot {
-                    "element" => X_UNKNOWN_INTENT_ELEMENT,
-                    _ => X_UNKNOWN_INTENT_CHECK,
+            // The slot is the list a link sits in, never its kind: `case`
+            // and `planItem` resolve in either slot (pherolang#472).
+            for (slot, links) in [
+                (IntentLinkSlot::Element, &intent.elements),
+                (IntentLinkSlot::Check, &intent.checks),
+            ] {
+                let (code, slot_word) = match slot {
+                    IntentLinkSlot::Element => (X_UNKNOWN_INTENT_ELEMENT, "element"),
+                    IntentLinkSlot::Check => (X_UNKNOWN_INTENT_CHECK, "check"),
                 };
                 for link in links {
                     let span = file_sites.and_then(|sites| {
@@ -311,6 +317,7 @@ pub fn check_coverage(
                             .iter()
                             .find(|site| {
                                 site.intent == intent.id
+                                    && site.slot == slot
                                     && site.name == link.name
                                     && site.kind.as_str() == link.kind.as_str()
                             })
@@ -318,13 +325,13 @@ pub fn check_coverage(
                     });
                     match vocabulary.resolve(link.kind, &link.name) {
                         Resolution::Resolved => match slot {
-                            "element" => resolved_elements += 1,
-                            _ => resolved_checks += 1,
+                            IntentLinkSlot::Element => resolved_elements += 1,
+                            IntentLinkSlot::Check => resolved_checks += 1,
                         },
                         Resolution::Unknown(suggestion) => {
                             let mut diagnostic = Diagnostic::error(
                                 format!(
-                                    "{code} unknown {slot} {} '{}' in intent '{}'",
+                                    "{code} unknown {slot_word} {} '{}' in intent '{}'",
                                     link.kind.as_str(),
                                     link.name,
                                     intent.id
@@ -339,7 +346,7 @@ pub fn check_coverage(
                                     "declare the {} or fix the spelling (the {} names must \
                                      resolve in the application's artifacts)",
                                     link.kind.as_str(),
-                                    slot
+                                    slot_word
                                 )),
                             };
                             local.push(diagnostic);
@@ -359,8 +366,8 @@ pub fn check_coverage(
                                 )
                                 .with_help(
                                     "qualify the name (a dotted package.Class path for a class, \
-                                     Service.operation for an operation), or rename one of the \
-                                     colliding elements",
+                                     Service.operation for an operation, Case.Item for a plan \
+                                     item), or rename one of the colliding elements",
                                 ),
                             );
                         }
@@ -404,7 +411,7 @@ pub fn check_coverage(
                     )
                     .with_help(
                         "nothing model-native verifies this claim — add a `check` link (a \
-                         designed class's invariants, or a decision)",
+                         designed class's invariants, a decision, a case, or a plan item)",
                     ),
                 );
             }

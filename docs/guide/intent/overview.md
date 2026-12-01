@@ -9,7 +9,7 @@ status: stable
 docStatus: complete
 audience: [application developer]
 related: [docs/guide/intent/concepts/requirements-as-data.md, docs/guide/intent/reference/intent-specifications.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-01
 ---
 
 # Intent specifications (.intent)
@@ -56,9 +56,10 @@ uncovered requirement is reported, never quietly dropped.
 - **The requirement in words.** A quoted statement, kept as written apart from
   surrounding whitespace and refused if empty, so a reader can understand the
   claim without opening the rest of the model.
-- **Element links.** `class`, `capability`, `event`, `view`, `command`, and
-  `op` say what expresses the requirement.
-- **Check links.** `invariant` and `decision` say what verifies it.
+- **Element links.** `class`, `capability`, `event`, `view`, `command`, `op`,
+  `case`, and `planItem` say what expresses the requirement.
+- **Check links.** `invariant`, `decision`, `case`, and `planItem` say what
+  verifies it.
 - **Project-wide resolution.** The kind of each link is checked when the file is
   read; the names are resolved against the whole application.
 - **Coverage reporting.** A requirement with no resolved element or no resolved
@@ -99,6 +100,7 @@ into every other dimension:
 | [Event contracts](../../EVENTS.md) (`.evt`) | `event` — what the application publishes. |
 | [Application designs](../ddd/overview.md) (`.ddd`) | `op` — a service operation that carries the requirement; `invariant` — a class whose invariants verify it. |
 | [Decision models](../dmn/overview.md) (`.dmn`) | `decision` — the rules that verify the requirement. |
+| [Case models](../cmmn/overview.md) (`.cmmn`) | `case` and `planItem` — the case work that carries the requirement, or whose executed scenario verifies it. |
 | [Interaction flows](../ifml/overview.md) (`.ifml`) | `view` and `command` — what people see and run. |
 
 Only the domain model is imported, and only so the file is grouped with the

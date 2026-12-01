@@ -22,8 +22,8 @@ use std::collections::BTreeSet;
 
 use phero_ir::cmmn::{
     CaseDef, CaseFileItem, CaseFileTransition, CmmnModel, ControlRules, Criterion,
-    DecisionTaskBinding, OnPart, OperationRef, PlanItem, PlanItemKind, PlanItemTransition,
-    PlanningMode, Role, ServiceDef, StageBody, TaskDef,
+    DecisionTaskBinding, OnPart, OperationRef, ParameterSource, PlanItem, PlanItemKind,
+    PlanItemTransition, PlanningMode, Role, ServiceDef, StageBody, TaskDef, TimerDef,
 };
 use phero_ir::ddd::DddModel;
 use phero_ir::dmn::DmnModel;
@@ -32,17 +32,19 @@ use phero_ir::{ActorModel, Multiplicity, TypeRef};
 use phero_syntax::ast as dsl;
 use phero_syntax::Span;
 
+use phero_diagnostics::cmmn::E_EXECUTE_ABSTRACT_OPERATION;
 use phero_diagnostics::cmmn::{
     E_AMBIGUOUS_CASE_EVENT, E_AMBIGUOUS_EXECUTE_SERVICE, E_CASE_EMITS_UNKNOWN_EVENT,
     E_CASE_FILE_NON_ROOT, E_DECISION_INPUT_UNSUPPLIED, E_DECISION_OUTPUT_UNMATCHED,
-    E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE, E_INVALID_CASE_VERSION,
-    E_INVALID_CRITERION_CONDITION, E_MILESTONE_EXIT_CRITERIA, E_MISPLACED_CLAUSE,
-    E_MISPLACED_EMITS, E_MISPLACED_REQUIRES, E_MISSING_EXECUTE, E_MISSING_INVOKES,
-    E_NON_BOOLEAN_CRITERION_CONDITION, E_PERFORMER_NOT_GRANTED, E_SERVICE_CAPABILITY_UNREACHABLE,
-    E_UNKNOWN_CASE_CAPABILITY, E_UNKNOWN_CASE_EVENT, E_UNKNOWN_DECISION_BINDING,
-    E_UNKNOWN_DECISION_SERVICE, E_UNKNOWN_DESIGN_ALIAS, E_UNKNOWN_EXECUTE_OPERATION,
-    E_UNKNOWN_EXECUTE_SERVICE, E_UNKNOWN_ON_PART_SOURCE, E_UNKNOWN_PERFORMER_ROLE,
-    E_UNKNOWN_ROLE_ACTOR, E_UNKNOWN_TRANSITION,
+    E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE, E_INVALID_CASE_START,
+    E_INVALID_CASE_VERSION, E_INVALID_CRITERION_CONDITION, E_INVALID_TIMER,
+    E_MILESTONE_EXIT_CRITERIA, E_MISPLACED_CLAUSE, E_MISPLACED_EMITS, E_MISPLACED_REQUIRES,
+    E_MISSING_EXECUTE, E_MISSING_INVOKES, E_NON_BOOLEAN_CRITERION_CONDITION,
+    E_PERFORMER_NOT_GRANTED, E_SERVICE_CAPABILITY_UNREACHABLE, E_TIMER_FORBIDDEN_MEMBER,
+    E_UNBOUND_SERVICE_PARAMETER, E_UNKNOWN_CASE_CAPABILITY, E_UNKNOWN_CASE_EVENT,
+    E_UNKNOWN_DECISION_BINDING, E_UNKNOWN_DECISION_SERVICE, E_UNKNOWN_DESIGN_ALIAS,
+    E_UNKNOWN_EXECUTE_OPERATION, E_UNKNOWN_EXECUTE_SERVICE, E_UNKNOWN_ON_PART_SOURCE,
+    E_UNKNOWN_PERFORMER_ROLE, E_UNKNOWN_ROLE_ACTOR, E_UNKNOWN_TRANSITION,
 };
 use phero_diagnostics::dmn::{
     E_AMBIGUOUS_SERVICE_VERSION, E_NO_USABLE_SERVICE_VERSION, E_PINNED_VERSION_NOT_AVAILABLE,
@@ -411,10 +413,16 @@ pub(crate) fn compile_cmmn_file(
             || plan_items.iter().any(|item| !item.emits.is_empty()))
         .then(phero_ir::ddd::EmissionContract::outbox);
         let subscriptions = case_subscriptions(&plan_items, events);
+        // pherolang#463 — the start trigger: the aggregate event that starts
+        // a case instance, resolved like a criterion on-part.
+        let start = decl.start.as_ref().and_then(|start| {
+            resolve_start(start, &decl.name, &case_file, &lifecycles, &mut local)
+        });
         let mut lowered = CaseDef {
             name: decl.name.clone(),
             description: decl.description.clone(),
             version,
+            start,
             requires: None,
             requires_ref: None,
             emits: case_emits,
@@ -474,6 +482,98 @@ pub(crate) fn compile_cmmn_file(
         }
     }
     pipeline::engine_finish(path, local, diags, model)
+}
+
+/// Resolves a case's `start on <item>.<trigger>;` member (pherolang#463):
+/// the item is a case-file item holding an aggregate root **by identity**,
+/// and the trigger is `create` (the case-file creation), a machine trigger,
+/// or a domain event an operation acting on the aggregate emits — the
+/// criterion on-part resolution ([`Lifecycle::on_part`]), reused. Anything
+/// else is `E0631`.
+fn resolve_start(
+    start: &dsl::CmmnStart,
+    case: &str,
+    case_file: &[CaseFileItem],
+    lifecycles: &[Lifecycle],
+    local: &mut Vec<Diagnostic>,
+) -> Option<phero_ir::cmmn::CaseStart> {
+    let part = &start.on_part;
+    let written = match &part.event {
+        Some(word) => format!("{}.{word}", part.source),
+        None => part.source.clone(),
+    };
+    let error = |help: String| {
+        Diagnostic::error(
+            format!("{E_INVALID_CASE_START} invalid start trigger '{written}' on case '{case}'"),
+            Some(part.span),
+        )
+        .with_help(help)
+    };
+    let Some(word) = &part.event else {
+        local.push(error(
+            "a case starts on an event of a case-file item: `start on <item>.create;`, a \
+             machine trigger, or an emitted domain event"
+                .to_string(),
+        ));
+        return None;
+    };
+    let Some(item) = case_file
+        .iter()
+        .find(|candidate| candidate.name == part.source)
+    else {
+        let names: Vec<String> = case_file.iter().map(|item| item.name.clone()).collect();
+        local.push(error(format!(
+            "'{}' is not a case-file item; {}",
+            part.source,
+            case_file_items_help(&names, &part.source)
+        )));
+        return None;
+    };
+    if !item
+        .design
+        .as_ref()
+        .is_some_and(|design| design.by_identity)
+    {
+        local.push(error(format!(
+            "case-file item '{}' does not hold a designed aggregate root by identity; only an \
+             aggregate's own events can start a case",
+            item.name
+        )));
+        return None;
+    }
+    let lifecycle = lifecycles
+        .iter()
+        .find(|lifecycle| lifecycle.item == item.name);
+    let on = if word == "create" {
+        Some(OnPart::CaseFile {
+            item: item.name.clone(),
+            transition: CaseFileTransition::Create,
+        })
+    } else {
+        lifecycle.and_then(|lifecycle| lifecycle.on_part(&item.name, word))
+    };
+    match on {
+        Some(on) => Some(phero_ir::cmmn::CaseStart {
+            item: item.name.clone(),
+            on,
+        }),
+        None => {
+            let mut vocabulary: BTreeSet<String> = BTreeSet::from(["create".to_string()]);
+            if let Some(lifecycle) = lifecycle {
+                vocabulary.extend(lifecycle.vocabulary());
+            }
+            let help = match phero_diagnostics::did_you_mean_adaptive(word, &vocabulary) {
+                Some(suggestion) => format!("did you mean '{suggestion}'?"),
+                None => format!(
+                    "'{}' starts a case on: {}",
+                    item.name,
+                    vocabulary.iter().cloned().collect::<Vec<_>>().join(", ")
+                ),
+            };
+            local.push(error(help));
+            None
+        }
+    }
 }
 
 /// Collects the shared namespace of one case (rule 5): the case-file items
@@ -654,6 +754,18 @@ struct Supplied {
     name: String,
     ty: TypeRef,
     source: String,
+    /// The supplying case-file item.
+    item: String,
+    /// The feature of the item that supplies it, when not the item itself.
+    path: Option<String>,
+}
+
+/// The resolved mappings of a decision task (pherolang#467): where each
+/// service input comes from and where each output lands.
+#[derive(Default)]
+struct BindingSources {
+    inputs: Vec<ParameterSource>,
+    outputs: Vec<ParameterSource>,
 }
 
 /// The shape of one service output: a single-output decision is a typed
@@ -733,7 +845,9 @@ fn class_features(ty: &TypeRef, types: &phero_expr::DomainTypes) -> Vec<phero_ir
 ///
 /// Unknown bindings (rule 11's E0606) and service inputs whose type the
 /// model does not declare are skipped — they were reported, or are not
-/// this rule's to judge.
+/// this rule's to judge. The agreeing bindings are recorded in `sources`
+/// (pherolang#467).
+#[allow(clippy::too_many_arguments)]
 fn decision_binding_diagnostics(
     item: &dsl::CmmnItemDecl,
     clause: &dsl::CmmnInvoke,
@@ -742,6 +856,7 @@ fn decision_binding_diagnostics(
     model: &DmnModel,
     service: &phero_ir::dmn::DecisionService,
     types: &phero_expr::DomainTypes,
+    sources: &mut BindingSources,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     let file_item = |name: &str| case_file.iter().find(|candidate| candidate.name == name);
@@ -756,10 +871,14 @@ fn decision_binding_diagnostics(
             name: file_item.name.clone(),
             ty: file_item.ty.clone(),
             source: format!("'{}'", file_item.name),
+            item: file_item.name.clone(),
+            path: None,
         });
         for feature in class_features(&file_item.ty, types) {
             supplied.push(Supplied {
                 source: format!("'{}.{}'", file_item.name, feature.name),
+                item: file_item.name.clone(),
+                path: Some(feature.name.clone()),
                 name: feature.name,
                 ty: feature.type_,
             });
@@ -782,10 +901,15 @@ fn decision_binding_diagnostics(
             .iter()
             .filter(|value| value.name == *input)
             .collect();
-        if named
+        if let Some(value) = named
             .iter()
-            .any(|value| binding_compatible(expected, &value.ty))
+            .find(|value| binding_compatible(expected, &value.ty))
         {
+            sources.inputs.push(ParameterSource {
+                parameter: input.clone(),
+                item: value.item.clone(),
+                path: value.path.clone(),
+            });
             continue;
         }
         let help = match named.first() {
@@ -845,7 +969,7 @@ fn decision_binding_diagnostics(
             continue;
         };
         let features = class_features(&file_item.ty, types);
-        let matches = shapes.iter().any(|shape| match shape {
+        let matched = shapes.iter().find(|shape| match shape {
             OutputShape::Single(_, ty) => binding_compatible(&file_item.ty, ty),
             OutputShape::Record(_, components) => {
                 !features.is_empty()
@@ -857,7 +981,13 @@ fn decision_binding_diagnostics(
                     })
             }
         });
-        if matches {
+        if let Some(shape) = matched {
+            let (OutputShape::Single(decision, _) | OutputShape::Record(decision, _)) = shape;
+            sources.outputs.push(ParameterSource {
+                parameter: (*decision).to_string(),
+                item: file_item.name.clone(),
+                path: None,
+            });
             continue;
         }
         let described: Vec<String> = shapes
@@ -1019,6 +1149,11 @@ fn lower_plan_item(
         ));
     }
 
+    // pherolang#464 — timers: only a timer carries `after`/`repeat`; a timer
+    // needs a valid ISO-8601 duration and a positive repeat count, and — an
+    // event listener — carries no criteria or control flags.
+    let timer = timer_def(item, case, local);
+
     // Rule 11 — decision-task clauses: only a decision task invokes a
     // decision service (the execute-on-service precedent), and only a
     // decision task declares the `inputs`/`outputs` name lists. A stray
@@ -1032,7 +1167,12 @@ fn lower_plan_item(
             Some(item.span),
         ));
     }
-    if !item.inputs.is_empty() && !matches!(item.kind, dsl::CmmnItemKind::Decision) {
+    if (!item.inputs.is_empty() || !item.input_bindings.is_empty())
+        && !matches!(
+            item.kind,
+            dsl::CmmnItemKind::Decision | dsl::CmmnItemKind::Service
+        )
+    {
         local.push(Diagnostic::error(
             format!(
                 "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot declare decision inputs",
@@ -1063,7 +1203,22 @@ fn lower_plan_item(
     // execute-binding existence bar).
     let mut lowered_decision: Option<DecisionTaskBinding> = None;
     let mut invokes_ref: Option<phero_ir::ddd::DecisionRef> = None;
+    let mut decision_sources = BindingSources::default();
     if matches!(item.kind, dsl::CmmnItemKind::Decision) {
+        for binding in &item.input_bindings {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_UNBOUND_SERVICE_PARAMETER} input binding '{}' on decision task '{}' \
+                         in case '{case}' does not resolve",
+                        binding_text(binding),
+                        item.name
+                    ),
+                    Some(binding.span),
+                )
+                .with_help("decision inputs bind by name: list the case-file item itself"),
+            );
+        }
         for name in item
             .inputs
             .iter()
@@ -1126,7 +1281,14 @@ fn lower_plan_item(
                         reference.version = crate::ddd::declared_version(model).map(str::to_string);
                         invokes_ref = Some(reference);
                         local.extend(decision_binding_diagnostics(
-                            item, clause, case, case_file, model, service, types,
+                            item,
+                            clause,
+                            case,
+                            case_file,
+                            model,
+                            service,
+                            types,
+                            &mut decision_sources,
                         ));
                     }
                     other => local.extend(decision_pin_diagnostics(
@@ -1153,6 +1315,8 @@ fn lower_plan_item(
             inputs: item.inputs.iter().map(|name| name.text.clone()).collect(),
             outputs: item.outputs.iter().map(|name| name.text.clone()).collect(),
             invokes_ref,
+            input_sources: decision_sources.inputs,
+            output_targets: decision_sources.outputs,
         });
     }
 
@@ -1160,6 +1324,7 @@ fn lower_plan_item(
     // (the use-case `realizes` rule), and every service must carry one.
     let mut lowered_execute: Option<String> = None;
     let mut execute_ref: Option<OperationRef> = None;
+    let mut parameters: Vec<ParameterSource> = Vec::new();
     if matches!(item.kind, dsl::CmmnItemKind::Service) {
         if let Some(clause) = &execute {
             let reference = format!("{}.{}.{}", clause.alias, clause.service, clause.operation);
@@ -1200,13 +1365,45 @@ fn lower_plan_item(
                             ));
                         }
                         1 => {
-                            if services[0]
+                            if let Some(operation) = services[0]
                                 .operations
                                 .iter()
-                                .any(|operation| operation.name == clause.operation)
+                                .find(|operation| operation.name == clause.operation)
                             {
                                 execute_ref =
                                     operation_ref(design, &clause.service, &clause.operation);
+                                // pherolang#465 — an abstract operation gives
+                                // the task nothing to run.
+                                if operation.delegation.is_none()
+                                    && operation.bodies.is_empty()
+                                    && operation.body_receiver.is_none()
+                                {
+                                    local.push(
+                                        Diagnostic::warning(
+                                            format!(
+                                                "{E_EXECUTE_ABSTRACT_OPERATION} service task '{}' \
+                                                 in case '{case}' executes '{}.{}', which has no \
+                                                 body or delegation",
+                                                item.name, clause.service, clause.operation
+                                            ),
+                                            Some(clause.span),
+                                        )
+                                        .with_help(
+                                            "give the operation an orchestration body or a \
+                                             delegation in the design, or execute one that has \
+                                             one",
+                                        ),
+                                    );
+                                }
+                                parameters = bind_service_parameters(
+                                    item,
+                                    &format!("{}.{}", clause.service, clause.operation),
+                                    operation,
+                                    case,
+                                    case_file,
+                                    types,
+                                    local,
+                                );
                             } else {
                                 local.push(Diagnostic::error(
                                     format!(
@@ -1447,12 +1644,17 @@ fn lower_plan_item(
         dsl::CmmnItemKind::Service => PlanItemKind::Service(ServiceDef {
             execute: lowered_execute.unwrap_or_default(),
             execute_ref,
+            parameters,
         }),
         // A decision task lowers as a performer-less task carrying the
         // `decision_task` binding — the kind vocabulary stays at four
         // shapes and the binding is the additive discriminator.
         dsl::CmmnItemKind::Decision => PlanItemKind::Task(TaskDef { performer: None }),
         dsl::CmmnItemKind::Milestone => PlanItemKind::Milestone,
+        dsl::CmmnItemKind::Timer => PlanItemKind::Timer(timer.unwrap_or(TimerDef {
+            duration: String::new(),
+            repeat: None,
+        })),
         dsl::CmmnItemKind::Stage { items } => PlanItemKind::Stage(StageBody {
             children: items.iter().map(|child| child.name.clone()).collect(),
         }),
@@ -1505,6 +1707,401 @@ fn lower_plan_item(
                 local,
             );
         }
+    }
+}
+
+/// An `inputs` binding entry as written (`cents = requested_cents`).
+fn binding_text(binding: &dsl::CmmnInputBinding) -> String {
+    let mut target = binding.item.text.clone();
+    for segment in &binding.path {
+        target.push('.');
+        target.push_str(&segment.text);
+    }
+    format!("{} = {target}", binding.parameter.text)
+}
+
+/// Binds a service task's executed operation parameters to case-file items
+/// (pherolang#467), in parameter order: an explicit
+/// `<parameter> = <item>(.<feature>)*` entry first, then a candidate item
+/// named like the parameter, then a unique same-named feature of a
+/// class-typed candidate — each of a compatible type (a DTO-typed parameter
+/// binds by name alone). The candidates are the `inputs` list's bare items,
+/// or every case-file item when it lists none.
+///
+/// With an `inputs` clause the binding is checked: every parameter must
+/// bind and every entry resolve (`E0634`). Without one it is best-effort —
+/// the by-name convention made model data — and lowers only when every
+/// parameter binds (complete or nothing, never a partial mapping).
+fn bind_service_parameters(
+    item: &dsl::CmmnItemDecl,
+    operation_name: &str,
+    operation: &phero_ir::ddd::ServiceOperation,
+    case: &str,
+    case_file: &[CaseFileItem],
+    types: &phero_expr::DomainTypes,
+    local: &mut Vec<Diagnostic>,
+) -> Vec<ParameterSource> {
+    let checked = !item.inputs.is_empty() || !item.input_bindings.is_empty();
+    let mut problems: Vec<Diagnostic> = Vec::new();
+    let file_item = |name: &str| case_file.iter().find(|candidate| candidate.name == name);
+    let compatible = |param: &phero_ir::ddd::DddParam, found: &TypeRef| match &param.type_ {
+        phero_ir::ddd::DddTypeRef::Domain(expected) => binding_compatible(expected, found),
+        phero_ir::ddd::DddTypeRef::Dto { .. } => true,
+    };
+    let unresolved = |text: String, span: Span, help: String| {
+        Diagnostic::error(
+            format!(
+                "{E_UNBOUND_SERVICE_PARAMETER} input binding '{text}' on service task '{}' in \
+                 case '{case}' does not resolve",
+                item.name
+            ),
+            Some(span),
+        )
+        .with_help(help)
+    };
+    let names: Vec<String> = case_file.iter().map(|item| item.name.clone()).collect();
+    for bare in &item.inputs {
+        if file_item(&bare.text).is_none() {
+            problems.push(unresolved(
+                bare.text.clone(),
+                bare.span,
+                case_file_items_help(&names, &bare.text),
+            ));
+        }
+    }
+    let candidates: Vec<&CaseFileItem> = if item.inputs.is_empty() {
+        case_file.iter().collect()
+    } else {
+        item.inputs
+            .iter()
+            .filter_map(|bare| file_item(&bare.text))
+            .collect()
+    };
+
+    let mut bound: Vec<ParameterSource> = Vec::new();
+    for binding in &item.input_bindings {
+        let text = binding_text(binding);
+        let Some(param) = operation
+            .params
+            .iter()
+            .find(|param| param.name == binding.parameter.text)
+        else {
+            let declared: Vec<&str> = operation.params.iter().map(|p| p.name.as_str()).collect();
+            problems.push(unresolved(
+                text,
+                binding.span,
+                format!(
+                    "'{operation_name}' has no parameter '{}'; it declares: {}",
+                    binding.parameter.text,
+                    if declared.is_empty() {
+                        "none".to_string()
+                    } else {
+                        declared.join(", ")
+                    }
+                ),
+            ));
+            continue;
+        };
+        let Some(source) = file_item(&binding.item.text) else {
+            problems.push(unresolved(
+                text,
+                binding.span,
+                case_file_items_help(&names, &binding.item.text),
+            ));
+            continue;
+        };
+        // Walk the feature path through the item's class.
+        let mut ty = source.ty.clone();
+        let mut walked = true;
+        for segment in &binding.path {
+            match class_features(&ty, types)
+                .into_iter()
+                .find(|feature| feature.name == segment.text)
+            {
+                Some(feature) => ty = feature.type_,
+                None => {
+                    problems.push(unresolved(
+                        text.clone(),
+                        binding.span,
+                        format!("'{}' has no feature '{}'", type_label(&ty), segment.text),
+                    ));
+                    walked = false;
+                    break;
+                }
+            }
+        }
+        if !walked {
+            continue;
+        }
+        if !compatible(param, &ty) {
+            let expected = match &param.type_ {
+                phero_ir::ddd::DddTypeRef::Domain(expected) => type_label(expected),
+                phero_ir::ddd::DddTypeRef::Dto { dto } => dto.clone(),
+            };
+            problems.push(unresolved(
+                text,
+                binding.span,
+                format!(
+                    "it supplies {}, but '{}' is {expected}",
+                    type_label(&ty),
+                    param.name
+                ),
+            ));
+            continue;
+        }
+        bound.push(ParameterSource {
+            parameter: param.name.clone(),
+            item: source.name.clone(),
+            path: (!binding.path.is_empty()).then(|| {
+                binding
+                    .path
+                    .iter()
+                    .map(|segment| segment.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(".")
+            }),
+        });
+    }
+
+    let mut parameters: Vec<ParameterSource> = Vec::new();
+    let mut complete = true;
+    for param in &operation.params {
+        if let Some(explicit) = bound.iter().find(|source| source.parameter == param.name) {
+            parameters.push(explicit.clone());
+            continue;
+        }
+        if item
+            .input_bindings
+            .iter()
+            .any(|binding| binding.parameter.text == param.name)
+        {
+            // An explicit entry that failed: already reported.
+            complete = false;
+            continue;
+        }
+        if let Some(named) = candidates
+            .iter()
+            .find(|candidate| candidate.name == param.name && compatible(param, &candidate.ty))
+        {
+            parameters.push(ParameterSource {
+                parameter: param.name.clone(),
+                item: named.name.clone(),
+                path: None,
+            });
+            continue;
+        }
+        let features: Vec<&CaseFileItem> = candidates
+            .iter()
+            .copied()
+            .filter(|candidate| {
+                class_features(&candidate.ty, types)
+                    .iter()
+                    .any(|feature| feature.name == param.name && compatible(param, &feature.type_))
+            })
+            .collect();
+        if let [only] = features.as_slice() {
+            parameters.push(ParameterSource {
+                parameter: param.name.clone(),
+                item: only.name.clone(),
+                path: Some(param.name.clone()),
+            });
+            continue;
+        }
+        complete = false;
+        let help = if features.len() > 1 {
+            format!(
+                "several items have a '{}' feature ({}); bind it explicitly with `{} = \
+                 <item>.{}`",
+                param.name,
+                features
+                    .iter()
+                    .map(|candidate| candidate.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                param.name,
+                param.name
+            )
+        } else {
+            format!(
+                "list an item named '{}', or bind it with `{} = <item>` in the `inputs` list",
+                param.name, param.name
+            )
+        };
+        problems.push(
+            Diagnostic::error(
+                format!(
+                    "{E_UNBOUND_SERVICE_PARAMETER} parameter '{}' of '{operation_name}' is not \
+                     bound on service task '{}' in case '{case}'",
+                    param.name, item.name
+                ),
+                Some(item.span),
+            )
+            .with_help(help),
+        );
+    }
+    if checked {
+        let failed = !problems.is_empty();
+        local.extend(problems);
+        if failed {
+            return Vec::new();
+        }
+        parameters
+    } else if complete {
+        parameters
+    } else {
+        Vec::new()
+    }
+}
+
+/// Validates a plan item's timer clauses (pherolang#464) and, for a
+/// `timer`, returns its definition: `after`/`repeat` belong on a timer only
+/// (`E0604`); the duration is ISO-8601 and the repeat count positive
+/// (`E0632`); a timer carries no criteria or control flags (`E0633`).
+fn timer_def(
+    item: &dsl::CmmnItemDecl,
+    case: &str,
+    local: &mut Vec<Diagnostic>,
+) -> Option<TimerDef> {
+    if !matches!(item.kind, dsl::CmmnItemKind::Timer) {
+        for span in [
+            item.after.as_ref().map(|(_, span)| *span),
+            item.repeat.as_ref().map(|(_, span)| *span),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_MISPLACED_CLAUSE} plan item '{}' in case '{case}' cannot declare a \
+                         timer duration",
+                        item.name
+                    ),
+                    Some(span),
+                )
+                .with_help("`after` and `repeat` belong in a `timer` plan item"),
+            );
+        }
+        return None;
+    }
+    let invalid = |reason: String, span: Span| {
+        Diagnostic::error(
+            format!(
+                "{E_INVALID_TIMER} invalid timer '{}' in case '{case}': {reason}",
+                item.name
+            ),
+            Some(span),
+        )
+    };
+    let duration = match &item.after {
+        None => {
+            local.push(
+                invalid("no `after` duration".to_string(), item.span)
+                    .with_help("declare when it fires, e.g. `after \"PT72H\";`"),
+            );
+            String::new()
+        }
+        Some((text, span)) => {
+            if !is_iso8601_duration(text) {
+                local.push(
+                    invalid(format!("'{text}' is not an ISO-8601 duration"), *span).with_help(
+                        "write `P[nY][nM][nW][nD][T[nH][nM][nS]]` with at least one component, \
+                         e.g. `PT72H` or `P1DT12H`",
+                    ),
+                );
+            }
+            text.clone()
+        }
+    };
+    let repeat = match &item.repeat {
+        None => None,
+        Some((count, span)) => match u32::try_from(*count) {
+            Ok(count) if count > 0 => Some(count),
+            _ => {
+                local.push(invalid(
+                    format!("repeat count {count} is not a positive count"),
+                    *span,
+                ));
+                None
+            }
+        },
+    };
+    let forbidden = |what: &str, local: &mut Vec<Diagnostic>| {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_TIMER_FORBIDDEN_MEMBER} timer '{}' in case '{case}' cannot carry {what}",
+                    item.name
+                ),
+                Some(item.span),
+            )
+            .with_help(
+                "a timer is an event listener; give the work that waits on it `entry on \
+                 <Timer>.occur;`",
+            ),
+        );
+    };
+    if !item.entry.is_empty() {
+        forbidden("entry criteria", local);
+    }
+    if !item.exit.is_empty() {
+        forbidden("exit criteria", local);
+    }
+    if item.required {
+        forbidden("`required`", local);
+    }
+    if item.auto {
+        forbidden("`auto`", local);
+    }
+    if item.repeats {
+        forbidden("`repeats`", local);
+    }
+    Some(TimerDef { duration, repeat })
+}
+
+/// `true` when `text` is an ISO-8601 duration: `P`, then date components
+/// (`Y`, `M`, `W`, `D`, in order) and an optional `T` with time components
+/// (`H`, `M`, `S`, in order); at least one component overall and one after
+/// a `T`. Each value is an unsigned integer with an optional `.`/`,`
+/// fraction.
+pub(crate) fn is_iso8601_duration(text: &str) -> bool {
+    fn part(text: &str, units: &[char]) -> Option<usize> {
+        let mut count = 0;
+        let mut rest = text;
+        let mut allowed = units;
+        while !rest.is_empty() {
+            let digits = rest
+                .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == ','))
+                .unwrap_or(rest.len());
+            let value = &rest[..digits];
+            let valid_value = !value.is_empty()
+                && value.chars().next().is_some_and(|c| c.is_ascii_digit())
+                && value.chars().last().is_some_and(|c| c.is_ascii_digit())
+                && value.chars().filter(|c| *c == '.' || *c == ',').count() <= 1;
+            if !valid_value {
+                return None;
+            }
+            let unit = rest[digits..].chars().next()?;
+            let position = allowed.iter().position(|candidate| *candidate == unit)?;
+            allowed = &allowed[position + 1..];
+            rest = &rest[digits + unit.len_utf8()..];
+            count += 1;
+        }
+        Some(count)
+    }
+    let Some(rest) = text.strip_prefix('P') else {
+        return false;
+    };
+    let (date, time) = match rest.split_once('T') {
+        Some((date, time)) => (date, Some(time)),
+        None => (rest, None),
+    };
+    let Some(date_count) = part(date, &['Y', 'M', 'W', 'D']) else {
+        return false;
+    };
+    match time {
+        None => date_count > 0,
+        Some(time) => part(time, &['H', 'M', 'S']).is_some_and(|count| count > 0),
     }
 }
 

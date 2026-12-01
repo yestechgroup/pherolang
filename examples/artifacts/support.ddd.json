@@ -104,6 +104,11 @@
                   "name": "RefundRequested",
                   "payload": [
                     {
+                      "field": "ticketNo",
+                      "expr": "ticketNo",
+                      "source": "explicit"
+                    },
+                    {
                       "field": "refundCents",
                       "expr": "cents",
                       "source": "explicit"
@@ -115,7 +120,17 @@
                 "publication": "transactionalOutbox",
                 "delivery": "atLeastOnce",
                 "firing": "afterCommitOnOwningArm"
-              }
+              },
+              "throws": [
+                {
+                  "name": "NotFound",
+                  "scope": "prelude"
+                }
+              ],
+              "bodies": {
+                "stmt": "{\"stmts\":[{\"kind\":\"letElse\",\"name\":\"ticket\",\"expr\":\"self.findById(ticketNo)\",\"error\":{\"variant\":\"NotFound\",\"args\":[\"\\\"Ticket\\\"\",\"ticketNo\"]}},{\"kind\":\"return\",\"expr\":\"ticket.raiseRefund(cents)\"}]}"
+              },
+              "bodyReceiver": "TicketRepository"
             },
             {
               "name": "approveRefund",
@@ -835,6 +850,16 @@
             "name": "RefundDesk",
             "description": "A refund-desk case: the work coordinated around one support ticket\nthat needs money back.",
             "version": "1.0.0",
+            "start": {
+              "item": "ticket",
+              "on": {
+                "type": "caseFile",
+                "value": {
+                  "item": "ticket",
+                  "transition": "create"
+                }
+              }
+            },
             "requires": "RaiseRefund",
             "requiresRef": {
               "name": "RaiseRefund",
@@ -1023,7 +1048,18 @@
                       "service": "SupportDesk.desk.TicketService",
                       "module": "desk",
                       "operation": "raiseRefund"
-                    }
+                    },
+                    "parameters": [
+                      {
+                        "parameter": "ticketNo",
+                        "item": "ticket",
+                        "path": "ticketNo"
+                      },
+                      {
+                        "parameter": "cents",
+                        "item": "requested_cents"
+                      }
+                    ]
                   }
                 },
                 "entry": [
@@ -1081,7 +1117,27 @@
                   "invokesRef": {
                     "service": "AssessRefund",
                     "contract": "support.dmn"
-                  }
+                  },
+                  "inputSources": [
+                    {
+                      "parameter": "ticket",
+                      "item": "ticket"
+                    },
+                    {
+                      "parameter": "helper",
+                      "item": "helper"
+                    },
+                    {
+                      "parameter": "requested_cents",
+                      "item": "requested_cents"
+                    }
+                  ],
+                  "outputTargets": [
+                    {
+                      "parameter": "RefundAssessment",
+                      "item": "assessment"
+                    }
+                  ]
                 }
               },
               {

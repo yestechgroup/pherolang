@@ -117,7 +117,7 @@ fn example_cedar_output_is_accepted_by_the_cedar_validator() {
 }
 
 #[test]
-fn example_cedar_output_pins_obligations_and_separation_of_duty_evidence() {
+fn example_cedar_output_pins_obligations_and_separation_of_duty_forbids() {
     let files = generated("support");
     let cedar = files
         .get("Support.cedar")
@@ -132,8 +132,14 @@ fn example_cedar_output_pins_obligations_and_separation_of_duty_evidence() {
          annotations carry one value and reject duplicate keys)"
     );
     assert!(
-        cedar.contains("// never_both: RaiseRefund, ApproveRefund"),
-        "the never_both group must surface as review evidence"
+        cedar.contains(
+            "// never_both: RaiseRefund, ApproveRefund\n\n\
+             forbid(principal, action == Support::Action::\"ApproveRefund\", resource) \
+             when { context.performed.contains(\"RaiseRefund\") };\n\n\
+             forbid(principal, action == Support::Action::\"RaiseRefund\", resource) \
+             when { context.performed.contains(\"ApproveRefund\") };"
+        ),
+        "the never_both group must lower to one forbid per ordered pair"
     );
 }
 

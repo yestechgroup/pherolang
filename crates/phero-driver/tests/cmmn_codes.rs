@@ -219,6 +219,26 @@ fn reproducers() -> Vec<(&'static str, String, &'static str)> {
             case("case_file {\n Application[1..1] app;\n}\ndecision D {\n invokes LoanAssessmentService;\n inputs { app }\n outputs { app }\n}"),
             "decision output 'app' (Application) on decision task 'D' in case 'C' matches no output of service 'LoanAssessmentService'",
         ),
+        (
+            E_INVALID_CASE_START,
+            case("case_file {\n Borrower[0..1] b;\n}\nstart on b.create;"),
+            "invalid start trigger 'b.create' on case 'C'",
+        ),
+        (
+            E_INVALID_TIMER,
+            case("timer T {\n after \"72 hours\";\n}"),
+            "invalid timer 'T' in case 'C': '72 hours' is not an ISO-8601 duration",
+        ),
+        (
+            E_TIMER_FORBIDDEN_MEMBER,
+            case("task A {}\ntimer T {\n after \"PT1H\";\n entry on A.complete;\n}"),
+            "timer 'T' in case 'C' cannot carry entry criteria",
+        ),
+        (
+            E_UNBOUND_SERVICE_PARAMETER,
+            case("case_file {\n Borrower[0..1] borrower;\n}\nservice S {\n execute lending.CreditAssessmentService.assess;\n inputs { borrower }\n}"),
+            "parameter 'statements' of 'CreditAssessmentService.assess' is not bound on service task 'S' in case 'C'",
+        ),
     ]
 }
 
@@ -285,6 +305,8 @@ fn every_band_code_has_a_reproducer() {
     covered.insert(E_AMBIGUOUS_CASE_EVENT);
     covered.insert(E_AMBIGUOUS_EXECUTE_SERVICE);
     covered.insert(E_SERVICE_CAPABILITY_UNREACHABLE);
+    // A warning: reproduced by `executing_an_abstract_operation_warns`.
+    covered.insert(E_EXECUTE_ABSTRACT_OPERATION);
     // A warning over a designed aggregate: reproduced by
     // `cmmn_lifecycle::a_non_root_member_item_warns_and_stays_by_value`.
     covered.insert(E_CASE_FILE_NON_ROOT);
@@ -330,8 +352,13 @@ fn an_unreachable_service_capability_is_a_coded_warning() {
         "{HEADER}case C {{\nroles {{\n role analyst as CreditAnalyst;\n}}\nservice S {{\n execute lending.CreditAssessmentService.assess;\n}}\ntask T {{\n performer: analyst;\n requires: AssessCredit;\n}}\n}}\n"
     );
     let compilation = compile(&source, &buckets);
+    // `assess` is abstract: the E0635 warning (pherolang#465) is the one
+    // diagnostic left.
     assert!(
-        compilation.diagnostics.is_empty(),
+        compilation
+            .diagnostics
+            .iter()
+            .all(|(_, diagnostic)| diagnostic.message.starts_with(E_EXECUTE_ABSTRACT_OPERATION)),
         "{:?}",
         compilation.diagnostics
     );
@@ -348,4 +375,173 @@ fn an_unreachable_service_capability_is_a_coded_warning() {
             .and_then(|reference| reference.declared_in.as_deref()),
         Some("Lending")
     );
+}
+
+/// pherolang#464 — a timer: the duration grammar, the repeat count, the
+/// forbidden flags, and the misplaced clause; a valid timer lowers.
+#[test]
+fn timers_validate_and_lower() {
+    let buckets = buckets();
+    let case = |body: &str| format!("{HEADER}case C {{\n{body}\n}}\n");
+    for (body, expected) in [
+        (
+            "timer T {}",
+            "E0632 invalid timer 'T' in case 'C': no `after` duration",
+        ),
+        (
+            "timer T {\n after \"P\";\n}",
+            "E0632 invalid timer 'T' in case 'C': 'P' is not an ISO-8601 duration",
+        ),
+        (
+            "timer T {\n after \"PT\";\n}",
+            "E0632 invalid timer 'T' in case 'C': 'PT' is not an ISO-8601 duration",
+        ),
+        (
+            "timer T {\n after \"PT1M2H\";\n}",
+            "E0632 invalid timer 'T' in case 'C': 'PT1M2H' is not an ISO-8601 duration",
+        ),
+        (
+            "timer T {\n after \"PT1H\";\n repeat 0;\n}",
+            "E0632 invalid timer 'T' in case 'C': repeat count 0 is not a positive count",
+        ),
+        (
+            "timer T {\n after \"PT1H\";\n required;\n}",
+            "E0633 timer 'T' in case 'C' cannot carry `required`",
+        ),
+        (
+            "task A {\n after \"PT1H\";\n}",
+            "E0604 plan item 'A' in case 'C' cannot declare a timer duration",
+        ),
+    ] {
+        let compilation = compile(&case(body), &buckets);
+        assert!(
+            compilation
+                .diagnostics
+                .iter()
+                .any(|(_, diagnostic)| diagnostic.message == expected),
+            "{body}: expected {expected:?}, found {:?}",
+            compilation.diagnostics
+        );
+    }
+    for duration in ["PT72H", "P1DT12H", "P2W", "PT1M30.5S", "P1Y"] {
+        let compilation = compile(
+            &case(&format!(
+                "timer T {{\n after \"{duration}\";\n repeat 2;\n}}\ntask A {{\n entry on T.occur;\n}}"
+            )),
+            &buckets,
+        );
+        let model = compilation
+            .model
+            .unwrap_or_else(|| panic!("{duration}: {:?}", compilation.diagnostics));
+        assert_eq!(
+            model.cases[0].plan_items[0].kind,
+            phero_ir::cmmn::PlanItemKind::Timer(phero_ir::cmmn::TimerDef {
+                duration: duration.to_string(),
+                repeat: Some(2),
+            })
+        );
+    }
+}
+
+/// pherolang#467 — a service task's `inputs` binds every operation
+/// parameter: explicit entries, then listed items by name. The resolved
+/// bindings lower as `parameters`; without an `inputs` clause the by-name
+/// binding is best-effort (complete or nothing, never an error).
+#[test]
+fn service_parameters_bind_and_lower() {
+    use phero_ir::cmmn::{ParameterSource, PlanItemKind};
+    let buckets = buckets();
+    let case = |body: &str| format!("{HEADER}case C {{\n{body}\n}}\n");
+    let file = "case_file {\n FinancialStatements[] financials;\n Borrower[0..1] borrower;\n}\n";
+    let parameters = |source: &str| {
+        let compilation = compile(&case(source), &buckets);
+        let model = compilation
+            .model
+            .unwrap_or_else(|| panic!("{source}: {:?}", compilation.diagnostics));
+        let PlanItemKind::Service(service) = &model.cases[0]
+            .plan_items
+            .iter()
+            .find(|item| item.name == "S")
+            .expect("service")
+            .kind
+        else {
+            panic!("a service task")
+        };
+        service.parameters.clone()
+    };
+    let source = |parameter: &str, item: &str| ParameterSource {
+        parameter: parameter.to_string(),
+        item: item.to_string(),
+        path: None,
+    };
+    assert_eq!(
+        parameters(&format!(
+            "{file}service S {{\n execute lending.CreditAssessmentService.assess;\n inputs {{ statements = financials borrower }}\n}}"
+        )),
+        [source("statements", "financials"), source("borrower", "borrower")]
+    );
+    // No `inputs` clause: `borrower` binds by name, `statements` cannot, so
+    // nothing lowers and nothing is reported.
+    assert!(parameters(&format!(
+        "{file}service S {{\n execute lending.CreditAssessmentService.assess;\n}}"
+    ))
+    .is_empty());
+
+    for (body, expected) in [
+        (
+            "service S {\n execute lending.CreditAssessmentService.assess;\n inputs { nope = borrower borrower }\n}",
+            "E0634 input binding 'nope = borrower' on service task 'S' in case 'C' does not resolve",
+        ),
+        (
+            "service S {\n execute lending.CreditAssessmentService.assess;\n inputs { statements = borrower borrower }\n}",
+            "E0634 input binding 'statements = borrower' on service task 'S' in case 'C' does not resolve",
+        ),
+        (
+            "service S {\n execute lending.CreditAssessmentService.assess;\n inputs { statements = financials.nope borrower }\n}",
+            "E0634 input binding 'statements = financials.nope' on service task 'S' in case 'C' does not resolve",
+        ),
+        (
+            "service S {\n execute lending.CreditAssessmentService.assess;\n inputs { statements = financials ghost }\n}",
+            "E0634 input binding 'ghost' on service task 'S' in case 'C' does not resolve",
+        ),
+        (
+            "decision D {\n invokes LoanAssessmentService;\n inputs { amount = borrower }\n}",
+            "E0634 input binding 'amount = borrower' on decision task 'D' in case 'C' does not resolve",
+        ),
+    ] {
+        let compilation = compile(&case(&format!("{file}{body}")), &buckets);
+        assert!(
+            compilation
+                .diagnostics
+                .iter()
+                .any(|(_, diagnostic)| diagnostic.message == expected),
+            "{body}: expected {expected:?}, found {:?}",
+            compilation.diagnostics
+        );
+        assert!(compilation.model.is_none());
+    }
+}
+
+/// pherolang#465 — `execute` naming an operation with no body, delegation,
+/// or body receiver is the E0635 warning; the artifact survives.
+#[test]
+fn executing_an_abstract_operation_warns() {
+    let buckets = buckets();
+    let source = format!(
+        "{HEADER}case C {{\nservice S {{\n execute lending.CreditAssessmentService.assess;\n}}\n}}\n"
+    );
+    let compilation = compile(&source, &buckets);
+    let expected = format!(
+        "{E_EXECUTE_ABSTRACT_OPERATION} service task 'S' in case 'C' executes \
+         'CreditAssessmentService.assess', which has no body or delegation"
+    );
+    assert!(
+        compilation
+            .diagnostics
+            .iter()
+            .any(|(_, diagnostic)| !diagnostic.is_error() && diagnostic.message == expected),
+        "{:?}",
+        compilation.diagnostics
+    );
+    assert!(compilation.model.is_some(), "a warning keeps the artifact");
 }

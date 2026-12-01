@@ -74,11 +74,21 @@ case CommercialLoan {
         }
         service ScoreApplication {
             execute lending.CreditAssessmentService.assess;
+            inputs { statements = financials borrower }
             entry on financials.create, financials.update when (financials.size() > 0);
             required;
         }
         milestone AssessmentComplete {
             entry on CreditAssessment.complete, ScoreApplication.complete;
+        }
+        /// The assessment's service level: it breaches after 72 hours.
+        timer AssessmentSla {
+            after "PT72H";
+        }
+        /// A breached service level enables an escalation.
+        task EscalateAssessment {
+            performer: relationship_manager;
+            entry on AssessmentSla.occur;
         }
     }
 }
@@ -97,10 +107,13 @@ case CommercialLoan {
   namespace per case, so criterion references stay unambiguous.
 - **Plan items** — `task` (human work; optional `performer: <role>`),
   `service` (an `execute <alias>.<Service>.<operation>;` binding, the
-  use-case `realizes` rule), `decision` (an `invokes <qualified-name>;`
+  use-case `realizes` rule; executing an operation with no statement body,
+  delegation, or body receiver warns `E0635` — the design gives the task
+  nothing to run, pherolang#465), `decision` (an `invokes <qualified-name>;`
   binding into a sibling `.dmn` decision model, [below](#decision-tasks)),
-  `milestone` (a goal; entry criteria only), and `stage` (grouping; the
-  only kind that nests plan items).
+  `milestone` (a goal; entry criteria only), `timer` (a timer event
+  listener, [below](#timers)), and `stage` (grouping; the only kind that
+  nests plan items).
 - **Criteria** — `entry on <part>, <part> when (...);` and `exit on ...;`.
   An on-part is `item.word` — a plan item standard event (`create`,
   `enable`, `start`, `complete`, `terminate`, `fail`, `occur`) or a
@@ -276,14 +289,105 @@ diagnostics for `inputs`/`outputs` on a non-decision item).
   The universe is assembled on the `phero_expr::DomainTypes`
   (`insert_class`) — never a fake model.
 
-**Documented deferral.** The compile checks that the bindings *agree*
-(rule 13); it does not prescribe the runtime value mapping — that stays
-the decision-task executor's. The engine `CaseDefinition` has no slot for
-task inputs/outputs either: the
-backend lowers a decision task exactly like a service task
-(`taskType: "Process"`, `processRef` = the **authored** `invokes` name —
-the key a decision-task executor registry resolves) and leaves the
-input/output mapping to that registry; it invents no engine fields.
+**Resolved mappings (pherolang#467).** Rule 13's agreement is also
+recorded: the binding carries `inputSources` — for each supplied service
+input, the case-file item and, when a feature of a class-typed item supplies
+it, the feature `path` (`{"parameter": "amount", "item": "application",
+"path": "amount"}`) — and `outputTargets`, one per bound output item, naming
+the decision whose result lands in it (`{"parameter": "LoanAssessment",
+"item": "assessment"}`). Both are sparse (absent when the service did not
+resolve). The reference lowering emits them as the engine's parameter
+mappings — see [service task inputs](#service-task-inputs).
+
+## Service task inputs
+
+A service task hands its executed operation arguments from the case file
+(pherolang#467). An optional `inputs` list on the service names where each
+operation parameter comes from:
+
+```cmmn
+import "../tests/conformance/cmmn/lending.mox"
+import "../tests/conformance/cmmn/lending.ddd" as lending
+
+case Scoring {
+    case_file {
+        FinancialStatements[] financials;
+        Borrower[0..1] borrower;
+    }
+    service Score {
+        execute lending.CreditAssessmentService.assess;
+        inputs { statements = financials borrower }
+    }
+}
+```
+
+An entry is either a case-file item name, or an explicit binding
+`<parameter> = <item>(.<feature>)*`. Each parameter of the executed
+operation binds, in order: an explicit entry; else a listed item named like
+the parameter; else a unique same-named **feature** of a listed class-typed
+item (`ticketNo` from `ticket.ticketNo`). The types must agree (the rule-13
+`compatible`: equal, or any two numerics; a DTO-typed parameter binds by
+name alone). With an `inputs` list every parameter must bind and every entry
+resolve — otherwise `E0634`. Without one, the same by-name binding runs over
+all case-file items, best-effort: it lowers only when it binds every
+parameter and reports nothing otherwise, so existing cases keep compiling.
+The `=` form is a service-task form; decision inputs bind by name (`E0634`
+on a decision task). Multiplicity is not compared: a many-valued item hands
+over its collection.
+
+The artifact carries the result as `ServiceDef.parameters` (one
+`{parameter, item, path?}` per operation parameter, in order; sparse). The
+reference lowering turns service `parameters` and decision `inputSources`
+into engine `Input` parameter mappings and decision `outputTargets` into
+`Output` mappings (both compositions are blocking, so outputs are allowed);
+a `path` becomes the mapping's FEEL transformation `value.<path>`. The
+engine reads each input item when the task starts — an item that is not yet
+available faults the start with `TaskMapping`/`InputUnavailable`, so a host
+seeds the items a task maps before starting it — hands the values to the
+executor as `TaskRequest.inputs`, and writes a decision's outputs back into
+the case file. Decision tasks keep the `Process` composition, the executor
+registry key consumers already register; moving them to the engine's
+`Decision` composition is a follow-up. Changing a mapping is CV5-breaking.
+
+## Timers
+
+A **`timer`** plan item is a CMMN timer event listener (pherolang#464):
+
+```cmmn
+case Sla {
+    roles {
+        role manager;
+    }
+    timer ReviewOverdue {
+        after "PT72H";
+    }
+    task Escalate {
+        performer: manager;
+        entry on ReviewOverdue.occur;
+    }
+}
+```
+
+`after "<duration>";` is an ISO-8601 duration — `P[nY][nM][nW][nD][T[nH][nM][nS]]`,
+at least one component (`PT72H`, `P1DT12H`, `PT30M`); an optional
+`repeat <n>;` declares how many times it fires (a positive count). A missing
+or malformed duration, or a non-positive count, is `E0632`; `after`/`repeat`
+on any other plan item is `E0604`. A timer is an event listener: it is
+armed while its enclosing stage is active (from case start for a top-level
+timer) and **occurs** when the duration elapses, so it carries no entry or
+exit criteria and no `required;`/`auto;`/`repeats;` (`E0633`, CMMN 1.1
+Table 5.24/5.55) and is never `discretionary`. Work reacts to it with
+`on <Timer>.occur`.
+
+The artifact carries `{"type": "timer", "value": {"duration": "PT72H",
+"repeat": 3}}` (`repeat` omitted for a one-shot timer). The reference
+lowering emits the engine's `{"EventListener": {"Timer": {"duration_iso":
+"PT72H"}}}`; cmmn-rs timers are caller-driven — a scheduler polls
+`CaseEngine::due_timers` and fires `CaseAction::TimerFired`. Two named
+generate-time rejections mark today's engine gaps: `repeat` (the engine
+defers ISO-8601 `R<n>/` repetition) and a year/month designator (the
+engine needs a fixed-length duration). Under the versioning rules a new
+timer is additive and a changed duration or repetition breaking (CV1).
 
 ## Owned cases
 
@@ -347,6 +451,18 @@ the standard transitions, the machine's triggers, and the emitted events.
 `when` guards read the machine state like any domain feature, enum-closed
 (`ticket.state == TicketState.Approved`; a non-member is an error).
 
+**Repository saves are case-file updates** (pherolang#466). There is no
+separate "repository save" on-part, and none is planned: the engine's
+sentries see plan-item and case-file transitions only, so a save is observed
+the way the reference lowering already observes a machine transition — the
+host reflects each save of the by-identity aggregate into the case file. The
+aggregate's **first** save is the case-file `create` (`on ticket.create`,
+and the case's `start on ticket.create`); every later save is an `update`
+(`on ticket.update`, guarded with `when (...)` over the saved state when only
+some saves matter). A save that is *also* a machine transition or emits a
+domain event can be watched more precisely through those on-parts; a plain
+save is exactly a case-file update, which is the only engine-runnable form.
+
 **Events out.** `emits <Event>, ...;` on a milestone (published when it is
 reached) or on the case (published when it completes) resolves against the
 imported `.evt` contracts (`E0630` unknown, `E0629` on any other plan item);
@@ -373,6 +489,46 @@ operation's outbox row, the machine transition, or the subscribed
 `.evt` delivery lands. In the semantic graph a case and its milestones `emits` their
 events, the case `subscribes` to its subscriptions, and lifecycle on-parts
 add `triggeredBy` edges.
+
+## Starting a case
+
+A case may name the aggregate event that **starts** an instance (pherolang#463):
+
+```cmmn
+import "../examples/support/support.mox"
+import "../examples/support/support.ddd" as support
+
+case RefundDesk {
+    start on ticket.create;
+    case_file {
+        Ticket[1..1] ticket;
+    }
+}
+```
+
+`start on <item>.<trigger>;` is a case member, at most one per case. The
+item must be a case-file item that holds an aggregate root **by identity**
+(`design.byIdentity`, [above](#domain-lifecycle-and-events)), and the trigger
+is `create` (the aggregate is created), one of its machine's triggers, or a
+domain event an operation acting on the aggregate emits — the criterion
+on-part vocabulary of that item, minus the in-case transitions (`update`,
+`delete`, ...). Anything else is `E0631`, with the item's vocabulary as help.
+
+The artifact carries it as `CaseDef.start` — `{"item": "ticket", "on":
+<OnPart>}`, the on-part resolved exactly like a criterion's
+(`caseFile`/`transition`/`domainEvent`). In the semantic graph the case is
+`triggeredBy` the case-file item (or event) with `criterion: "start"`.
+
+**Consumer contract.** The engine `CaseDefinition` has nowhere to put a
+start trigger — cmmn-rs starts a case only when its host calls
+`CaseEngine::start` — so the reference lowering leaves it out of the engine
+JSON. The host owns it: when the named event lands for an aggregate
+(the repository's first save for `create`; the transition or the emitted
+event otherwise), it starts one instance of the case and seeds the item
+with a `CaseFileCreate` carrying the aggregate's wire state. Correlating
+later events to that instance (by the aggregate's identity) is the host's
+concern too. Under the versioning rules adding a start trigger is additive
+and changing or removing one is breaking (**CV8**).
 
 ## Authorization
 
@@ -444,7 +600,8 @@ each difference with its rule. The classification is
 | CV2 criteria | a new alternative entry criterion; an entry criterion whose `when` is dropped (relaxed) | a removed entry criterion; an added or changed `when` (tightened); any exit-criterion change |
 | CV3 case file | a new optional item (lower bound 0) | a new required item; a removed item; a changed type or multiplicity |
 | CV4 roles | a new role | a removed role; a changed actor binding; a changed performer |
-| CV5 bindings | — | a changed `execute` or `invokes` binding |
+| CV5 bindings | — | a changed `execute` or `invokes` binding; a changed parameter binding or input/output mapping |
+| CV8 start trigger | a new start trigger | a changed or removed start trigger |
 
 The version rule (`check_versions`) then decides: a breaking change under an
 **unchanged major version** is an error (**CV6**) — bump the major; a
@@ -453,6 +610,12 @@ cannot be vouched for (**CV7**). Additive and unchanged cases always pass.
 A removed rather than renamed item is reported the same way (the artifact
 cannot tell the two apart), which is the safe reading for a running
 instance.
+
+The whole report is public: `phero_backend_cmmn::compat::report(old, new)`
+returns the `CompatReport` the CLI prints — its info lines (stdout) and
+error lines (stderr, after `error: <file>: `) in order, plus the
+`compatible` verdict — so a host classifies case versions without the CLI
+(pherolang#471).
 
 ## Tooling
 
@@ -469,7 +632,9 @@ file items (multiplicity vocabulary, domain-class features as properties),
 a synthetic root stage, generated sentries, `User` tasks with
 `requiredRole`, service tasks and decision tasks as `Process` compositions
 keyed by their binding (the `execute` reference and the **authored**
-`invokes` name respectively — the engine's executor-seam `processRef`), and
+`invokes` name respectively — the engine's executor-seam `processRef`) with
+their resolved parameter mappings ([above](#service-task-inputs)), timers as
+timer event listeners, and
 discretionary tasks as planning tables. `when` conditions translate
 phero-expr → FEEL within a documented subset (`&&`→`and`, `size()`→`count`,
 `case_file.x`→`x`, `if/then/else`, and an item-level `x == null` → `x = {}` — the engine surfaces an uncreated case-file item as an empty context, never `null` — …); everything outside the subset is a

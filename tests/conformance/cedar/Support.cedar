@@ -27,4 +27,8 @@ permit(principal is Support::Auditor, action == Support::Action::"ApproveRefund"
 
 // never_both: RaiseRefund, ApproveRefund
 
+forbid(principal, action == Support::Action::"ApproveRefund", resource) when { context.performed.contains("RaiseRefund") };
+
+forbid(principal, action == Support::Action::"RaiseRefund", resource) when { context.performed.contains("ApproveRefund") };
+
 // delegation RefundIntake: Customer -> Agent (1 capabilities) purpose: RefundTriage

@@ -114,11 +114,16 @@ fn agent_principal_request_passes_strict_validation() {
     // check the cedar-policy-cli request path performs) instead of being
     // rejected before any policy is evaluated.
     let schema = Schema::from_json_str(cedar_schema_json()).expect("schema loads");
+    let action = EntityUid::from_str("Support::Action::\"ApproveRefund\"").expect("uid");
     let request = Request::new(
         EntityUid::from_str("Support::Auditor::\"a1\"").expect("uid"),
-        EntityUid::from_str("Support::Action::\"ApproveRefund\"").expect("uid"),
+        action.clone(),
         EntityUid::from_str("Support::Ticket::\"t1\"").expect("uid"),
-        Context::empty(),
+        Context::from_json_value(
+            serde_json::json!({"performed": []}),
+            Some((&schema, &action)),
+        )
+        .expect("context validates"),
         Some(&schema),
     )
     .expect("an inheritance-only agent principal must validate strictly");
@@ -148,20 +153,38 @@ fn inherited_permit_authorizes_the_agent_end_to_end() {
         Some(&schema),
     )
     .expect("entities load");
-    let request = Request::new(
-        EntityUid::from_str("Support::Auditor::\"a1\"").expect("uid"),
-        EntityUid::from_str("Support::Action::\"ApproveRefund\"").expect("uid"),
-        EntityUid::from_str("Support::Ticket::\"t1\"").expect("uid"),
-        Context::empty(),
-        Some(&schema),
-    )
-    .expect("request validates");
-    let response = Authorizer::new().is_authorized(&request, &policies, &entities);
+    let decide = |performed: &[&str]| {
+        let action = EntityUid::from_str("Support::Action::\"ApproveRefund\"").expect("uid");
+        let request = Request::new(
+            EntityUid::from_str("Support::Auditor::\"a1\"").expect("uid"),
+            action.clone(),
+            EntityUid::from_str("Support::Ticket::\"t1\"").expect("uid"),
+            // ApproveRefund is a `never_both` side, so the host supplies
+            // the principal's history (pherolang#468).
+            Context::from_json_value(
+                serde_json::json!({"performed": performed}),
+                Some((&schema, &action)),
+            )
+            .expect("context validates"),
+            Some(&schema),
+        )
+        .expect("request validates");
+        let response = Authorizer::new().is_authorized(&request, &policies, &entities);
+        (response.decision(), format!("{:?}", response.diagnostics()))
+    };
+    let (decision, diagnostics) = decide(&[]);
     assert_eq!(
-        response.decision(),
+        decision,
         cedar_policy::Decision::Allow,
-        "diagnostics: {:?}",
-        response.diagnostics()
+        "diagnostics: {diagnostics}"
+    );
+    // never_both { RaiseRefund, ApproveRefund } is a real forbid now: the
+    // principal who raised the refund may not approve it.
+    let (decision, diagnostics) = decide(&["RaiseRefund"]);
+    assert_eq!(
+        decision,
+        cedar_policy::Decision::Deny,
+        "diagnostics: {diagnostics}"
     );
 }
 

@@ -714,3 +714,108 @@ fn canonical_fixture_parses_cleanly() {
         result.errors
     );
 }
+
+/// pherolang#463 — `start on <item>.<trigger>;` is a case member reusing the
+/// on-part production; it formats canonically and a duplicate is reported.
+#[test]
+fn a_start_trigger_parses_and_formats() {
+    let source = "case U {\n    start on ticket.create;\n}\n";
+    let file = parse_ok(source);
+    let start = expect_case(&file, "U").start.as_ref().expect("start");
+    assert_eq!(start.on_part.source, "ticket");
+    assert_eq!(start.on_part.event.as_deref(), Some("create"));
+    assert_eq!(span_text(source, start.on_part.source_span), "ticket");
+    assert_eq!(format_cmmn(source).expect("format"), source);
+    assert_eq!(
+        format_cmmn("case U {\nstart   on ticket . create\n}\n").expect("format"),
+        source
+    );
+
+    let duplicate = parse_cmmn("case U {\n    start on a.create;\n    start on b.create;\n}\n");
+    assert!(duplicate
+        .errors
+        .iter()
+        .any(|error| error.message.contains("duplicate `start`")));
+    let missing = parse_cmmn("case U {\n    start ticket.create;\n}\n");
+    assert!(!missing.errors.is_empty(), "a missing `on` is reported");
+}
+
+/// pherolang#464 — a `timer` plan item carries `after "<duration>";` and an
+/// optional `repeat <n>;`, both formatted canonically.
+#[test]
+fn a_timer_parses_and_formats() {
+    let source =
+        "case U {\n    timer Sla {\n        after \"PT72H\";\n        repeat 3;\n    }\n}\n";
+    let file = parse_ok(source);
+    let timer = &expect_case(&file, "U").plan_items[0];
+    assert!(matches!(timer.kind, CmmnItemKind::Timer));
+    assert_eq!(
+        timer.after.as_ref().map(|(text, _)| text.as_str()),
+        Some("PT72H")
+    );
+    assert_eq!(timer.repeat.as_ref().map(|(count, _)| *count), Some(3));
+    assert_eq!(format_cmmn(source).expect("format"), source);
+    assert_eq!(
+        format_cmmn("case U {\ntimer Sla{after  \"PT72H\" repeat 3}\n}\n").expect("format"),
+        source
+    );
+    assert!(
+        !parse_cmmn("case U {\n    timer Sla {\n        after;\n    }\n}\n")
+            .errors
+            .is_empty()
+    );
+}
+
+/// pherolang#467 — an `inputs` entry may bind an operation parameter to an
+/// item or a feature path; the list formats inline when it fits and one
+/// entry per line otherwise.
+#[test]
+fn input_bindings_parse_and_format() {
+    let source = "case U {\n    service S {\n        execute d.Svc.op;\n        inputs { ticket cents = requested_cents no = ticket.owner.code }\n    }\n}\n";
+    let file = parse_ok(source);
+    let service = &expect_case(&file, "U").plan_items[0];
+    assert_eq!(
+        service
+            .inputs
+            .iter()
+            .map(|name| name.text.as_str())
+            .collect::<Vec<_>>(),
+        ["ticket"]
+    );
+    let bindings: Vec<(String, String, Vec<String>)> = service
+        .input_bindings
+        .iter()
+        .map(|binding| {
+            (
+                binding.parameter.text.clone(),
+                binding.item.text.clone(),
+                binding
+                    .path
+                    .iter()
+                    .map(|segment| segment.text.clone())
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        bindings,
+        [
+            ("cents".to_string(), "requested_cents".to_string(), vec![]),
+            (
+                "no".to_string(),
+                "ticket".to_string(),
+                vec!["owner".to_string(), "code".to_string()]
+            ),
+        ]
+    );
+    assert_eq!(format_cmmn(source).expect("format"), source);
+    let sloppy = "case U {\n    service S {\n        execute d.Svc.op;\n        inputs{ticket cents=requested_cents   no = ticket . owner.code}\n    }\n}\n";
+    assert_eq!(format_cmmn(sloppy).expect("format"), source);
+    let multiline = "case U {\n    service S {\n        inputs {\n            cents = requested_cents\n            ticket\n        }\n    }\n}\n";
+    assert_eq!(format_cmmn(multiline).expect("format"), multiline);
+    assert!(
+        !parse_cmmn("case U {\n    service S {\n        inputs { cents = }\n    }\n}\n")
+            .errors
+            .is_empty()
+    );
+}

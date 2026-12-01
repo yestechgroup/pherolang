@@ -280,6 +280,7 @@ pub const CMMN_KEYWORDS: &[&str] = &["import", "as", "version", "when", "on"];
 /// The contextual words of `.cmmn`.
 pub const CMMN_CONTEXTUAL: &[&str] = &[
     "case",
+    "start",
     "requires",
     "emits",
     "roles",
@@ -302,6 +303,9 @@ pub const CMMN_CONTEXTUAL: &[&str] = &[
     "service",
     "decision",
     "milestone",
+    "timer",
+    "after",
+    "repeat",
 ];
 
 /// The real lexer keywords the `.dmn` grammar recognizes.

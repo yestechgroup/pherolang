@@ -283,7 +283,12 @@ fn cmmn_execute_resolves_against_first_aliased_import() {
             .with_decisions([]),
     );
     assert!(
-        compilation.diagnostics.is_empty(),
+        compilation
+            .diagnostics
+            .iter()
+            // `Alpha.first` is abstract: only the E0635 warning (pherolang#465).
+            .all(|(_, diagnostic)| !diagnostic.is_error()
+                && diagnostic.message.starts_with("E0635 ")),
         "the FIRST aliased import (a.ddd) declares Alpha.first: {:?}",
         compilation
             .diagnostics

@@ -29,8 +29,9 @@ pub const E_DUPLICATE_INTENT_ID: &str = "E0451";
 pub const E_EMPTY_INTENT_STATEMENT: &str = "E0452";
 /// `unknown <slot> kind '<kind>' in intent '<id>'` — the link's kind word
 /// is not in the slot's closed vocabulary (`class`, `capability`, `event`,
-/// `view`, `command`, `op` for an `element` link; `invariant`, `decision`
-/// for a `check` link). The vocabulary is closed so a misspelled kind can
+/// `view`, `command`, `op`, `case`, `planItem` for an `element` link;
+/// `invariant`, `decision`, `case`, `planItem` for a `check` link — the
+/// case kinds sit in both slots, pherolang#472). The vocabulary is closed so a misspelled kind can
 /// never silently degrade into an unresolvable link.
 pub const E_UNKNOWN_LINK_KIND: &str = "E0453";
 /// `duplicate <slot> link '<kind>:<name>' in intent '<id>'` — the same
@@ -68,15 +69,15 @@ pub(crate) const ENTRIES: &[Entry] = &[
         band: INTENT_BAND,
         severity: Severity::Error,
         title: "Unknown link kind",
-        meaning: "`unknown <slot> kind '<kind>' in intent '<id>'` — the link's kind word is not in the slot's closed vocabulary. An `element` link names `class`, `capability`, `event`, `view`, `command`, or `op`; a `check` link names `invariant` (a designed class carrying invariants) or `decision` (a `.dmn` decision). The vocabulary is closed so a misspelled kind can never silently degrade into an unresolvable link.",
-        fix: "Write one of the slot's kinds (`element class:RefundRequest`, `check decision:RefundAuthority`).",
+        meaning: "`unknown <slot> kind '<kind>' in intent '<id>'` — the link's kind word is not in the slot's closed vocabulary. An `element` link names `class`, `capability`, `event`, `view`, `command`, `op`, `case`, or `planItem`; a `check` link names `invariant` (a designed class carrying invariants), `decision` (a `.dmn` decision), `case`, or `planItem` (a `.cmmn` case or plan item whose executed scenario verifies the intent). `case` and `planItem` sit in both slots. The vocabulary is closed so a misspelled kind can never silently degrade into an unresolvable link.",
+        fix: "Write one of the slot's kinds (`element class:RefundRequest`, `check decision:RefundAuthority`, `check case:RefundCase`).",
     },
     Entry {
         code: E_DUPLICATE_LINK,
         band: INTENT_BAND,
         severity: Severity::Error,
         title: "Duplicate link",
-        meaning: "`duplicate <slot> link '<kind>:<name>' in intent '<id>'` — the same kind and name are linked twice from one intent. The coverage matrix counts links, so a duplicate would double-count the same element or check.",
+        meaning: "`duplicate <slot> link '<kind>:<name>' in intent '<id>'` — the same kind and name are linked twice from one intent in the same slot (`element case:X` and `check case:X` may coexist). The coverage matrix counts links, so a duplicate would double-count the same element or check.",
         fix: "Remove the repeated link line — one link per element or check per intent.",
     },
 ];

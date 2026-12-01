@@ -484,10 +484,13 @@ pub mod kinds {
     /// Edge: deployment → deployed application.
     pub const DEPLOYS: &str = "deploys";
     /// Edge: intent → the model element that expresses it (an `element` link:
-    /// class, capability, event, view, command, or service operation).
+    /// class, capability, event, view, command, service operation, case, or
+    /// plan item).
     pub const EXPRESSES: &str = "expresses";
     /// Edge: intent → the model-native check that verifies it (a `check`
-    /// link: the invariant-bearing class, or a decision).
+    /// link: the invariant-bearing class, a decision, a case, or a plan
+    /// item — pherolang#472). The edge kind follows the link's slot, never
+    /// its kind: `case`/`planItem` links yield either edge.
     pub const VERIFIED_BY: &str = "verifiedBy";
     /// Edge: a `.mox` class, enum or datatype that `import sigil` lowered →
     /// the Rune element it was lowered from (RN14). The edge points at the

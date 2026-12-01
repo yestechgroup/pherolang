@@ -256,3 +256,132 @@ fn a_duplicate_link_is_e0454() {
         "E0454 duplicate element link 'class:Widget' in intent 'LOAN-001'",
     );
 }
+
+// --- the case kinds in both slots (pherolang#472) ------------------------------
+
+#[test]
+fn case_and_plan_item_checks_compile_and_lower_into_checks() {
+    let source = concat!(
+        "intent LOAN-001 \"x\" {\n",
+        "    element case:Loan;\n",
+        "    element planItem:Loan.Assess;\n",
+        "    check case:Loan;\n",
+        "    check planItem:Loan.Assess;\n",
+        "    check decision:Approve;\n",
+        "}\n",
+    );
+    let compilation = compile(source);
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "an element and a check may name the same case: {:?}",
+        compilation.diagnostics
+    );
+    let model = compilation.model.expect("intent artifact lowered");
+    let intent = &model.intents[0];
+    let pairs = |links: &[phero_ir::intents::IntentLink]| {
+        links
+            .iter()
+            .map(|link| (link.kind.as_str(), link.name.clone()))
+            .collect::<Vec<_>>()
+    };
+    // The slot, never the kind, decides the list: a `check case:` line is a
+    // check (a `verifiedBy` edge), not an element.
+    assert_eq!(
+        pairs(&intent.elements),
+        [
+            ("case", "Loan".to_string()),
+            ("planItem", "Loan.Assess".to_string()),
+        ]
+    );
+    assert_eq!(
+        pairs(&intent.checks),
+        [
+            ("case", "Loan".to_string()),
+            ("planItem", "Loan.Assess".to_string()),
+            ("decision", "Approve".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn a_duplicate_case_check_is_e0454() {
+    let source = concat!(
+        "intent LOAN-001 \"x\" {\n",
+        "    element case:Loan;\n",
+        "    check case:Loan;\n",
+        "    check case:Loan;\n",
+        "}\n",
+    );
+    let compilation = compile(source);
+    expect_diagnostic(
+        &compilation,
+        "E0454 duplicate check link 'case:Loan' in intent 'LOAN-001'",
+    );
+}
+
+/// The case-verified fixture (pherolang#472): an intent verified by a case,
+/// a plan item, and a decision of `tests/conformance/cmmn/decision.cmmn`
+/// (one application with it, through the shared `decision.mox` import, so
+/// `pherolang check tests/conformance/` resolves every link).
+const UNDERWRITING_INTENT_PATH: &str = "tests/conformance/intents/underwriting.intent";
+const UNDERWRITING_ARTIFACT_PATH: &str = "tests/conformance/intents/underwriting.intent.json";
+const UNDERWRITING_DOMAIN_PATH: &str = "tests/conformance/cmmn/decision.mox";
+
+#[test]
+fn underwriting_intent_file_matches_golden_artifact() {
+    let absolute = fixture_path(UNDERWRITING_INTENT_PATH);
+    let source = std::fs::read_to_string(&absolute).expect("read underwriting intent file");
+    let domain = [(
+        fixture_path(UNDERWRITING_DOMAIN_PATH).display().to_string(),
+        std::fs::read_to_string(fixture_path(UNDERWRITING_DOMAIN_PATH))
+            .expect("read underwriting domain"),
+    )];
+    let compilation = compile_intent_str(
+        absolute.to_str().expect("utf-8 path"),
+        &source,
+        &phero_driver::CompileInputs::from_domains(&domain),
+    );
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "underwriting intent file must compile clean: {:?}",
+        compilation.diagnostics
+    );
+    let model = compilation.model.expect("intent artifact lowered");
+    let checks: Vec<_> = model.intents[0]
+        .checks
+        .iter()
+        .map(|link| link.kind)
+        .collect();
+    assert_eq!(
+        checks,
+        [
+            phero_ir::intents::IntentLinkKind::Case,
+            phero_ir::intents::IntentLinkKind::PlanItem,
+            phero_ir::intents::IntentLinkKind::Decision,
+        ]
+    );
+
+    let json = model.to_json_pretty().expect("serialize IR");
+    let artifact = fixture_path(UNDERWRITING_ARTIFACT_PATH);
+    if std::env::var("PHERO_UPDATE_FIXTURES").is_ok() {
+        std::fs::write(&artifact, &json).unwrap();
+        eprintln!("updated {}", artifact.display());
+    } else {
+        let expected = std::fs::read_to_string(&artifact).unwrap_or_else(|_| {
+            panic!(
+                "missing golden artifact {}; regenerate with PHERO_UPDATE_FIXTURES=1",
+                artifact.display()
+            )
+        });
+        assert_eq!(
+            json, expected,
+            "{UNDERWRITING_INTENT_PATH} drifted from its golden"
+        );
+    }
+
+    let once = phero_syntax::format_intents(&source).expect("format succeeds");
+    assert_eq!(
+        once, source,
+        "the underwriting intent file must be canonical"
+    );
+}

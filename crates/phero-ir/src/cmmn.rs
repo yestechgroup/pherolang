@@ -68,6 +68,10 @@
 //! - A [`Criterion`] is satisfied when **all** of its on-parts have
 //!   occurred (since the criterion's owner became available) and its `when`
 //!   if-part, if present, holds at that moment.
+//! - [`CaseDef::start`] (pherolang#463) names the aggregate event that
+//!   starts a case instance. The engine has nowhere to put it, so it is
+//!   host metadata: the host starts a case instance when the event lands
+//!   and seeds the case file with the aggregate.
 //! - [`Role::actor`] is pherolang-side metadata binding a case role to an
 //!   `.actor` surface actor; it is validated by the driver and carries no
 //!   CMMN semantics.
@@ -158,6 +162,12 @@ pub struct CaseDef {
     /// Additive; omitted for an unversioned case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// The case's start trigger (pherolang#463): the aggregate event that
+    /// starts a case instance. The engine `CaseDefinition` has no slot for
+    /// it, so it travels here as host metadata — a host starts the case
+    /// when the event lands. Additive; omitted when the case declares none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<CaseStart>,
     /// The capability starting the case requires (CM3, pherolang#427), as
     /// written. Additive; omitted when the case declares none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -332,6 +342,22 @@ pub struct PlanItem {
     pub emits: Vec<crate::ddd::EventRef>,
 }
 
+/// A case's start trigger (pherolang#463): `start on <item>.<trigger>;`.
+/// The item is a case-file item holding an aggregate root **by identity**;
+/// the on-part is its creation ([`OnPart::CaseFile`] with
+/// [`CaseFileTransition::Create`]), a machine transition
+/// ([`OnPart::Transition`]), or a domain event an operation acting on the
+/// aggregate emits ([`OnPart::DomainEvent`]) — the criterion on-part
+/// resolution, reused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaseStart {
+    /// The case-file item whose aggregate starts the case.
+    pub item: String,
+    /// The resolved event that starts it.
+    pub on: OnPart,
+}
+
 /// One subscription of a case (CM4, pherolang#428): an `.evt` event the
 /// case consumes, with the plan items whose criteria watch it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -361,8 +387,25 @@ pub enum PlanItemKind {
     /// A milestone: a goal in the case plan, reached when its entry
     /// criteria satisfy. Milestones carry no exit criteria.
     Milestone,
+    /// A timer event listener (pherolang#464): occurs once its duration
+    /// elapses while it is available (`{"type": "timer", "value": {...}}`).
+    /// A timer carries no criteria or control rules (CMMN 1.1 Table
+    /// 5.24/5.55); downstream items react to its `occur`.
+    Timer(TimerDef),
     /// A stage grouping child plan items.
     Stage(StageBody),
+}
+
+/// A timer event listener's definition (pherolang#464).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimerDef {
+    /// The ISO-8601 duration as written (`PT72H`), validated by the driver.
+    pub duration: String,
+    /// How many times the timer fires (`repeat <n>;`, the ISO-8601
+    /// `R<n>/` repetition), when declared. Omitted for a one-shot timer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<u32>,
 }
 
 /// A human [`PlanItemKind::Task`]: work performed by a case role.
@@ -388,6 +431,13 @@ pub struct ServiceDef {
     /// omitted when the binding did not resolve against a supplied design.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execute_ref: Option<OperationRef>,
+    /// The resolved parameter bindings of the executed operation
+    /// (pherolang#467): one entry per operation parameter, in parameter
+    /// order, naming the case-file item (and feature path) that supplies it
+    /// — what a host hands the operation when the task runs. Sparse: omitted
+    /// when the operation did not resolve or could not be bound completely.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parameters: Vec<ParameterSource>,
 }
 
 /// A resolved service-operation reference: the identity behind one
@@ -451,6 +501,34 @@ pub struct DecisionTaskBinding {
     /// binding did not join a supplied decision model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invokes_ref: Option<crate::ddd::DecisionRef>,
+    /// Where each service input comes from (pherolang#467): one entry per
+    /// supplied service input, in service order — the case-file item and,
+    /// when a feature of a class-typed item supplies it, the feature path.
+    /// Sparse: omitted when the service did not resolve.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub input_sources: Vec<ParameterSource>,
+    /// Where each service output lands (pherolang#467): one entry per bound
+    /// output item, naming the decision whose result it receives as the
+    /// `parameter`. Sparse: omitted when the service did not resolve.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub output_targets: Vec<ParameterSource>,
+}
+
+/// One resolved parameter mapping (pherolang#467): a named parameter of an
+/// invoked operation or decision service, and the case-file item — with an
+/// optional feature path into it — on the case's side.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParameterSource {
+    /// The parameter on the invoked side (an operation parameter, a decision
+    /// service input, or — for an output — the decision).
+    pub parameter: String,
+    /// The case-file item on the case's side.
+    pub item: String,
+    /// The dotted feature path inside the item, when a feature rather than
+    /// the whole item supplies the value (`ticketNo`, `owner.email`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
 }
 
 /// A [`PlanItemKind::Stage`]: a grouping of child plan items, referenced by

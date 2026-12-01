@@ -164,8 +164,9 @@ pub enum ActorKind {
 
 /// Which session kinds a [`GrantEntry`] applies to: `human` (human
 /// sessions only), `agent` (automation sessions only), or `any` (the
-/// default — every session kind). Modeling-only: the downstream
-/// enforcement mapping is deferred (pherolang#181).
+/// default — every session kind). The Cedar backend enforces a `human`/
+/// `agent` entry by gating its policy on the host-supplied
+/// `context.sessionKind` (pherolang#469; contract in `docs/CEDAR.md`).
 ///
 /// Serializes as a bare camelCase tag string: `"human"`, `"agent"`,
 /// `"any"` — but `any` is the default and never serializes (wire

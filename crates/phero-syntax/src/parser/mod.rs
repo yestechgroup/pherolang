@@ -711,8 +711,10 @@
 //! cmmn_import      := "import" string ("as" name)?
 //! case_decl        := "case" name "{" case_member* "}"
 //! case_member      := version_decl | requires_clause | emits_clause
-//!                   | roles_block | case_file_block | plan_item_decl
+//!                   | start_decl | roles_block | case_file_block
+//!                   | plan_item_decl
 //! version_decl     := "version" string ";"
+//! start_decl       := "start" "on" on_part ";"
 //! requires_clause  := "requires" ":" name ";"
 //! emits_clause     := "emits" name ("," name)* ";"
 //! roles_block      := "roles" "{" role_decl* "}"
@@ -721,7 +723,8 @@
 //! file_item        := type_ref multiplicity? name ";"
 //! plan_item_decl   := "discretionary" simple_item_decl
 //!                   | simple_item_decl | stage_decl
-//! simple_item_decl := ("task" | "service" | "decision" | "milestone") name plan_body?
+//! simple_item_decl := ("task" | "service" | "decision" | "milestone" | "timer")
+//!                     name plan_body?
 //! stage_decl       := "stage" name stage_body?
 //! plan_body        := "{" plan_member* "}"
 //! stage_body       := "{" (plan_member | plan_item_decl)* "}"
@@ -729,15 +732,19 @@
 //!                   | execute_clause
 //!                   | invoke_clause
 //!                   | decision_name_list | criterion_decl | flag_decl
+//!                   | after_clause | repeat_clause
 //! performer_clause := "performer" ":" name ";"
 //! execute_clause   := "execute" name "." name "." name ";"
 //! invoke_clause    := "invokes" qualified_name version_pin? ";"
 //! version_pin      := "version" ("compatible" | string)
-//! decision_name_list := ("inputs" | "outputs") "{" name* "}"
+//! decision_name_list := "inputs" "{" input_entry* "}" | "outputs" "{" name* "}"
+//! input_entry      := name ("=" name ("." name)*)?
 //! criterion_decl   := ("entry" | "exit") "on" on_part ("," on_part)*
 //!                     ("when" raw_parens)? ";"
 //! on_part          := name ("." name)?
 //! flag_decl        := "required" ";" | "repeats" ";" | "auto" ";"
+//! after_clause     := "after" string ";"
+//! repeat_clause    := "repeat" int ";"
 //! ```
 //!
 //! * Every `.cmmn` word above is a **contextual identifier** (the `.ddd`
@@ -759,6 +766,11 @@
 //!   if-part is a `raw_parens` span — the driver slices strictly inside
 //!   the parens (the `when`-condition convention) and types the text with
 //!   phero-expr.
+//! * `start on <item>.<trigger>;` (pherolang#463) names the case-file event
+//!   that starts a case instance; it reuses the `on_part` production, and
+//!   the driver validates that the item is a by-identity aggregate root and
+//!   the tail is `create`, a machine trigger, or an emitted domain event.
+//!   At most one per case (a duplicate is a parse error).
 //! * The `discretionary` prefix is grammatical before a simple item
 //!   (`task`, `service`, `decision`, or `milestone`) but not before a
 //!   `stage`; the driver rejects it on milestones — discretionary
@@ -775,6 +787,17 @@
 //!   discriminator is the existing lexer keyword token (no new keyword),
 //!   and `compatible` is a contextual word like every other `.cmmn`
 //!   identifier.
+//! * A `timer` plan item (pherolang#464) is a timer event listener: its
+//!   body carries `after "<ISO-8601 duration>";` and an optional
+//!   `repeat <n>;`. The clauses parse in any plan body; the driver validates
+//!   placement, the duration, and that a timer carries no criteria or
+//!   control flags (CMMN 1.1 Table 5.24/5.55). A timer is not
+//!   `discretionary`. Downstream items react with `on <Timer>.occur`.
+//! * An `inputs` entry may be an explicit parameter binding,
+//!   `<parameter> = <item>(.<feature>)*` (pherolang#467): a service task
+//!   binds its executed operation's parameters to case-file items through
+//!   it. The driver allows `inputs` on service tasks too, and only there the
+//!   `=` form.
 //! * Semicolons follow the `.evt` rule: every statement line (`role`,
 //!   case-file item, `performer`, `execute`, `invokes`, criterion, flag)
 //!   ends in `;`; block declarations (`case`, `stage`, `task`, `service`,

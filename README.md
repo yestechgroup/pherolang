@@ -98,6 +98,7 @@ pherolang gen rust model.mox -o src-gen/
 pherolang gen json-schema model.mox --profile wire -o schemas/
 pherolang gen cedar model.mox -o policies/      # from inline actors blocks
 pherolang gen cedar policy.actor -o policies/   # from a standalone actor file
+pherolang gen cedar policy.actor case.cmmn -o policies/   # plus the `Cases` layer
 pherolang ir usecase.uc -o usecase.uc.json      # every artifact surface: .ddd/.evt/.dmn/.deploy/.uc/.cmmn
 pherolang artifact check usecase.uc.json        # lint any serialized artifact, no toolchain needed
 pherolang vocab fetch model.mox --provider file:vocab-sources/
@@ -249,8 +250,9 @@ the fenced blocks in these docs are compiled by CI.)
   files.
 - `pherolang gen cedar` emits a Cedar policy set plus a Cedar entity schema;
   generated policies are validated against the real `cedar-policy` crate in
-  CI (strict mode). Obligations become Cedar annotations; `never_both`
-  groups become review evidence comments.
+  CI (strict mode). Obligations become Cedar annotations, session kinds and
+  `never_both` groups become context-keyed policies, and a `.cmmn` adds the
+  `Cases` layer ([docs/CEDAR.md](docs/CEDAR.md)).
 - Inline `actors` blocks in `.mox` files remain legal for small policies;
   both surfaces feed the same `ActorModel` artifact.
 

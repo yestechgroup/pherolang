@@ -645,11 +645,11 @@ actor file's blocks followed by every imported domain's inline blocks
 classes (`permit EscalateTicket when (amount > 0)` resolves `amount` on
 `Ticket`), and the separation-of-duty checks span files. `when` conditions
 are restricted to a decidable subset at Cedar generation time — literals,
-primitive attributes, and the operators — and anything without a Cedar
-mapping (`let`, `if`, lambdas, collection algebra, `?.`, `?:`, `null`, list
-literals, operation calls, and date attributes or `date("…")` literals,
-since Cedar has no date type) is a generate-time error naming the
-capability.
+primitive attributes (`float`/`double` as Cedar `decimal`s), and the operators
+— and anything without a Cedar mapping (`let`, `if`, lambdas, collection
+algebra, `?.`, `?:`, `null`, list literals, calls, `/`, decimal arithmetic,
+and dates, since Cedar has no date type) is a generate-time error naming the
+capability ([CEDAR.md](CEDAR.md#conditions)).
 
 `agent` declares an autonomous LLM agent; the plain `actor` remains the
 human principal. Both take the same optional `extends` clause, and a
@@ -703,15 +703,15 @@ The semantics are a closed three-valued set on the entry:
 | `agent` | automation (LLM-agent) sessions only | `"agent"` |
 | *(absent)* | any session kind — the default | `any` (omitted on the wire) |
 
-The modifier is **modeling-only in v1**: it is carried in the IR so models
-can express session-kind intent, but no enforcement mapping exists yet. The
-Cedar backend refuses any entry whose kind is not `any` as a generate-time
-error naming the capability and the grant authority (emitting a restricted
-entry as an unconditional policy would widen the grant), and the downstream
-enforcement semantics — how a human- or agent-session restriction joins the
-codegraph v1 API-key authentication model — are explicitly deferred pending
-the codegraph security sign-off (pherolang#181). Until that sign-off lands,
-session kinds change nothing about how credentials authorize sessions.
+The Cedar backend enforces the modifier through the request context
+(pherolang#469): a `human`/`agent` grant entry lowers to a policy gated on
+`context.sessionKind == "human"` (or `"agent"`) and joined with the entry's
+own condition, and the schema declares a **required** `sessionKind: String`
+on exactly the actions carrying such an entry. The host supplies the kind of
+session the request was authenticated as; a missing value fails request
+validation instead of widening the grant. All-`any` actions keep an empty
+context and byte-identical output; delegation evidence comments name each
+restricted entry (` sessions: <Capability>=<kind>`). See [CEDAR.md](CEDAR.md).
 
 `agent` is the real lexer keyword — a capability named `agent` needs the
 `^agent` escape, so an unescaped `agent` in the modifier position is always
@@ -750,11 +750,11 @@ delegation permits must already be an effective permit of the target agent
 — through its own grants, inherited ones included — so a delegation cannot
 confer authority the target does not already hold, and `to` must name an
 agent. `never_both` exclusivity is checked over grant and delegation
-permits combined. In Cedar output delegations surface only as evidence
-comments (`// delegation Name: from -> to (N capabilities)`, suffixed
-` purpose: <P>` when a purpose is declared); like `never_both`, the driver
-enforces them at compile time, and runtime enforcement — of permits and
-purpose alike — belongs to the authorization gateway. `pherolang gen tools`
+permits combined; in Cedar output each group also lowers to forbids keyed on
+the host-supplied `context.performed` history. Delegations surface only as
+evidence comments (`// delegation Name: from -> to (N capabilities)`, then
+` purpose: <P>`): the driver checks them, and runtime enforcement — of
+permits and purpose alike — belongs to the authorization gateway. `pherolang gen tools`
 projects this authorization model into each agent's tool manifest — the
 agent's effective grant permits plus the delegation bindings scoped to it;
 human actors are omitted.

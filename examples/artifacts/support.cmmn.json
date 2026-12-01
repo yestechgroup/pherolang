@@ -5,6 +5,16 @@
       "name": "RefundDesk",
       "description": "A refund-desk case: the work coordinated around one support ticket\nthat needs money back.",
       "version": "1.0.0",
+      "start": {
+        "item": "ticket",
+        "on": {
+          "type": "caseFile",
+          "value": {
+            "item": "ticket",
+            "transition": "create"
+          }
+        }
+      },
       "requires": "RaiseRefund",
       "requiresRef": {
         "name": "RaiseRefund",
@@ -193,7 +203,18 @@
                 "service": "SupportDesk.desk.TicketService",
                 "module": "desk",
                 "operation": "raiseRefund"
-              }
+              },
+              "parameters": [
+                {
+                  "parameter": "ticketNo",
+                  "item": "ticket",
+                  "path": "ticketNo"
+                },
+                {
+                  "parameter": "cents",
+                  "item": "requested_cents"
+                }
+              ]
             }
           },
           "entry": [
@@ -251,7 +272,27 @@
             "invokesRef": {
               "service": "AssessRefund",
               "contract": "support.dmn"
-            }
+            },
+            "inputSources": [
+              {
+                "parameter": "ticket",
+                "item": "ticket"
+              },
+              {
+                "parameter": "helper",
+                "item": "helper"
+              },
+              {
+                "parameter": "requested_cents",
+                "item": "requested_cents"
+              }
+            ],
+            "outputTargets": [
+              {
+                "parameter": "RefundAssessment",
+                "item": "assessment"
+              }
+            ]
           }
         },
         {

@@ -9,6 +9,29 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Changed
 
+- **The Cedar backend lowers what it used to refuse or comment out**
+  (issues [#469](https://github.com/yestechgroup/pherolang/issues/469),
+  [#470](https://github.com/yestechgroup/pherolang/issues/470),
+  [#468](https://github.com/yestechgroup/pherolang/issues/468)). A
+  `permit human X` / `permit agent X` grant now adds
+  `context.sessionKind == "human"` (or `"agent"`) to its policy, and its
+  action's schema context requires `sessionKind: String`. Before this, the
+  backend refused such grants. Float and double attributes map to Cedar's
+  `decimal` extension: comparisons become `.lessThan()` and the other
+  comparison methods, and literals become `decimal("…")`. Before this,
+  these attributes were emitted as a `Double` type that Cedar does not
+  have. `/`, decimal arithmetic and literals with more than four
+  fractional digits are now named rejections. `never_both` emits two real
+  `forbid`s on a required `context.performed: Set<String>`, in addition to
+  its comment. Hosts must supply both context attributes for the actions
+  that carry them. Output for policies without session kinds, decimals or
+  `never_both` is unchanged. The contract is in `docs/CEDAR.md`.
+- **`.intent` `check` links may name a case or a plan item**
+  ([#472](https://github.com/yestechgroup/pherolang/issues/472)). The
+  driver also files each link by the slot it was written in, not by its
+  kind, so a `check case:X` becomes a `verifiedBy` edge rather than an
+  `expresses` edge. E0454 now detects duplicates per slot.
+
 - **Rune (`.rosetta`) diagnostics are registry codes** (RN8, issue
   [#399](https://github.com/yestechgroup/pherolang/issues/399),
   [ADR 0012](docs/adr/0012-rune-is-an-in-tree-surface.md) D5). Three new
@@ -21,6 +44,46 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
   a pre-1.0 break for anyone matching on the old numbers.
 
 ### Added
+
+- **Case start triggers, timers and parameter mappings in `.cmmn`**
+  (issues [#463](https://github.com/yestechgroup/pherolang/issues/463),
+  [#464](https://github.com/yestechgroup/pherolang/issues/464),
+  [#467](https://github.com/yestechgroup/pherolang/issues/467)).
+  - `start on <item>.<trigger>;` declares which aggregate event starts a
+    case (`create`, a machine trigger, or an emitted domain event). It
+    lowers to `CaseDef.start` and a `triggeredBy` graph edge with
+    `criterion: start`. The engine has no start slot, so the trigger
+    travels in the artifact as host metadata. Errors are E0631, and CV8
+    classifies its changes.
+  - `timer <Name> { after "<ISO-8601>"; repeat <n>; }` is a timer event
+    listener (E0632, E0633). It lowers to the engine's
+    `EventListener.Timer`, with `repeat` and `Y`/`M` designators as named
+    rejections.
+  - Service tasks accept `inputs`. Each entry may be `<param> = <item>(.<feature>)*`.
+    Resolved bindings are carried as `ServiceDef.parameters` and
+    `DecisionTaskBinding.input_sources`/`output_targets` (E0634), and the
+    reference lowering emits real engine `ParameterMapping`s. CV5 compares
+    the mappings.
+- **`phero_backend_cmmn::compat::report`**
+  ([#471](https://github.com/yestechgroup/pherolang/issues/471)) returns the
+  `artifact check --against` compatibility report as a value
+  (`CompatReport`), so hosts no longer copy the CLI glue.
+- **E0635 warns when a case `execute`s an operation with no body or
+  delegation** ([#465](https://github.com/yestechgroup/pherolang/issues/465)).
+  The support example's `TicketService.raiseRefund` now has a body.
+- **The Cedar case layer**
+  ([#468](https://github.com/yestechgroup/pherolang/issues/468)).
+  `phero_backend_cedar::generate_cases` (and `pherolang gen cedar x.actor
+  y.cmmn`) writes `Cases.cedar` and `Cases.cedarschema.json`. It defines
+  the case verbs StartCase, ReadCase, ClaimTask, CompleteTask and
+  PlanItem, a `System` principal, and role-performance policies scoped by
+  case definition.
+- **Docs answers:** a repository save is observed as a case-file
+  `update` (`docs/CMMN.md`,
+  [#466](https://github.com/yestechgroup/pherolang/issues/466)). Design
+  errors attach to the application, never to a domain package
+  (`docs/DDD.md` rule 21,
+  [#473](https://github.com/yestechgroup/pherolang/issues/473)).
 
 - **Intent traceability is walkable in the semantic graph** (issue
   [#363](https://github.com/yestechgroup/pherolang/issues/363)): `.intent`

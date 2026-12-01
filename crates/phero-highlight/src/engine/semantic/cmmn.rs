@@ -30,6 +30,9 @@ fn walk_case(ctx: &mut Ctx, case: &CmmnCase) {
     for item in &case.case_file {
         walk_file_item(ctx, item);
     }
+    if let Some(start) = &case.start {
+        ctx.push(start.on_part.source_span, HighlightClass::Type);
+    }
     for item in &case.plan_items {
         walk_plan_item(ctx, item);
     }
@@ -72,6 +75,13 @@ fn walk_plan_item(ctx: &mut Ctx, item: &CmmnItemDecl) {
     }
     for input in &item.inputs {
         ctx.push(input.span, HighlightClass::Property);
+    }
+    for binding in &item.input_bindings {
+        ctx.push(binding.parameter.span, HighlightClass::Parameter);
+        ctx.push(binding.item.span, HighlightClass::Property);
+        for segment in &binding.path {
+            ctx.push(segment.span, HighlightClass::Property);
+        }
     }
     for output in &item.outputs {
         ctx.push(output.span, HighlightClass::Property);

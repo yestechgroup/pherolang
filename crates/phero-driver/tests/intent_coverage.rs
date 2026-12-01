@@ -406,6 +406,7 @@ fn cases() -> Vec<(String, phero_ir::cmmn::CmmnModel)> {
         name: name.to_string(),
         description: None,
         version: None,
+        start: None,
         requires: None,
         requires_ref: None,
         emits: Vec::new(),
@@ -490,4 +491,162 @@ fn a_bare_plan_item_in_two_cases_is_ambiguous() {
                 Fulfilment.Ship, Returns.Ship"),
         "{diagnostics:?}"
     );
+}
+
+/// `case` and `planItem` are check kinds too (pherolang#472): a case's
+/// executed scenario verifies the intent. A `check` case link counts toward
+/// the check slot (no X0010), and the same case may also be an element.
+#[test]
+fn case_and_plan_item_checks_resolve_and_cover_the_check_slot() {
+    let diagnostics = check_with_cases(concat!(
+        "intent SHOP-023 \"orders are packed then shipped\" {\n",
+        "    element case:Fulfilment;\n",
+        "    check case:Fulfilment;\n",
+        "    check planItem:Pack;\n",
+        "    check planItem:Fulfilment.Ship;\n",
+        "}\n",
+    ));
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
+fn an_unknown_case_check_is_x0012_spanned_at_the_check_line() {
+    let source = concat!(
+        "intent SHOP-024 \"x\" {\n",
+        "    element case:Fulfillment;\n",
+        "    check case:Fulfillment;\n",
+        "}\n",
+    );
+    let entry = compile_intents("cases.intent", source);
+    let check_site = entry
+        .2
+        .iter()
+        .find(|site| site.slot == phero_syntax::ast::IntentLinkSlot::Check)
+        .expect("the check link site")
+        .name_span;
+    let diagnostics = check_coverage(
+        &[(entry.0.clone(), entry.1.clone())],
+        &spans_map(&[entry]),
+        &domains(),
+        &[],
+        &[],
+        &[],
+        &designs(),
+        &decisions(),
+        &cases(),
+        "Shop",
+    );
+    let diagnostic = diagnostics
+        .iter()
+        .find(|(_, diagnostic)| diagnostic.message.starts_with("X0012"))
+        .map(|(_, diagnostic)| diagnostic)
+        .expect("the unknown check error");
+    assert_eq!(
+        diagnostic.message,
+        "X0012 unknown check case 'Fulfillment' in intent 'SHOP-024'"
+    );
+    assert_eq!(
+        diagnostic.help.as_deref(),
+        Some("did you mean 'Fulfilment'?")
+    );
+    // The span is the check line's, not the identical element line's.
+    assert_eq!(diagnostic.span.as_ref(), Some(&check_site));
+    assert!(
+        messages(&diagnostics)
+            .iter()
+            .any(|message| message
+                == "X0011 unknown element case 'Fulfillment' in intent 'SHOP-024'"),
+        "{diagnostics:?}"
+    );
+    // Neither slot resolved: both honesty warnings.
+    assert!(messages(&diagnostics)
+        .iter()
+        .any(|m| m.starts_with("X0009")));
+    assert!(messages(&diagnostics)
+        .iter()
+        .any(|m| m.starts_with("X0010")));
+}
+
+#[test]
+fn a_bare_plan_item_check_in_two_cases_is_ambiguous() {
+    let diagnostics = check_with_cases(concat!(
+        "intent SHOP-025 \"x\" {\n",
+        "    element class:Gadget;\n",
+        "    check planItem:Ship;\n",
+        "}\n",
+    ));
+    assert!(
+        messages(&diagnostics).iter().any(|message| message
+            == "X0013 'Ship' matches several 'planItem' targets in application 'Shop': \
+                Fulfilment.Ship, Returns.Ship"),
+        "{diagnostics:?}"
+    );
+    // The ambiguous check resolves nothing, so the check slot is unmapped.
+    assert!(messages(&diagnostics)
+        .iter()
+        .any(|m| m.starts_with("X0010")));
+}
+
+/// The graph mirror (pherolang#472): the edge family follows the slot a link
+/// was written in, never its kind. A `check case:` link is a `verifiedBy`
+/// edge to the case node, a `check planItem:` link a `verifiedBy` edge to
+/// the plan-item node, and an `element case:` link naming the same case
+/// stays an `expresses` edge.
+#[test]
+fn case_and_plan_item_checks_emit_verified_by_graph_edges() {
+    use phero_driver::graph::{build, GraphFile, GraphInputs};
+    use phero_ir::graph::kinds;
+
+    let (_, intents, _) = compile_intents(
+        "cases.intent",
+        concat!(
+            "intent SHOP-026 \"orders are packed then shipped\" {\n",
+            "    element case:Fulfilment;\n",
+            "    check case:Fulfilment;\n",
+            "    check planItem:Fulfilment.Pack;\n",
+            "}\n",
+        ),
+    );
+    let domain_key = "/app/domain.mox".to_string();
+    let mut inputs = GraphInputs::default();
+    inputs.domains.push(GraphFile::new(
+        "domain.mox",
+        domain_key.clone(),
+        Vec::new(),
+        domains().remove(0),
+    ));
+    inputs.cases.push(GraphFile::new(
+        "shop.cmmn",
+        "/app/shop.cmmn",
+        vec![domain_key.clone()],
+        cases().remove(0).1,
+    ));
+    inputs.intents.push(GraphFile::new(
+        "cases.intent",
+        "/app/cases.intent",
+        vec![domain_key],
+        intents,
+    ));
+    let graph = build(&inputs);
+
+    let intent = format!("{}:cases.intent#SHOP-026", kinds::INTENT);
+    let case = format!("{}:shop.cmmn#Fulfilment", kinds::CASE);
+    let pack = format!("{}:shop.cmmn#Fulfilment.Pack", kinds::PLAN_ITEM);
+    let edges_to = |to: &str| -> Vec<&str> {
+        graph
+            .edges
+            .iter()
+            .filter(|edge| edge.from == intent && edge.to == to)
+            .map(|edge| edge.kind.as_str())
+            .collect()
+    };
+    let mut to_case = edges_to(&case);
+    to_case.sort_unstable();
+    assert_eq!(
+        to_case,
+        [kinds::EXPRESSES, kinds::VERIFIED_BY],
+        "{:#?}",
+        graph.edges
+    );
+    assert_eq!(edges_to(&pack), [kinds::VERIFIED_BY], "{:#?}", graph.edges);
 }
