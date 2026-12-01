@@ -63,9 +63,10 @@ check would catch it if that part stopped working.
   evaluated. An empty statement is refused, because an id with no readable
   claim is not a requirement.
 - **The links** fill two slots. `element` names what expresses the requirement:
-  a `class`, `capability`, `event`, `view`, `command`, or `op`. `check` names
-  what verifies it: an `invariant` (a class in the application design that
-  carries invariants) or a `decision`.
+  a `class`, `capability`, `event`, `view`, `command`, `op`, `case`, or
+  `planItem`. `check` names what verifies it: an `invariant` (a class in the
+  application design that carries invariants), a `decision`, a `case`, or a
+  `planItem` (case work whose executed scenario verifies the requirement).
 - **The kind is checked first.** When the file is read, each kind word is
   checked against its slot's closed list. A kind in the wrong slot, or an
   invented kind, is an error at that point.
@@ -115,6 +116,9 @@ in that application; the [overview](../overview.md) shows the import in place.
   rules that verify a requirement.
 - **Interaction flows** ([.ifml](../../ifml/overview.md)) supply `view` and
   `command` links.
+- **Case models** ([.cmmn](../../cmmn/overview.md)) supply `case` and `planItem`
+  links in either slot: the case work that expresses a requirement, or whose
+  executed scenario verifies it.
 - **The coverage pass** is what turns names into evidence; it is described in
   the [engineering reference](../../../INTENTS.md).
 - **The semantic graph** ([the graph reference](../../../GRAPH.md)) carries one

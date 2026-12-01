@@ -63,4 +63,6 @@ Consequences, deliberately:
   artifacts.
 - **The check vocabulary is model-native**: a designed class's invariants
   and a `.dmn` decision. It is an extension point — new check kinds are
-  vocabulary rows plus resolution sources, not new syntax.
+  vocabulary rows plus resolution sources, not new syntax. *(Since
+  pherolang#472 it also holds `.cmmn` cases and plan items, which sit in
+  both slots; the slot a link is written in decides its role.)*

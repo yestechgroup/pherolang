@@ -45,8 +45,9 @@ pub struct IntentDecl {
 /// One `element <kind>:<name>;` / `check <kind>:<name>;` link line of an
 /// [`IntentDecl`]. The slot records which keyword introduced the line; the
 /// kind names the resolution vocabulary (`class`, `capability`, `event`,
-/// `view`, `command`, `op` for elements; `invariant`, `decision` for
-/// checks) — a closed set the driver validates, never the grammar. The name
+/// `view`, `command`, `op`, `case`, `planItem` for elements; `invariant`,
+/// `decision`, `case`, `planItem` for checks — pherolang#472) — a closed set
+/// the driver validates, never the grammar. The name
 /// is the dotted path as written; resolution happens in the project-level
 /// coverage pass, never in the grammar or the artifact.
 #[derive(Debug, Clone, PartialEq)]

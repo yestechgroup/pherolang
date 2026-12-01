@@ -3,7 +3,9 @@
 //!
 //! An intent contributes one `intent` node (name = the stable id) and two
 //! edge families, one per link slot: `expresses` for the `element` links and
-//! `verifiedBy` for the `check` links. Both point **from** the intent, so
+//! `verifiedBy` for the `check` links — by the slot the link was written in,
+//! never its kind (`case`/`planItem` sit in both slots, pherolang#472). Both
+//! point **from** the intent, so
 //! `affected-by capability:…` reverse-walks into the requirements the
 //! capability expresses — the impact question the coverage pass can only
 //! answer one file at a time.

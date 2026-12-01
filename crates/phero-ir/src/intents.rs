@@ -44,9 +44,13 @@
 //!   an error.
 //! - [`IntentLink::kind`] values are a closed, driver-validated vocabulary
 //!   (the element kinds `class`, `capability`, `event`, `view`, `command`,
-//!   `op`, `case`, `planItem`; the check kinds `invariant`, `decision`), but the wire keeps
-//!   them as authored strings-with-tags so a consumer can render the
-//!   authoring surface faithfully.
+//!   `op`, `case`, `planItem`; the check kinds `invariant`, `decision`,
+//!   `case`, `planItem`), but the wire keeps them as authored
+//!   strings-with-tags so a consumer can render the authoring surface
+//!   faithfully. `case` and `planItem` belong to **both** slots (pherolang#472:
+//!   a case's executed scenario verifies an intent as well as expressing
+//!   it), so the slot a link sits in is its list ([`IntentDef::elements`] or
+//!   [`IntentDef::checks`]), never inferred from its kind.
 //!
 //! [pherolang]: https://github.com/yestechgroup/pherolang
 
@@ -129,9 +133,10 @@ pub struct IntentLink {
 }
 
 /// The closed vocabulary of [`IntentLink::kind`] tags. The element kinds
-/// express an intent; the check kinds verify one. A kind used in the wrong
-/// slot is a compile-time error (the driver's E0453), so a wire artifact
-/// never carries one.
+/// express an intent; the check kinds verify one; `case` and `planItem` are
+/// in both vocabularies (pherolang#472). A kind used in a slot whose
+/// vocabulary lacks it is a compile-time error (the driver's E0453), so a
+/// wire artifact never carries one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum IntentLinkKind {
@@ -149,10 +154,12 @@ pub enum IntentLinkKind {
     /// declared repository operation; the bare name must be unique across
     /// the application).
     Op,
-    /// A case of the application's `.cmmn` case models (pherolang#430).
+    /// A case of the application's `.cmmn` case models (pherolang#430) —
+    /// an element or a check (pherolang#472).
     Case,
     /// A plan item of the application's `.cmmn` cases, bare or qualified
-    /// `<Case>.<Item>` (pherolang#430). Serialized `planItem`.
+    /// `<Case>.<Item>` (pherolang#430) — an element or a check
+    /// (pherolang#472). Serialized `planItem`.
     #[serde(rename = "planItem")]
     PlanItem,
     /// The invariants of a designed class (the class carries at least one
@@ -175,9 +182,15 @@ impl IntentLinkKind {
         IntentLinkKind::PlanItem,
     ];
 
-    /// The check-slot kinds, in diagnostic-listing order.
-    pub const CHECK_KINDS: [IntentLinkKind; 2] =
-        [IntentLinkKind::Invariant, IntentLinkKind::Decision];
+    /// The check-slot kinds, in diagnostic-listing order. `case` and
+    /// `planItem` are shared with [`IntentLinkKind::ELEMENT_KINDS`]
+    /// (pherolang#472): a case's executed scenario verifies an intent.
+    pub const CHECK_KINDS: [IntentLinkKind; 4] = [
+        IntentLinkKind::Invariant,
+        IntentLinkKind::Decision,
+        IntentLinkKind::Case,
+        IntentLinkKind::PlanItem,
+    ];
 
     /// The tag as written on the authoring surface (`element class:Name`).
     pub const fn as_str(self) -> &'static str {

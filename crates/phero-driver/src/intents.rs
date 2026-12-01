@@ -14,9 +14,13 @@
 //!   pass reports `X0014`);
 //! - the statement is non-empty after trimming (`E0452`);
 //! - an `element` link's kind is one of `class`, `capability`, `event`,
-//!   `view`, `command`, `op`, and a `check` link's kind is one of
-//!   `invariant`, `decision` (`E0453`);
-//! - a slot's kind+name pair is unique per intent (`E0454`).
+//!   `view`, `command`, `op`, `case`, `planItem`, and a `check` link's kind
+//!   is one of `invariant`, `decision`, `case`, `planItem` (`E0453`; the
+//!   case kinds sit in both slots — pherolang#472);
+//! - a slot's kind+name pair is unique per intent (`E0454`) — per slot, so
+//!   `element case:X` and `check case:X` coexist;
+//! - the lowered link lands in `elements` or `checks` by the slot it was
+//!   written in, never by its kind.
 //!
 //! Link **names** are never resolved here: the artifact carries them as
 //! authored, and the project-level coverage pass (`crates/phero-driver/src/
@@ -198,7 +202,11 @@ pub(crate) fn compile_intent_file(
 
         // Rule 4/5 — per link: the slot's kind vocabulary, then uniqueness
         // of the slot's kind+name pair.
-        let mut lowered_links: Vec<IntentLink> = Vec::new();
+        // Each lowered link keeps the slot it was written in: `case` and
+        // `planItem` sit in both vocabularies (pherolang#472), so the slot —
+        // never the kind — decides `elements` vs `checks`, and duplicates are
+        // detected per slot (`element case:X` and `check case:X` coexist).
+        let mut lowered_links: Vec<(dsl::IntentLinkSlot, IntentLink)> = Vec::new();
         for link in &decl.links {
             let kind_word = link.kind.text.as_str();
             let Some(kind) = slot_kinds(link.slot)
@@ -229,10 +237,9 @@ pub(crate) fn compile_intent_file(
                 );
                 continue;
             };
-            if lowered_links
-                .iter()
-                .any(|existing| existing.kind == kind && existing.name == link.name)
-            {
+            if lowered_links.iter().any(|(slot, existing)| {
+                *slot == link.slot && existing.kind == kind && existing.name == link.name
+            }) {
                 local.push(
                     Diagnostic::error(
                         format!(
@@ -249,26 +256,23 @@ pub(crate) fn compile_intent_file(
                 );
                 continue;
             }
-            lowered_links.push(IntentLink {
-                kind,
-                name: link.name.clone(),
-            });
+            lowered_links.push((
+                link.slot,
+                IntentLink {
+                    kind,
+                    name: link.name.clone(),
+                },
+            ));
         }
 
-        let (elements, checks): (Vec<IntentLink>, Vec<IntentLink>) =
-            lowered_links.into_iter().partition(|link| {
-                matches!(
-                    link.kind,
-                    IntentLinkKind::Class
-                        | IntentLinkKind::Capability
-                        | IntentLinkKind::Event
-                        | IntentLinkKind::View
-                        | IntentLinkKind::Command
-                        | IntentLinkKind::Op
-                        | IntentLinkKind::Case
-                        | IntentLinkKind::PlanItem
-                )
-            });
+        let mut elements: Vec<IntentLink> = Vec::new();
+        let mut checks: Vec<IntentLink> = Vec::new();
+        for (slot, link) in lowered_links {
+            match slot {
+                dsl::IntentLinkSlot::Element => elements.push(link),
+                dsl::IntentLinkSlot::Check => checks.push(link),
+            }
+        }
         // The span table records every link as written (resolved or not —
         // the unknown ones are exactly the rows the coverage pass needs
         // spans for).
