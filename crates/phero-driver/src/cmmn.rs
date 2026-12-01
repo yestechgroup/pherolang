@@ -845,7 +845,9 @@ fn class_features(ty: &TypeRef, types: &phero_expr::DomainTypes) -> Vec<phero_ir
 ///
 /// Unknown bindings (rule 11's E0606) and service inputs whose type the
 /// model does not declare are skipped — they were reported, or are not
-/// this rule's to judge.
+/// this rule's to judge. The agreeing bindings are recorded in `sources`
+/// (pherolang#467).
+#[allow(clippy::too_many_arguments)]
 fn decision_binding_diagnostics(
     item: &dsl::CmmnItemDecl,
     clause: &dsl::CmmnInvoke,
