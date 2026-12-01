@@ -4,9 +4,28 @@
 use std::collections::BTreeSet;
 
 use super::mapping::{capability_class, primitive_cedar_type};
+use super::policy::never_both_pairs;
 use super::reach::reaches_capability;
 use phero_backend_common::canonical_key_order;
 use phero_ir::{ActorsDef, Model};
+
+/// `true` if a grant entry emitted as a policy (not a verbatim splice) on
+/// `capability` is restricted to one session kind — the policy then reads
+/// `context.sessionKind`. Delegation entries emit no policy, so they never
+/// count.
+fn session_restricted(actors: &ActorsDef, capability: &str) -> bool {
+    actors.grants.iter().any(|grant| {
+        grant.entries.iter().any(|entry| {
+            entry.cedar.is_none() && entry.capability == capability && !entry.session_kind.is_any()
+        })
+    })
+}
+
+/// The schema of the `performed` context attribute: the capability names
+/// the principal already exercised (on the resource, or in the case).
+pub(super) fn performed_schema() -> serde_json::Value {
+    serde_json::json!({"type": "Set", "element": {"type": "String"}})
+}
 
 /// Builds the Cedar JSON schema for one actors block.
 pub(super) fn schema_json(actors: &ActorsDef, model: &Model) -> anyhow::Result<String> {
@@ -31,10 +50,7 @@ pub(super) fn schema_json(actors: &ActorsDef, model: &Model) -> anyhow::Result<S
         let mut attributes = serde_json::Map::new();
         for feature in &class.features {
             if let Some(cedar_type) = primitive_cedar_type(feature) {
-                attributes.insert(
-                    feature.name.clone(),
-                    serde_json::json!({"type": cedar_type}),
-                );
+                attributes.insert(feature.name.clone(), cedar_type.schema());
             }
         }
         entity_types.insert(
@@ -56,6 +72,26 @@ pub(super) fn schema_json(actors: &ActorsDef, model: &Model) -> anyhow::Result<S
             .filter(|actor| reaches_capability(actors, &actor.name, &capability.name))
             .map(|actor| format!("{namespace}::{}", actor.name))
             .collect();
+        let mut context = serde_json::Map::new();
+        // pherolang#469: an action with a session-restricted grant entry
+        // reads `context.sessionKind`, so the host must supply it — a
+        // required attribute keeps strict validation sound. Actions with
+        // only `any` entries keep an empty context, byte-identical.
+        if session_restricted(actors, &capability.name) {
+            context.insert(
+                "sessionKind".to_string(),
+                serde_json::json!({"type": "String"}),
+            );
+        }
+        // pherolang#468: an action guarded by a `never_both` forbid reads
+        // the host-supplied history `context.performed`.
+        if actors.never_both.iter().any(|group| {
+            never_both_pairs(actors, &group.capabilities)
+                .iter()
+                .any(|(_, guarded)| *guarded == capability.name)
+        }) {
+            context.insert("performed".to_string(), performed_schema());
+        }
         actions.insert(
             capability.name.clone(),
             serde_json::json!({
@@ -64,7 +100,7 @@ pub(super) fn schema_json(actors: &ActorsDef, model: &Model) -> anyhow::Result<S
                     "resourceTypes": [format!("{namespace}::{}", class.name)],
                     "context": {
                         "type": "Record",
-                        "attributes": {},
+                        "attributes": context,
                     },
                 }
             }),

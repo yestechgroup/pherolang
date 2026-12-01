@@ -90,3 +90,50 @@ fn gen_cedar_fails_on_invalid_source() {
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("has class type"));
 }
+
+#[test]
+fn gen_cedar_with_a_case_file_adds_the_case_layer() {
+    // pherolang#468: a `.cmmn` next to the `.actor` adds `Cases.cedar` and
+    // `Cases.cedarschema.json` beside the actor block's pair.
+    let support = workspace_root().join("examples/support");
+    let out = scratch_dir().join(format!("cedar-cases-out-{}", std::process::id()));
+    let output = pherolang()
+        .args([
+            "gen",
+            "cedar",
+            support.join("support.actor").to_str().unwrap(),
+            support.join("support.cmmn").to_str().unwrap(),
+            "-o",
+            out.to_str().unwrap(),
+        ])
+        .output()
+        .expect("run pherolang gen cedar");
+    assert!(
+        output.status.success(),
+        "stderr: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let mut written: Vec<String> = std::fs::read_dir(&out)
+        .expect("out dir")
+        .map(|entry| entry.expect("entry").file_name().into_string().unwrap())
+        .collect();
+    written.sort();
+    assert_eq!(
+        written,
+        [
+            "Cases.cedar",
+            "Cases.cedarschema.json",
+            "Support.cedar",
+            "Support.cedarschema.json"
+        ]
+    );
+    let cases = std::fs::read_to_string(out.join("Cases.cedar")).expect("case layer");
+    assert!(
+        cases.contains(
+            "@requires(\"RaiseRefund\")\npermit(principal is Support::Agent, action == \
+             Cases::Action::\"StartCase\", resource is Cases::Case) when { \
+             resource.definition == \"RefundDesk\" };"
+        ),
+        "case layer: {cases}"
+    );
+}
