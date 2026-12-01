@@ -1,0 +1,33 @@
+{
+  "formatVersion": 1,
+  "intents": [
+    {
+      "id": "UNDERWRITING-001",
+      "statement": "Every loan application is assessed before it is marked assessed.",
+      "elements": [
+        {
+          "kind": "class",
+          "name": "Application"
+        },
+        {
+          "kind": "case",
+          "name": "Underwriting"
+        }
+      ],
+      "checks": [
+        {
+          "kind": "case",
+          "name": "Underwriting"
+        },
+        {
+          "kind": "planItem",
+          "name": "Underwriting.assess"
+        },
+        {
+          "kind": "decision",
+          "name": "Verdict"
+        }
+      ]
+    }
+  ]
+}

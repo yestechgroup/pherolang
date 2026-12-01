@@ -159,14 +159,14 @@ pub(crate) const ENTRIES: &[Entry] = &[
         severity: Severity::Warning,
         title: "Intent maps to no check",
         meaning: "`intent '<id>' maps to no check` — the intent declares no `check` link, or none of them resolves in the application's artifacts. The claim exists but nothing model-native verifies it; it warns rather than errors for the same honesty rule (#196).",
-        fix: "Add a `check` link to a designed class's invariants (`check invariant:Class`) or a decision (`check decision:Name`) that verifies the intent.",
+        fix: "Add a `check` link to a designed class's invariants (`check invariant:Class`), a decision (`check decision:Name`), a case (`check case:Name`), or a plan item (`check planItem:Case.Item`) that verifies the intent.",
     },
     Entry {
         code: X_UNKNOWN_INTENT_ELEMENT,
         band: INTEGRITY_BAND,
         severity: Severity::Error,
         title: "Unknown intent element",
-        meaning: "`unknown element <kind> '<name>' in intent '<id>'` — the intent's `element` link names no element of that kind in the application's compiled artifacts: `class` resolves against the imported domain union, `capability` against the actor layer, `event` against the event contracts, `view`/`command` against the flows, and `op` against the designs' service and repository operations. A close misspelling is named in the help.",
+        meaning: "`unknown element <kind> '<name>' in intent '<id>'` — the intent's `element` link names no element of that kind in the application's compiled artifacts: `class` resolves against the imported domain union, `capability` against the actor layer, `event` against the event contracts, `view`/`command` against the flows, `op` against the designs' service and repository operations, and `case`/`planItem` against the `.cmmn` cases (a plan item bare or qualified `Case.Item`). A close misspelling is named in the help.",
         fix: "Fix the spelling (the help names the nearest candidate), declare the element, or withdraw the link.",
     },
     Entry {
@@ -174,7 +174,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         band: INTEGRITY_BAND,
         severity: Severity::Error,
         title: "Unknown intent check",
-        meaning: "`unknown check <kind> '<name>' in intent '<id>'` — the intent's `check` link names no check of that kind: `invariant` resolves to a designed class carrying at least one invariant, `decision` to a `.dmn` decision of the application. A close misspelling is named in the help.",
+        meaning: "`unknown check <kind> '<name>' in intent '<id>'` — the intent's `check` link names no check of that kind: `invariant` resolves to a designed class carrying at least one invariant, `decision` to a `.dmn` decision of the application, `case` to a `.cmmn` case, and `planItem` to a plan item of one (bare, or qualified `Case.Item`). A close misspelling is named in the help.",
         fix: "Fix the spelling (the help names the nearest candidate), declare the check, or withdraw the link.",
     },
     Entry {
@@ -183,7 +183,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         severity: Severity::Error,
         title: "Ambiguous intent link",
         meaning: "`'<name>' matches several '<kind>' targets in application '<app>': <a>, <b>` — a bare link name binds to more than one element or check of the requested kind across the application's artifacts. The coverage pass refuses to guess a target, so the traceability edge would be a lie.",
-        fix: "Qualify the name (a dotted `package.Class` path for a class, or rename one of the colliding elements).",
+        fix: "Qualify the name (a dotted `package.Class` path for a class, `Service.operation` for an operation, `Case.Item` for a plan item), or rename one of the colliding elements.",
     },
     Entry {
         code: X_DUPLICATE_INTENT_ID,

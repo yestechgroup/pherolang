@@ -1,0 +1,9 @@
+import "../cmmn/decision.mox";
+
+intent UNDERWRITING-001 "Every loan application is assessed before it is marked assessed." {
+    element class:Application;
+    element case:Underwriting;
+    check case:Underwriting;
+    check planItem:Underwriting.assess;
+    check decision:Verdict;
+}
