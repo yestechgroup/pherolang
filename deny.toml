@@ -16,7 +16,7 @@ yanked = "deny"
 # the gate went red without a dependency change.  Evidence:
 #
 #   * `chrono` arrives twice: through the rev-pinned `yestechgroup/dsntk-rs`
-#     (`b926458`, which IS its current `main`; `phero-backend-dmn` needs its
+#     (`a7352b9`, which IS its current `main`; `phero-backend-dmn` needs its
 #     FEEL temporal values) and through `cedar-policy` 4.14, a dev-dependency
 #     of `phero-backend-cedar`.  `chrono-tz` arrives only through
 #     `dsntk-feel`.  A newer dsntk-rs rev therefore cannot clear `chrono`
@@ -30,8 +30,8 @@ yanked = "deny"
 # has no per-ignore expiry field, so the date is recorded here and in each
 # reason rather than enforced by the tool.
 ignore = [
-    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained (informational): pulled by the rev-pinned dsntk-rs (b926458, its current main) for FEEL temporal values and by cedar-policy 4.14 (dev-only); no upstream or dependency fix exists" },
-    { id = "RUSTSEC-2026-0555", reason = "chrono-tz is unmaintained (informational): pulled only by dsntk-feel from the rev-pinned dsntk-rs (b926458, its current main); no newer upstream rev or replacement exists" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained (informational): pulled by the rev-pinned dsntk-rs (a7352b9, its current main) for FEEL temporal values and by cedar-policy 4.14 (dev-only); no upstream or dependency fix exists" },
+    { id = "RUSTSEC-2026-0555", reason = "chrono-tz is unmaintained (informational): pulled only by dsntk-feel from the rev-pinned dsntk-rs (a7352b9, its current main); no newer upstream rev or replacement exists" },
 ]
 
 [licenses]

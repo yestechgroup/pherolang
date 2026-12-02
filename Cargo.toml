@@ -98,13 +98,13 @@ xstate-parser = { git = "https://github.com/yestechgroup/restingstate.git", rev 
 # dsntk-feel-parser. The validation contract lives in `crates/phero-driver/src/dmn.rs`
 # and `docs/DMN.md`; the recognizer's decision-table type is the
 # compatibility boundary (phero-ir stays ours).
-dsntk-recognizer = { git = "https://github.com/yestechgroup/dsntk-rs.git", rev = "b926458c089085fb59e9178d549f27a8119e45ff" }
-dsntk-model = { git = "https://github.com/yestechgroup/dsntk-rs.git", rev = "b926458c089085fb59e9178d549f27a8119e45ff" }
-dsntk-model-evaluator = { git = "https://github.com/yestechgroup/dsntk-rs.git", rev = "b926458c089085fb59e9178d549f27a8119e45ff" }
-dsntk-common = { git = "https://github.com/yestechgroup/dsntk-rs.git", rev = "b926458c089085fb59e9178d549f27a8119e45ff" }
-dsntk-feel = { git = "https://github.com/yestechgroup/dsntk-rs.git", rev = "b926458c089085fb59e9178d549f27a8119e45ff" }
-dsntk-feel-parser = { git = "https://github.com/yestechgroup/dsntk-rs.git", rev = "b926458c089085fb59e9178d549f27a8119e45ff" }
-dsntk-feel-evaluator = { git = "https://github.com/yestechgroup/dsntk-rs.git", rev = "b926458c089085fb59e9178d549f27a8119e45ff" }
+dsntk-recognizer = { git = "https://github.com/yestechgroup/dsntk-rs.git", rev = "a7352b92aa3002f60d0feffe68d5814998c23b54" }
+dsntk-model = { git = "https://github.com/yestechgroup/dsntk-rs.git", rev = "a7352b92aa3002f60d0feffe68d5814998c23b54" }
+dsntk-model-evaluator = { git = "https://github.com/yestechgroup/dsntk-rs.git", rev = "a7352b92aa3002f60d0feffe68d5814998c23b54" }
+dsntk-common = { git = "https://github.com/yestechgroup/dsntk-rs.git", rev = "a7352b92aa3002f60d0feffe68d5814998c23b54" }
+dsntk-feel = { git = "https://github.com/yestechgroup/dsntk-rs.git", rev = "a7352b92aa3002f60d0feffe68d5814998c23b54" }
+dsntk-feel-parser = { git = "https://github.com/yestechgroup/dsntk-rs.git", rev = "a7352b92aa3002f60d0feffe68d5814998c23b54" }
+dsntk-feel-evaluator = { git = "https://github.com/yestechgroup/dsntk-rs.git", rev = "a7352b92aa3002f60d0feffe68d5814998c23b54" }
 
 anyhow = "1.0"
 ariadne = "0.6"

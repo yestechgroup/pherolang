@@ -1002,14 +1002,13 @@ dependencies = [
 [[package]]
 name = "dsntk-common"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=b926458c089085fb59e9178d549f27a8119e45ff#b926458c089085fb59e9178d549f27a8119e45ff"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "dsntk-macros 0.3.0-dev",
  "serde",
  "uriparse",
  "url",
  "urlencoding",
- "uuid",
 ]
 
 [[package]]
@@ -1029,12 +1028,12 @@ dependencies = [
 [[package]]
 name = "dsntk-examples"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=b926458c089085fb59e9178d549f27a8119e45ff#b926458c089085fb59e9178d549f27a8119e45ff"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 
 [[package]]
 name = "dsntk-feel"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=b926458c089085fb59e9178d549f27a8119e45ff#b926458c089085fb59e9178d549f27a8119e45ff"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1067,7 +1066,7 @@ dependencies = [
 [[package]]
 name = "dsntk-feel-evaluator"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=b926458c089085fb59e9178d549f27a8119e45ff#b926458c089085fb59e9178d549f27a8119e45ff"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "dsntk-common 0.3.0-dev",
  "dsntk-feel 0.3.0-dev",
@@ -1099,7 +1098,7 @@ dependencies = [
 [[package]]
 name = "dsntk-feel-grammar"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=b926458c089085fb59e9178d549f27a8119e45ff#b926458c089085fb59e9178d549f27a8119e45ff"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "convert_case 0.8.0",
  "regex",
@@ -1118,11 +1117,13 @@ dependencies = [
 [[package]]
 name = "dsntk-feel-number"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=b926458c089085fb59e9178d549f27a8119e45ff#b926458c089085fb59e9178d549f27a8119e45ff"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "dfp-number-sys",
  "dsntk-common 0.3.0-dev",
  "dsntk-macros 0.3.0-dev",
+ "num-bigint",
+ "num-traits",
 ]
 
 [[package]]
@@ -1139,7 +1140,7 @@ dependencies = [
 [[package]]
 name = "dsntk-feel-parser"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=b926458c089085fb59e9178d549f27a8119e45ff#b926458c089085fb59e9178d549f27a8119e45ff"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "antex 0.0.8",
  "dsntk-common 0.3.0-dev",
@@ -1164,7 +1165,7 @@ dependencies = [
 [[package]]
 name = "dsntk-feel-regex"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=b926458c089085fb59e9178d549f27a8119e45ff#b926458c089085fb59e9178d549f27a8119e45ff"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "dsntk-common 0.3.0-dev",
  "dsntk-macros 0.3.0-dev",
@@ -1185,7 +1186,7 @@ dependencies = [
 [[package]]
 name = "dsntk-feel-temporal"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=b926458c089085fb59e9178d549f27a8119e45ff#b926458c089085fb59e9178d549f27a8119e45ff"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -1212,7 +1213,7 @@ dependencies = [
 [[package]]
 name = "dsntk-macros"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=b926458c089085fb59e9178d549f27a8119e45ff#b926458c089085fb59e9178d549f27a8119e45ff"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1233,7 +1234,7 @@ dependencies = [
 [[package]]
 name = "dsntk-model"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=b926458c089085fb59e9178d549f27a8119e45ff#b926458c089085fb59e9178d549f27a8119e45ff"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "dsntk-common 0.3.0-dev",
  "dsntk-examples",
@@ -1248,7 +1249,7 @@ dependencies = [
 [[package]]
 name = "dsntk-model-evaluator"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=b926458c089085fb59e9178d549f27a8119e45ff#b926458c089085fb59e9178d549f27a8119e45ff"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "dsntk-common 0.3.0-dev",
  "dsntk-feel 0.3.0-dev",
@@ -1262,7 +1263,7 @@ dependencies = [
 [[package]]
 name = "dsntk-recognizer"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=b926458c089085fb59e9178d549f27a8119e45ff#b926458c089085fb59e9178d549f27a8119e45ff"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "dsntk-common 0.3.0-dev",
  "dsntk-macros 0.3.0-dev",
@@ -4333,7 +4334,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
