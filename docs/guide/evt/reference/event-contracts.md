@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/evt/overview.md]
 related: [docs/guide/evt/concepts/events-channels-and-subscriptions.md, docs/guide/evt/how-to/declare-an-event-contract.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-02
 ---
 
 # Event contracts
