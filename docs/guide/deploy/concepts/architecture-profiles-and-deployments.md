@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/deploy/overview.md]
 related: [docs/guide/deploy/how-to/project-an-application.md, docs/guide/deploy/reference/applications-and-profiles.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-02
 ---
 
 # Architecture, profiles, and deployments
@@ -100,7 +100,9 @@ a kind whose intrinsic requirements the target cannot meet.
 **Engines are matched to targets.** A database declares an engine — `sqlite`,
 `postgres`, or `d1` — and each target hosts a fixed subset. A postgres database
 is never silently mapped onto an edge target that only offers D1; the
-projection is refused with the engine and the target named.
+projection is refused with the engine and the target named. The one route to
+postgres at the edge is explicit: an external database the profile maps to
+Cloudflare Hyperdrive.
 
 **Policies run on the result.** `require` and `prohibit` conditions read
 component settings such as `api.replicas` and `db.storage`. They are typed
