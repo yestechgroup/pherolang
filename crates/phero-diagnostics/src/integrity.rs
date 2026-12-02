@@ -206,8 +206,8 @@ pub(crate) const ENTRIES: &[Entry] = &[
         band: INTEGRITY_BAND,
         severity: Severity::Warning,
         title: "Case construct the reference lowering rejects",
-        meaning: "`criterion on plan item '<item>' in case '<case>' watches domain event '<event>'; the reference case lowering rejects it` (or `references plan item '<reference>' in its when condition`) — the case compiles, but the reference lowering to the case engine (`phero-backend-cmmn`) names it as a generate-time rejection: the engine's on-parts are plan-item and case-file transitions only, and its if-parts evaluate against the case-file scope alone. The lint surfaces the engine gap before generation (pherolang#430).",
-        fix: "Watch a plan-item or case-file transition instead (a domain event reaches the case through the case file), and express plan-item state as an on-part rather than a `when` predicate.",
+        meaning: "`criterion on repeating plan item '<item>' in case '<case>' watches the external signal '<on-part>'; the reference case lowering rejects it` (or `criterion on plan item '<item>' ... references plan item '<reference>' in its when condition`) — the case compiles, but the reference lowering to the case engine (`phero-backend-cmmn`) names it as a generate-time rejection: an external signal (a bare `.evt` event, a domain event, or a machine transition the case file cannot observe) lowers to a user event listener that occurs once per case, so a repeating watcher could fire only once (pherolang#452), and the engine's if-parts evaluate against the case-file scope alone. The lint surfaces the engine gap before generation (pherolang#430).",
+        fix: "Drop the repetition, or watch a case-file transition (`<item>.update` guarded by a `when` over the saved state) instead; express plan-item state as an on-part rather than a `when` predicate.",
     },
     Entry {
         code: X_CASE_ROLE_UNKNOWN_ACTOR,

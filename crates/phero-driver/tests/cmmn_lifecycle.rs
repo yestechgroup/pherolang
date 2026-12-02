@@ -378,7 +378,7 @@ fn a_bare_event_on_part_is_a_declared_subscription() {
 }
 
 #[test]
-fn a_subscription_no_channel_publishes_is_x0018_and_lifecycle_on_parts_x0016() {
+fn a_subscription_no_channel_publishes_is_x0018_and_lifecycle_on_parts_lower() {
     let model = model(CASE);
     let diagnostics = phero_driver::check_integrity(
         &[],
@@ -398,14 +398,13 @@ fn a_subscription_no_channel_publishes_is_x0018_and_lifecycle_on_parts_x0016() {
         ),
         "{messages:?}"
     );
+    // A domain event lowers to a signal listener and `ticket.approve` is
+    // observed through the case file: neither watcher repeats, so neither
+    // is warned (pherolang#452).
     assert!(
-        messages.iter().any(|message| message.starts_with("X0016")
-            && message.contains("the aggregate lifecycle 'ticket.TicketApproved'")),
+        !messages.iter().any(|message| message.starts_with("X0016")),
         "{messages:?}"
     );
-    // `ticket.approve` is the only way into `Approved`: the reference
-    // lowering observes it through the case file, so it is not warned
-    // (pherolang#452).
     assert!(
         !messages
             .iter()

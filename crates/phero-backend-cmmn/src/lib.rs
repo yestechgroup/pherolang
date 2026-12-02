@@ -81,13 +81,33 @@
 //! Cedar-backend convention: the backend rejects what it cannot map,
 //! naming the case and plan item.
 //!
-//! More rejections document today's engine gaps honestly: a **bare
-//! event on-part** (`.evt` events — the engine's `OnPart` is plan-item and
-//! case-file transitions only), a **domain-event on-part** on an aggregate,
-//! a **machine-transition on-part** the case file cannot observe, and a
-//! **plan-item predicate inside a `when`** (the engine evaluates if-parts
-//! against the case-file scope alone; plan-item states are on-parts, not
-//! scope lookups).
+//! One more rejection documents an engine gap honestly: a **plan-item
+//! predicate inside a `when`** (the engine evaluates if-parts against the
+//! case-file scope alone; plan-item states are on-parts, not scope
+//! lookups).
+//!
+//! # External signals are user event listeners
+//!
+//! The engine's sentries watch plan-item and case-file transitions only,
+//! so an on-part the case cannot observe itself — a bare `.evt` event, a
+//! domain event an operation on the aggregate emits, or a machine
+//! transition the case file cannot observe — lowers to a **signal**: a
+//! `User` event listener in the case plan (Table 5.22), watched by the
+//! sentry as `PlanItem { source: <listener>, event: Occur }`
+//! (pherolang#452). One listener per distinct signal per case, shared by
+//! every criterion that watches it:
+//!
+//! | On-part | Listener id | Listener name (the host key) |
+//! |---|---|---|
+//! | `Event` | `signal_event_<Event>` | `event:<Event>` |
+//! | `DomainEvent` | `signal_domainEvent_<item>_<Event>` | `domainEvent:<item>.<Event>` |
+//! | `Transition` (not state-observed) | `signal_transition_<item>_<trigger>` | `transition:<item>.<trigger>` |
+//!
+//! The host raises the engine's `UserEvent` action on the listener when
+//! the outbox row, the `.evt` delivery, or the machine transition lands.
+//! A user listener occurs **once** per case instance, so a signal watched
+//! by a criterion of a repeating plan item is the named
+//! [`GenerateError::RepeatedSignal`] rejection.
 //!
 //! # Start triggers are host metadata
 //!
@@ -107,8 +127,8 @@
 //! `<item>.<machine> = "<to>"` (and-ed before any `when`): the trigger is
 //! the only way into `to`, so the state becoming `to` is the transition
 //! (pherolang#452). The host reflects each save of the by-identity
-//! aggregate as a case-file update. Any other transition stays the named
-//! [`GenerateError::LifecycleOnPart`] rejection.
+//! aggregate as a case-file update. Any other transition lowers to a
+//! signal listener (above).
 //!
 //! # Determinism
 //!
@@ -134,32 +154,18 @@ use phero_ir::{Model, PrimitiveType, TypeRef};
 /// convention — rejections name the case and plan item).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum GenerateError {
-    /// A criterion's bare on-part names a domain event. The engine's
-    /// `OnPart` is plan-item and case-file transitions only; event
-    /// listeners are an engine milestone away.
-    #[error("case '{case}': plan item '{item}': on-part '{event}' is a domain event; the case engine reacts to plan-item and case-file transitions only")]
-    EventOnPart {
+    /// A criterion of a repeating plan item watches an external signal
+    /// (a `.evt` event, a domain event, or an unobservable machine
+    /// transition). Signals lower to user event listeners, which occur
+    /// once per case instance, so a repeated item could fire only once
+    /// (pherolang#452).
+    #[error("case '{case}': plan item '{item}' repeats, but its on-part '{on_part}' is an external signal; the case engine's user event listener occurs once per case")]
+    RepeatedSignal {
         /// The declaring case.
         case: String,
-        /// The declaring plan item.
+        /// The declaring (repeating) plan item.
         item: String,
-        /// The event name.
-        event: String,
-    },
-    /// A criterion watches the referenced aggregate's own lifecycle — a
-    /// domain event an operation emits, or a machine transition the case
-    /// file cannot observe (CM2, pherolang#426). The engine's sentries see
-    /// case-file transitions only; the design-artifact consumer wires these
-    /// from the domain side. A transition
-    /// [`CaseDef::state_observed_transition`](phero_ir::cmmn::CaseDef::state_observed_transition)
-    /// accepts lowers instead (pherolang#452).
-    #[error("case '{case}': plan item '{item}': on-part '{on_part}' watches the aggregate's lifecycle; the case engine reacts to plan-item and case-file transitions only")]
-    LifecycleOnPart {
-        /// The declaring case.
-        case: String,
-        /// The declaring plan item.
-        item: String,
-        /// The on-part as written (`ticket.approve`).
+        /// The on-part as written (`ticket.approve`, `TicketRaised`).
         on_part: String,
     },
     /// A `when` condition references a plan item. The engine evaluates
@@ -368,6 +374,10 @@ enum EngineKind {
 /// The engine `EventListenerDefinition` (externally tagged).
 #[derive(Serialize)]
 enum EngineEventListener {
+    /// A user event listener (`"User"`): the host raises it with the
+    /// engine's `UserEvent` action — the lowering of an external signal
+    /// (pherolang#452).
+    User,
     /// A timer listener: `{"Timer": {"duration_iso": "PT72H"}}`.
     Timer {
         /// The ISO-8601 duration.
@@ -558,6 +568,9 @@ struct CaseDefinitionEmitter<'a> {
     sentries: BTreeMap<String, EngineSentry>,
     planning_tables: BTreeMap<String, EnginePlanningTable>,
     discretionary_items: BTreeMap<String, EngineDiscretionaryItem>,
+    /// External signals (pherolang#452): listener id → host key, in first
+    /// use order.
+    signals: Vec<(String, String)>,
 }
 
 impl<'a> CaseDefinitionEmitter<'a> {
@@ -584,6 +597,7 @@ impl<'a> CaseDefinitionEmitter<'a> {
             sentries: BTreeMap::new(),
             planning_tables: BTreeMap::new(),
             discretionary_items: BTreeMap::new(),
+            signals: Vec::new(),
         }
     }
 
@@ -614,13 +628,29 @@ impl<'a> CaseDefinitionEmitter<'a> {
                 staged.extend(stage.children.iter().map(String::as_str));
             }
         }
-        let root_children: Vec<String> = self
+        let mut root_children: Vec<String> = self
             .case
             .plan_items
             .iter()
             .filter(|item| !item.discretionary_planning() && !staged.contains(&item.name.as_str()))
             .map(|item| item.name.clone())
             .collect();
+        // Signal listeners live in the root stage, so they are available
+        // from case start whatever stage the watching item sits in.
+        for (id, key) in std::mem::take(&mut self.signals) {
+            root_children.push(id.clone());
+            self.plan_items.insert(
+                id.clone(),
+                EnginePlanItem {
+                    id,
+                    name: key,
+                    kind: EngineKind::EventListener(EngineEventListener::User),
+                    entry_criteria: Vec::new(),
+                    exit_criteria: Vec::new(),
+                    control: None,
+                },
+            );
+        }
         self.plan_items.insert(
             root_id.clone(),
             EnginePlanItem {
@@ -940,35 +970,35 @@ impl<'a> CaseDefinitionEmitter<'a> {
                     source: source.clone(),
                     transition: case_file_transition(*transition),
                 },
-                OnPart::Event(event) => {
-                    return Err(GenerateError::EventOnPart {
-                        case: case.to_string(),
-                        item: item.to_string(),
-                        event: event.clone(),
-                    })
-                }
+                OnPart::Event(event) => self.signal(
+                    case,
+                    item,
+                    event.clone(),
+                    format!("event_{event}"),
+                    format!("event:{event}"),
+                )?,
                 OnPart::Transition {
                     item: source,
                     trigger,
                     ..
-                } => {
-                    return Err(GenerateError::LifecycleOnPart {
-                        case: case.to_string(),
-                        item: item.to_string(),
-                        on_part: format!("{source}.{trigger}"),
-                    })
-                }
+                } => self.signal(
+                    case,
+                    item,
+                    format!("{source}.{trigger}"),
+                    format!("transition_{source}_{trigger}"),
+                    format!("transition:{source}.{trigger}"),
+                )?,
                 OnPart::DomainEvent {
                     item: source,
                     event,
                     ..
-                } => {
-                    return Err(GenerateError::LifecycleOnPart {
-                        case: case.to_string(),
-                        item: item.to_string(),
-                        on_part: format!("{source}.{}", event.name),
-                    })
-                }
+                } => self.signal(
+                    case,
+                    item,
+                    format!("{source}.{}", event.name),
+                    format!("domainEvent_{source}_{}", event.name),
+                    format!("domainEvent:{source}.{}", event.name),
+                )?,
             });
         }
         let when = match &criterion.when {
@@ -995,6 +1025,57 @@ impl<'a> CaseDefinitionEmitter<'a> {
         Ok(EngineCriterion {
             id: format!("crit_{item}_{side}_{index}"),
             sentry_ref: sentry_id,
+        })
+    }
+
+    /// One external signal on-part (pherolang#452): registers (once) the
+    /// case's user event listener for `key` and watches its `occur`. The
+    /// listener id is `signal_<suffix>`, suffixed `_<n>` on the (unlikely)
+    /// collision with an authored plan item. A repeating watcher is the
+    /// named [`GenerateError::RepeatedSignal`] rejection.
+    fn signal(
+        &mut self,
+        case: &str,
+        item: &str,
+        written: String,
+        suffix: String,
+        key: String,
+    ) -> Result<EngineOnPart, GenerateError> {
+        let repeats = self.case.plan_items.iter().any(|candidate| {
+            candidate.name == item
+                && candidate
+                    .control
+                    .as_ref()
+                    .is_some_and(|control| control.repetition)
+        });
+        if repeats {
+            return Err(GenerateError::RepeatedSignal {
+                case: case.to_string(),
+                item: item.to_string(),
+                on_part: written,
+            });
+        }
+        let source = match self.signals.iter().find(|(_, existing)| *existing == key) {
+            Some((id, _)) => id.clone(),
+            None => {
+                let base = format!("signal_{suffix}");
+                let taken = |id: &str| {
+                    self.case.plan_items.iter().any(|p| p.name == id)
+                        || self.signals.iter().any(|(existing, _)| existing == id)
+                };
+                let mut id = base.clone();
+                let mut n = 2;
+                while taken(&id) {
+                    id = format!("{base}_{n}");
+                    n += 1;
+                }
+                self.signals.push((id.clone(), key));
+                id
+            }
+        };
+        Ok(EngineOnPart::PlanItem {
+            source,
+            event: "Occur",
         })
     }
 

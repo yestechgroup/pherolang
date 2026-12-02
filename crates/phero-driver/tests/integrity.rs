@@ -1429,29 +1429,39 @@ fn a_lowerable_case_passes_the_case_checks() {
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
+/// pherolang#452: an external signal lowers to a user event listener, so
+/// a once-only watcher is silent and only a repeating one warns.
 #[test]
-fn an_event_on_part_warns_as_a_backend_rejection() {
-    let cases = vec![case_model(
-        "model/desk.cmmn",
-        "Worker",
-        phero_ir::cmmn::Criterion {
-            on_parts: vec![phero_ir::cmmn::OnPart::Event("RefundApproved".to_string())],
-            when: None,
-        },
-    )];
+fn an_event_on_part_warns_only_on_a_repeating_watcher() {
+    let criterion = phero_ir::cmmn::Criterion {
+        on_parts: vec![phero_ir::cmmn::OnPart::Event("RefundApproved".to_string())],
+        when: None,
+    };
+    let cases = vec![case_model("model/desk.cmmn", "Worker", criterion.clone())];
     let diagnostics = check_integrity(&[], &[], &[], &[], &[], &cases);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+    let (path, mut model) = case_model("model/desk.cmmn", "Worker", criterion);
+    let approve = model.cases[0]
+        .plan_items
+        .iter_mut()
+        .find(|item| item.name == "Approve")
+        .expect("Approve");
+    approve.kind = phero_ir::cmmn::PlanItemKind::Task(phero_ir::cmmn::TaskDef { performer: None });
+    approve.control = Some(phero_ir::cmmn::ControlRules {
+        required: false,
+        manual_activation: None,
+        repetition: true,
+    });
+    let diagnostics = check_integrity(&[], &[], &[], &[], &[], &[(path, model)]);
     assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     let (path, diagnostic) = &diagnostics[0];
     assert_eq!(path, "model/desk.cmmn");
     assert_eq!(diagnostic.severity, Severity::Warning);
     assert_eq!(
         diagnostic.message,
-        "X0016 criterion on plan item 'Approve' in case 'Desk' watches domain event \
-         'RefundApproved'; the reference case lowering rejects it"
-    );
-    assert_eq!(
-        diagnostic.help.as_deref(),
-        Some("the case engine reacts to plan-item and case-file transitions only")
+        "X0016 criterion on repeating plan item 'Approve' in case 'Desk' watches the \
+         external signal 'RefundApproved'; the reference case lowering rejects it"
     );
 }
 

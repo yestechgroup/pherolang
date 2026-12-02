@@ -478,26 +478,12 @@ pub(crate) enum DecisionResolution<'a> {
     NoUsableVersion,
 }
 
-/// Parses a **strict** `X.Y.Z` version: three non-empty dot-separated
-/// parts of digits only. Anything else — `draft-3`, `1.5`, `1.5.0-beta` —
-/// is no usable version: the `.dmn` surface keeps `version` metadata
-/// permissive (a free string), and strictness applies only when a pin
-/// joins against it.
+/// Parses a **strict** `X.Y.Z` version — the shared
+/// [`phero_ir::version::strict_version`]. The `.dmn` surface keeps
+/// `version` metadata permissive (a free string), and strictness applies
+/// only when a pin joins against it.
 pub(crate) fn strict_version(text: &str) -> Option<(u64, u64, u64)> {
-    let parts: Vec<&str> = text.split('.').collect();
-    if parts.len() != 3 {
-        return None;
-    }
-    let numbers: Option<Vec<u64>> = parts
-        .iter()
-        .map(|part| {
-            if part.is_empty() || !part.chars().all(|c| c.is_ascii_digit()) {
-                return None;
-            }
-            part.parse::<u64>().ok()
-        })
-        .collect();
-    numbers.map(|parts| (parts[0], parts[1], parts[2]))
+    phero_ir::version::strict_version(text)
 }
 
 /// The model's declared `version` metadata, when any (the metadata is a

@@ -113,8 +113,10 @@ fn the_feel_subset_translates_expression_by_expression() {
 
 // --- the named rejections --------------------------------------------------------
 
+/// pherolang#452: a bare `.evt` on-part lowers to a `User` event listener
+/// in the root stage (the signal), watched through its `occur`.
 #[test]
-fn an_event_on_part_is_a_named_error() {
+fn an_event_on_part_lowers_to_a_user_event_listener() {
     let (mut model, domains) = conformance_inputs();
     let case = &mut model.cases[0];
     let milestone = case
@@ -125,13 +127,45 @@ fn an_event_on_part_is_a_named_error() {
     milestone.entry[0].on_parts = vec![phero_ir::cmmn::OnPart::Event(
         "LoanApplicationSubmitted".into(),
     )];
-    let error = generate(&model, &domains).expect_err("generate must fail");
+    let generated = generate(&model, &domains).expect("lowers");
+    let json: serde_json::Value = serde_json::from_str(&generated[0].json).expect("json");
+    let listener = &json["plan_model"]["plan_items"]["signal_event_LoanApplicationSubmitted"];
+    assert_eq!(listener["kind"], serde_json::json!({"EventListener": "User"}));
+    assert_eq!(listener["name"], "event:LoanApplicationSubmitted");
+    let root = json["plan_model"]["id"].as_str().expect("root id");
+    assert!(json["plan_model"]["plan_items"][root]["kind"]["Stage"]["children"]
+        .as_array()
+        .expect("children")
+        .contains(&serde_json::json!("signal_event_LoanApplicationSubmitted")));
     assert_eq!(
-        error,
-        GenerateError::EventOnPart {
+        json["plan_model"]["sentries"]["sentry_ApplicationReady_entry_0"]["on_parts"],
+        serde_json::json!([{"PlanItem": {"source": "signal_event_LoanApplicationSubmitted", "event": "Occur"}}])
+    );
+}
+
+/// pherolang#452: a user event listener occurs once per case, so a
+/// repeating plan item watching a signal is the named rejection.
+#[test]
+fn a_signal_on_a_repeating_item_is_a_named_error() {
+    let (mut model, domains) = conformance_inputs();
+    let item = model.cases[0]
+        .plan_items
+        .iter_mut()
+        .find(|item| !item.entry.is_empty() && !matches!(item.kind, phero_ir::cmmn::PlanItemKind::Milestone))
+        .expect("a non-milestone item with an entry criterion");
+    let name = item.name.clone();
+    item.control = Some(phero_ir::cmmn::ControlRules {
+        required: false,
+        manual_activation: None,
+        repetition: true,
+    });
+    item.entry[0].on_parts = vec![phero_ir::cmmn::OnPart::Event("LoanApplicationSubmitted".into())];
+    assert_eq!(
+        generate(&model, &domains).expect_err("rejected"),
+        GenerateError::RepeatedSignal {
             case: "CommercialLoan".into(),
-            item: "ApplicationReady".into(),
-            event: "LoanApplicationSubmitted".into(),
+            item: name,
+            on_part: "LoanApplicationSubmitted".into(),
         }
     );
 }
@@ -279,33 +313,50 @@ fn a_discretionary_task_plans_through_a_table() {
     );
 }
 
-/// CM2 (pherolang#426): an on-part watching the referenced aggregate's
-/// lifecycle — a machine transition or an emitted domain event — is a named
-/// generate-time rejection; the design-artifact consumer wires it.
+/// CM2 (pherolang#426) + pherolang#452: an on-part watching the
+/// referenced aggregate's lifecycle — a machine transition the case file
+/// cannot observe, or an emitted domain event — lowers to a signal
+/// listener; one listener per distinct signal, shared by its watchers.
 #[test]
-fn a_lifecycle_on_part_is_a_named_error() {
+fn a_lifecycle_on_part_lowers_to_a_signal_listener() {
     let (mut model, domains) = conformance_inputs();
     let milestone = model.cases[0]
         .plan_items
         .iter_mut()
         .find(|item| item.name == "ApplicationReady")
         .expect("milestone");
-    milestone.entry[0].on_parts = vec![phero_ir::cmmn::OnPart::Transition {
+    let transition = phero_ir::cmmn::OnPart::Transition {
         item: "borrower".to_string(),
         trigger: "verify".to_string(),
         machine: "status".to_string(),
         from: vec!["Pending".to_string()],
         to: "Verified".to_string(),
         sole_entry: false,
-    }];
-    let error = generate(&model, &domains).expect_err("rejected");
+    };
+    milestone.entry[0].on_parts = vec![
+        transition.clone(),
+        phero_ir::cmmn::OnPart::DomainEvent {
+            item: "borrower".to_string(),
+            event: phero_ir::ddd::EventRef::new("BorrowerVerified"),
+            operations: Vec::new(),
+        },
+        transition,
+    ];
+    let generated = generate(&model, &domains).expect("lowers");
+    let json: serde_json::Value = serde_json::from_str(&generated[0].json).expect("json");
+    let items = &json["plan_model"]["plan_items"];
+    assert_eq!(items["signal_transition_borrower_verify"]["name"], "transition:borrower.verify");
     assert_eq!(
-        error,
-        GenerateError::LifecycleOnPart {
-            case: "CommercialLoan".to_string(),
-            item: "ApplicationReady".to_string(),
-            on_part: "borrower.verify".to_string(),
-        }
+        items["signal_domainEvent_borrower_BorrowerVerified"]["name"],
+        "domainEvent:borrower.BorrowerVerified"
+    );
+    assert_eq!(
+        json["plan_model"]["sentries"]["sentry_ApplicationReady_entry_0"]["on_parts"],
+        serde_json::json!([
+            {"PlanItem": {"source": "signal_transition_borrower_verify", "event": "Occur"}},
+            {"PlanItem": {"source": "signal_domainEvent_borrower_BorrowerVerified", "event": "Occur"}},
+            {"PlanItem": {"source": "signal_transition_borrower_verify", "event": "Occur"}},
+        ])
     );
 }
 
@@ -343,7 +394,7 @@ fn a_state_observed_transition_lowers_to_a_case_file_update_with_a_state_test() 
     );
 
     // Beside another on-part the state test would gate that one too: the
-    // transition is not observed, and stays the named rejection.
+    // transition is not observed, and lowers to a signal listener.
     let milestone = model.cases[0]
         .plan_items
         .iter_mut()
@@ -355,10 +406,12 @@ fn a_state_observed_transition_lowers_to_a_case_file_update_with_a_state_test() 
             item: "borrower".to_string(),
             transition: phero_ir::cmmn::CaseFileTransition::Create,
         });
-    assert!(matches!(
-        generate(&model, &domains),
-        Err(GenerateError::LifecycleOnPart { .. })
-    ));
+    let generated = generate(&model, &domains).expect("lowers");
+    let json: serde_json::Value = serde_json::from_str(&generated[0].json).expect("json");
+    assert_eq!(
+        json["plan_model"]["sentries"]["sentry_ApplicationReady_entry_0"]["on_parts"][0],
+        serde_json::json!({"PlanItem": {"source": "signal_transition_borrower_verify", "event": "Occur"}})
+    );
 }
 
 /// pherolang#464 — the conformance timer lowers to the engine's timer event

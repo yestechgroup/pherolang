@@ -244,6 +244,37 @@ fn support_refund_desk_observes_the_tickets_resolve_transition() {
 }
 
 #[test]
+fn support_refund_desk_hears_the_refund_requested_signal() {
+    // `entry on ticket.RefundRequested;` is a domain event the aggregate
+    // emits: the reference lowering watches a `User` event listener keyed
+    // `domainEvent:ticket.RefundRequested`, which the host raises when the
+    // emitting operation's outbox row lands (pherolang#452).
+    let executor = Arc::new(RecordingExecutor::default());
+    let engine = engine("examples/artifacts/support.case.json", executor);
+    let (mut case, _) = engine.start(CaseId::new("refund_3"), t(0)).expect("start");
+    let listener = PlanItemDefinitionId::new("signal_domainEvent_ticket_RefundRequested");
+    assert_eq!(
+        engine.model().plan_model.plan_items[&listener].name,
+        "domainEvent:ticket.RefundRequested"
+    );
+    assert_eq!(state_of(&case, "RefundRaised"), PlanItemState::Available);
+    assert_eq!(
+        state_of(&case, "signal_domainEvent_ticket_RefundRequested"),
+        PlanItemState::Available
+    );
+
+    let id = CaseEngine::find_instance(&case, &listener).expect("listener instance");
+    engine
+        .apply(&mut case, CaseAction::UserEvent(id), t(1))
+        .expect("raise the signal");
+    assert_eq!(
+        state_of(&case, "signal_domainEvent_ticket_RefundRequested"),
+        PlanItemState::Completed
+    );
+    assert_eq!(state_of(&case, "RefundRaised"), PlanItemState::Completed);
+}
+
+#[test]
 fn lending_case_reaches_assessment_after_intake() {
     let executor = Arc::new(RecordingExecutor::default());
     let engine = engine("tests/conformance/cmmn/lending.case.json", executor);

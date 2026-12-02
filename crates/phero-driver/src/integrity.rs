@@ -186,11 +186,11 @@ pub fn check_integrity(
 }
 
 /// The cases' constructs the reference lowering (`phero-backend-cmmn`)
-/// rejects at generate time (pherolang#430): a bare on-part watching a
-/// domain event, an aggregate-lifecycle on-part the case file cannot
-/// observe (a domain event, or a transition outside
-/// `CaseDef::state_observed_transition` — pherolang#452), and a `when`
-/// condition naming a plan item. Mirrors the
+/// rejects at generate time (pherolang#430): an
+/// external signal (a bare `.evt` event, a domain event, or a transition
+/// outside `CaseDef::state_observed_transition`) watched by a **repeating**
+/// plan item — signals lower to user event listeners that occur once per
+/// case, pherolang#452 — and a `when` condition naming a plan item. Mirrors the
 /// backend's own detection — any bare name equal to a plan item of the
 /// case — so the lint and the rejection agree. Warning severity; silent
 /// with no cases.
@@ -205,66 +205,50 @@ fn check_case_backend_rejections(cases: &[(String, CmmnModel)]) -> Vec<(String, 
                 .collect();
             for item in &case.plan_items {
                 for criterion in item.entry.iter().chain(&item.exit) {
-                    for part in &criterion.on_parts {
-                        // CM2 — the aggregate-lifecycle on-parts are named
-                        // backend rejections too, warned at check time.
-                        // A transition observable through the case file
-                        // lowers (pherolang#452), so it stays silent.
-                        let lifecycle = match part {
+                    // pherolang#452 — external signals (a bare `.evt`
+                    // event, a domain event, a transition the case file
+                    // cannot observe) lower to user event listeners, which
+                    // occur once per case: only a repeating watcher is
+                    // rejected.
+                    let repeats = item
+                        .control
+                        .as_ref()
+                        .is_some_and(|control| control.repetition);
+                    let observed = case.state_observed_transition(criterion).is_some();
+                    for part in criterion.on_parts.iter().filter(|_| repeats) {
+                        let signal = match part {
                             phero_ir::cmmn::OnPart::Transition {
                                 item: source,
                                 trigger,
                                 ..
-                            } if case.state_observed_transition(criterion).is_none() => {
-                                Some(format!("{source}.{trigger}"))
-                            }
+                            } if !observed => Some(format!("{source}.{trigger}")),
                             phero_ir::cmmn::OnPart::DomainEvent {
                                 item: source,
                                 event,
                                 ..
                             } => Some(format!("{source}.{}", event.name)),
+                            phero_ir::cmmn::OnPart::Event(event) => Some(event.clone()),
                             _ => None,
                         };
-                        if let Some(on_part) = lifecycle {
+                        if let Some(on_part) = signal {
                             diagnostics.push((
                                 path.clone(),
                                 Diagnostic::warning(
                                     coded(
                                         X_CASE_BACKEND_REJECTED,
                                         format!(
-                                            "criterion on plan item '{}' in case '{}' watches \
-                                             the aggregate lifecycle '{on_part}'; the reference \
-                                             case lowering rejects it",
+                                            "criterion on repeating plan item '{}' in case '{}' \
+                                             watches the external signal '{on_part}'; the \
+                                             reference case lowering rejects it",
                                             item.name, case.name
                                         ),
                                     ),
                                     None,
                                 )
                                 .with_help(
-                                    "the case engine reacts to plan-item and case-file \
-                                     transitions only; a design-artifact consumer wires the \
-                                     aggregate's transitions and events",
-                                ),
-                            ));
-                        }
-                        if let phero_ir::cmmn::OnPart::Event(event) = part {
-                            diagnostics.push((
-                                path.clone(),
-                                Diagnostic::warning(
-                                    coded(
-                                        X_CASE_BACKEND_REJECTED,
-                                        format!(
-                                            "criterion on plan item '{}' in case '{}' watches \
-                                             domain event '{event}'; the reference case \
-                                             lowering rejects it",
-                                            item.name, case.name
-                                        ),
-                                    ),
-                                    None,
-                                )
-                                .with_help(
-                                    "the case engine reacts to plan-item and case-file \
-                                     transitions only",
+                                    "an external signal lowers to a user event listener, which \
+                                     occurs once per case; drop the repetition or watch a \
+                                     case-file transition instead",
                                 ),
                             ));
                         }
