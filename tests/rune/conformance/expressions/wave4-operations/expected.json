@@ -1,2429 +1,1706 @@
 {
-  "diagnostics": [],
+  "builtins": [
+    {
+      "name": "basictypes.rosetta",
+      "namespace": "com.rosetta.model",
+      "version": "${project.version}"
+    },
+    {
+      "name": "annotations.rosetta",
+      "namespace": "com.rosetta.model",
+      "version": "${project.version}"
+    }
+  ],
   "files": [
     {
-      "configurations": [],
       "elements": [
         {
-          "definition": "A boolean can either be True or False.",
-          "kind": "BasicType",
-          "name": "boolean",
-          "parameters": []
-        },
-        {
-          "definition": "A signed decimal number.",
-          "kind": "BasicType",
-          "name": "number",
-          "parameters": [
-            {
-              "definition": "The maximum number of digits that the number may have. If absent, this number may have an arbitrary number of digits.",
-              "name": "digits",
-              "type": {
-                "arguments": [],
-                "name": "int",
-                "resolved": "com.rosetta.model.int"
-              }
-            },
-            {
-              "definition": "The maximum number of digits after the decimal point that the number may have. If absent, this number may have any number of its digits after the decimal point.",
-              "name": "fractionalDigits",
-              "type": {
-                "arguments": [],
-                "name": "int",
-                "resolved": "com.rosetta.model.int"
-              }
-            },
-            {
-              "definition": "The minimum bound on this number. If absent, this number is unbounded from below.",
-              "name": "min",
-              "type": {
-                "arguments": [],
-                "name": "number",
-                "resolved": "com.rosetta.model.number"
-              }
-            },
-            {
-              "definition": "The maximum bound on this number. If absent, this number is unbounded from above.",
-              "name": "max",
-              "type": {
-                "arguments": [],
-                "name": "number",
-                "resolved": "com.rosetta.model.number"
-              }
-            }
-          ]
-        },
-        {
-          "definition": "A string of characters.",
-          "kind": "BasicType",
-          "name": "string",
-          "parameters": [
-            {
-              "definition": "The minimum number of characters that the string must have. If absent, defaults to zero.",
-              "name": "minLength",
-              "type": {
-                "arguments": [],
-                "name": "int",
-                "resolved": "com.rosetta.model.int"
-              }
-            },
-            {
-              "definition": "The maximum number of characters that the string may have. If absent, there is no limit.",
-              "name": "maxLength",
-              "type": {
-                "arguments": [],
-                "name": "int",
-                "resolved": "com.rosetta.model.int"
-              }
-            },
-            {
-              "definition": "The regular expression that this string must match. If absent, this string may contain arbitrary characters.",
-              "name": "pattern",
-              "type": {
-                "arguments": [],
-                "name": "string",
-                "resolved": "com.rosetta.model.string"
-              }
-            }
-          ]
-        },
-        {
-          "definition": "The time of the day - hour-minute-second.",
-          "kind": "BasicType",
-          "name": "time",
-          "parameters": []
-        },
-        {
-          "definition": "A regular expression.",
-          "kind": "BasicType",
-          "name": "pattern",
-          "parameters": []
-        },
-        {
-          "annotations": [],
-          "conditions": [],
-          "definition": "A signed decimal integer.",
-          "kind": "TypeAlias",
-          "name": "int",
-          "parameters": [
-            {
-              "definition": null,
-              "name": "digits",
-              "type": {
-                "arguments": [],
-                "name": "int",
-                "resolved": "com.rosetta.model.int"
-              }
-            },
-            {
-              "definition": null,
-              "name": "min",
-              "type": {
-                "arguments": [],
-                "name": "int",
-                "resolved": "com.rosetta.model.int"
-              }
-            },
-            {
-              "definition": null,
-              "name": "max",
-              "type": {
-                "arguments": [],
-                "name": "int",
-                "resolved": "com.rosetta.model.int"
-              }
-            }
-          ],
-          "type": {
-            "arguments": [
+          "type": "enumeration",
+          "value": {
+            "name": "Quotation",
+            "values": [
               {
-                "parameter": "digits",
-                "value": {
-                  "kind": "Reference",
-                  "value": "digits"
+                "name": "Ask"
+              },
+              {
+                "name": "Bid"
+              }
+            ]
+          }
+        },
+        {
+          "type": "data",
+          "value": {
+            "attributes": [
+              {
+                "annotations": [
+                  {
+                    "annotation": {
+                      "name": "metadata",
+                      "resolved": "com.rosetta.model.metadata"
+                    },
+                    "attribute": "scheme"
+                  }
+                ],
+                "cardinality": {
+                  "max": 1,
+                  "min": 1
+                },
+                "name": "identifier",
+                "type": {
+                  "name": "string",
+                  "resolved": "com.rosetta.model.string"
                 }
               },
               {
-                "parameter": "fractionalDigits",
-                "value": {
-                  "kind": "Int",
-                  "value": 0
+                "cardinality": {
+                  "max": 1,
+                  "min": 1
+                },
+                "name": "price",
+                "type": {
+                  "name": "number",
+                  "resolved": "com.rosetta.model.number"
                 }
               },
               {
-                "parameter": "min",
-                "value": {
-                  "kind": "Reference",
-                  "value": "min"
+                "cardinality": {
+                  "min": 0
+                },
+                "name": "prices",
+                "type": {
+                  "name": "number",
+                  "resolved": "com.rosetta.model.number"
                 }
               },
               {
-                "parameter": "max",
-                "value": {
-                  "kind": "Reference",
-                  "value": "max"
+                "cardinality": {
+                  "max": 1,
+                  "min": 1
+                },
+                "name": "currency",
+                "type": {
+                  "name": "Quotation",
+                  "resolved": "test.expressions.operations.Quotation"
+                }
+              },
+              {
+                "cardinality": {
+                  "max": 1,
+                  "min": 0
+                },
+                "name": "label",
+                "type": {
+                  "name": "string",
+                  "resolved": "com.rosetta.model.string"
                 }
               }
             ],
-            "name": "number",
-            "resolved": "com.rosetta.model.number"
-          }
-        },
-        {
-          "definition": null,
-          "kind": "LibraryFunction",
-          "name": "DateRanges",
-          "parameters": [],
-          "returnType": {
-            "arguments": [],
-            "name": "date",
-            "resolved": "com.rosetta.model.date"
-          }
-        },
-        {
-          "definition": null,
-          "kind": "LibraryFunction",
-          "name": "Min",
-          "parameters": [
-            {
-              "isArray": false,
-              "name": "x",
-              "type": {
-                "arguments": [],
-                "name": "number",
-                "resolved": "com.rosetta.model.number"
-              }
-            },
-            {
-              "isArray": false,
-              "name": "y",
-              "type": {
-                "arguments": [],
-                "name": "number",
-                "resolved": "com.rosetta.model.number"
-              }
-            }
-          ],
-          "returnType": {
-            "arguments": [],
-            "name": "number",
-            "resolved": "com.rosetta.model.number"
-          }
-        },
-        {
-          "definition": null,
-          "kind": "LibraryFunction",
-          "name": "Max",
-          "parameters": [
-            {
-              "isArray": false,
-              "name": "x",
-              "type": {
-                "arguments": [],
-                "name": "number",
-                "resolved": "com.rosetta.model.number"
-              }
-            },
-            {
-              "isArray": false,
-              "name": "y",
-              "type": {
-                "arguments": [],
-                "name": "number",
-                "resolved": "com.rosetta.model.number"
-              }
-            }
-          ],
-          "returnType": {
-            "arguments": [],
-            "name": "number",
-            "resolved": "com.rosetta.model.number"
-          }
-        },
-        {
-          "definition": null,
-          "kind": "LibraryFunction",
-          "name": "Adjust",
-          "parameters": [],
-          "returnType": {
-            "arguments": [],
-            "name": "date",
-            "resolved": "com.rosetta.model.date"
-          }
-        },
-        {
-          "definition": null,
-          "kind": "LibraryFunction",
-          "name": "Within",
-          "parameters": [],
-          "returnType": {
-            "arguments": [],
-            "name": "boolean",
-            "resolved": "com.rosetta.model.boolean"
-          }
-        },
-        {
-          "definition": null,
-          "kind": "LibraryFunction",
-          "name": "IsLeapYear",
-          "parameters": [
-            {
-              "isArray": false,
-              "name": "year",
-              "type": {
-                "arguments": [],
-                "name": "number",
-                "resolved": "com.rosetta.model.number"
-              }
-            }
-          ],
-          "returnType": {
-            "arguments": [],
-            "name": "boolean",
-            "resolved": "com.rosetta.model.boolean"
-          }
-        },
-        {
-          "definition": null,
-          "features": [
-            {
-              "name": "day",
-              "type": {
-                "arguments": [],
-                "name": "int",
-                "resolved": "com.rosetta.model.int"
-              }
-            },
-            {
-              "name": "month",
-              "type": {
-                "arguments": [],
-                "name": "int",
-                "resolved": "com.rosetta.model.int"
-              }
-            },
-            {
-              "name": "year",
-              "type": {
-                "arguments": [],
-                "name": "int",
-                "resolved": "com.rosetta.model.int"
-              }
-            }
-          ],
-          "kind": "RecordType",
-          "name": "date"
-        },
-        {
-          "definition": null,
-          "features": [
-            {
-              "name": "date",
-              "type": {
-                "arguments": [],
-                "name": "date",
-                "resolved": "com.rosetta.model.date"
-              }
-            },
-            {
-              "name": "time",
-              "type": {
-                "arguments": [],
-                "name": "time",
-                "resolved": "com.rosetta.model.time"
-              }
-            }
-          ],
-          "kind": "RecordType",
-          "name": "dateTime"
-        },
-        {
-          "definition": null,
-          "features": [
-            {
-              "name": "date",
-              "type": {
-                "arguments": [],
-                "name": "date",
-                "resolved": "com.rosetta.model.date"
-              }
-            },
-            {
-              "name": "time",
-              "type": {
-                "arguments": [],
-                "name": "time",
-                "resolved": "com.rosetta.model.time"
-              }
-            },
-            {
-              "name": "timezone",
-              "type": {
-                "arguments": [],
-                "name": "string",
-                "resolved": "com.rosetta.model.string"
-              }
-            }
-          ],
-          "kind": "RecordType",
-          "name": "zonedDateTime"
-        },
-        {
-          "annotations": [],
-          "conditions": [],
-          "definition": null,
-          "kind": "TypeAlias",
-          "name": "calculation",
-          "parameters": [],
-          "type": {
-            "arguments": [],
-            "name": "string",
-            "resolved": "com.rosetta.model.string"
-          }
-        },
-        {
-          "annotations": [],
-          "definition": "The wire format used to (de)serialize the input or output of a transform function (e.g. an ingestion or projection).",
-          "docReferences": [],
-          "kind": "Enumeration",
-          "name": "SerializationFormat",
-          "superType": null,
-          "values": [
-            {
-              "annotations": [],
-              "definition": "JSON, following a standard JSON representation of the model.",
-              "display": null,
-              "docReferences": [],
-              "name": "JSON"
-            },
-            {
-              "annotations": [],
-              "definition": "JSON, following the Rune-specific JSON standard.",
-              "display": null,
-              "docReferences": [],
-              "name": "RUNE_JSON"
-            },
-            {
-              "annotations": [],
-              "definition": "XML, typically configured by an associated XML configuration file that maps the schema onto the Rune type.",
-              "display": null,
-              "docReferences": [],
-              "name": "XML"
-            },
-            {
-              "annotations": [],
-              "definition": "Comma-separated values. Only valid for tabular types, i.e. types whose attributes are all single-cardinality basic types.",
-              "display": null,
-              "docReferences": [],
-              "name": "CSV"
-            },
-            {
-              "annotations": [],
-              "definition": "Deprecated: use CSV with a headerStyle of LABEL in the CSV serialization configuration. Comma-separated values with a header row of human-readable labels. Reads no serialization configuration, so any configuration declared alongside it is ignored.",
-              "display": null,
-              "docReferences": [],
-              "name": "CSV_LABELLED"
-            },
-            {
-              "annotations": [],
-              "definition": "FIX (Financial Information eXchange) tag=value messages, configured by an associated FIX configuration file that names the FIX data dictionary and maps each Rune type onto a FIX MsgType. Attributes are mapped to FIX fields through their labels.",
-              "display": null,
-              "docReferences": [],
-              "name": "FIX"
-            }
-          ]
-        }
-      ],
-      "imports": [],
-      "name": "basictypes.rosetta",
-      "namespace": "com.rosetta.model",
-      "overridden": false,
-      "scope": null,
-      "version": "${project.version}"
-    },
-    {
-      "configurations": [],
-      "elements": [
-        {
-          "attributes": [
-            {
-              "annotations": [],
-              "cardinality": "(0..1)",
-              "definition": "Specifies that an attribute has a key so it can be referenced elsewhere in the model.",
-              "docReferences": [],
-              "labels": [],
-              "name": "id",
-              "override": false,
-              "ruleReferences": [],
-              "type": {
-                "arguments": [],
-                "name": "string",
-                "resolved": "com.rosetta.model.string"
-              }
-            },
-            {
-              "annotations": [],
-              "cardinality": "(0..1)",
-              "definition": "Specifies that a type has a key so it can be referenced elsewhere in the model.",
-              "docReferences": [],
-              "labels": [],
-              "name": "key",
-              "override": false,
-              "ruleReferences": [],
-              "type": {
-                "arguments": [],
-                "name": "string",
-                "resolved": "com.rosetta.model.string"
-              }
-            },
-            {
-              "annotations": [],
-              "cardinality": "(0..1)",
-              "definition": "Specifies that an attribute can be specified with a reference that corresponds to a value with a key elsewhere in the model.",
-              "docReferences": [],
-              "labels": [],
-              "name": "reference",
-              "override": false,
-              "ruleReferences": [],
-              "type": {
-                "arguments": [],
-                "name": "string",
-                "resolved": "com.rosetta.model.string"
-              }
-            },
-            {
-              "annotations": [],
-              "cardinality": "(0..1)",
-              "definition": "Specifies that an attribute can have a scheme assoicated with the value.",
-              "docReferences": [],
-              "labels": [],
-              "name": "scheme",
-              "override": false,
-              "ruleReferences": [],
-              "type": {
-                "arguments": [],
-                "name": "string",
-                "resolved": "com.rosetta.model.string"
-              }
-            },
-            {
-              "annotations": [],
-              "cardinality": "(0..1)",
-              "definition": "Specifies this is the target of an internal reference.",
-              "docReferences": [],
-              "labels": [],
-              "name": "location",
-              "override": false,
-              "ruleReferences": [],
-              "type": {
-                "arguments": [],
-                "name": "string",
-                "resolved": "com.rosetta.model.string"
-              }
-            },
-            {
-              "annotations": [],
-              "cardinality": "(0..1)",
-              "definition": "Specified that this is an internal reference to an object that appears elsewhere.",
-              "docReferences": [],
-              "labels": [],
-              "name": "address",
-              "override": false,
-              "ruleReferences": [],
-              "type": {
-                "arguments": [],
-                "name": "string",
-                "resolved": "com.rosetta.model.string"
-              }
-            }
-          ],
-          "definition": "Defines metadata that can be specified on types, attributes and enums.",
-          "kind": "Annotation",
-          "name": "metadata",
-          "prefix": null
-        },
-        {
-          "attributes": [],
-          "definition": "Marks a function as fully implemented calculation.",
-          "kind": "Annotation",
-          "name": "calculation",
-          "prefix": null
-        },
-        {
-          "attributes": [],
-          "definition": "Mark a type as a root of the rosetta model",
-          "kind": "Annotation",
-          "name": "rootType",
-          "prefix": null
-        },
-        {
-          "attributes": [
-            {
-              "annotations": [],
-              "cardinality": "(0..1)",
-              "definition": null,
-              "docReferences": [],
-              "labels": [],
-              "name": "Product",
-              "override": false,
-              "ruleReferences": [],
-              "type": {
-                "arguments": [],
-                "name": "boolean",
-                "resolved": "com.rosetta.model.boolean"
-              }
-            },
-            {
-              "annotations": [],
-              "cardinality": "(0..1)",
-              "definition": null,
-              "docReferences": [],
-              "labels": [],
-              "name": "BusinessEvent",
-              "override": false,
-              "ruleReferences": [],
-              "type": {
-                "arguments": [],
-                "name": "boolean",
-                "resolved": "com.rosetta.model.boolean"
-              }
-            }
-          ],
-          "definition": "Annotation that describes a func that is used for event and product Qualification.",
-          "kind": "Annotation",
-          "name": "qualification",
-          "prefix": "Qualify"
-        },
-        {
-          "attributes": [],
-          "definition": "Marks a type, function, enum, type alias or schema as deprecated and will be removed/replaced.",
-          "kind": "Annotation",
-          "name": "deprecated",
-          "prefix": null
-        },
-        {
-          "attributes": [],
-          "definition": "Marks a schema as having an externally-configured serialization config: its config file path is configured externally and is baked into the generated transform annotation.",
-          "kind": "Annotation",
-          "name": "externalConfig",
-          "prefix": null
-        },
-        {
-          "attributes": [],
-          "definition": "Marks the function as statically implemented by model internal code, with no body defined in Rune.",
-          "kind": "Annotation",
-          "name": "codeImplementation",
-          "prefix": null
-        },
-        {
-          "attributes": [
-            {
-              "annotations": [],
-              "cardinality": "(0..1)",
-              "definition": null,
-              "docReferences": [],
-              "labels": [],
-              "name": "capitalisation",
-              "override": false,
-              "ruleReferences": [],
-              "type": {
-                "arguments": [],
-                "name": "boolean",
-                "resolved": "com.rosetta.model.boolean"
-              }
-            }
-          ],
-          "definition": null,
-          "kind": "Annotation",
-          "name": "suppressWarnings",
-          "prefix": null
-        },
-        {
-          "attributes": [],
-          "definition": "Opt out of the 'never used' editor marker for a declaration that is not referenced anywhere in the model (e.g. part of a public API consumed by downstream models or generated code). Can be written on a function, type, choice, enum, type alias or schema; other kinds of declaration get the marker but have nowhere to put an annotation.",
-          "kind": "Annotation",
-          "name": "suppressUnused",
-          "prefix": null
-        }
-      ],
-      "imports": [],
-      "name": "annotations.rosetta",
-      "namespace": "com.rosetta.model",
-      "overridden": false,
-      "scope": null,
-      "version": "${project.version}"
-    },
-    {
-      "configurations": [],
-      "elements": [
-        {
-          "annotations": [],
-          "definition": null,
-          "docReferences": [],
-          "kind": "Enumeration",
-          "name": "Quotation",
-          "superType": null,
-          "values": [
-            {
-              "annotations": [],
-              "definition": null,
-              "display": null,
-              "docReferences": [],
-              "name": "Ask"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "display": null,
-              "docReferences": [],
-              "name": "Bid"
-            }
-          ]
-        },
-        {
-          "annotations": [],
-          "attributes": [
-            {
-              "annotations": [
-                {
-                  "annotation": {
-                    "name": "metadata",
-                    "resolved": "com.rosetta.model.metadata"
-                  },
-                  "attribute": "scheme",
-                  "qualifiers": []
-                }
-              ],
-              "cardinality": "(1..1)",
-              "definition": null,
-              "docReferences": [],
-              "labels": [],
-              "name": "identifier",
-              "override": false,
-              "ruleReferences": [],
-              "type": {
-                "arguments": [],
-                "name": "string",
-                "resolved": "com.rosetta.model.string"
-              }
-            },
-            {
-              "annotations": [],
-              "cardinality": "(1..1)",
-              "definition": null,
-              "docReferences": [],
-              "labels": [],
-              "name": "price",
-              "override": false,
-              "ruleReferences": [],
-              "type": {
-                "arguments": [],
-                "name": "number",
-                "resolved": "com.rosetta.model.number"
-              }
-            },
-            {
-              "annotations": [],
-              "cardinality": "(0..*)",
-              "definition": null,
-              "docReferences": [],
-              "labels": [],
-              "name": "prices",
-              "override": false,
-              "ruleReferences": [],
-              "type": {
-                "arguments": [],
-                "name": "number",
-                "resolved": "com.rosetta.model.number"
-              }
-            },
-            {
-              "annotations": [],
-              "cardinality": "(1..1)",
-              "definition": null,
-              "docReferences": [],
-              "labels": [],
-              "name": "currency",
-              "override": false,
-              "ruleReferences": [],
-              "type": {
-                "arguments": [],
-                "name": "Quotation",
-                "resolved": "test.expressions.operations.Quotation"
-              }
-            },
-            {
-              "annotations": [],
-              "cardinality": "(0..1)",
-              "definition": null,
-              "docReferences": [],
-              "labels": [],
-              "name": "label",
-              "override": false,
-              "ruleReferences": [],
-              "type": {
-                "arguments": [],
-                "name": "string",
-                "resolved": "com.rosetta.model.string"
-              }
-            }
-          ],
-          "conditions": [
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "price"
-                },
-                "kind": "Exists",
-                "modifier": "none"
-              },
-              "name": "Exists"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "prices"
-                },
-                "kind": "Exists",
-                "modifier": "single"
-              },
-              "name": "SingleExists"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "prices"
-                },
-                "kind": "Exists",
-                "modifier": "multiple"
-              },
-              "name": "MultipleExists"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "label"
-                },
-                "kind": "Absent"
-              },
-              "name": "IsAbsent"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  },
-                  "kind": "OnlyElement"
-                },
-                "op": "=",
-                "right": {
-                  "kind": "Number",
-                  "text": "1.0"
-                }
-              },
-              "name": "OnlyElement"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  },
-                  "kind": "Count"
-                },
-                "op": "=",
-                "right": {
-                  "kind": "Int",
-                  "text": "1"
-                }
-              },
-              "name": "Count"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  },
-                  "kind": "Flatten"
-                },
-                "op": "=",
-                "right": {
-                  "elements": [
-                    {
-                      "kind": "Number",
-                      "text": "1.0"
-                    }
-                  ],
-                  "kind": "List"
-                }
-              },
-              "name": "Flatten"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  },
-                  "kind": "Distinct"
-                },
-                "op": "=",
-                "right": {
-                  "elements": [
-                    {
-                      "kind": "Number",
-                      "text": "1.0"
-                    }
-                  ],
-                  "kind": "List"
-                }
-              },
-              "name": "Distinct"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  },
-                  "kind": "Reverse"
-                },
-                "op": "=",
-                "right": {
-                  "elements": [
-                    {
-                      "kind": "Number",
-                      "text": "1.0"
-                    }
-                  ],
-                  "kind": "List"
-                }
-              },
-              "name": "Reverse"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  },
-                  "kind": "First"
-                },
-                "op": "=",
-                "right": {
-                  "kind": "Number",
-                  "text": "1.0"
-                }
-              },
-              "name": "First"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  },
-                  "kind": "Last"
-                },
-                "op": "=",
-                "right": {
-                  "kind": "Number",
-                  "text": "1.0"
-                }
-              },
-              "name": "Last"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  },
-                  "kind": "Sum"
-                },
-                "op": "=",
-                "right": {
-                  "kind": "Number",
-                  "text": "1.0"
-                }
-              },
-              "name": "Sum"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "prices"
-                },
-                "function": null,
-                "kind": "Min"
-              },
-              "name": "MinBare"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "prices"
-                },
-                "function": null,
-                "kind": "Max"
-              },
-              "name": "MaxBare"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "prices"
-                },
-                "function": null,
-                "kind": "Sort"
-              },
-              "name": "SortBare"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "currency"
-                },
-                "kind": "OneOf"
-              },
-              "name": "OneOf"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "price"
-                  },
-                  "kind": "ToString"
-                },
-                "op": "=",
-                "right": {
-                  "kind": "String",
-                  "value": "1.0"
-                }
-              },
-              "name": "ToString"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "identifier"
-                  },
-                  "kind": "ToNumber"
-                },
-                "op": "=",
-                "right": {
-                  "kind": "Number",
-                  "text": "1.0"
-                }
-              },
-              "name": "ToNumber"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "identifier"
-                  },
-                  "kind": "ToInt"
-                },
-                "op": "=",
-                "right": {
-                  "kind": "Int",
-                  "text": "1"
-                }
-              },
-              "name": "ToInt"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "identifier"
-                },
-                "kind": "ToTime"
-              },
-              "name": "ToTime"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "identifier"
-                },
-                "kind": "ToDate"
-              },
-              "name": "ToDate"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "identifier"
-                },
-                "kind": "ToDateTime"
-              },
-              "name": "ToDateTime"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "identifier"
-                },
-                "kind": "ToZonedDateTime"
-              },
-              "name": "ToZonedDateTime"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "identifier"
-                  },
-                  "enumeration": "Quotation",
-                  "kind": "ToEnum"
-                },
-                "op": "=",
-                "right": {
-                  "feature": "Ask",
-                  "kind": "FeatureCall",
-                  "receiver": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "Quotation"
-                  }
-                }
-              },
-              "name": "ToEnum"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "price"
-                },
-                "kind": "As",
-                "type": "number"
-              },
-              "name": "AsOperation"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
+            "conditions": [
+              {
+                "expression": {
+                  "type": "exists",
+                  "value": {
                     "argument": {
-                      "argument": {
-                        "argument": {
-                          "argument": {
-                            "argument": {
-                              "args": [],
-                              "explicit": false,
-                              "kind": "SymbolReference",
-                              "symbol": "prices"
-                            },
-                            "kind": "Distinct"
-                          },
-                          "kind": "Flatten"
-                        },
-                        "kind": "Reverse"
-                      },
-                      "kind": "First"
-                    },
-                    "kind": "Last"
-                  },
-                  "kind": "Sum"
-                },
-                "op": "=",
-                "right": {
-                  "kind": "Number",
-                  "text": "1.0"
-                }
-              },
-              "name": "PostfixChain"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "feature": "scheme",
-                  "kind": "FeatureCall",
-                  "receiver": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "identifier"
-                  }
-                },
-                "kind": "Exists",
-                "modifier": "none"
-              },
-              "name": "FeatureThenExists"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  },
-                  "function": {
-                    "body": {
-                      "cardMod": "none",
-                      "kind": "Binary",
-                      "left": {
-                        "args": [],
-                        "explicit": false,
-                        "kind": "SymbolReference",
-                        "symbol": "p"
-                      },
-                      "op": ">",
-                      "right": {
-                        "kind": "Number",
-                        "text": "1.0"
-                      }
-                    },
-                    "parameters": [
-                      "p"
-                    ]
-                  },
-                  "kind": "Filter"
-                },
-                "op": "=",
-                "right": {
-                  "elements": [
-                    {
-                      "kind": "Number",
-                      "text": "2.0"
-                    }
-                  ],
-                  "kind": "List"
-                }
-              },
-              "name": "FilterExplicitParams"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  },
-                  "function": {
-                    "body": {
-                      "cardMod": "none",
-                      "kind": "Binary",
-                      "left": {
-                        "args": [],
-                        "explicit": false,
-                        "kind": "SymbolReference",
+                      "type": "symbolReference",
+                      "value": {
                         "symbol": "price"
-                      },
-                      "op": ">",
-                      "right": {
-                        "kind": "Number",
-                        "text": "1.0"
                       }
                     },
-                    "parameters": []
-                  },
-                  "kind": "Filter"
-                },
-                "op": "contains",
-                "right": {
-                  "kind": "Number",
-                  "text": "2.0"
-                }
-              },
-              "name": "FilterBracketNoParams"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "prices"
-                },
-                "function": {
-                  "body": {
-                    "cardMod": "none",
-                    "kind": "Binary",
-                    "left": {
-                      "args": [],
-                      "explicit": false,
-                      "kind": "SymbolReference",
-                      "symbol": "price"
-                    },
-                    "op": ">",
-                    "right": {
-                      "kind": "Number",
-                      "text": "1.0"
-                    }
-                  },
-                  "parameters": []
-                },
-                "kind": "Filter"
-              },
-              "name": "FilterImplicitBody"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  },
-                  "function": {
-                    "body": {
-                      "kind": "Binary",
-                      "left": {
-                        "args": [],
-                        "explicit": false,
-                        "kind": "SymbolReference",
-                        "symbol": "p"
-                      },
-                      "op": "+",
-                      "right": {
-                        "kind": "Number",
-                        "text": "1.0"
-                      }
-                    },
-                    "parameters": [
-                      "p"
-                    ]
-                  },
-                  "kind": "Map"
-                },
-                "op": "=",
-                "right": {
-                  "elements": [
-                    {
-                      "kind": "Number",
-                      "text": "2.0"
-                    }
-                  ],
-                  "kind": "List"
-                }
-              },
-              "name": "ExtractExplicitParams"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "prices"
-                },
-                "function": {
-                  "body": {
-                    "kind": "Binary",
-                    "left": {
-                      "args": [],
-                      "explicit": false,
-                      "kind": "SymbolReference",
-                      "symbol": "price"
-                    },
-                    "op": "+",
-                    "right": {
-                      "kind": "Number",
-                      "text": "1.0"
-                    }
-                  },
-                  "parameters": []
-                },
-                "kind": "Map"
-              },
-              "name": "ExtractImplicitBody"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  },
-                  "function": {
-                    "body": {
-                      "kind": "Binary",
-                      "left": {
-                        "args": [],
-                        "explicit": false,
-                        "kind": "SymbolReference",
-                        "symbol": "a"
-                      },
-                      "op": "+",
-                      "right": {
-                        "args": [],
-                        "explicit": false,
-                        "kind": "SymbolReference",
-                        "symbol": "b"
-                      }
-                    },
-                    "parameters": [
-                      "a",
-                      "b"
-                    ]
-                  },
-                  "kind": "Reduce"
-                },
-                "op": "=",
-                "right": {
-                  "kind": "Number",
-                  "text": "3.0"
-                }
-              },
-              "name": "ReduceExplicitParams"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "cardMod": "none",
-                "kind": "Binary",
-                "left": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  },
-                  "function": {
-                    "body": {
-                      "kind": "Number",
-                      "text": "0.0"
-                    },
-                    "parameters": []
-                  },
-                  "kind": "Reduce"
-                },
-                "op": "=",
-                "right": {
-                  "kind": "Number",
-                  "text": "0.0"
-                }
-              },
-              "name": "ReduceBracketNoParams"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "prices"
-                },
-                "function": {
-                  "body": {
-                    "kind": "Binary",
-                    "left": {
-                      "args": [],
-                      "explicit": false,
-                      "kind": "SymbolReference",
-                      "symbol": "a"
-                    },
-                    "op": "-",
-                    "right": {
-                      "args": [],
-                      "explicit": false,
-                      "kind": "SymbolReference",
-                      "symbol": "b"
-                    }
-                  },
-                  "parameters": [
-                    "a",
-                    "b"
-                  ]
-                },
-                "kind": "Sort"
-              },
-              "name": "SortWithParams"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "prices"
-                },
-                "function": {
-                  "body": {
-                    "cardMod": "none",
-                    "kind": "Binary",
-                    "left": {
-                      "args": [],
-                      "explicit": false,
-                      "kind": "SymbolReference",
-                      "symbol": "p"
-                    },
-                    "op": ">",
-                    "right": {
-                      "kind": "Number",
-                      "text": "0.0"
-                    }
-                  },
-                  "parameters": [
-                    "p"
-                  ]
-                },
-                "kind": "Min"
-              },
-              "name": "MinWithParams"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "prices"
-                },
-                "function": {
-                  "body": {
-                    "cardMod": "none",
-                    "kind": "Binary",
-                    "left": {
-                      "args": [],
-                      "explicit": false,
-                      "kind": "SymbolReference",
-                      "symbol": "p"
-                    },
-                    "op": ">",
-                    "right": {
-                      "kind": "Number",
-                      "text": "0.0"
-                    }
-                  },
-                  "parameters": [
-                    "p"
-                  ]
-                },
-                "kind": "Max"
-              },
-              "name": "MaxWithParams"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "prices"
-                },
-                "function": {
-                  "body": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "price"
-                  },
-                  "parameters": []
-                },
-                "kind": "Then"
-              },
-              "name": "ThenSimple"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "argument": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  },
-                  "function": {
-                    "body": {
-                      "args": [],
-                      "explicit": false,
-                      "kind": "SymbolReference",
-                      "symbol": "price"
-                    },
-                    "parameters": []
-                  },
-                  "kind": "Then"
-                },
-                "function": {
-                  "body": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "price"
-                  },
-                  "parameters": []
-                },
-                "kind": "Then"
-              },
-              "name": "ThenNested"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "prices"
-                },
-                "function": {
-                  "body": {
-                    "kind": "Binary",
-                    "left": {
-                      "args": [],
-                      "explicit": false,
-                      "kind": "SymbolReference",
-                      "symbol": "price"
-                    },
-                    "op": "or",
-                    "right": {
-                      "args": [],
-                      "explicit": false,
-                      "kind": "SymbolReference",
-                      "symbol": "price"
-                    }
-                  },
-                  "parameters": []
-                },
-                "kind": "Then"
-              },
-              "name": "ThenBodyOr"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "else": {
-                  "elements": [
-                    {
-                      "kind": "Number",
-                      "text": "0.0"
-                    }
-                  ],
-                  "kind": "List"
-                },
-                "full": true,
-                "if": {
-                  "cardMod": "none",
-                  "kind": "Binary",
-                  "left": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "price"
-                  },
-                  "op": ">",
-                  "right": {
-                    "kind": "Number",
-                    "text": "1.0"
+                    "modifier": "none"
                   }
                 },
-                "kind": "Conditional",
-                "then": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "prices"
-                }
+                "name": "Exists"
               },
-              "name": "ConditionalFull"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "else": {
-                  "elements": [],
-                  "kind": "List"
-                },
-                "full": false,
-                "if": {
-                  "cardMod": "none",
-                  "kind": "Binary",
-                  "left": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "price"
-                  },
-                  "op": ">",
-                  "right": {
-                    "kind": "Number",
-                    "text": "1.0"
-                  }
-                },
-                "kind": "Conditional",
-                "then": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "prices"
-                }
-              },
-              "name": "ConditionalNoElse"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "else": {
-                  "elements": [
-                    {
-                      "kind": "Number",
-                      "text": "3.0"
-                    }
-                  ],
-                  "kind": "List"
-                },
-                "full": true,
-                "if": {
-                  "cardMod": "none",
-                  "kind": "Binary",
-                  "left": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "price"
-                  },
-                  "op": ">",
-                  "right": {
-                    "kind": "Number",
-                    "text": "1.0"
-                  }
-                },
-                "kind": "Conditional",
-                "then": {
-                  "else": {
-                    "elements": [
-                      {
-                        "kind": "Number",
-                        "text": "2.0"
-                      }
-                    ],
-                    "kind": "List"
-                  },
-                  "full": true,
-                  "if": {
+              {
+                "expression": {
+                  "type": "exists",
+                  "value": {
                     "argument": {
-                      "args": [],
-                      "explicit": false,
-                      "kind": "SymbolReference",
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "prices"
+                      }
+                    },
+                    "modifier": "single"
+                  }
+                },
+                "name": "SingleExists"
+              },
+              {
+                "expression": {
+                  "type": "exists",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "prices"
+                      }
+                    },
+                    "modifier": "multiple"
+                  }
+                },
+                "name": "MultipleExists"
+              },
+              {
+                "expression": {
+                  "type": "absent",
+                  "value": {
+                    "type": "symbolReference",
+                    "value": {
                       "symbol": "label"
-                    },
-                    "kind": "Absent"
-                  },
-                  "kind": "Conditional",
-                  "then": {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "prices"
-                  }
-                }
-              },
-              "name": "ConditionalNested"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "args": [
-                  {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "price"
-                  }
-                ],
-                "kind": "OnlyExists",
-                "parentheses": false
-              },
-              "name": "OnlyExistsBare"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "args": [
-                  {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "price"
-                  },
-                  {
-                    "args": [],
-                    "explicit": false,
-                    "kind": "SymbolReference",
-                    "symbol": "currency"
-                  }
-                ],
-                "kind": "OnlyExists",
-                "parentheses": true
-              },
-              "name": "OnlyExistsParens"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "args": [
-                  {
-                    "feature": "identifier",
-                    "kind": "FeatureCall",
-                    "receiver": {
-                      "args": [],
-                      "explicit": false,
-                      "kind": "SymbolReference",
-                      "symbol": "price"
-                    }
-                  },
-                  {
-                    "feature": "currency",
-                    "kind": "FeatureCall",
-                    "receiver": {
-                      "kind": "ImplicitVariable"
                     }
                   }
-                ],
-                "kind": "OnlyExists",
-                "parentheses": true
-              },
-              "name": "OnlyExistsPaths"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "args": [
-                  {
-                    "feature": "price",
-                    "kind": "FeatureCall",
-                    "receiver": {
-                      "kind": "ImplicitVariable"
-                    }
-                  }
-                ],
-                "kind": "OnlyExists",
-                "parentheses": false
-              },
-              "name": "OnlyExistsItem"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "price"
                 },
-                "cases": [
-                  {
-                    "expression": {
-                      "kind": "String",
-                      "value": "a"
-                    },
-                    "guard": {
-                      "kind": "Literal",
+                "name": "IsAbsent"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "onlyElement",
                       "value": {
-                        "kind": "Int",
-                        "text": "1"
-                      }
-                    }
-                  },
-                  {
-                    "expression": {
-                      "kind": "String",
-                      "value": "b"
-                    },
-                    "guard": {
-                      "kind": "Literal",
-                      "value": {
-                        "kind": "Number",
-                        "text": "2.5"
-                      }
-                    }
-                  },
-                  {
-                    "default": true,
-                    "expression": {
-                      "kind": "String",
-                      "value": "c"
-                    }
-                  }
-                ],
-                "kind": "Switch"
-              },
-              "name": "SwitchLiteralGuards"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "currency"
-                },
-                "cases": [
-                  {
-                    "expression": {
-                      "kind": "String",
-                      "value": "a"
-                    },
-                    "guard": {
-                      "kind": "Reference",
-                      "target": "Quotation"
-                    }
-                  },
-                  {
-                    "default": true,
-                    "expression": {
-                      "kind": "String",
-                      "value": "b"
-                    }
-                  }
-                ],
-                "kind": "Switch"
-              },
-              "name": "SwitchReferenceGuard"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "implicitEmpty": false,
-                "kind": "Constructor",
-                "type": {
-                  "arguments": [],
-                  "name": "Gate"
-                },
-                "values": [
-                  {
-                    "key": "identifier",
-                    "value": {
-                      "kind": "String",
-                      "value": "X"
-                    }
-                  },
-                  {
-                    "key": "price",
-                    "value": {
-                      "kind": "Number",
-                      "text": "1.0"
-                    }
-                  }
-                ]
-              },
-              "name": "ConstructorSimple"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "implicitEmpty": false,
-                "kind": "Constructor",
-                "type": {
-                  "arguments": [],
-                  "name": "Gate"
-                },
-                "values": [
-                  {
-                    "key": "price",
-                    "value": {
-                      "kind": "Binary",
-                      "left": {
-                        "kind": "Number",
-                        "text": "1.0"
-                      },
-                      "op": "+",
-                      "right": {
-                        "kind": "Number",
-                        "text": "2.0"
-                      }
-                    }
-                  },
-                  {
-                    "key": "prices",
-                    "value": {
-                      "elements": [
-                        {
-                          "kind": "Number",
-                          "text": "1.0"
-                        },
-                        {
-                          "kind": "Number",
-                          "text": "2.0"
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "prices"
                         }
-                      ],
-                      "kind": "List"
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "number",
+                      "value": "1.0"
                     }
                   }
-                ]
-              },
-              "name": "ConstructorExprValues"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "implicitEmpty": false,
-                "kind": "Constructor",
-                "type": {
-                  "arguments": [],
-                  "name": "Gate"
                 },
-                "values": [
-                  {
-                    "key": "identifier",
-                    "value": {
-                      "kind": "String",
-                      "value": "X"
+                "name": "OnlyElement"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "count",
+                      "value": {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "prices"
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "int",
+                      "value": "1"
                     }
                   }
-                ]
-              },
-              "name": "ConstructorTrailingComma"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "implicitEmpty": true,
-                "kind": "Constructor",
-                "type": {
-                  "arguments": [],
-                  "name": "Gate"
                 },
-                "values": [
-                  {
-                    "key": "identifier",
-                    "value": {
-                      "kind": "String",
-                      "value": "X"
-                    }
-                  },
-                  {
-                    "key": "price",
-                    "value": {
-                      "kind": "Number",
-                      "text": "1.0"
+                "name": "Count"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "flatten",
+                      "value": {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "prices"
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "list",
+                      "value": [
+                        {
+                          "type": "number",
+                          "value": "1.0"
+                        }
+                      ]
                     }
                   }
-                ]
-              },
-              "name": "ConstructorImplicitEmpty"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "implicitEmpty": true,
-                "kind": "Constructor",
-                "type": {
-                  "arguments": [],
-                  "name": "Gate"
                 },
-                "values": []
+                "name": "Flatten"
               },
-              "name": "ConstructorBareEmpty"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "implicitEmpty": false,
-                "kind": "Constructor",
-                "type": {
-                  "arguments": [],
-                  "name": "Gate"
-                },
-                "values": [
-                  {
-                    "key": "price",
-                    "value": {
-                      "argument": {
-                        "args": [],
-                        "explicit": false,
-                        "kind": "SymbolReference",
-                        "symbol": "price"
-                      },
-                      "kind": "AsKey"
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "distinct",
+                      "value": {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "prices"
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "list",
+                      "value": [
+                        {
+                          "type": "number",
+                          "value": "1.0"
+                        }
+                      ]
                     }
                   }
-                ]
-              },
-              "name": "ConstructorAsKey"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "implicitEmpty": false,
-                "kind": "Constructor",
-                "type": {
-                  "arguments": [],
-                  "name": "Gate"
                 },
-                "values": [
-                  {
-                    "key": "prices",
+                "name": "Distinct"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "reverse",
+                      "value": {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "prices"
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "list",
+                      "value": [
+                        {
+                          "type": "number",
+                          "value": "1.0"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "name": "Reverse"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "first",
+                      "value": {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "prices"
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "number",
+                      "value": "1.0"
+                    }
+                  }
+                },
+                "name": "First"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "last",
+                      "value": {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "prices"
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "number",
+                      "value": "1.0"
+                    }
+                  }
+                },
+                "name": "Last"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "sum",
+                      "value": {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "prices"
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "number",
+                      "value": "1.0"
+                    }
+                  }
+                },
+                "name": "Sum"
+              },
+              {
+                "expression": {
+                  "type": "min",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "prices"
+                      }
+                    }
+                  }
+                },
+                "name": "MinBare"
+              },
+              {
+                "expression": {
+                  "type": "max",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "prices"
+                      }
+                    }
+                  }
+                },
+                "name": "MaxBare"
+              },
+              {
+                "expression": {
+                  "type": "sort",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "prices"
+                      }
+                    }
+                  }
+                },
+                "name": "SortBare"
+              },
+              {
+                "expression": {
+                  "type": "oneOf",
+                  "value": {
+                    "type": "symbolReference",
                     "value": {
-                      "feature": "prices",
-                      "kind": "FeatureCall",
-                      "receiver": {
-                        "implicitEmpty": false,
-                        "kind": "Constructor",
-                        "type": {
-                          "arguments": [],
-                          "name": "Gate"
+                      "symbol": "currency"
+                    }
+                  }
+                },
+                "name": "OneOf"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "toString",
+                      "value": {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "price"
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "string",
+                      "value": "1.0"
+                    }
+                  }
+                },
+                "name": "ToString"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "toNumber",
+                      "value": {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "identifier"
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "number",
+                      "value": "1.0"
+                    }
+                  }
+                },
+                "name": "ToNumber"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "toInt",
+                      "value": {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "identifier"
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "int",
+                      "value": "1"
+                    }
+                  }
+                },
+                "name": "ToInt"
+              },
+              {
+                "expression": {
+                  "type": "toTime",
+                  "value": {
+                    "type": "symbolReference",
+                    "value": {
+                      "symbol": "identifier"
+                    }
+                  }
+                },
+                "name": "ToTime"
+              },
+              {
+                "expression": {
+                  "type": "toDate",
+                  "value": {
+                    "type": "symbolReference",
+                    "value": {
+                      "symbol": "identifier"
+                    }
+                  }
+                },
+                "name": "ToDate"
+              },
+              {
+                "expression": {
+                  "type": "toDateTime",
+                  "value": {
+                    "type": "symbolReference",
+                    "value": {
+                      "symbol": "identifier"
+                    }
+                  }
+                },
+                "name": "ToDateTime"
+              },
+              {
+                "expression": {
+                  "type": "toZonedDateTime",
+                  "value": {
+                    "type": "symbolReference",
+                    "value": {
+                      "symbol": "identifier"
+                    }
+                  }
+                },
+                "name": "ToZonedDateTime"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "toEnum",
+                      "value": {
+                        "argument": {
+                          "type": "symbolReference",
+                          "value": {
+                            "symbol": "identifier"
+                          }
                         },
-                        "values": [
-                          {
-                            "key": "price",
+                        "enumeration": "Quotation"
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "featureCall",
+                      "value": {
+                        "feature": "Ask",
+                        "receiver": {
+                          "type": "symbolReference",
+                          "value": {
+                            "symbol": "Quotation"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "name": "ToEnum"
+              },
+              {
+                "expression": {
+                  "type": "as",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "price"
+                      }
+                    },
+                    "type": "number"
+                  }
+                },
+                "name": "AsOperation"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "sum",
+                      "value": {
+                        "type": "last",
+                        "value": {
+                          "type": "first",
+                          "value": {
+                            "type": "reverse",
                             "value": {
-                              "kind": "Number",
-                              "text": "1.0"
+                              "type": "flatten",
+                              "value": {
+                                "type": "distinct",
+                                "value": {
+                                  "type": "symbolReference",
+                                  "value": {
+                                    "symbol": "prices"
+                                  }
+                                }
+                              }
                             }
                           }
-                        ]
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "number",
+                      "value": "1.0"
+                    }
+                  }
+                },
+                "name": "PostfixChain"
+              },
+              {
+                "expression": {
+                  "type": "exists",
+                  "value": {
+                    "argument": {
+                      "type": "featureCall",
+                      "value": {
+                        "feature": "scheme",
+                        "receiver": {
+                          "type": "symbolReference",
+                          "value": {
+                            "symbol": "identifier"
+                          }
+                        }
+                      }
+                    },
+                    "modifier": "none"
+                  }
+                },
+                "name": "FeatureThenExists"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "filter",
+                      "value": {
+                        "argument": {
+                          "type": "symbolReference",
+                          "value": {
+                            "symbol": "prices"
+                          }
+                        },
+                        "function": {
+                          "body": {
+                            "type": "binary",
+                            "value": {
+                              "cardMod": "none",
+                              "left": {
+                                "type": "symbolReference",
+                                "value": {
+                                  "symbol": "p"
+                                }
+                              },
+                              "op": ">",
+                              "right": {
+                                "type": "number",
+                                "value": "1.0"
+                              }
+                            }
+                          },
+                          "parameters": [
+                            "p"
+                          ]
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "list",
+                      "value": [
+                        {
+                          "type": "number",
+                          "value": "2.0"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "name": "FilterExplicitParams"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "left": {
+                      "type": "filter",
+                      "value": {
+                        "argument": {
+                          "type": "symbolReference",
+                          "value": {
+                            "symbol": "prices"
+                          }
+                        },
+                        "function": {
+                          "body": {
+                            "type": "binary",
+                            "value": {
+                              "cardMod": "none",
+                              "left": {
+                                "type": "symbolReference",
+                                "value": {
+                                  "symbol": "price"
+                                }
+                              },
+                              "op": ">",
+                              "right": {
+                                "type": "number",
+                                "value": "1.0"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "op": "contains",
+                    "right": {
+                      "type": "number",
+                      "value": "2.0"
+                    }
+                  }
+                },
+                "name": "FilterBracketNoParams"
+              },
+              {
+                "expression": {
+                  "type": "filter",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "prices"
+                      }
+                    },
+                    "function": {
+                      "body": {
+                        "type": "binary",
+                        "value": {
+                          "cardMod": "none",
+                          "left": {
+                            "type": "symbolReference",
+                            "value": {
+                              "symbol": "price"
+                            }
+                          },
+                          "op": ">",
+                          "right": {
+                            "type": "number",
+                            "value": "1.0"
+                          }
+                        }
                       }
                     }
                   }
-                ]
-              },
-              "name": "ConstructorNested"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "price"
                 },
-                "entries": [],
-                "kind": "WithMeta"
+                "name": "FilterImplicitBody"
               },
-              "name": "WithMetaBare"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "price"
-                },
-                "entries": [],
-                "kind": "WithMeta"
-              },
-              "name": "WithMetaEmpty"
-            },
-            {
-              "annotations": [],
-              "definition": null,
-              "docReferences": [],
-              "expression": {
-                "argument": {
-                  "args": [],
-                  "explicit": false,
-                  "kind": "SymbolReference",
-                  "symbol": "price"
-                },
-                "entries": [
-                  {
-                    "key": "scheme",
-                    "value": {
-                      "kind": "String",
-                      "value": "http://x"
-                    }
-                  },
-                  {
-                    "key": "other",
-                    "value": {
-                      "kind": "Int",
-                      "text": "1"
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "map",
+                      "value": {
+                        "argument": {
+                          "type": "symbolReference",
+                          "value": {
+                            "symbol": "prices"
+                          }
+                        },
+                        "function": {
+                          "body": {
+                            "type": "binary",
+                            "value": {
+                              "left": {
+                                "type": "symbolReference",
+                                "value": {
+                                  "symbol": "p"
+                                }
+                              },
+                              "op": "+",
+                              "right": {
+                                "type": "number",
+                                "value": "1.0"
+                              }
+                            }
+                          },
+                          "parameters": [
+                            "p"
+                          ]
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "list",
+                      "value": [
+                        {
+                          "type": "number",
+                          "value": "2.0"
+                        }
+                      ]
                     }
                   }
-                ],
-                "kind": "WithMeta"
+                },
+                "name": "ExtractExplicitParams"
               },
-              "name": "WithMetaEntries"
-            }
-          ],
-          "definition": "Wave 4: postfix/unary ops, inline functions, conditionals, constructors",
-          "docReferences": [],
-          "kind": "Data",
-          "name": "Gate",
-          "superType": null
+              {
+                "expression": {
+                  "type": "map",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "prices"
+                      }
+                    },
+                    "function": {
+                      "body": {
+                        "type": "binary",
+                        "value": {
+                          "left": {
+                            "type": "symbolReference",
+                            "value": {
+                              "symbol": "price"
+                            }
+                          },
+                          "op": "+",
+                          "right": {
+                            "type": "number",
+                            "value": "1.0"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "name": "ExtractImplicitBody"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "reduce",
+                      "value": {
+                        "argument": {
+                          "type": "symbolReference",
+                          "value": {
+                            "symbol": "prices"
+                          }
+                        },
+                        "function": {
+                          "body": {
+                            "type": "binary",
+                            "value": {
+                              "left": {
+                                "type": "symbolReference",
+                                "value": {
+                                  "symbol": "a"
+                                }
+                              },
+                              "op": "+",
+                              "right": {
+                                "type": "symbolReference",
+                                "value": {
+                                  "symbol": "b"
+                                }
+                              }
+                            }
+                          },
+                          "parameters": [
+                            "a",
+                            "b"
+                          ]
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "number",
+                      "value": "3.0"
+                    }
+                  }
+                },
+                "name": "ReduceExplicitParams"
+              },
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "reduce",
+                      "value": {
+                        "argument": {
+                          "type": "symbolReference",
+                          "value": {
+                            "symbol": "prices"
+                          }
+                        },
+                        "function": {
+                          "body": {
+                            "type": "number",
+                            "value": "0.0"
+                          }
+                        }
+                      }
+                    },
+                    "op": "=",
+                    "right": {
+                      "type": "number",
+                      "value": "0.0"
+                    }
+                  }
+                },
+                "name": "ReduceBracketNoParams"
+              },
+              {
+                "expression": {
+                  "type": "sort",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "prices"
+                      }
+                    },
+                    "function": {
+                      "body": {
+                        "type": "binary",
+                        "value": {
+                          "left": {
+                            "type": "symbolReference",
+                            "value": {
+                              "symbol": "a"
+                            }
+                          },
+                          "op": "-",
+                          "right": {
+                            "type": "symbolReference",
+                            "value": {
+                              "symbol": "b"
+                            }
+                          }
+                        }
+                      },
+                      "parameters": [
+                        "a",
+                        "b"
+                      ]
+                    }
+                  }
+                },
+                "name": "SortWithParams"
+              },
+              {
+                "expression": {
+                  "type": "min",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "prices"
+                      }
+                    },
+                    "function": {
+                      "body": {
+                        "type": "binary",
+                        "value": {
+                          "cardMod": "none",
+                          "left": {
+                            "type": "symbolReference",
+                            "value": {
+                              "symbol": "p"
+                            }
+                          },
+                          "op": ">",
+                          "right": {
+                            "type": "number",
+                            "value": "0.0"
+                          }
+                        }
+                      },
+                      "parameters": [
+                        "p"
+                      ]
+                    }
+                  }
+                },
+                "name": "MinWithParams"
+              },
+              {
+                "expression": {
+                  "type": "max",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "prices"
+                      }
+                    },
+                    "function": {
+                      "body": {
+                        "type": "binary",
+                        "value": {
+                          "cardMod": "none",
+                          "left": {
+                            "type": "symbolReference",
+                            "value": {
+                              "symbol": "p"
+                            }
+                          },
+                          "op": ">",
+                          "right": {
+                            "type": "number",
+                            "value": "0.0"
+                          }
+                        }
+                      },
+                      "parameters": [
+                        "p"
+                      ]
+                    }
+                  }
+                },
+                "name": "MaxWithParams"
+              },
+              {
+                "expression": {
+                  "type": "then",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "prices"
+                      }
+                    },
+                    "function": {
+                      "body": {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "price"
+                        }
+                      }
+                    }
+                  }
+                },
+                "name": "ThenSimple"
+              },
+              {
+                "expression": {
+                  "type": "then",
+                  "value": {
+                    "argument": {
+                      "type": "then",
+                      "value": {
+                        "argument": {
+                          "type": "symbolReference",
+                          "value": {
+                            "symbol": "prices"
+                          }
+                        },
+                        "function": {
+                          "body": {
+                            "type": "symbolReference",
+                            "value": {
+                              "symbol": "price"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "function": {
+                      "body": {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "price"
+                        }
+                      }
+                    }
+                  }
+                },
+                "name": "ThenNested"
+              },
+              {
+                "expression": {
+                  "type": "then",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "prices"
+                      }
+                    },
+                    "function": {
+                      "body": {
+                        "type": "binary",
+                        "value": {
+                          "left": {
+                            "type": "symbolReference",
+                            "value": {
+                              "symbol": "price"
+                            }
+                          },
+                          "op": "or",
+                          "right": {
+                            "type": "symbolReference",
+                            "value": {
+                              "symbol": "price"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "name": "ThenBodyOr"
+              },
+              {
+                "expression": {
+                  "type": "conditional",
+                  "value": {
+                    "else": {
+                      "type": "list",
+                      "value": [
+                        {
+                          "type": "number",
+                          "value": "0.0"
+                        }
+                      ]
+                    },
+                    "full": true,
+                    "if": {
+                      "type": "binary",
+                      "value": {
+                        "cardMod": "none",
+                        "left": {
+                          "type": "symbolReference",
+                          "value": {
+                            "symbol": "price"
+                          }
+                        },
+                        "op": ">",
+                        "right": {
+                          "type": "number",
+                          "value": "1.0"
+                        }
+                      }
+                    },
+                    "then": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "prices"
+                      }
+                    }
+                  }
+                },
+                "name": "ConditionalFull"
+              },
+              {
+                "expression": {
+                  "type": "conditional",
+                  "value": {
+                    "else": {
+                      "type": "list",
+                      "value": []
+                    },
+                    "if": {
+                      "type": "binary",
+                      "value": {
+                        "cardMod": "none",
+                        "left": {
+                          "type": "symbolReference",
+                          "value": {
+                            "symbol": "price"
+                          }
+                        },
+                        "op": ">",
+                        "right": {
+                          "type": "number",
+                          "value": "1.0"
+                        }
+                      }
+                    },
+                    "then": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "prices"
+                      }
+                    }
+                  }
+                },
+                "name": "ConditionalNoElse"
+              },
+              {
+                "expression": {
+                  "type": "conditional",
+                  "value": {
+                    "else": {
+                      "type": "list",
+                      "value": [
+                        {
+                          "type": "number",
+                          "value": "3.0"
+                        }
+                      ]
+                    },
+                    "full": true,
+                    "if": {
+                      "type": "binary",
+                      "value": {
+                        "cardMod": "none",
+                        "left": {
+                          "type": "symbolReference",
+                          "value": {
+                            "symbol": "price"
+                          }
+                        },
+                        "op": ">",
+                        "right": {
+                          "type": "number",
+                          "value": "1.0"
+                        }
+                      }
+                    },
+                    "then": {
+                      "type": "conditional",
+                      "value": {
+                        "else": {
+                          "type": "list",
+                          "value": [
+                            {
+                              "type": "number",
+                              "value": "2.0"
+                            }
+                          ]
+                        },
+                        "full": true,
+                        "if": {
+                          "type": "absent",
+                          "value": {
+                            "type": "symbolReference",
+                            "value": {
+                              "symbol": "label"
+                            }
+                          }
+                        },
+                        "then": {
+                          "type": "symbolReference",
+                          "value": {
+                            "symbol": "prices"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "name": "ConditionalNested"
+              },
+              {
+                "expression": {
+                  "type": "onlyExists",
+                  "value": {
+                    "args": [
+                      {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "price"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "name": "OnlyExistsBare"
+              },
+              {
+                "expression": {
+                  "type": "onlyExists",
+                  "value": {
+                    "args": [
+                      {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "price"
+                        }
+                      },
+                      {
+                        "type": "symbolReference",
+                        "value": {
+                          "symbol": "currency"
+                        }
+                      }
+                    ],
+                    "parentheses": true
+                  }
+                },
+                "name": "OnlyExistsParens"
+              },
+              {
+                "expression": {
+                  "type": "onlyExists",
+                  "value": {
+                    "args": [
+                      {
+                        "type": "featureCall",
+                        "value": {
+                          "feature": "identifier",
+                          "receiver": {
+                            "type": "symbolReference",
+                            "value": {
+                              "symbol": "price"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "featureCall",
+                        "value": {
+                          "feature": "currency",
+                          "receiver": {
+                            "type": "implicitVariable"
+                          }
+                        }
+                      }
+                    ],
+                    "parentheses": true
+                  }
+                },
+                "name": "OnlyExistsPaths"
+              },
+              {
+                "expression": {
+                  "type": "onlyExists",
+                  "value": {
+                    "args": [
+                      {
+                        "type": "featureCall",
+                        "value": {
+                          "feature": "price",
+                          "receiver": {
+                            "type": "implicitVariable"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "name": "OnlyExistsItem"
+              },
+              {
+                "expression": {
+                  "type": "switch",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "price"
+                      }
+                    },
+                    "cases": [
+                      {
+                        "expression": {
+                          "type": "string",
+                          "value": "a"
+                        },
+                        "guard": {
+                          "type": "literal",
+                          "value": {
+                            "type": "int",
+                            "value": "1"
+                          }
+                        }
+                      },
+                      {
+                        "expression": {
+                          "type": "string",
+                          "value": "b"
+                        },
+                        "guard": {
+                          "type": "literal",
+                          "value": {
+                            "type": "number",
+                            "value": "2.5"
+                          }
+                        }
+                      },
+                      {
+                        "expression": {
+                          "type": "string",
+                          "value": "c"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "name": "SwitchLiteralGuards"
+              },
+              {
+                "expression": {
+                  "type": "switch",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "currency"
+                      }
+                    },
+                    "cases": [
+                      {
+                        "expression": {
+                          "type": "string",
+                          "value": "a"
+                        },
+                        "guard": {
+                          "type": "reference",
+                          "value": "Quotation"
+                        }
+                      },
+                      {
+                        "expression": {
+                          "type": "string",
+                          "value": "b"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "name": "SwitchReferenceGuard"
+              },
+              {
+                "expression": {
+                  "type": "constructor",
+                  "value": {
+                    "type": {
+                      "name": "Gate"
+                    },
+                    "values": [
+                      {
+                        "key": "identifier",
+                        "value": {
+                          "type": "string",
+                          "value": "X"
+                        }
+                      },
+                      {
+                        "key": "price",
+                        "value": {
+                          "type": "number",
+                          "value": "1.0"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "name": "ConstructorSimple"
+              },
+              {
+                "expression": {
+                  "type": "constructor",
+                  "value": {
+                    "type": {
+                      "name": "Gate"
+                    },
+                    "values": [
+                      {
+                        "key": "price",
+                        "value": {
+                          "type": "binary",
+                          "value": {
+                            "left": {
+                              "type": "number",
+                              "value": "1.0"
+                            },
+                            "op": "+",
+                            "right": {
+                              "type": "number",
+                              "value": "2.0"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "key": "prices",
+                        "value": {
+                          "type": "list",
+                          "value": [
+                            {
+                              "type": "number",
+                              "value": "1.0"
+                            },
+                            {
+                              "type": "number",
+                              "value": "2.0"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                "name": "ConstructorExprValues"
+              },
+              {
+                "expression": {
+                  "type": "constructor",
+                  "value": {
+                    "type": {
+                      "name": "Gate"
+                    },
+                    "values": [
+                      {
+                        "key": "identifier",
+                        "value": {
+                          "type": "string",
+                          "value": "X"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "name": "ConstructorTrailingComma"
+              },
+              {
+                "expression": {
+                  "type": "constructor",
+                  "value": {
+                    "implicitEmpty": true,
+                    "type": {
+                      "name": "Gate"
+                    },
+                    "values": [
+                      {
+                        "key": "identifier",
+                        "value": {
+                          "type": "string",
+                          "value": "X"
+                        }
+                      },
+                      {
+                        "key": "price",
+                        "value": {
+                          "type": "number",
+                          "value": "1.0"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "name": "ConstructorImplicitEmpty"
+              },
+              {
+                "expression": {
+                  "type": "constructor",
+                  "value": {
+                    "implicitEmpty": true,
+                    "type": {
+                      "name": "Gate"
+                    }
+                  }
+                },
+                "name": "ConstructorBareEmpty"
+              },
+              {
+                "expression": {
+                  "type": "constructor",
+                  "value": {
+                    "type": {
+                      "name": "Gate"
+                    },
+                    "values": [
+                      {
+                        "key": "price",
+                        "value": {
+                          "type": "asKey",
+                          "value": {
+                            "type": "symbolReference",
+                            "value": {
+                              "symbol": "price"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "name": "ConstructorAsKey"
+              },
+              {
+                "expression": {
+                  "type": "constructor",
+                  "value": {
+                    "type": {
+                      "name": "Gate"
+                    },
+                    "values": [
+                      {
+                        "key": "prices",
+                        "value": {
+                          "type": "featureCall",
+                          "value": {
+                            "feature": "prices",
+                            "receiver": {
+                              "type": "constructor",
+                              "value": {
+                                "type": {
+                                  "name": "Gate"
+                                },
+                                "values": [
+                                  {
+                                    "key": "price",
+                                    "value": {
+                                      "type": "number",
+                                      "value": "1.0"
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "name": "ConstructorNested"
+              },
+              {
+                "expression": {
+                  "type": "withMeta",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "price"
+                      }
+                    }
+                  }
+                },
+                "name": "WithMetaBare"
+              },
+              {
+                "expression": {
+                  "type": "withMeta",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "price"
+                      }
+                    }
+                  }
+                },
+                "name": "WithMetaEmpty"
+              },
+              {
+                "expression": {
+                  "type": "withMeta",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "price"
+                      }
+                    },
+                    "entries": [
+                      {
+                        "key": "scheme",
+                        "value": {
+                          "type": "string",
+                          "value": "http://x"
+                        }
+                      },
+                      {
+                        "key": "other",
+                        "value": {
+                          "type": "int",
+                          "value": "1"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "name": "WithMetaEntries"
+              }
+            ],
+            "definition": "Wave 4: postfix/unary ops, inline functions, conditionals, constructors",
+            "name": "Gate"
+          }
         }
       ],
-      "imports": [],
       "name": "case.rosetta",
       "namespace": "test.expressions.operations",
-      "overridden": false,
-      "scope": null,
       "version": "1.0.0"
     }
   ],
-  "format": "sigil-model/1",
+  "formatVersion": 1,
   "syntaxDiagnostics": []
 }

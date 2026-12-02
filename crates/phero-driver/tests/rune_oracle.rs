@@ -4,7 +4,8 @@
 //! oracle checks (`scripts/rune/oracle_compare.py`). Each single file, and
 //! each `<group>.multi/` directory as one workspace, compiles here exactly as
 //! `pherolang ir --exact` compiles it (`compile_rune` with
-//! `RuneSelection::Exact`). The resulting `sigil-model/1` JSON is
+//! `RuneSelection::Exact`). The resulting Rune model artifact
+//! (`phero_ir::rune::RuneModel`, exactly the bytes `pherolang ir` writes) is
 //! byte-compared against a committed golden: `<name>.expected.json` beside a
 //! single file, `expected.json` inside a group.
 //!
@@ -71,8 +72,8 @@ fn cases(root: &Path) -> Vec<Case> {
     out
 }
 
-/// The golden bytes for one case: the pretty model JSON with sorted keys and
-/// one trailing newline (`docs/GOLDENS.md`).
+/// The golden bytes for one case: the artifact's own pretty JSON and one
+/// trailing newline (`docs/GOLDENS.md`).
 fn render(root: &Path, case: &Case) -> Result<String, String> {
     let pool: Vec<(String, String)> = case
         .files
@@ -87,11 +88,7 @@ fn render(root: &Path, case: &Case) -> Result<String, String> {
     let model = compilation
         .model
         .ok_or_else(|| format!("no model: {:?}", compilation.diagnostics))?;
-    Ok(
-        serde_json::to_string_pretty(&phero_backend_common::canonical_key_order(model))
-            .expect("serialize")
-            + "\n",
-    )
+    Ok(model.to_json_pretty().expect("serialize") + "\n")
 }
 
 fn updating() -> bool {

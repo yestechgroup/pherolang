@@ -14,13 +14,14 @@ phero-syntax = { workspace = true }
 phero-rune-model = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+phero-ir = { workspace = true }
 
 [dev-dependencies]
 # The model's round-trip property test (parse -> lower -> print -> parse).
 proptest = { workspace = true }
 criterion = { workspace = true }
 
-# The parse -> lower -> resolve -> canonical JSON pipeline; never in the gate.
+# The parse -> lower -> resolve -> wire artifact pipeline; never in the gate.
 [[bench]]
 name = "pipeline"
 harness = false

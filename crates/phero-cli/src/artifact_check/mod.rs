@@ -13,7 +13,7 @@
 //!   actor-policy artifact, DDD design artifact, event-contract artifact,
 //!   deployment artifact, use-case artifact, decision-model artifact,
 //!   case-management artifact, interaction-flow artifact, semantic graph
-//!   artifact, or canonical instance),
+//!   artifact, Rune model artifact, or canonical instance),
 //! * `formatVersion` is present and supported — a higher version is rejected
 //!   with an error naming it, mirroring the readers' version gate
 //!   ([`phero_ir::IrError::UnsupportedFormatVersion`]),
@@ -51,7 +51,8 @@ mod legacy;
 use instances::check_instance;
 use kinds::{
     check_actor_model, check_cmmn_model, check_ddd_model, check_deploy_model, check_dmn_model,
-    check_event_model, check_graph_model, check_ifml_model, check_ir_model, check_usecase_model,
+    check_event_model, check_graph_model, check_ifml_model, check_ir_model, check_rune_model,
+    check_usecase_model,
 };
 
 /// The instance `formatVersion` this tool reads
@@ -101,6 +102,9 @@ pub enum ArtifactKind {
     /// design artifact — a module-only IFML model classifies as a
     /// DddModel, the documented limitation.
     IfmlModel,
+    /// A Rune model artifact (`phero_ir::rune::RuneModel`, RN19): root
+    /// carries a `builtins` or `files` array (both omitted when empty).
+    RuneModel,
     /// A canonical instance document: root `$type` is `phero.instance`.
     Instance,
 }
@@ -143,7 +147,9 @@ pub fn check_str(path: &str, text: &str) -> Result<ArtifactKind, Vec<String>> {
 ///    decision views), which the IFML rule would claim — but `decisions`
 ///    exists on no other artifact root, so a decision-shaped document must
 ///    classify as a DmnModel (the mirror image of the views-before-DDD
-///    rule below).
+///    rule below). A root carrying a `builtins` or `files` array is claimed
+///    at the same point as an [`ArtifactKind::RuneModel`]: both keys exist
+///    on no other artifact root (a graph's `files` is per application).
 /// 4. **`views`/`domains`/`actions`/`commands`/`imports` → interaction
 ///    flow.** A `formatVersion`-bearing root carrying any of those entries
 ///    validates as an [`ArtifactKind::IfmlModel`]. This check runs *before*
@@ -212,6 +218,10 @@ pub fn check_str(path: &str, text: &str) -> Result<ArtifactKind, Vec<String>> {
 ///   there by the actor's now-2 version gate — a **version mismatch, never a
 ///   legacy artifact**. Only a non-empty graph (at least one node) is
 ///   recognized, via rule 7's `nodes` check.
+/// - [`phero_ir::rune::RuneModel`] is empty-form-collided like the graph:
+///   its marker is 1, so the empty Rune model reaches rule 11 and is
+///   rejected by the actor's version gate. A compiled Rune model always
+///   carries `builtins`, so only a hand-built empty one hits this.
 /// - [`phero_ir::ifml::IfmlModel`] is empty-form-collided (rule 11; only a
 ///   non-empty one reaches rule 4) and module-only-collided: an IFML model
 ///   carrying *only* `modules` shape-matches the DDD design keys and
@@ -260,6 +270,16 @@ pub fn check(text: &str) -> Result<ArtifactKind, Vec<String>> {
         && root.get("decisions").is_some_and(Value::is_array)
     {
         return check_dmn_model(root);
+    }
+    // A Rune model artifact carries `builtins` (every compile references
+    // the built-in library) and `files` — root keys no other artifact has.
+    // The empty Rune model is exactly `{"formatVersion":1}` and falls
+    // through to the actor fallback like the other empty forms.
+    if root.get("formatVersion").is_some_and(Value::is_u64)
+        && (root.get("builtins").is_some_and(Value::is_array)
+            || root.get("files").is_some_and(Value::is_array))
+    {
+        return check_rune_model(root);
     }
     // An IFML interaction-flow artifact carries a `views`, `domains`,
     // `actions`, `commands`, or `imports` entry — keys no other artifact
@@ -369,6 +389,7 @@ pub fn check(text: &str) -> Result<ArtifactKind, Vec<String>> {
          semantic graph artifacts \"nodes\", \
          use-case artifacts \"useCases\", \
          decision artifacts \"decisions\", \
+         Rune model artifacts \"builtins\"/\"files\", \
          instances declare $type {:?})",
         phero_runtime::INSTANCE_TYPE
     )])

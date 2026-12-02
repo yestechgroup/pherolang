@@ -1,13 +1,14 @@
 //! Conformance harness: each directory under `tests/rune/conformance/` holds one
-//! or more `.rosetta` files plus an `expected.json` containing the canonical
-//! resolved-model JSON. Set `UPDATE_EXPECT=1` (or the workspace-wide
+//! or more `.rosetta` files plus an `expected.json` containing the resolved
+//! Rune model artifact (`phero_ir::rune::RuneModel`, keys sorted) plus the
+//! case's syntax diagnostics. Set `UPDATE_EXPECT=1` (or the workspace-wide
 //! `PHERO_UPDATE_FIXTURES=1`, see `docs/GOLDENS.md`) to regenerate expectations.
 
 use std::path::{Path, PathBuf};
 
 use phero_rune_model::ModelFile;
 use phero_rune_model::{Diagnostic, SourceFile};
-use phero_rune_resolve::{canonical_json, resolve};
+use phero_rune_resolve::{resolve, to_wire};
 
 fn conformance_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -45,7 +46,8 @@ fn run_case(dir: &Path) -> Result<serde_json::Value, String> {
         .iter()
         .map(|f| (f.name.clone(), f.text.clone()))
         .collect();
-    let mut value = canonical_json(&resolution, &texts);
+    let mut value =
+        serde_json::to_value(to_wire(&resolution, &texts)).map_err(|e| e.to_string())?;
     // Syntax diagnostics are rendered separately by the syntax test suite;
     // conformance cases focus on the semantic model.
     value["syntaxDiagnostics"] = serde_json::Value::Array(
@@ -143,7 +145,7 @@ fn conformance_corpus_matches_expected() {
 
 /// The E0520 diagnostic in the resolution-errors expectation must point at
 /// the `Unknown` reference in the source: this guards that spans survive the
-/// lowering → resolution → canonical-JSON round-trip with the right
+/// lowering → resolution → wire-artifact round-trip with the right
 /// coordinates.
 #[test]
 fn error_case_expected_spans_point_at_source() {
@@ -175,5 +177,4 @@ fn error_case_expected_spans_point_at_source() {
     assert_eq!(diag["file"], "case.rosetta");
     assert_eq!(diag["span"]["start"]["line"], line);
     assert_eq!(diag["span"]["start"]["column"], column);
-    assert_eq!(diag["location"], format!("case.rosetta:{line}:{column}"));
 }

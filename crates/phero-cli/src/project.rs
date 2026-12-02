@@ -71,10 +71,9 @@ pub(crate) enum Artifact {
     /// An `.intent` intent specification (the standalone `IntentModel`,
     /// issue pherolang#196).
     Intents(phero_ir::intents::IntentModel),
-    /// A `.rosetta` Rune model: the `sigil-model/1` JSON over the file's
-    /// pool (a documented carve-out from the phero-ir wire rules,
-    /// `phero_driver::rune`).
-    Rune(serde_json::Value),
+    /// A `.rosetta` Rune model: the versioned `RuneModel` over the file's
+    /// pool (`phero_ir::rune`).
+    Rune(phero_ir::rune::RuneModel),
 }
 
 impl Artifact {
@@ -91,9 +90,7 @@ impl Artifact {
             Artifact::Deploy(model) => Ok(model.to_json_pretty()?),
             Artifact::Flow(model) => Ok(model.to_json_pretty()?),
             Artifact::Intents(model) => Ok(model.to_json_pretty()?),
-            Artifact::Rune(model) => Ok(serde_json::to_string_pretty(
-                &phero_backend_common::canonical_key_order(model.clone()),
-            )?),
+            Artifact::Rune(model) => Ok(model.to_json_pretty()?),
         }
     }
 }

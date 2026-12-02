@@ -4,7 +4,7 @@
 //! [`events::EventModel`], [`deploy::DeployModel`],
 //! [`usecases::UseCaseModel`], [`ifml::IfmlModel`],
 //! [`ifml_manifest::IfmlManifest`], [`cmmn::CmmnModel`], [`dmn::DmnModel`],
-//! [`graph::GraphModel`])
+//! [`rune::RuneModel`], [`graph::GraphModel`])
 //! carries a `format_version` field and declares its wire plumbing with one
 //! [`versioned_artifact!`] invocation next to its struct:
 //!

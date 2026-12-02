@@ -91,6 +91,518 @@ CDM_SPARSE = "rosetta-source/src/main/rosetta"
 CDM_SKIP_LIST: dict[str, str] = {}
 
 
+# ---- the wire artifact -> the oracle dump's shape (RN19) -------------------
+#
+# `pherolang ir` writes the versioned `phero_ir::rune::RuneModel` artifact
+# (camelCase, adjacently tagged `{"type", "value"}` enums, empty = minimal,
+# builtins referenced rather than carried). The Java dumper keeps its own
+# dump format, the pre-RN19 `sigil-model/1` shape. legacy_shape() is the
+# exact inverse of `phero_rune_resolve::wire`: it re-inflates every omitted
+# default and maps each tag back, so normalize() compares one shape. Any fact
+# the wire root drops would surface here as an oracle mismatch.
+
+_EXPR_UNARY = {
+    "absent": "Absent", "onlyElement": "OnlyElement", "count": "Count",
+    "flatten": "Flatten", "distinct": "Distinct", "reverse": "Reverse",
+    "first": "First", "last": "Last", "sum": "Sum", "asKey": "AsKey",
+    "oneOf": "OneOf", "toString": "ToString", "toNumber": "ToNumber",
+    "toInt": "ToInt", "toTime": "ToTime", "toDate": "ToDate",
+    "toDateTime": "ToDateTime", "toZonedDateTime": "ToZonedDateTime",
+}
+_EXPR_FUNCTIONAL = {
+    "then": "Then", "filter": "Filter", "map": "Map", "reduce": "Reduce",
+    "sort": "Sort", "min": "Min", "max": "Max",
+}
+_ARGUMENT_KINDS = {
+    "reference": "Reference", "int": "Int", "number": "Number",
+    "string": "Str", "boolean": "Bool",
+}
+
+
+def _legacy_arguments(arguments):
+    return [
+        {
+            "parameter": a["parameter"],
+            "value": {"kind": _ARGUMENT_KINDS[a["value"]["type"]], "value": a["value"]["value"]},
+        }
+        for a in arguments or []
+    ]
+
+
+def _legacy_type(t):
+    if t is None:
+        return None
+    return {
+        "name": t["name"],
+        "arguments": _legacy_arguments(t.get("arguments")),
+        "resolved": t.get("resolved"),
+    }
+
+
+def _legacy_expr(e):
+    tag, value = e["type"], e.get("value")
+    if tag == "boolean":
+        return {"kind": "Boolean", "value": value}
+    if tag == "string":
+        return {"kind": "String", "value": value}
+    if tag == "number":
+        return {"kind": "Number", "text": value}
+    if tag == "int":
+        return {"kind": "Int", "text": value}
+    if tag == "list":
+        return {"kind": "List", "elements": [_legacy_expr(x) for x in value]}
+    if tag == "symbolReference":
+        return {
+            "kind": "SymbolReference",
+            "symbol": value["symbol"],
+            "explicit": value.get("explicit", False),
+            "args": [_legacy_expr(x) for x in value.get("args", [])],
+        }
+    if tag == "implicitVariable":
+        return {"kind": "ImplicitVariable"}
+    if tag in ("featureCall", "deepFeatureCall"):
+        return {
+            "kind": "FeatureCall" if tag == "featureCall" else "DeepFeatureCall",
+            "receiver": _legacy_expr(value["receiver"]),
+            "feature": value.get("feature"),
+        }
+    if tag == "binary":
+        out = {"kind": "Binary", "op": value["op"]}
+        if "cardMod" in value:
+            out["cardMod"] = value["cardMod"]
+        out["left"] = _legacy_expr(value["left"])
+        out["right"] = _legacy_expr(value["right"])
+        return out
+    if tag == "join":
+        return {
+            "kind": "Join",
+            "left": _legacy_expr(value["left"]),
+            "right": _legacy_expr(value["right"]),
+            "explicitSeparator": value.get("explicitSeparator", False),
+        }
+    if tag == "conditional":
+        return {
+            "kind": "Conditional",
+            "if": _legacy_expr(value["if"]),
+            "then": _legacy_expr(value["then"]),
+            "else": _legacy_expr(value["else"]),
+            "full": value.get("full", False),
+        }
+    if tag == "onlyExists":
+        return {
+            "kind": "OnlyExists",
+            "args": [_legacy_expr(x) for x in value.get("args", [])],
+            "parentheses": value.get("parentheses", False),
+        }
+    if tag == "exists":
+        return {
+            "kind": "Exists",
+            "modifier": value["modifier"],
+            "argument": _legacy_expr(value["argument"]),
+        }
+    if tag in _EXPR_UNARY:
+        return {"kind": _EXPR_UNARY[tag], "argument": _legacy_expr(value)}
+    if tag == "choice":
+        return {
+            "kind": "Choice",
+            "necessity": value["necessity"],
+            "attributes": value.get("attributes", []),
+            "argument": _legacy_expr(value["argument"]),
+        }
+    if tag == "toEnum":
+        return {
+            "kind": "ToEnum",
+            "enumeration": value["enumeration"],
+            "argument": _legacy_expr(value["argument"]),
+        }
+    if tag == "switch":
+        cases = []
+        for case in value.get("cases", []):
+            out = {}
+            guard = case.get("guard")
+            if guard is None:
+                out["default"] = True
+            elif guard["type"] == "literal":
+                out["guard"] = {"kind": "Literal", "value": _legacy_expr(guard["value"])}
+            else:
+                out["guard"] = {"kind": "Reference", "target": guard["value"]}
+            out["expression"] = _legacy_expr(case["expression"])
+            cases.append(out)
+        return {"kind": "Switch", "argument": _legacy_expr(value["argument"]), "cases": cases}
+    if tag == "withMeta":
+        return {
+            "kind": "WithMeta",
+            "argument": _legacy_expr(value["argument"]),
+            "entries": [
+                {"key": x["key"], "value": _legacy_expr(x["value"])}
+                for x in value.get("entries", [])
+            ],
+        }
+    if tag == "as":
+        return {"kind": "As", "type": value["type"], "argument": _legacy_expr(value["argument"])}
+    if tag in _EXPR_FUNCTIONAL:
+        function = value.get("function")
+        return {
+            "kind": _EXPR_FUNCTIONAL[tag],
+            "argument": _legacy_expr(value["argument"]),
+            "function": None
+            if function is None
+            else {
+                "parameters": function.get("parameters", []),
+                "body": _legacy_expr(function["body"]),
+            },
+        }
+    if tag == "constructor":
+        return {
+            "kind": "Constructor",
+            "type": {
+                "name": value["type"]["name"],
+                "arguments": _legacy_arguments(value["type"].get("arguments")),
+            },
+            "values": [
+                {"key": x["key"], "value": _legacy_expr(x["value"])}
+                for x in value.get("values", [])
+            ],
+            "implicitEmpty": value.get("implicitEmpty", False),
+        }
+    raise ValueError(f"unknown expression tag {tag!r}")
+
+
+def _legacy_annotations(annotations):
+    out = []
+    for a in annotations or []:
+        qualifiers = []
+        for q in a.get("qualifiers", []):
+            v = q["value"]
+            if v["type"] == "string":
+                value = {"kind": "Str", "value": v["value"]}
+            else:
+                value = {
+                    "kind": "Path",
+                    "value": {"data": v["value"]["data"], "attributes": v["value"].get("attributes", [])},
+                }
+            qualifiers.append({"name": q["name"], "value": value})
+        out.append({
+            "annotation": {
+                "name": a["annotation"]["name"],
+                "resolved": a["annotation"].get("resolved"),
+            },
+            "attribute": a.get("attribute"),
+            "qualifiers": qualifiers,
+        })
+    return out
+
+
+def _legacy_doc_refs(refs):
+    out = []
+    for d in refs or []:
+        doc = {}
+        if "forPath" in d:
+            doc["forPath"] = d["forPath"]
+        doc.update({
+            "body": d["body"],
+            "corpora": d.get("corpora", []),
+            "segments": [[s["segment"], s["reference"]] for s in d.get("segments", [])],
+            "rationales": [
+                {"rationale": r.get("rationale"), "rationale_author": r.get("rationaleAuthor")}
+                for r in d.get("rationales", [])
+            ],
+            "structured_provision": d.get("structuredProvision"),
+            "provision": d.get("provision"),
+            "reported_field": d.get("reportedField", False),
+        })
+        out.append(doc)
+    return out
+
+
+def _legacy_rule_refs(refs):
+    return [{"rule": r.get("rule"), "empty": r.get("empty", False)} for r in refs or []]
+
+
+def _legacy_cardinality(c):
+    upper = "*" if c.get("max") is None else str(c["max"])
+    return f"({c['min']}..{upper})"
+
+
+def _legacy_attribute(a):
+    return {
+        "name": a["name"],
+        "override": a.get("override", False),
+        "type": _legacy_type(a["type"]),
+        "cardinality": _legacy_cardinality(a["cardinality"]),
+        "definition": a.get("definition"),
+        "annotations": _legacy_annotations(a.get("annotations")),
+        "labels": [{"label": label} for label in a.get("labels", [])],
+        "ruleReferences": _legacy_rule_refs(a.get("ruleReferences")),
+        "docReferences": _legacy_doc_refs(a.get("docReferences")),
+    }
+
+
+def _legacy_conditions(conditions):
+    return [
+        {
+            "name": c.get("name"),
+            "definition": c.get("definition"),
+            "annotations": _legacy_annotations(c.get("annotations")),
+            "docReferences": _legacy_doc_refs(c.get("docReferences")),
+            "expression": _legacy_expr(c["expression"]),
+        }
+        for c in conditions or []
+    ]
+
+
+def _legacy_parameters(parameters):
+    return [
+        {"name": p["name"], "type": _legacy_type(p["type"]), "definition": p.get("definition")}
+        for p in parameters or []
+    ]
+
+
+def _legacy_element(element):
+    tag, v = element["type"], element["value"]
+    if tag in ("data", "choice"):
+        return {
+            "kind": "Data" if tag == "data" else "Choice",
+            "name": v["name"],
+            "definition": v.get("definition"),
+            "superType": _legacy_type(v.get("superType")),
+            "annotations": _legacy_annotations(v.get("annotations")),
+            "docReferences": _legacy_doc_refs(v.get("docReferences")),
+            "attributes": [_legacy_attribute(a) for a in v.get("attributes", [])],
+            "conditions": _legacy_conditions(v.get("conditions")),
+        }
+    if tag == "enumeration":
+        return {
+            "kind": "Enumeration",
+            "name": v["name"],
+            "definition": v.get("definition"),
+            "superType": _legacy_type(v.get("superType")),
+            "annotations": _legacy_annotations(v.get("annotations")),
+            "docReferences": _legacy_doc_refs(v.get("docReferences")),
+            "values": [
+                {
+                    "name": x["name"],
+                    "display": x.get("display"),
+                    "definition": x.get("definition"),
+                    "annotations": _legacy_annotations(x.get("annotations")),
+                    "docReferences": _legacy_doc_refs(x.get("docReferences")),
+                }
+                for x in v.get("values", [])
+            ],
+        }
+    if tag == "annotation":
+        return {
+            "kind": "Annotation",
+            "name": v["name"],
+            "definition": v.get("definition"),
+            "prefix": v.get("prefix"),
+            "attributes": [_legacy_attribute(a) for a in v.get("attributes", [])],
+        }
+    if tag == "typeAlias":
+        return {
+            "kind": "TypeAlias",
+            "name": v["name"],
+            "definition": v.get("definition"),
+            "parameters": _legacy_parameters(v.get("parameters")),
+            "type": _legacy_type(v["type"]),
+            "annotations": _legacy_annotations(v.get("annotations")),
+            "conditions": _legacy_conditions(v.get("conditions")),
+        }
+    if tag == "basicType":
+        return {
+            "kind": "BasicType",
+            "name": v["name"],
+            "definition": v.get("definition"),
+            "parameters": _legacy_parameters(v.get("parameters")),
+        }
+    if tag == "recordType":
+        return {
+            "kind": "RecordType",
+            "name": v["name"],
+            "definition": v.get("definition"),
+            "features": [{"name": f["name"], "type": _legacy_type(f["type"])} for f in v.get("features", [])],
+        }
+    if tag == "libraryFunction":
+        return {
+            "kind": "LibraryFunction",
+            "name": v["name"],
+            "definition": v.get("definition"),
+            "parameters": [
+                {"name": p["name"], "type": _legacy_type(p["type"]), "isArray": p.get("isArray", False)}
+                for p in v.get("parameters", [])
+            ],
+            "returnType": _legacy_type(v["returnType"]),
+        }
+    if tag == "function":
+        dispatch = v.get("dispatch")
+        output = v.get("output")
+        return {
+            "kind": "Function",
+            "name": v["name"],
+            "definition": v.get("definition"),
+            "superFunction": _legacy_type(v.get("superFunction")),
+            "transform": [
+                {
+                    "kind": t["kind"],
+                    "ref": None if t.get("reference") is None else {"name": t["reference"]},
+                }
+                for t in v.get("transform", [])
+            ],
+            "dispatch": None
+            if dispatch is None
+            else {
+                "attribute": dispatch["attribute"],
+                "enumeration": dispatch["enumeration"],
+                "value": dispatch["value"],
+            },
+            "annotations": _legacy_annotations(v.get("annotations")),
+            "docReferences": _legacy_doc_refs(v.get("docReferences")),
+            "inputs": [_legacy_attribute(a) for a in v.get("inputs", [])],
+            "output": None if output is None else _legacy_attribute(output),
+            "shortcuts": [
+                {
+                    "name": x["name"],
+                    "definition": x.get("definition"),
+                    "expression": _legacy_expr(x["expression"]),
+                }
+                for x in v.get("shortcuts", [])
+            ],
+            "conditions": _legacy_conditions(v.get("conditions")),
+            "operations": [
+                {
+                    "definition": o.get("definition"),
+                    "add": o.get("add", False),
+                    "assignRoot": o["assignRoot"],
+                    "path": o.get("path", []),
+                    "expression": _legacy_expr(o["expression"]),
+                }
+                for o in v.get("operations", [])
+            ],
+            "postConditions": _legacy_conditions(v.get("postConditions")),
+        }
+    if tag == "rule":
+        return {
+            "kind": "Rule",
+            "name": v["name"],
+            "definition": v.get("definition"),
+            "eligibility": v.get("eligibility", False),
+            "input": _legacy_type(v.get("input")),
+            "expression": _legacy_expr(v["expression"]),
+        }
+    if tag == "report":
+        body = v["regulatoryBody"]
+        return {
+            "kind": "Report",
+            "regulatoryBody": {
+                "body": body["body"],
+                "corpora": body.get("corpora", []),
+                "segments": [
+                    {"segment": s["segment"], "reference": s["reference"]}
+                    for s in body.get("segments", [])
+                ],
+            },
+            "eligibilityRules": v.get("eligibilityRules", []),
+            "inputType": _legacy_type(v["inputType"]),
+            "reportType": v["reportType"],
+            "ruleSource": v.get("ruleSource"),
+        }
+    if tag == "externalRuleSource":
+        return {
+            "kind": "ExternalRuleSource",
+            "name": v["name"],
+            "superSource": _legacy_type(v.get("superSource")),
+            "externalClasses": [
+                {
+                    "data": _legacy_type(c["data"]),
+                    "attributes": [
+                        {
+                            "operator": a["operator"],
+                            "attribute": a["attribute"],
+                            "ruleReferences": _legacy_rule_refs(a.get("ruleReferences")),
+                        }
+                        for a in c.get("attributes", [])
+                    ],
+                }
+                for c in v.get("externalClasses", [])
+            ],
+        }
+    if tag == "schema":
+        return {
+            "kind": "Schema",
+            "name": v["name"],
+            "definition": v.get("definition"),
+            "format": v["format"],
+            "annotations": _legacy_annotations(v.get("annotations")),
+        }
+    if tag == "body":
+        return {"kind": "Body", "name": v["name"], "bodyType": v["bodyType"], "definition": v.get("definition")}
+    if tag == "corpus":
+        return {
+            "kind": "Corpus",
+            "name": v["name"],
+            "corpusType": v["corpusType"],
+            "displayName": v.get("displayName"),
+            "body": v.get("body"),
+            "definition": v.get("definition"),
+        }
+    if tag == "segment":
+        return {"kind": "Segment", "name": v["name"]}
+    if tag == "metaType":
+        return {"kind": "MetaType", "name": v["name"], "type": _legacy_type(v["type"])}
+    raise ValueError(f"unknown element tag {tag!r}")
+
+
+def legacy_shape(doc: dict) -> dict:
+    """Map a `RuneModel` artifact back onto the oracle dump's shape."""
+    files = []
+    for f in doc.get("files", []):
+        scope = f.get("scope")
+        files.append({
+            "name": f["name"],
+            "namespace": f["namespace"],
+            "overridden": f.get("overridden", False),
+            "scope": None if scope is None else {"name": scope["name"], "definition": scope.get("definition")},
+            "version": f.get("version"),
+            "imports": [
+                {
+                    "importedNamespace": i["importedNamespace"],
+                    "wildcard": i.get("wildcard", False),
+                    "namespaceAlias": i.get("namespaceAlias"),
+                }
+                for i in f.get("imports", [])
+            ],
+            "configurations": [
+                {
+                    "q_type": c["qType"].capitalize(),
+                    "root": {
+                        "name": c["root"]["name"],
+                        "arguments": _legacy_arguments(c["root"].get("arguments")),
+                    },
+                }
+                for c in f.get("configurations", [])
+            ],
+            "elements": [_legacy_element(e) for e in f.get("elements", [])],
+        })
+    diagnostics = []
+    for d in doc.get("diagnostics", []):
+        span = d.get("span")
+        diagnostics.append({
+            "severity": d["severity"],
+            "code": d["code"],
+            "message": d["message"],
+            "file": d["file"],
+            "path": d["path"],
+            "span": span,
+            "location": None
+            if span is None
+            else f"{d['file']}:{span['start']['line']}:{span['start']['column']}",
+        })
+    out = {"format": "sigil-model/1", "files": files, "diagnostics": diagnostics}
+    if "syntaxDiagnostics" in doc:
+        out["syntaxDiagnostics"] = doc["syntaxDiagnostics"]
+    return out
+
+
 def extract_json(text: str) -> dict:
     """Parse the first JSON document embedded in `text`, skipping any
     leading log/jvm noise (SLF4J wiring, stack traces, sigil diagnostics)."""
@@ -111,7 +623,7 @@ def run_sigil(files: list[str]) -> dict:
         text=True,
         check=True,
     )
-    return json.loads(out.stdout)
+    return legacy_shape(json.loads(out.stdout))
 
 
 def run_sigil_lenient(files: list[str]) -> dict:
@@ -125,7 +637,7 @@ def run_sigil_lenient(files: list[str]) -> dict:
         check=False,
     )
     try:
-        return extract_json(out.stdout)
+        return legacy_shape(extract_json(out.stdout))
     except ValueError:
         raise RuntimeError(f"pherolang ir produced no JSON:\n{out.stdout}\n{out.stderr}")
 
@@ -575,7 +1087,7 @@ def goldens_compare() -> bool:
                   "(regenerate with PHERO_UPDATE_FIXTURES=1 cargo test -p phero-driver --test rune_oracle)")
             ok = False
             continue
-        golden = normalize(json.loads(golden_path.read_text()))
+        golden = normalize(legacy_shape(json.loads(golden_path.read_text())))
         fresh = normalize(run_sigil(files))
         oracle = normalize(run_oracle(files))
         if fresh != golden:

@@ -252,25 +252,21 @@ pub fn sigil_graph_imports<'a>(
 /// The graph imports of a compiled `.rosetta` file (RN14): the other user
 /// files of its resolved closure, which are the model's `files[].name`
 /// entries that are pool keys but not the named files. Builtins are never
-/// pool keys, so they never appear.
+/// carried, so they never appear.
 pub fn rune_closure_imports(
-    model: &serde_json::Value,
+    model: &phero_ir::rune::RuneModel,
     pool: &[(String, String)],
     named: &[String],
 ) -> Vec<String> {
-    model["files"]
-        .as_array()
-        .map(|entries| {
-            entries
-                .iter()
-                .filter_map(|entry| entry["name"].as_str())
-                .filter(|name| {
-                    pool.iter().any(|(key, _)| key == name) && !named.iter().any(|own| own == name)
-                })
-                .map(str::to_string)
-                .collect()
+    model
+        .files
+        .iter()
+        .map(|entry| entry.name.as_str())
+        .filter(|name| {
+            pool.iter().any(|(key, _)| key == name) && !named.iter().any(|own| own == name)
         })
-        .unwrap_or_default()
+        .map(str::to_string)
+        .collect()
 }
 
 /// Collects the import content for one source whose **driver key** differs

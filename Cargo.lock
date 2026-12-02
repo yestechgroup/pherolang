@@ -2974,8 +2974,6 @@ version = "0.4.0"
 dependencies = [
  "phero-diagnostics",
  "phero-parser",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -2984,6 +2982,7 @@ version = "0.4.0"
 dependencies = [
  "criterion",
  "phero-diagnostics",
+ "phero-ir",
  "phero-rune-model",
  "phero-syntax",
  "proptest",

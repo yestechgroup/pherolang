@@ -604,7 +604,7 @@ pub(crate) fn rune_model(files: &[PathBuf], exact: bool) -> anyhow::Result<(Opti
 /// The `.rosetta` pipeline (RN10). One file compiles with its pool, the
 /// `.rosetta` files under its directory, resolving the namespaces it imports
 /// (the `import sigil` rule); several files compile exactly as given. The
-/// artifact is the `sigil-model/1` JSON (`phero_driver::rune`). A file fails
+/// artifact is the versioned `RuneModel` (`phero_ir::rune`). A file fails
 /// on an error-severity diagnostic of its own, or when a resolved file does
 /// not parse; then every diagnostic renders, so the failure is never silent.
 fn compile_rune_files(files: &[PathBuf], ctx: &mut CompileContext<'_>) -> Compiled {

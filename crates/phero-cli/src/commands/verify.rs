@@ -260,14 +260,7 @@ fn artifact_kind(input: &Path) -> anyhow::Result<&'static str> {
         phero_driver::SurfaceKind::Cmmn => "cmmnModel",
         phero_driver::SurfaceKind::Ifml => "ifmlManifest",
         phero_driver::SurfaceKind::Intent => "intentModel",
-        // The Rune model is the `sigil-model/1` carve-out: it has no
-        // `formatVersion`, which a receipt artifact must record. Receipts
-        // cover Rune once it has a versioned wire root (the RN10 follow-up).
-        phero_driver::SurfaceKind::Rune => anyhow::bail!(
-            "verify does not support .rosetta inputs yet ({}): the Rune model \
-             (`sigil-model/1`) has no formatVersion for a receipt to record",
-            input.display()
-        ),
+        phero_driver::SurfaceKind::Rune => "runeModel",
     })
 }
 
@@ -394,8 +387,8 @@ fn artifact_key(artifact: &ArtifactRef) -> (String, String, String) {
 /// the closure's spine. The completion pass adds the three families those
 /// collectors read outside the snapshot funnel, from the same AST
 /// declarations they read: `import schema`/`import sigil` targets (plus the
-/// rosetta candidate pool sigil discovery reads) and a `.dmn` model's
-/// external decision tables.
+/// rosetta candidate pool sigil discovery reads), a `.rosetta` file's pool,
+/// and a `.dmn` model's external decision tables.
 fn collect_sources(inputs: &[PathBuf]) -> anyhow::Result<Vec<SourceFile>> {
     let mut project = Project::gather(inputs);
     for input in inputs {
@@ -455,10 +448,16 @@ fn record_imports(input: &Path, project: &mut Project) -> anyhow::Result<()> {
 
 /// Adds the files a surface's collectors read directly from disk (see
 /// [`collect_sources`]): a `.mox` model's `import schema`/`import sigil`
-/// targets and the rosetta candidates sigil discovery reads, and a `.dmn`
-/// model's `logic table` files.
+/// targets and the rosetta candidates sigil discovery reads, a `.rosetta`
+/// file's compile pool (RN19), and a `.dmn` model's `logic table` files.
 fn complete_closure(path: &Path, out: &mut BTreeSet<PathBuf>) {
     let extension = path.extension().and_then(|extension| extension.to_str());
+    if extension == Some("rosetta") {
+        // The pool resolves the file's namespace closure, so every
+        // candidate can change the artifact.
+        out.extend(phero_driver::workspace_imports::rosetta_candidates(path));
+        return;
+    }
     if extension != Some("mox") && extension != Some("dmn") {
         return;
     }

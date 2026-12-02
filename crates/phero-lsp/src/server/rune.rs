@@ -10,7 +10,7 @@
 //!   generated bindings).
 //! - **Hover facts** ([`entry_facts`]): an element's `<"…">` definition, an
 //!   attribute's resolved type and cardinality, an enum value's display
-//!   name, read from the file's own `files[]` entry of its `sigil-model/1`
+//!   name, read from the file's own `files[]` entry of its `RuneModel`
 //!   artifact.
 //! - **Built-in hover** ([`builtin_hover`]): a reference into the built-in
 //!   library (`com.rosetta.model`) has no graph node and no location, but it
@@ -24,6 +24,7 @@
 //! (`graph::RuneState`), so completion keeps working while the buffer does
 //! not parse.
 
+use phero_ir::rune::{RuneElement, RuneFile};
 use phero_rune_model::SemanticElement;
 use phero_rune_resolve::{Resolution, VisibleName, LIB_NAMESPACE};
 use tower_lsp_server::ls_types::*;
@@ -158,21 +159,21 @@ impl super::PheroBackend {
 
 // ---- hover ------------------------------------------------------------------
 
-/// The extra hover lines of a Rune node, read from its file's `files[]`
-/// entry: the element's definition, an attribute's type and cardinality, an
+/// The extra hover lines of a Rune node, read from its file's typed
+/// `files[]` entry: the element's definition, an attribute's type and cardinality, an
 /// enum value's display name. `name` is the node's namespace-qualified name.
-pub(super) fn entry_facts(entry: &serde_json::Value, kind: &str, name: &str) -> Vec<String> {
+pub(super) fn entry_facts(entry: &RuneFile, kind: &str, name: &str) -> Vec<String> {
     use phero_ir::graph::kinds;
 
-    let namespace = entry["namespace"].as_str().unwrap_or_default();
     let local = name
-        .strip_prefix(namespace)
+        .strip_prefix(entry.namespace.as_str())
         .and_then(|rest| rest.strip_prefix('.'))
         .unwrap_or(name);
     let element_named = |element_name: &str| {
-        entry["elements"]
-            .as_array()
-            .and_then(|elements| elements.iter().find(|e| e["name"] == element_name))
+        entry
+            .elements
+            .iter()
+            .find(|element| element.name() == Some(element_name))
     };
     let mut lines = Vec::new();
     match kind {
@@ -183,36 +184,52 @@ pub(super) fn entry_facts(entry: &serde_json::Value, kind: &str, name: &str) -> 
             let Some(element) = element_named(owner) else {
                 return lines;
             };
-            let field = if kind == kinds::RUNE_ATTRIBUTE {
-                "attributes"
+            let definition = if kind == kinds::RUNE_ATTRIBUTE {
+                let attributes = match element {
+                    RuneElement::Data(data) | RuneElement::Choice(data) => &data.attributes,
+                    RuneElement::Annotation(annotation) => &annotation.attributes,
+                    _ => return lines,
+                };
+                let Some(attribute) = attributes.iter().find(|a| a.name == member) else {
+                    return lines;
+                };
+                let ty = attribute
+                    .r#type
+                    .resolved
+                    .as_deref()
+                    .unwrap_or(attribute.r#type.name.as_str());
+                let cardinality = &attribute.cardinality;
+                let upper = cardinality
+                    .max
+                    .map_or_else(|| "*".to_string(), |max| max.to_string());
+                lines.push(format!("type: `{ty}` ({}..{upper})", cardinality.min));
+                attribute.definition.as_deref()
             } else {
-                "values"
+                let RuneElement::Enumeration(enumeration) = element else {
+                    return lines;
+                };
+                let Some(value) = enumeration.values.iter().find(|v| v.name == member) else {
+                    return lines;
+                };
+                if let Some(display) = &value.display {
+                    lines.push(format!("display: \"{display}\""));
+                }
+                value.definition.as_deref()
             };
-            let Some(member) = element[field]
-                .as_array()
-                .and_then(|members| members.iter().find(|m| m["name"] == member))
-            else {
-                return lines;
-            };
-            if kind == kinds::RUNE_ATTRIBUTE {
-                let ty = member["type"]["resolved"]
-                    .as_str()
-                    .or_else(|| member["type"]["name"].as_str())
-                    .unwrap_or("?");
-                let cardinality = member["cardinality"].as_str().unwrap_or_default();
-                lines.push(format!("type: `{ty}` {cardinality}").trim_end().to_string());
-            } else if let Some(display) = member["display"].as_str() {
-                lines.push(format!("display: \"{display}\""));
-            }
-            push_definition(&mut lines, member["definition"].as_str());
+            push_definition(&mut lines, definition);
         }
         kinds::RUNE_NAMESPACE => {}
         _ => {
             if let Some(element) = element_named(local) {
-                if let Some(super_type) = element["superType"]["resolved"].as_str() {
+                let super_type = match element {
+                    RuneElement::Data(data) | RuneElement::Choice(data) => data.super_type.as_ref(),
+                    RuneElement::Enumeration(enumeration) => enumeration.super_type.as_ref(),
+                    _ => None,
+                };
+                if let Some(super_type) = super_type.and_then(|t| t.resolved.as_deref()) {
                     lines.push(format!("extends: `{super_type}`"));
                 }
-                push_definition(&mut lines, element["definition"].as_str());
+                push_definition(&mut lines, element.definition());
             }
         }
     }

@@ -123,7 +123,8 @@
 //!     [`ActorModel`], [`ddd::DddModel`], [`events::EventModel`],
 //!     [`deploy::DeployModel`], [`ifml::IfmlModel`],
 //!     [`usecases::UseCaseModel`], [`cmmn::CmmnModel`],
-//!     [`graph::GraphModel`], and [`dmn::DmnModel`] — and every type
+//!     [`graph::GraphModel`], [`dmn::DmnModel`], and [`rune::RuneModel`] —
+//!     and every type
 //!     nested inside them derives
 //!     [`Eq`] (structural value equality). The artifacts' only floating-point
 //!     values are wrapped in ordered newtypes: [`ddd::Boost`] (the
@@ -134,8 +135,8 @@
 //!     semantics: reflexive even for `NaN`, `-0.0` distinguished from
 //!     `0.0`. Wire artifacts therefore compare and hash deterministically,
 //!     and a raw float never appears in a public artifact field.
-//! 15. **Functions (additive).** [`Package::functions`] carries sigil-lowered
-//!     Rune free functions (`func`/`library function` declarations) as
+//! 15. **Functions (additive).** [`Package::functions`] carries the Rune
+//!     free functions an `import rune` lowers (`func`/`library function` declarations) as
 //!     signature-only [`Operation`]s under the same additive rules as
 //!     vocabularies (rule 6): `#[serde(default)]` and omitted when empty, so
 //!     artifacts for function-less models are byte-identical to earlier
@@ -151,7 +152,7 @@
 //!     reformats it, and backends never emit it (they skip body targets
 //!     they do not own) — and **`"rune"`**: the statement body of a
 //!     statement-bearing Rune function, lowered and type-checked by the
-//!     driver at sigil time into one canonical JSON string (the phero-expr
+//!     driver at lowering time into one canonical JSON string (the phero-expr
 //!     `RuneBody` shape: guards with `pre`/`post` phases, `alias` bindings,
 //!     `set`/`add` steps; every expression slot an phero-expr program in
 //!     source-text form). The `"rune"` target is attached only when the
@@ -208,6 +209,7 @@
 //! | [`ifml_manifest::IFML_MANIFEST_FORMAT_VERSION`] | [`ifml_manifest::IfmlManifest`] | `.ifml` control/route manifest |
 //! | [`cmmn::CMMN_MODEL_FORMAT_VERSION`] | [`cmmn::CmmnModel`] | `.cmmn` case management |
 //! | [`dmn::DMN_MODEL_FORMAT_VERSION`] | [`dmn::DmnModel`] | `.dmn` decision model |
+//! | [`rune::RUNE_MODEL_FORMAT_VERSION`] | [`rune::RuneModel`] | `.rosetta` Rune model |
 //! | [`graph::GRAPH_MODEL_FORMAT_VERSION`] | [`graph::GraphModel`] | unified semantic graph (derived) |
 //!
 //! [pherolang]: https://github.com/yestechgroup/pherolang
@@ -228,6 +230,7 @@ pub mod graph;
 pub mod ifml;
 pub mod ifml_manifest;
 pub mod intents;
+pub mod rune;
 pub mod usecases;
 pub mod version;
 mod wire;

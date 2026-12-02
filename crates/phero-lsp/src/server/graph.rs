@@ -77,9 +77,9 @@ pub(super) struct SnapshotFile {
     pub(super) application: Option<String>,
     /// The file's spanned index.
     pub(super) index: SurfaceIndex,
-    /// A `.rosetta` file's own `files[]` entry of its `sigil-model/1`
+    /// A `.rosetta` file's own `files[]` entry of its `RuneModel`
     /// artifact (RN15), read for the Rune hover facts; `None` elsewhere.
-    pub(super) rune: Option<Arc<serde_json::Value>>,
+    pub(super) rune: Option<Arc<phero_ir::rune::RuneFile>>,
 }
 
 /// The per-file compile memo behind the snapshot (pherolang#254).
@@ -547,7 +547,7 @@ impl PheroBackend {
             }
             if let Some(index) = &entry.index {
                 let rune = match &entry.artifact {
-                    Some(SnapshotArtifact::Rune { entry, .. }) => Some(entry.clone()),
+                    Some(SnapshotArtifact::Rune { entry, .. }) => entry.clone(),
                     _ => None,
                 };
                 files.push(SnapshotFile {
@@ -957,18 +957,19 @@ impl PheroBackend {
                 let Some(model) = &compilation.model else {
                     return (None, diagnostics);
                 };
-                let entry = model["files"]
-                    .as_array()
-                    .and_then(|files| files.iter().find(|file| file["name"] == key.as_str()))
+                let entry = model
+                    .files
+                    .iter()
+                    .find(|file| file.name == key.as_str())
                     .cloned()
-                    .unwrap_or(serde_json::Value::Null);
+                    .map(Arc::new);
                 let imports = phero_driver::workspace_imports::rune_closure_imports(
                     model,
                     &pool,
                     std::slice::from_ref(&key),
                 );
                 let artifact = Some(SnapshotArtifact::Rune {
-                    entry: Arc::new(entry),
+                    entry,
                     imports: imports.iter().map(|import| canonical_key(import)).collect(),
                     compilation: Arc::new(compilation),
                 });
@@ -1142,11 +1143,12 @@ enum SnapshotArtifact {
     /// intent bucket (issue pherolang#363).
     Intent(phero_ir::intents::IntentModel),
     /// A `.rosetta` file (RN15): its own `files[]` entry of the
-    /// `sigil-model/1` artifact (the graph's input, RN14), the closure
+    /// `phero_ir::rune::RuneModel` artifact (the graph's input, RN14;
+    /// absent when the compile produced no entry for it), the closure
     /// siblings it imports, and the whole compilation (the editor features
     /// read the resolution from it).
     Rune {
-        entry: Arc<serde_json::Value>,
+        entry: Option<Arc<phero_ir::rune::RuneFile>>,
         imports: Vec<String>,
         compilation: Arc<RuneCompilation>,
     },
@@ -1209,9 +1211,14 @@ fn push_artifact(
             .intents
             .push(GraphFile::new(display, key, imports, model)),
         SnapshotArtifact::Rune { entry, .. } => {
+            // An absent entry emits only the file node, like the CLI's.
+            let entry = entry
+                .as_deref()
+                .cloned()
+                .unwrap_or_else(|| phero_ir::rune::RuneFile::new(key.clone(), ""));
             inputs
                 .runes
-                .push(GraphFile::new(display, key, imports, (*entry).clone()))
+                .push(GraphFile::new(display, key, imports, entry))
         }
     }
 }

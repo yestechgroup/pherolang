@@ -1,5 +1,5 @@
 //! Criterion benchmarks for the toolchain pipeline, mirroring what
-//! `pherolang ir --exact` does: `parse` -> `lower` -> `resolve` -> canonical JSON.
+//! `pherolang ir --exact` does: `parse` -> `lower` -> `resolve` -> the wire artifact (`to_wire`).
 //!
 //! Fixtures (under `benches/data/`):
 //! - `hero-model/` — the FINOS rune-dsl profiling "hero model"
@@ -122,7 +122,7 @@ fn bench_stage(c: &mut Criterion, group: &str, rels: &[&str], clean_resolve: boo
                 })
                 .collect();
             let resolution = phero_rune_resolve::resolve(models);
-            black_box(phero_rune_resolve::canonical_json(
+            black_box(phero_rune_resolve::to_wire(
                 &resolution,
                 black_box(&sources),
             ))
