@@ -130,13 +130,18 @@ fn an_event_on_part_lowers_to_a_user_event_listener() {
     let generated = generate(&model, &domains).expect("lowers");
     let json: serde_json::Value = serde_json::from_str(&generated[0].json).expect("json");
     let listener = &json["plan_model"]["plan_items"]["signal_event_LoanApplicationSubmitted"];
-    assert_eq!(listener["kind"], serde_json::json!({"EventListener": "User"}));
+    assert_eq!(
+        listener["kind"],
+        serde_json::json!({"EventListener": "User"})
+    );
     assert_eq!(listener["name"], "event:LoanApplicationSubmitted");
     let root = json["plan_model"]["id"].as_str().expect("root id");
-    assert!(json["plan_model"]["plan_items"][root]["kind"]["Stage"]["children"]
-        .as_array()
-        .expect("children")
-        .contains(&serde_json::json!("signal_event_LoanApplicationSubmitted")));
+    assert!(
+        json["plan_model"]["plan_items"][root]["kind"]["Stage"]["children"]
+            .as_array()
+            .expect("children")
+            .contains(&serde_json::json!("signal_event_LoanApplicationSubmitted"))
+    );
     assert_eq!(
         json["plan_model"]["sentries"]["sentry_ApplicationReady_entry_0"]["on_parts"],
         serde_json::json!([{"PlanItem": {"source": "signal_event_LoanApplicationSubmitted", "event": "Occur"}}])
@@ -151,7 +156,9 @@ fn a_signal_on_a_repeating_item_is_a_named_error() {
     let item = model.cases[0]
         .plan_items
         .iter_mut()
-        .find(|item| !item.entry.is_empty() && !matches!(item.kind, phero_ir::cmmn::PlanItemKind::Milestone))
+        .find(|item| {
+            !item.entry.is_empty() && !matches!(item.kind, phero_ir::cmmn::PlanItemKind::Milestone)
+        })
         .expect("a non-milestone item with an entry criterion");
     let name = item.name.clone();
     item.control = Some(phero_ir::cmmn::ControlRules {
@@ -159,7 +166,9 @@ fn a_signal_on_a_repeating_item_is_a_named_error() {
         manual_activation: None,
         repetition: true,
     });
-    item.entry[0].on_parts = vec![phero_ir::cmmn::OnPart::Event("LoanApplicationSubmitted".into())];
+    item.entry[0].on_parts = vec![phero_ir::cmmn::OnPart::Event(
+        "LoanApplicationSubmitted".into(),
+    )];
     assert_eq!(
         generate(&model, &domains).expect_err("rejected"),
         GenerateError::RepeatedSignal {
@@ -345,7 +354,10 @@ fn a_lifecycle_on_part_lowers_to_a_signal_listener() {
     let generated = generate(&model, &domains).expect("lowers");
     let json: serde_json::Value = serde_json::from_str(&generated[0].json).expect("json");
     let items = &json["plan_model"]["plan_items"];
-    assert_eq!(items["signal_transition_borrower_verify"]["name"], "transition:borrower.verify");
+    assert_eq!(
+        items["signal_transition_borrower_verify"]["name"],
+        "transition:borrower.verify"
+    );
     assert_eq!(
         items["signal_domainEvent_borrower_BorrowerVerified"]["name"],
         "domainEvent:borrower.BorrowerVerified"

@@ -795,12 +795,18 @@ pub(crate) fn mapping_decl<'src>(
                 escaped: false,
             };
             if from.is_none() {
-                emitter.emit(Rich::custom(span, "expected a domain event after `publish`"));
+                emitter.emit(Rich::custom(
+                    span,
+                    "expected a domain event after `publish`",
+                ));
             }
             let to = match to {
                 Some(Some(to)) => Some(to),
                 Some(None) => {
-                    emitter.emit(Rich::custom(span, "expected an integration event after `as`"));
+                    emitter.emit(Rich::custom(
+                        span,
+                        "expected an integration event after `as`",
+                    ));
                     None
                 }
                 None => {

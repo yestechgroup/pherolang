@@ -238,7 +238,9 @@ fn deploy_missing_import_carries_its_own_help() {
     );
     assert_help(
         diagnostic,
-        Some("imports must name a .ddd design, an .ifml flow, or an .evt contract the host provides"),
+        Some(
+            "imports must name a .ddd design, an .ifml flow, or an .evt contract the host provides",
+        ),
     );
 }
 

@@ -69,7 +69,12 @@ fn conformance_evt_contract_matches_golden_artifact() {
             .iter()
             .map(|event| event.name.as_str())
             .collect::<Vec<_>>(),
-        ["OrderPlaced", "OrderCancelled", "OrderRepriced", "OrderRepricedV1"]
+        [
+            "OrderPlaced",
+            "OrderCancelled",
+            "OrderRepriced",
+            "OrderRepricedV1"
+        ]
     );
     assert_eq!(
         model.channels[0].name, "orders",
@@ -85,7 +90,10 @@ fn conformance_evt_contract_matches_golden_artifact() {
     // the same-named `orderId` completed implicitly, in the target's field
     // order.
     let mapping = &model.mappings[0];
-    assert_eq!((mapping.from.as_str(), mapping.to.as_str()), ("OrderRepriced", "OrderRepricedV1"));
+    assert_eq!(
+        (mapping.from.as_str(), mapping.to.as_str()),
+        ("OrderRepriced", "OrderRepricedV1")
+    );
     assert_eq!(
         mapping
             .bindings
@@ -589,7 +597,10 @@ fn an_unbound_or_unknown_mapping_field_is_e0653() {
         ),
         "E0653",
     );
-    assert_eq!(message, "E0653 publish 'D' as 'I' binds unknown field 'bogus'");
+    assert_eq!(
+        message,
+        "E0653 publish 'D' as 'I' binds unknown field 'bogus'"
+    );
 }
 
 #[test]
@@ -645,7 +656,11 @@ fn a_complete_mapping_lowers_with_implicit_same_named_bindings() {
         "good-mapping.evt",
         &format!("{MAPPED}publish D as I {{ cents = total * 100; }}\nchannel c {{ publishes I; }}"),
     );
-    assert!(compilation.diagnostics.is_empty(), "{:?}", compilation.diagnostics);
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        compilation.diagnostics
+    );
     let model = compilation.model.expect("lowered");
     assert_eq!(
         model.mappings,

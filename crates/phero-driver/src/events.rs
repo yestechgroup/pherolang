@@ -26,8 +26,8 @@ use crate::engine_common;
 use crate::lower::{self, DomainUnit};
 use crate::pipeline;
 use phero_diagnostics::evt::{
-    E_INTERNAL_EVENT_PUBLISHED, E_INVALID_EVENT_VERSION, E_INVALID_MAPPING,
-    E_MAPPING_BINDING_TYPE, E_MAPPING_FIELD, E_UNKNOWN_MAPPING_EVENT,
+    E_INTERNAL_EVENT_PUBLISHED, E_INVALID_EVENT_VERSION, E_INVALID_MAPPING, E_MAPPING_BINDING_TYPE,
+    E_MAPPING_FIELD, E_UNKNOWN_MAPPING_EVENT,
 };
 
 /// The closed delivery-mode vocabulary of a `delivery` block's `mode`
@@ -601,8 +601,11 @@ fn lower_mappings(
         let mut known = true;
         for name in [&mapping.from, &mapping.to] {
             if !model.events.iter().any(|event| event.name == name.text) {
-                let declared: std::collections::BTreeSet<String> =
-                    model.events.iter().map(|event| event.name.clone()).collect();
+                let declared: std::collections::BTreeSet<String> = model
+                    .events
+                    .iter()
+                    .map(|event| event.name.clone())
+                    .collect();
                 let mut diagnostic = Diagnostic::error(
                     format!(
                         "{E_UNKNOWN_MAPPING_EVENT} unknown event '{}' in publish mapping",
@@ -610,7 +613,9 @@ fn lower_mappings(
                     ),
                     Some(name.span),
                 );
-                if let Some(suggestion) = phero_diagnostics::did_you_mean_adaptive(&name.text, &declared) {
+                if let Some(suggestion) =
+                    phero_diagnostics::did_you_mean_adaptive(&name.text, &declared)
+                {
                     diagnostic = diagnostic.with_help(format!("did you mean '{suggestion}'?"));
                 }
                 local.push(diagnostic);
@@ -625,13 +630,21 @@ fn lower_mappings(
         let invalid = if from == to {
             Some("an event cannot be published as itself".to_string())
         } else if targets.contains(&to) {
-            Some(format!("'{to}' is already the integration event of another mapping"))
+            Some(format!(
+                "'{to}' is already the integration event of another mapping"
+            ))
         } else if sources.contains(&from) {
-            Some(format!("'{from}' is already published as another integration event"))
+            Some(format!(
+                "'{from}' is already published as another integration event"
+            ))
         } else if all_to.contains(&from) {
-            Some(format!("'{from}' is itself an integration event; map from its domain event"))
+            Some(format!(
+                "'{from}' is itself an integration event; map from its domain event"
+            ))
         } else if all_from.contains(&to) {
-            Some(format!("'{to}' is itself mapped onward; publish the final integration event"))
+            Some(format!(
+                "'{to}' is itself mapped onward; publish the final integration event"
+            ))
         } else {
             None
         };
@@ -648,7 +661,11 @@ fn lower_mappings(
         sources.push(from);
         targets.push(to);
 
-        let from_def = model.events.iter().find(|event| event.name == from).cloned();
+        let from_def = model
+            .events
+            .iter()
+            .find(|event| event.name == from)
+            .cloned();
         let to_def = model.events.iter().find(|event| event.name == to).cloned();
         let (Some(from_def), Some(to_def)) = (from_def, to_def) else {
             continue;
@@ -755,7 +772,10 @@ fn lower_mappings(
                         ),
                         Some(mapping.to.span),
                     )
-                    .with_help(format!("bind it explicitly: `{} = <expression>;`", field.name)),
+                    .with_help(format!(
+                        "bind it explicitly: `{} = <expression>;`",
+                        field.name
+                    )),
                 ),
                 None => local.push(
                     Diagnostic::error(
@@ -795,7 +815,8 @@ fn type_mapping_binding(
         let end = (origin + relative.end).min(cap).max(start);
         (start..end).into()
     };
-    let label = format!("{E_MAPPING_BINDING_TYPE} publish '{from}' as '{to}': binding for '{field}'");
+    let label =
+        format!("{E_MAPPING_BINDING_TYPE} publish '{from}' as '{to}': binding for '{field}'");
     let parsed = phero_expr::parse(text);
     if !parsed.errors.is_empty() {
         for error in &parsed.errors {

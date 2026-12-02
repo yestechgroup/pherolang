@@ -372,7 +372,11 @@ mod tests {
 
     #[test]
     fn a_new_field_is_additive_and_needs_no_bump() {
-        let old = model(vec![event("Placed", "1.0.0", &[("id", PrimitiveType::String)])]);
+        let old = model(vec![event(
+            "Placed",
+            "1.0.0",
+            &[("id", PrimitiveType::String)],
+        )]);
         let new = model(vec![event(
             "Placed",
             "1.0.0",
@@ -393,11 +397,22 @@ mod tests {
             "1.0.0",
             &[("id", PrimitiveType::String), ("total", PrimitiveType::Int)],
         )]);
-        let minor = model(vec![event("Placed", "1.1.0", &[("id", PrimitiveType::String)])]);
+        let minor = model(vec![event(
+            "Placed",
+            "1.1.0",
+            &[("id", PrimitiveType::String)],
+        )]);
         let report_minor = report(&old, &minor);
         assert!(!report_minor.compatible);
-        assert!(report_minor.to_string().contains("(EVC4)"), "{report_minor}");
-        let major = model(vec![event("Placed", "2.0.0", &[("id", PrimitiveType::String)])]);
+        assert!(
+            report_minor.to_string().contains("(EVC4)"),
+            "{report_minor}"
+        );
+        let major = model(vec![event(
+            "Placed",
+            "2.0.0",
+            &[("id", PrimitiveType::String)],
+        )]);
         assert!(report(&old, &major).compatible);
     }
 
@@ -425,8 +440,12 @@ mod tests {
             to: "PlacedV1".to_string(),
             bindings: Vec::new(),
         });
-        let new = model(vec![event("PlacedV1", "1.0.0", &[("id", PrimitiveType::String)])])
-            .channel(ChannelDef::new("orders").publishes("PlacedV1"));
+        let new = model(vec![event(
+            "PlacedV1",
+            "1.0.0",
+            &[("id", PrimitiveType::String)],
+        )])
+        .channel(ChannelDef::new("orders").publishes("PlacedV1"));
         assert!(!report(&old, &new).compatible);
         let report = report(&old_mapped, &new);
         assert!(report.compatible, "{report}");
@@ -468,7 +487,9 @@ mod tests {
         let report = report(&old, &new);
         assert!(!report.compatible);
         assert!(
-            report.to_string().contains("EVC3 breaking: no longer published on channel 'orders'"),
+            report
+                .to_string()
+                .contains("EVC3 breaking: no longer published on channel 'orders'"),
             "{report}"
         );
     }

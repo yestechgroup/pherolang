@@ -209,22 +209,24 @@ fn check_event_mappings(root: &serde_json::Map<String, Value>, errors: &mut Vec<
     if !root.contains_key("mappings") {
         return;
     }
-    let model = match serde_json::from_value::<phero_ir::events::EventModel>(Value::Object(
-        root.clone(),
-    )) {
-        Ok(model) => model,
-        Err(error) => {
-            errors.push(format!(
-                "the event artifact does not match the event model: {error}"
-            ));
-            return;
-        }
-    };
+    let model =
+        match serde_json::from_value::<phero_ir::events::EventModel>(Value::Object(root.clone())) {
+            Ok(model) => model,
+            Err(error) => {
+                errors.push(format!(
+                    "the event artifact does not match the event model: {error}"
+                ));
+                return;
+            }
+        };
     let declared = |name: &str| model.events.iter().any(|event| event.name == name);
     for mapping in &model.mappings {
         for name in [&mapping.from, &mapping.to] {
             if !declared(name) {
-                errors.push(format!("mapping '{}' -> '{}' names undeclared event '{name}'", mapping.from, mapping.to));
+                errors.push(format!(
+                    "mapping '{}' -> '{}' names undeclared event '{name}'",
+                    mapping.from, mapping.to
+                ));
             }
         }
         for channel in &model.channels {

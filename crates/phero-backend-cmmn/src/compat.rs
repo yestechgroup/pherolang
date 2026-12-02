@@ -534,7 +534,6 @@ pub fn check_versions(classification: &Classification) -> Option<VersionViolatio
     }
 }
 
-
 /// One line of a [`CompatReport`]: an informational line (what the CLI
 /// prints on stdout) or an error (what it prints on stderr, prefixed with
 /// `error: <file>: `).

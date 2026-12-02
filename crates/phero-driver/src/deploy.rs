@@ -22,15 +22,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use phero_diagnostics::deploy::{
+    E_DUPLICATE_TRANSPORT_BINDING, E_UNBOUND_TRANSPORT_CHANNEL, E_UNKNOWN_TRANSPORT,
+    E_UNKNOWN_TRANSPORT_CHANNEL,
+};
 use phero_ir::ddd::DddModel;
 use phero_ir::deploy::{
     ComponentKind, DeployApplication, DeployComponent, DeployConnection, DeployDeployment,
     DeployEnv, DeployMapping, DeployModel, DeployPolicy, DeployProfile, DeploySetting,
     DeployTarget, DeployTransport, DeployValue,
-};
-use phero_diagnostics::deploy::{
-    E_DUPLICATE_TRANSPORT_BINDING, E_UNBOUND_TRANSPORT_CHANNEL, E_UNKNOWN_TRANSPORT,
-    E_UNKNOWN_TRANSPORT_CHANNEL,
 };
 use phero_ir::events::EventModel;
 use phero_ir::ifml::IfmlModel;
@@ -370,7 +370,9 @@ fn stage_imports(
     let import_diagnostics = engine_common::import_hit_diagnostics(
         &ast.imports,
         &hits,
-        Some("imports must name a .ddd design, an .ifml flow, or an .evt contract the host provides"),
+        Some(
+            "imports must name a .ddd design, an .ifml flow, or an .evt contract the host provides",
+        ),
         None,
         |import| {
             if !import.path.ends_with(".ddd")
@@ -852,7 +854,8 @@ fn stage_transports(
                     continue;
                 }
                 several => {
-                    let stems: Vec<&str> = several.iter().map(|(_, stem, _)| stem.as_str()).collect();
+                    let stems: Vec<&str> =
+                        several.iter().map(|(_, stem, _)| stem.as_str()).collect();
                     local.push(
                         Diagnostic::error(
                             format!(

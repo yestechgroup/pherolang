@@ -212,7 +212,8 @@ pub(super) fn edges(builder: &mut Builder, file: &FileRef, model: &DeployModel) 
         for profile in &model.profiles {
             let profile_id = ids::node(kinds::DEPLOY_PROFILE, display, &profile.name);
             for transport in &profile.transports {
-                let channel = ids::channel_name(&ids::file_stem(&transport.contract), &transport.channel);
+                let channel =
+                    ids::channel_name(&ids::file_stem(&transport.contract), &transport.channel);
                 if let Some(target) = symbols.one(kinds::CHANNEL, &channel, application) {
                     edges.push(
                         GraphEdge::new(profile_id.clone(), target.id.clone(), kinds::TRANSPORTS)

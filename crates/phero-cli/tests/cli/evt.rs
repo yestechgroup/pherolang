@@ -236,7 +236,8 @@ fn artifact_check_against_classifies_event_compatibility() {
         .expect("run pherolang artifact check");
     assert!(!mixed.status.success());
     assert!(
-        String::from_utf8_lossy(&mixed.stderr).contains("`--against` compares cases or event contracts"),
+        String::from_utf8_lossy(&mixed.stderr)
+            .contains("`--against` compares cases or event contracts"),
         "{}",
         String::from_utf8_lossy(&mixed.stderr)
     );

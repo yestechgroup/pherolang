@@ -78,7 +78,10 @@ fn conformance_transports_match_the_golden_artifact() {
             transport: "kafka".to_string(),
         }]
     );
-    assert_eq!(model.profiles[1].transports[0].transport, "cloudflare.queues");
+    assert_eq!(
+        model.profiles[1].transports[0].transport,
+        "cloudflare.queues"
+    );
 
     let json = model.to_json_pretty().expect("serialize");
     let artifact = workspace_root().join(ARTIFACT_PATH);
@@ -122,10 +125,8 @@ fn an_unknown_or_ambiguous_channel_is_e0700() {
 
     let compilation = compile_with_events(
         vec![orders_contract("orders.evt"), orders_contract("more.evt")],
-        &format!(
-            "import \"orders.evt\"\nimport \"more.evt\"\n\nprofile p {{\n    target: kubernetes\n    \
-             transports {{\n        orders -> kafka\n    }}\n}}\n"
-        ),
+        "import \"orders.evt\"\nimport \"more.evt\"\n\nprofile p {\n    target: kubernetes\n    \
+         transports {\n        orders -> kafka\n    }\n}\n",
     );
     assert_eq!(
         single_message(&compilation, "E0700"),
@@ -134,10 +135,8 @@ fn an_unknown_or_ambiguous_channel_is_e0700() {
     // The contract stem qualifies it.
     let compilation = compile_with_events(
         vec![orders_contract("orders.evt"), orders_contract("more.evt")],
-        &format!(
-            "import \"orders.evt\"\nimport \"more.evt\"\n\nprofile p {{\n    target: kubernetes\n    \
-             transports {{\n        more.orders -> kafka\n    }}\n}}\n"
-        ),
+        "import \"orders.evt\"\nimport \"more.evt\"\n\nprofile p {\n    target: kubernetes\n    \
+         transports {\n        more.orders -> kafka\n    }\n}\n",
     );
     let model = compilation.model.expect("qualified channel resolves");
     assert_eq!(model.profiles[0].transports[0].contract, "more.evt");
@@ -190,7 +189,11 @@ fn an_unbound_channel_warns_e0703_only_when_the_profile_binds_transports() {
     );
 
     let compilation = compile_with_events(vec![contract], &format!("{PROFILE_HEAD}}}\n"));
-    assert!(compilation.diagnostics.is_empty(), "{:?}", compilation.diagnostics);
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        compilation.diagnostics
+    );
 }
 
 #[test]
@@ -206,6 +209,8 @@ fn an_evt_import_is_a_supported_deploy_import() {
     );
     assert_eq!(
         compilation.diagnostics[0].1.help.as_deref(),
-        Some("imports must name a .ddd design, an .ifml flow, or an .evt contract the host provides")
+        Some(
+            "imports must name a .ddd design, an .ifml flow, or an .evt contract the host provides"
+        )
     );
 }
