@@ -234,8 +234,38 @@ impl<'src> Formatter<'src> {
                 self.advance();
                 self.scan_body(BodyKind::DeployMappings);
             }
+            Some(Token::Ident(text)) if text == deploy::TRANSPORTS => {
+                self.advance();
+                self.scan_body(BodyKind::DeployTransports);
+            }
             Some(Token::Ident(text)) if text == deploy::REQUIRE || text == deploy::PROHIBIT => {
                 self.scan_deploy_policy();
+            }
+            _ => {
+                if !matches!(self.peek_tok(), Some(Token::RBrace) | None) {
+                    self.advance();
+                    self.scan_junk_until(|token| {
+                        matches!(
+                            token,
+                            Token::RBrace | Token::Ident(_) | Token::IdentEscaped(_)
+                        )
+                    });
+                }
+            }
+        }
+    }
+
+    /// One `channel -> transport` entry of a `transports` block
+    /// (pherolang#462): both sides are (possibly dotted) names.
+    pub(crate) fn scan_deploy_transport_item(&mut self) {
+        match self.peek_tok() {
+            Some(Token::Ident(_) | Token::IdentEscaped(_)) => {
+                self.scan_qname();
+                if matches!(self.peek_tok(), Some(Token::Arrow)) {
+                    self.bump_token();
+                }
+                self.push_text("->", false);
+                self.scan_qname();
             }
             _ => {
                 if !matches!(self.peek_tok(), Some(Token::RBrace) | None) {

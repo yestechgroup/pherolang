@@ -444,6 +444,9 @@ enum BodyKind {
     DeploySettings,
     /// `kind -> resource` entries of a `.deploy` `mappings` block.
     DeployMappings,
+    /// `channel -> transport` entries of a `.deploy` profile's
+    /// `transports` block.
+    DeployTransports,
     /// the `use`/`configure` members of a `.deploy` deployment.
     DeployDeployment,
     /// members of a `.uc` usecase body.
@@ -1253,6 +1256,7 @@ impl<'src> Formatter<'src> {
                 BodyKind::DeployProfile => self.scan_deploy_profile_item(),
                 BodyKind::DeploySettings => self.scan_deploy_setting_item(),
                 BodyKind::DeployMappings => self.scan_deploy_mapping_item(),
+                BodyKind::DeployTransports => self.scan_deploy_transport_item(),
                 BodyKind::DeployDeployment => self.scan_deploy_deployment_item(),
                 BodyKind::UcUseCase => self.scan_uc_item(),
                 BodyKind::UcParticipant => self.scan_uc_participant_item(),

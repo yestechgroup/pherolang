@@ -243,6 +243,7 @@ pub const DEPLOY_CONTEXTUAL: &[&str] = &[
     "target",
     "defaults",
     "mappings",
+    "transports",
     "require",
     "prohibit",
     "requires",

@@ -437,6 +437,26 @@ pub struct DeployProfile {
     /// order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mappings: Vec<DeployMapping>,
+    /// Channel transport bindings (`transports { channel -> transport }`,
+    /// pherolang#462), in declaration order. Added after v1 under the
+    /// additive rules — omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transports: Vec<DeployTransport>,
+}
+
+/// One `channel -> transport` binding of a [`DeployProfile`]
+/// (pherolang#462): an imported `.evt` channel placed on a transport the
+/// profile's target offers. Webhook targets stay deliberately unmodeled —
+/// they are runtime/tenant data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeployTransport {
+    /// The channel name, as its contract declares it.
+    pub channel: String,
+    /// The declaring `.evt` contract, as the `.deploy` file imports it.
+    pub contract: String,
+    /// The transport (`kafka`, `cloudflare.queues`, ...).
+    pub transport: String,
 }
 
 impl DeployProfile {
@@ -448,6 +468,7 @@ impl DeployProfile {
             defaults: Vec::new(),
             policies: Vec::new(),
             mappings: Vec::new(),
+            transports: Vec::new(),
         }
     }
 

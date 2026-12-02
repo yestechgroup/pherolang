@@ -604,13 +604,15 @@
 //! connects_decl     := "connects" name "->" name
 //! profile_decl      := "profile" name "{" profile_member* "}"
 //! profile_member    := target_line | defaults_block | mappings_block
-//!                    | policy_decl
+//!                    | transports_block | policy_decl
 //! target_line       := "target" ":" name
 //! defaults_block    := "defaults" "{" path_setting* "}"
 //! configure_block   := "configure" "{" path_setting* "}"
 //! path_setting      := qualified_name ":" setting_value
 //! mappings_block    := "mappings" "{" mapping_entry* "}"
 //! mapping_entry     := name "->" qualified_name
+//! transports_block  := "transports" "{" transport_entry* "}"
+//! transport_entry   := qualified_name "->" qualified_name
 //! policy_decl       := ("require" | "prohibit") raw_parens
 //! deployment_decl   := "deployment" name "for" name "{" use_line
 //!                      configure_block? "}"
@@ -629,6 +631,11 @@
 //!   expressions are `raw_parens` spans — the driver slices strictly
 //!   inside the parens (the `when`-condition convention) and parses, types,
 //!   and evaluates the text with phero-expr.
+//! * A `transport_entry` (pherolang#462) places an imported `.evt` channel —
+//!   `channel`, or `<contract stem>.channel` when the bare name is ambiguous
+//!   across the imported contracts — on a transport of the profile's
+//!   target; the transport vocabulary is a driver table, like the targets.
+//!   Repeated `transports` blocks append.
 //! * A binding's string is `"<path>"` or `"<path>#<Module>"`, split at its
 //!   last `#`; the path must match one of the file's imports *as written*.
 //! * An `env` entry's name is a bare word — keyword tokens included (the

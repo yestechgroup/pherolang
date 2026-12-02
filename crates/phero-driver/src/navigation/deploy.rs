@@ -16,8 +16,9 @@
 //! (a `platformCapability` graph node with **no declaration site** — the
 //! editor lands on the first written mention instead, issue pherolang#262),
 //! `connects` endpoints name components, and a deployment's `for`/`use`
-//! clauses name an application and a profile. Binding stays the graph
-//! index's job.
+//! clauses name an application and a profile, and a profile's `transports`
+//! entries name imported `.evt` channels. Binding stays the graph index's
+//! job.
 
 use phero_ir::graph::kinds;
 
@@ -80,6 +81,19 @@ pub fn deploy_index(source: &str) -> SurfaceIndex {
             profile.name.span,
             profile.span,
         );
+        // pherolang#462 — a `transports` entry names an imported `.evt`
+        // channel (graph names are `<contract stem>.<channel>`, so a bare
+        // or stem-qualified spelling last-segment-matches the node).
+        for transport in &profile.transports {
+            if let Some(channel) = transport.channel.segments.last() {
+                index.push_reference(
+                    &[kinds::CHANNEL],
+                    channel.text.clone(),
+                    channel.span,
+                    ReferenceContext::TransportChannel,
+                );
+            }
+        }
     }
 
     for deployment in &ast.deployments {

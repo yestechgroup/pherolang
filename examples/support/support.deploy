@@ -6,9 +6,12 @@
 // engine is a compile error, not a generated artifact. The api binds the desk
 // module, which owns the refund-desk case (CM5): it needs durable state and
 // timers, native on the cluster and Durable Objects at the edge; its case
-// store defaults to the database it connects to.
+// store defaults to the database it connects to. The event contract's
+// channels are placed per target (pherolang#462): Kafka on the cluster,
+// Cloudflare Queues at the edge.
 import "support.ddd"
 import "support.ifml"
+import "support.evt"
 
 application SupportDesk {
     component api: api {
@@ -44,6 +47,10 @@ profile production_k8s {
         api -> kubernetes.service
         database -> external.postgres
     }
+    transports {
+        tickets -> kafka
+        refunds -> kafka
+    }
     require (api.replicas >= 3)
     prohibit (db.storage == "local")
 }
@@ -60,6 +67,10 @@ profile edge {
         api -> cloudflare.durableObjects
         frontend -> cloudflare.assets
         database -> cloudflare.d1
+    }
+    transports {
+        tickets -> cloudflare.queues
+        refunds -> cloudflare.queues
     }
 }
 

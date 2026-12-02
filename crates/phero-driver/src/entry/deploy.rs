@@ -1,5 +1,5 @@
 //! The `.deploy` entry point: deployment compilation against pre-compiled
-//! design and flow artifacts.
+//! design, flow, and event-contract artifacts.
 
 use crate::compilation::DeployCompilation;
 use crate::deploy;
@@ -77,8 +77,9 @@ use crate::session::{parse_deploy_query, Database, SourceFile};
 ///
 /// 1. **Syntax** — parse errors are reported against the `.deploy` file.
 /// 2. **Imports** — every `import "<path>"` must name a provided `.ddd`
-///    design or `.ifml` flow, else `imported file "<path>" was not
-///    provided`; other extensions are `unsupported import`.
+///    design, `.ifml` flow, or `.evt` event contract (pherolang#462), else
+///    `imported file "<path>" was not provided`; other extensions are
+///    `unsupported import`.
 /// 3. **Kinds** — a component's kind must be in the closed vocabulary
 ///    (`api`, `worker`, `database`, `queue`, `objectStore`, `frontend`).
 /// 4. **Capabilities** — a `requires` name must be in the closed
@@ -134,6 +135,15 @@ use crate::session::{parse_deploy_query, Database, SourceFile};
 ///     false — including through a deployment's overrides — or a
 ///     `prohibit` condition that evaluates true is an error naming the
 ///     deployment and the policy.
+/// 14. **Transports** (pherolang#462) — each `transports` entry names a
+///     channel of an imported `.evt` contract (`E0700`; a bare name that
+///     several contracts declare is ambiguous, and `<contract
+///     stem>.channel` qualifies it), bound once per profile (`E0701`), on a
+///     transport the profile's target offers (`E0702`; the driver's closed
+///     table — standalone `inProcess`; dockerCompose and kubernetes
+///     `kafka`, `nats`, `rabbitmq`; cloudflareWorkers `cloudflare.queues`).
+///     A profile that binds any transport and leaves an imported channel
+///     unbound warns (`E0703`). Webhook targets stay unmodeled.
 ///
 /// Diagnostics are ordered deterministically: the file's parse diagnostics
 /// first, then its semantic diagnostics in declaration order
@@ -149,6 +159,7 @@ pub fn compile_deploy_str(path: &str, source: &str, inputs: &CompileInputs) -> D
         &parsed.diagnostics,
         inputs.designs(),
         inputs.flows(),
+        inputs.events(),
     );
     DeployCompilation { model, diagnostics }
 }

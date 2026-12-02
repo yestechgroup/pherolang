@@ -489,7 +489,7 @@ pub(crate) fn junk_deploy_profile_member<'src>(
         .validate(|(), e, emitter| {
             emitter.emit(Rich::custom(
                 e.span(),
-                "expected a target, defaults, mappings, or policy member",
+                "expected a target, defaults, mappings, transports, or policy member",
             ));
         })
 }
@@ -527,12 +527,47 @@ pub(crate) fn deploy_mapping_decl<'src>(
         })
 }
 
+/// A `<channel> -> <transport>` entry of a `transports` block
+/// (pherolang#462). Committed once the channel matched: a missing arrow or
+/// transport is a reported error.
+pub(crate) fn deploy_transport_decl<'src>(
+) -> impl Parser<'src, Tokens<'src>, DeployTransportDecl, MoxExtra<'src>> + Clone {
+    qname()
+        .then(deploy_arrow().or_not())
+        .then(qname().or_not())
+        .map_with(|((channel, arrow), transport), e| (channel, arrow, transport, e.span()))
+        .validate(|(channel, arrow, transport, span), _e, emitter| {
+            if arrow.is_none() {
+                emitter.emit(Rich::custom(
+                    channel.span,
+                    "expected `->` after the transported channel",
+                ));
+            }
+            let transport = match transport {
+                Some(transport) => transport,
+                None => {
+                    emitter.emit(Rich::custom(span, "expected a transport after `->`"));
+                    QualifiedName {
+                        segments: Vec::new(),
+                        span: (span.end..span.end).into(),
+                    }
+                }
+            };
+            DeployTransportDecl {
+                channel,
+                transport,
+                span,
+            }
+        })
+}
+
 /// One member of a profile body.
 #[derive(Debug, Clone)]
 pub(crate) enum DeployProfileMember {
     Target(Name),
     Defaults(Vec<DeploySettingDecl>),
     Mappings(Vec<DeployMappingDecl>),
+    Transports(Vec<DeployTransportDecl>),
     Policy(DeployPolicyDecl),
     Junk,
 }
@@ -554,10 +589,18 @@ pub(crate) fn deploy_profile_decl<'src>(
                 .then_ignore(kw(Token::RBrace)),
         )
         .map(DeployProfileMember::Mappings);
+    let transports = deploy_keyword(deploy::TRANSPORTS)
+        .ignore_then(
+            kw(Token::LBrace)
+                .ignore_then(deploy_transport_decl().repeated().collect::<Vec<_>>())
+                .then_ignore(kw(Token::RBrace)),
+        )
+        .map(DeployProfileMember::Transports);
     let member = choice((
         deploy_target_line().map(DeployProfileMember::Target),
         defaults,
         mappings,
+        transports,
         deploy_policy_decl().map(DeployProfileMember::Policy),
     ))
     .or(junk_deploy_profile_member().to(DeployProfileMember::Junk));
@@ -574,6 +617,7 @@ pub(crate) fn deploy_profile_decl<'src>(
                 defaults: Vec::new(),
                 policies: Vec::new(),
                 mappings: Vec::new(),
+                transports: Vec::new(),
                 span,
             };
             for member in members {
@@ -581,6 +625,9 @@ pub(crate) fn deploy_profile_decl<'src>(
                     DeployProfileMember::Target(target) => profile.target = Some(target),
                     DeployProfileMember::Defaults(defaults) => profile.defaults = defaults,
                     DeployProfileMember::Mappings(mappings) => profile.mappings = mappings,
+                    DeployProfileMember::Transports(transports) => {
+                        profile.transports.extend(transports)
+                    }
                     DeployProfileMember::Policy(policy) => profile.policies.push(policy),
                     DeployProfileMember::Junk => {}
                 }

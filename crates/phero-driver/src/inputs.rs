@@ -318,11 +318,13 @@ impl From<CmmnBuckets> for CompileInputs {
 }
 
 impl From<DeployPairs> for CompileInputs {
-    /// The deployment gatherer's design and flow pairs as one bundle.
+    /// The deployment gatherer's design, flow, and event-contract pairs as
+    /// one bundle.
     fn from(pairs: DeployPairs) -> Self {
         Self::new()
             .with_designs(pairs.designs)
             .with_flows(pairs.flows)
+            .with_events(pairs.events)
     }
 }
 

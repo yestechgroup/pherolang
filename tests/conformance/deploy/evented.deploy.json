@@ -1,0 +1,49 @@
+{
+  "formatVersion": 2,
+  "applications": [
+    {
+      "name": "Orders",
+      "components": [
+        {
+          "name": "billing_service",
+          "kind": "worker"
+        },
+        {
+          "name": "analytics_service",
+          "kind": "api"
+        }
+      ]
+    }
+  ],
+  "profiles": [
+    {
+      "name": "cluster",
+      "target": "kubernetes",
+      "transports": [
+        {
+          "channel": "orders",
+          "contract": "../events/orders.evt",
+          "transport": "kafka"
+        }
+      ]
+    },
+    {
+      "name": "edge",
+      "target": "cloudflareWorkers",
+      "transports": [
+        {
+          "channel": "orders",
+          "contract": "../events/orders.evt",
+          "transport": "cloudflare.queues"
+        }
+      ]
+    }
+  ],
+  "deployments": [
+    {
+      "name": "production",
+      "application": "Orders",
+      "profile": "cluster"
+    }
+  ]
+}

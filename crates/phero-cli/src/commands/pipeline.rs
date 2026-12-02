@@ -437,6 +437,7 @@ fn compile_deploy(file: &Path, ctx: &mut CompileContext<'_>) -> Compiled {
     let imports = merge_import_paths(&[
         import_paths(pair.inputs().designs()),
         import_paths(pair.inputs().flows()),
+        import_paths(pair.inputs().events()),
     ]);
     outcome(ctx, file, Artifact::Deploy(model), pair.path, imports)
 }
