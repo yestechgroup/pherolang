@@ -518,7 +518,7 @@
     },
     {
       "file": "docs/guide/deploy/concepts/architecture-profiles-and-deployments.md",
-      "line": 126,
+      "line": 128,
       "surface": "deploy",
       "degraded": false,
       "spans": 72,
@@ -577,7 +577,7 @@
     },
     {
       "file": "docs/guide/deploy/reference/applications-and-profiles.md",
-      "line": 207,
+      "line": 230,
       "surface": "deploy",
       "degraded": false,
       "spans": 180,
@@ -597,7 +597,7 @@
     },
     {
       "file": "docs/guide/deploy/reference/applications-and-profiles.md",
-      "line": 276,
+      "line": 299,
       "surface": "deploy",
       "degraded": false,
       "spans": 129,

@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/deploy/overview.md]
 related: [docs/guide/deploy/concepts/architecture-profiles-and-deployments.md, docs/guide/deploy/how-to/project-an-application.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-02
 ---
 
 # Applications and profiles
@@ -83,8 +83,8 @@ The component kinds, their settings, and the value each setting accepts:
 
 | Kind | Settings |
 |---|---|
-| `api` | `runtime`, `replicas`, `scaling`, `port`, `health`, `cors` |
-| `worker` | `runtime`, `replicas`, `port`, `health` |
+| `api` | `runtime`, `replicas`, `scaling`, `port`, `health`, `cors`, `caseStore` |
+| `worker` | `runtime`, `replicas`, `port`, `health`, `caseStore` |
 | `database` | `engine`, `storage`, `runtime`, `port` |
 | `queue` | `runtime`, `replicas`, `port` |
 | `objectStore` | `storage`, `port` |
@@ -101,6 +101,7 @@ The component kinds, their settings, and the value each setting accepts:
 | `engine` | word | `sqlite`, `postgres`, `d1`. |
 | `storage` | word | `local`, `volume`, `external`, `managed`. |
 | `entrypoint` | text | A double-quoted string. |
+| `caseStore` | word | `sqlite`, `postgres`, `d1`, `durableObjects`. |
 
 The closed target list, with the capabilities each target provides and the
 database engines it hosts:
@@ -110,7 +111,12 @@ database engines it hosts:
 | `standalone` | `longRunningProcess`, `persistentFilesystem`, `sqlDatabase`, `backgroundWorker`, `statefulProcess` | `sqlite` |
 | `dockerCompose` | The standalone set, plus `container` and `horizontalScaling` | `sqlite`, `postgres` |
 | `kubernetes` | The same set as `dockerCompose` | `postgres` |
-| `cloudflareWorkers` | `sqlDatabase`, `horizontalScaling`, `edgeExecution` | `d1` |
+| `cloudflareWorkers` | `sqlDatabase`, `horizontalScaling`, `edgeExecution` | `d1`; `postgres` through Hyperdrive (see below) |
+
+`cloudflareWorkers` hosts `postgres` only for a database whose effective
+`storage` is `external` and only when the profile maps
+`database -> cloudflare.hyperdrive`. A Worker cannot open a direct connection
+pool, so without that mapping a postgres database is refused.
 
 ## Semantics
 
@@ -170,7 +176,24 @@ declared `requires`. Every requirement must be provided by the selected target.
 **Engines are matched to the target.** A database's effective engine must be one
 the target hosts. The check applies to the engine that results from baselines,
 defaults, and overrides, so an override cannot move a postgres database onto a
-target that only offers D1.
+target that only offers D1. On `cloudflareWorkers`, an external postgres database
+is accepted when the profile maps `database -> cloudflare.hyperdrive`.
+
+**Components that host cases need durable state and timers.** A component whose
+`design` binding names a module that owns cases also requires `durableState`
+and `timers`; the requirement is read from the imported design, never written.
+`standalone`, `dockerCompose`, and `kubernetes` provide both. `cloudflareWorkers`
+provides neither on its own: the profile must map the component's kind to
+`cloudflare.durableObjects` or to `cloudflare.workflows`, either of which
+supplies both.
+
+**A case-hosting component needs a case store.** Its `caseStore` setting defaults
+to the effective engine of the database it `connects` to, and policies see that
+default. The store must be an engine the target accepts for that database, or
+`durableObjects` when the profile maps the component's kind to
+`cloudflare.durableObjects`. With a `cloudflare.workflows` mapping, the Workflow
+holds the case state and `caseStore` names the store for the case read model.
+A case-hosting component with no store is an error.
 
 **Nothing is generated.** A deployment model carries authored intent. The
 language defines no container, manifest, or cloud-resource output; producing

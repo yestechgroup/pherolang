@@ -289,10 +289,15 @@ warnings do not):
    (a case instance outlives a request) and `timers` (timer listeners fire
    on deadlines). Nothing is authored: the requirement is read from the
    imported design artifact. **Decision:** `cloudflareWorkers` provides
-   neither natively; a profile that maps the component's kind to Durable
-   Objects (`api -> cloudflare.durableObjects` — transactional storage plus
-   alarms) supplies both, and without it the cased component is rejected by
-   name, the help naming the missing mapping.
+   neither natively; a profile that maps the component's kind to either
+   case-hosting resource supplies both, and without one the cased component
+   is rejected by name, the help naming both mappings:
+   - Durable Objects (`api -> cloudflare.durableObjects`): transactional
+     storage plus alarms;
+   - Cloudflare Workflows (`api -> cloudflare.workflows`, issue
+     [#478](https://github.com/yestechgroup/pherolang/issues/478)):
+     persisted `step.do` results are the durable state, and
+     `step.sleepUntil` plus the `waitForEvent` timeout are the timers.
 
    The closed vocabulary is also the semantic graph's `platformCapability`
    node kind: one node per application and word, with no declaration site
@@ -300,7 +305,13 @@ warnings do not):
 9. **Engines** — a database's effective engine must be one the target
    hosts (`standalone`: sqlite; `dockerCompose`: sqlite, postgres;
    `kubernetes`: postgres; `cloudflareWorkers`: d1). A postgres database
-   is never silently mapped onto D1.
+   is never silently mapped onto D1. **Postgres over Hyperdrive** (issue
+   [#479](https://github.com/yestechgroup/pherolang/issues/479)): a
+   `cloudflareWorkers` profile also admits a `postgres` database whose
+   effective `storage` is `external` when the profile maps
+   `database -> cloudflare.hyperdrive`. A Worker cannot open a raw TCP pool,
+   so without the mapping (or with any other storage) the database is
+   refused by name, the help naming what is missing.
 10. **Policies** — see above: parsed, typed boolean, evaluated against
     effective settings; violations are errors naming the deployment and
     the policy. The typed operational settings are addressable (`port`,
@@ -313,8 +324,15 @@ warnings do not):
     `require (api.caseStore == "postgres")` works like any typed setting.
     A cased component must end with a store the target hosts: a database
     engine from rule 9's table, or `durableObjects` only with the Durable
-    Objects mapping above. No store at all (no `caseStore`, no connected
-    database) is an error.
+    Objects mapping above (a Workflows mapping does not make Durable Objects
+    a store). On `cloudflareWorkers`, `postgres` is a store only when the
+    component `connects` to a database rule 9 admits through Hyperdrive. No
+    store at all (no `caseStore`, no connected database) is an error.
+
+    Under a Workflows mapping the Workflow instance holds the case state, and
+    `caseStore` names the **projection** store, the read model (`d1`, or
+    `postgres` over Hyperdrive). It is never the instance store, which is why
+    `workflows` is not a `caseStore` word.
 
 Diagnostics are ordered deterministically: parse diagnostics first, then
 the file's semantic diagnostics in declaration order (applications,
