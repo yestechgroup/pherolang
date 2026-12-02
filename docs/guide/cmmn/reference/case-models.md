@@ -306,13 +306,11 @@ tasks as planning tables. `when` conditions are translated into the engine's
 expression language within a documented subset; a condition outside that subset
 is rejected with an error naming the criterion, never silently changed.
 
-An on-part the engine cannot watch directly — a bare event, a domain event the
-aggregate emits, or a machine transition the case file cannot observe — becomes
-a user event listener the host raises when the event or transition lands. Two
-constructs are rejected by that consumer with named errors: such a signal on a
-repeating plan item, because the listener occurs once per case, and a plan-item
-predicate inside a `when` condition, because the engine evaluates the if-part
-against the case file alone. `pherolang check` warns about both before
-generation (`X0016`). The
+One construct the language accepts is rejected by that consumer, also with a
+named error: a plan-item predicate inside a `when` condition, because the engine
+evaluates the if-part against the case file alone. `pherolang check` warns about
+it before generation (`X0016`). Event, machine-transition, and domain-event
+on-parts are not rejected: each becomes a listener the host raises when the
+event or transition happens outside the case. The
 compiler checks that a decision task's bindings agree with the service's types;
 the runtime that executes the service still owns the value mapping itself.

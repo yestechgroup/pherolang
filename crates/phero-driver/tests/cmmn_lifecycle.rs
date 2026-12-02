@@ -398,17 +398,11 @@ fn a_subscription_no_channel_publishes_is_x0018_and_lifecycle_on_parts_lower() {
         ),
         "{messages:?}"
     );
-    // A domain event lowers to a signal listener and `ticket.approve` is
-    // observed through the case file: neither watcher repeats, so neither
-    // is warned (pherolang#452).
+    // Lifecycle on-parts lower — a sole-entry transition through the case
+    // file, a domain event through a host-raised listener — so neither is
+    // warned (pherolang#452).
     assert!(
         !messages.iter().any(|message| message.starts_with("X0016")),
-        "{messages:?}"
-    );
-    assert!(
-        !messages
-            .iter()
-            .any(|message| message.contains("'ticket.approve'")),
         "{messages:?}"
     );
 }

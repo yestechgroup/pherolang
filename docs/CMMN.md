@@ -187,9 +187,8 @@ stay uncoded, as on every surface that shares them.
 application (pherolang#430): every criterion on-part is a `triggeredBy`
 graph edge (so `graph query affected-by` reaches the plan items listening to
 a plan item, a case-file item, or an event — [GRAPH.md](GRAPH.md)); the
-union integrity pass reads the cases bucket (`X0016` warns on criteria the
-reference lowering rejects — a repeating item watching an external signal,
-or a `when` naming a plan item — `X0017` on roles bound to actors the
+union integrity pass reads the cases bucket (`X0016` warns on a `when`
+the reference lowering rejects, `X0017` on roles bound to actors the
 application does not declare); and `.intent` files link case work through
 the `case` / `planItem` element kinds ([INTENTS.md](INTENTS.md)).
 
@@ -483,27 +482,37 @@ item, to the case-file `Update` on-part plus the if-part
 by reflecting each save of the by-identity aggregate into the case file
 (`CaseFileUpdate` with the aggregate's wire state).
 
-**External signals** (pherolang#452). The engine's sentries see plan-item
-and case-file transitions only, so every other lifecycle or event on-part —
-a bare `.evt` event, a domain event, a transition the case file cannot
-observe — lowers to a `User` event listener in the case's root stage (CMMN
-1.1 Table 5.22), watched through its `occur`. One listener per distinct
-signal per case, shared by every criterion that watches it; the listener's
-`name` is the **host key**:
+Every other lifecycle or event on-part lowers through a **host-raised
+listener** (pherolang#452). The engine's sentries see plan-item and
+case-file transitions only, and its one host-raised input is a `User` event
+listener. So the lowering generates one `User` listener on the case plan
+model per distinct external trigger, shared by every criterion watching
+it, and watches it with a plan-item `Occur` on-part. A criterion's `when`
+stays its if-part. Listener ids are deterministic:
 
-| On-part | Listener id | Host key (listener `name`) | The host raises it when |
-|---|---|---|---|
-| `Event` (`entry on TicketRaised;`) | `signal_event_<Event>` | `event:<Event>` | the subscribed `.evt` delivery lands |
-| `DomainEvent` (`entry on ticket.TicketApproved;`) | `signal_domainEvent_<item>_<Event>` | `domainEvent:<item>.<Event>` | the emitting operation's outbox row lands for the case's aggregate |
-| `Transition`, not state-observed (`entry on ticket.approve;`) | `signal_transition_<item>_<trigger>` | `transition:<item>.<trigger>` | the machine transition commits on the case's aggregate |
+| On-part | Listener id |
+|---|---|
+| bare `.evt` event `E` | `on_event_E` |
+| transition `item.trigger` the case file cannot observe | `on_transition_item_trigger` |
+| domain event `item.E` | `on_domain_event_item_E` |
 
-The host — the design-artifact consumer (codegraph, #433) — finds the
-listener instance in the running case and applies the engine's
-`UserEvent` action to it. A signal raised before its watcher is armed is
-not remembered (ordinary sentry semantics). A user listener occurs **once**
-per case instance, so a criterion of a *repeating* plan item that watches
-a signal is a named generate-time rejection (`RepeatedSignal`), warned at
-check time by `X0016`. In the semantic graph a case and its milestones `emits` their
+An id that clashes with a plan item, a case-file item, or the plan model
+gets a `_2`, `_3`, … suffix. `phero_backend_cmmn::external_listeners`
+(`external_listeners_owned` for a design's owned cases) is the host's
+**wiring table**: one entry per listener, naming the case, the listener id,
+and the trigger — the event; the item, trigger, machine field, and target
+state; or the item, event, and emitting operations. The design-artifact
+consumer (codegraph, #433) applies `CaseAction::UserEvent` to the
+listener's instance when the subscribed `.evt` delivery, the machine
+transition, or the emitting operation's outbox row lands. A listener is a
+root plan item, armed for the whole case; it occurs **once per case
+instance**, so a trigger that lands again is not observed again, and one
+that lands before the watching plan item is available is missed, as with
+any on-part. `examples/support/support.cmmn` watches both forms:
+`TicketSettled` (a `soleEntry` transition, through the case file) and
+`RefundRaised` (the `RefundRequested` domain event, through its listener).
+
+In the semantic graph a case and its milestones `emits` their
 events, the case `subscribes` to its subscriptions, and lifecycle on-parts
 add `triggeredBy` edges.
 
@@ -655,12 +664,11 @@ timer event listeners, and
 discretionary tasks as planning tables. `when` conditions translate
 phero-expr → FEEL within a documented subset (`&&`→`and`, `size()`→`count`,
 `case_file.x`→`x`, `if/then/else`, and an item-level `x == null` → `x = {}` — the engine surfaces an uncreated case-file item as an empty context, never `null` — …); everything outside the subset is a
-**named generate-time error** (the Cedar-backend convention), as are
-plan-item predicates inside `when` conditions (the engine evaluates
-if-parts against the case-file scope alone) and an external signal watched
-by a repeating item. External signals — bare `.evt` on-parts, domain
-events, unobservable transitions — lower to `User` event listeners the host
-raises ([above](#domain-lifecycle-and-events)).
+**named generate-time error** (the Cedar-backend convention), as are the
+two engine gaps the surface accepts today: bare `.evt` event on-parts (the
+engine's `OnPart` is plan-item/case-file transitions only) and plan-item
+predicates inside `when` conditions (the engine evaluates if-parts against
+the case-file scope alone).
 
 **The engine gate** (pherolang#432): `cmmn-rs` is a rev-pinned
 dev-dependency of `phero-backend-cmmn` only (the `cedar-policy` precedent —
@@ -669,8 +677,7 @@ deserializes every committed `CaseDefinition` golden with the engine's own
 `deserialize_case_definition` (parse, validate, rehydrate the FEEL if-parts),
 builds a `CaseEngine` from it, and drives the `lending` and `support` cases
 through a smoke scenario (triage → the designed service through the
-executor seam, the `ticket.resolve` transition through case-file updates,
-and the `ticket.RefundRequested` signal through a `UserEvent`). A new `*.case.json` golden must join that suite's list — a
+executor seam). A new `*.case.json` golden must join that suite's list — a
 drift test fails otherwise — so every lowering this backend pins is one the
 engine actually runs.
 

@@ -244,31 +244,67 @@ fn support_refund_desk_observes_the_tickets_resolve_transition() {
 }
 
 #[test]
-fn support_refund_desk_hears_the_refund_requested_signal() {
-    // `entry on ticket.RefundRequested;` is a domain event the aggregate
-    // emits: the reference lowering watches a `User` event listener keyed
-    // `domainEvent:ticket.RefundRequested`, which the host raises when the
-    // emitting operation's outbox row lands (pherolang#452).
+fn support_refund_desk_observes_a_domain_event_through_its_listener() {
+    // `entry on ticket.RefundRequested;` watches a domain event the ticket's
+    // aggregate emits; the lowering bridges it through a host-raised `User`
+    // listener (pherolang#452). The host finds the listener in the wiring
+    // table and raises it when the emitting operation's outbox row lands.
+    let artifact =
+        phero_ir::cmmn::CmmnModel::from_json(&read_golden("examples/artifacts/support.cmmn.json"))
+            .expect("support case artifact");
+    let wiring = phero_backend_cmmn::external_listeners(&artifact);
+    let listener = wiring
+        .iter()
+        .find(|listener| {
+            listener.case == "RefundDesk"
+                && matches!(
+                    &listener.trigger,
+                    phero_backend_cmmn::ExternalTrigger::DomainEvent { item, event, operations }
+                        if item == "ticket"
+                            && event == "RefundRequested"
+                            && operations == &["TicketService.raiseRefund".to_string()]
+                )
+        })
+        .unwrap_or_else(|| panic!("no RefundRequested listener in {wiring:?}"));
+    // The design owns the same case: its wiring table is the same one.
+    let design =
+        phero_ir::ddd::DddModel::from_json(&read_golden("examples/artifacts/support.ddd.json"))
+            .expect("support design artifact");
+    assert_eq!(
+        phero_backend_cmmn::external_listeners_owned(&design),
+        wiring
+    );
+
     let executor = Arc::new(RecordingExecutor::default());
     let engine = engine("examples/artifacts/support.case.json", executor);
     let (mut case, _) = engine.start(CaseId::new("refund_3"), t(0)).expect("start");
-    let listener = PlanItemDefinitionId::new("signal_domainEvent_ticket_RefundRequested");
     assert_eq!(
-        engine.model().plan_model.plan_items[&listener].name,
-        "domainEvent:ticket.RefundRequested"
-    );
-    assert_eq!(state_of(&case, "RefundRaised"), PlanItemState::Available);
-    assert_eq!(
-        state_of(&case, "signal_domainEvent_ticket_RefundRequested"),
+        state_of(&case, &listener.listener),
         PlanItemState::Available
     );
+    assert_eq!(state_of(&case, "RefundRaised"), PlanItemState::Available);
 
-    let id = CaseEngine::find_instance(&case, &listener).expect("listener instance");
+    // Case-file traffic alone does not raise it.
     engine
-        .apply(&mut case, CaseAction::UserEvent(id), t(1))
-        .expect("raise the signal");
+        .apply(
+            &mut case,
+            CaseAction::CaseFileCreate(
+                CaseFileItemId::new("ticket"),
+                Some(json!({"ticketNo": "T-3", "state": "Open"})),
+            ),
+            t(1),
+        )
+        .expect("create ticket");
+    assert_eq!(state_of(&case, "RefundRaised"), PlanItemState::Available);
+
+    // The outbox row lands: the host raises the listener; the milestone occurs.
+    let id = CaseEngine::find_instance(&case, &PlanItemDefinitionId::new(&listener.listener))
+        .expect("listener instance");
+    engine
+        .apply(&mut case, CaseAction::UserEvent(id), t(2))
+        .expect("raise the RefundRequested listener");
     assert_eq!(
-        state_of(&case, "signal_domainEvent_ticket_RefundRequested"),
+        state_of(&case, &listener.listener),
         PlanItemState::Completed
     );
     assert_eq!(state_of(&case, "RefundRaised"), PlanItemState::Completed);

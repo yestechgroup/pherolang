@@ -5,9 +5,9 @@
 // (support.dmn) is the decision layer a `decision` task consults. The case
 // reacts to the ticket's creation (a case-file transition, which the
 // engine's sentries watch), to its machine's `resolve` transition, and to
-// the RefundRequested domain event its aggregate emits (a signal the host
-// raises); the `.evt` contracts remain the wider integration vocabulary — TicketRaised
-// and friends are what other services subscribe to. The case owns the work around a ticket — triage,
+// the `RefundRequested` domain event its aggregate emits; the `.evt`
+// contracts remain the wider integration vocabulary — TicketRaised and
+// friends are what other services subscribe to. The case owns the work around a ticket — triage,
 // assessment, approval, closure — never the ticket's own state, which
 // stays in the domain.
 import "support.mox"
@@ -103,9 +103,9 @@ case RefundDesk {
     milestone TicketSettled {
         entry on ticket.resolve;
     }
-    /// A refund raised against the ticket — the domain event
-    /// `raiseRefund` emits, wherever it ran — is an external signal: the
-    /// reference lowering watches a user event listener the host raises
+    /// The refund request the ticket's aggregate emits (`raiseRefund`'s
+    /// `RefundRequested`), watched as a domain event: the reference
+    /// lowering bridges it through a host-raised listener the host fires
     /// when the outbox row lands (pherolang#452).
     milestone RefundRaised {
         entry on ticket.RefundRequested;

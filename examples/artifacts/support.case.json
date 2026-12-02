@@ -315,7 +315,7 @@
               "Assessment",
               "TicketSettled",
               "RefundRaised",
-              "signal_domainEvent_ticket_RefundRequested"
+              "on_domain_event_ticket_RefundRequested"
             ],
             "auto_complete": true
           }
@@ -384,9 +384,9 @@
         "exit_criteria": [],
         "control": null
       },
-      "signal_domainEvent_ticket_RefundRequested": {
-        "id": "signal_domainEvent_ticket_RefundRequested",
-        "name": "domainEvent:ticket.RefundRequested",
+      "on_domain_event_ticket_RefundRequested": {
+        "id": "on_domain_event_ticket_RefundRequested",
+        "name": "on_domain_event_ticket_RefundRequested",
         "kind": {
           "EventListener": "User"
         },
@@ -479,7 +479,7 @@
         "on_parts": [
           {
             "PlanItem": {
-              "source": "signal_domainEvent_ticket_RefundRequested",
+              "source": "on_domain_event_ticket_RefundRequested",
               "event": "Occur"
             }
           }

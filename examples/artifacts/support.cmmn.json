@@ -429,7 +429,7 @@
         },
         {
           "name": "RefundRaised",
-          "description": "A refund raised against the ticket — the domain event\n`raiseRefund` emits, wherever it ran — is an external signal: the\nreference lowering watches a user event listener the host raises\nwhen the outbox row lands (pherolang#452).",
+          "description": "The refund request the ticket's aggregate emits (`raiseRefund`'s\n`RefundRequested`), watched as a domain event: the reference\nlowering bridges it through a host-raised listener the host fires\nwhen the outbox row lands (pherolang#452).",
           "kind": {
             "type": "milestone"
           },
