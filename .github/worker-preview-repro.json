@@ -1,0 +1,221 @@
+{
+  "_comment": "Experiment cells for .github/workflows/worker-preview-repro.yml (run on push to the investigation branch). remote:true exports the Cloudflare secrets and is allowed only for preview / non-dry versions upload.",
+  "cells": [
+    {
+      "app": "phero-web",
+      "cwd": "root",
+      "override_name": "",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-web",
+      "cwd": "root",
+      "override_name": "pherolang",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-web",
+      "cwd": "root",
+      "override_name": "pherolang-web",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-web",
+      "cwd": "root",
+      "override_name": "pherolang-docs",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-web",
+      "cwd": "site",
+      "override_name": "",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-web",
+      "cwd": "site",
+      "override_name": "pherolang",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-web",
+      "cwd": "site",
+      "override_name": "pherolang-web",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-web",
+      "cwd": "site",
+      "override_name": "pherolang-docs",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-web",
+      "cwd": "app",
+      "override_name": "",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-web",
+      "cwd": "app",
+      "override_name": "pherolang",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-web",
+      "cwd": "app",
+      "override_name": "pherolang-web",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-web",
+      "cwd": "app",
+      "override_name": "pherolang-docs",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-docs",
+      "cwd": "root",
+      "override_name": "",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-docs",
+      "cwd": "root",
+      "override_name": "pherolang",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-docs",
+      "cwd": "root",
+      "override_name": "pherolang-web",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-docs",
+      "cwd": "root",
+      "override_name": "pherolang-docs",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-docs",
+      "cwd": "site",
+      "override_name": "",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-docs",
+      "cwd": "site",
+      "override_name": "pherolang",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-docs",
+      "cwd": "site",
+      "override_name": "pherolang-web",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-docs",
+      "cwd": "site",
+      "override_name": "pherolang-docs",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-docs",
+      "cwd": "app",
+      "override_name": "",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-docs",
+      "cwd": "app",
+      "override_name": "pherolang",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-docs",
+      "cwd": "app",
+      "override_name": "pherolang-web",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-docs",
+      "cwd": "app",
+      "override_name": "pherolang-docs",
+      "command": "preview",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-web",
+      "cwd": "app",
+      "override_name": "",
+      "command": "deploy --dry-run",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-web",
+      "cwd": "app",
+      "override_name": "pherolang",
+      "command": "deploy --dry-run",
+      "wrangler_version": "lockfile",
+      "remote": false
+    },
+    {
+      "app": "phero-web",
+      "cwd": "app",
+      "override_name": "pherolang-web",
+      "command": "deploy --dry-run",
+      "wrangler_version": "lockfile",
+      "remote": false
+    }
+  ]
+}

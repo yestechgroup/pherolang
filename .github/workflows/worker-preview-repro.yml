@@ -1,0 +1,172 @@
+# Reproduce the Workers Builds `pherolang` preview step outside Cloudflare's builder.
+#
+# Investigation harness for the `Workers Builds: pherolang` check that fails on
+# every PR branch (see site/DEPLOY.md, "The Workers Builds projects"). Each cell
+# installs + builds one app exactly like the dashboard build command, then runs
+# one Wrangler command the way Workers Builds does (`npx wrangler ...` from the
+# project's root directory, `WRANGLER_CI_OVERRIDE_NAME` = the dashboard project).
+#
+# Triggers:
+# - push to the investigation branch: runs every cell in
+#   .github/worker-preview-repro.json (a `workflow_dispatch` workflow cannot be
+#   dispatched by file name until it exists on the default branch);
+# - workflow_dispatch: one cell from the inputs.
+#
+# Safety:
+# - a real `wrangler deploy` is refused outright; only `deploy --dry-run` runs;
+# - the Cloudflare secrets are exported ONLY to cells with `remote: true`, and
+#   only `preview` / `versions upload` may run remotely — both create a
+#   non-production version and never move production traffic;
+# - every log is grepped for the token before it is uploaded.
+name: Worker preview repro
+
+on:
+  push:
+    branches: [claude/adoring-carson-kwuvk2]
+    paths:
+      - .github/workflows/worker-preview-repro.yml
+      - .github/worker-preview-repro.json
+  workflow_dispatch:
+    inputs:
+      app:
+        type: choice
+        options: [phero-web, phero-docs]
+        default: phero-web
+      cwd:
+        description: Directory Wrangler runs from (mirrors the dashboard root directory)
+        type: choice
+        options: [root, site, app]
+        default: app
+      override_name:
+        description: WRANGLER_CI_OVERRIDE_NAME (empty = unset)
+        type: choice
+        options: ['', pherolang, pherolang-web, pherolang-docs]
+        default: ''
+      command:
+        type: choice
+        options: [preview, deploy --dry-run, versions upload --dry-run, versions upload]
+        default: preview
+      wrangler_version:
+        description: "'lockfile' (npx resolves the app's wrangler) or an exact version"
+        default: lockfile
+      remote:
+        description: Export the Cloudflare secrets (needed by preview / non-dry versions upload)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worker-preview-repro-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          IN_APP: ${{ inputs.app }}
+          IN_CWD: ${{ inputs.cwd }}
+          IN_OVERRIDE: ${{ inputs.override_name }}
+          IN_COMMAND: ${{ inputs.command }}
+          IN_WRANGLER: ${{ inputs.wrangler_version }}
+          IN_REMOTE: ${{ inputs.remote }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            m=$(jq -cn --arg app "$IN_APP" --arg cwd "$IN_CWD" --arg o "$IN_OVERRIDE" \
+              --arg c "$IN_COMMAND" --arg w "$IN_WRANGLER" --arg r "$IN_REMOTE" \
+              '[{app:$app,cwd:$cwd,override_name:$o,command:$c,wrangler_version:$w,remote:($r=="true")}]')
+          else
+            m=$(jq -c '.cells' .github/worker-preview-repro.json)
+          fi
+          # Refuse a real production deploy before any job starts.
+          if jq -e 'any(.[]; (.command|startswith("deploy")) and ((.command|contains("--dry-run"))|not))' <<<"$m" >/dev/null; then
+            echo "::error::a real 'wrangler deploy' is not allowed in this workflow"; exit 1
+          fi
+          if jq -e 'any(.[]; .remote and ((.command|contains("--dry-run")) or ((.command=="preview" or .command=="versions upload")|not)))' <<<"$m" >/dev/null; then
+            echo "::error::remote: true is only for 'preview' and non-dry 'versions upload'"; exit 1
+          fi
+          echo "matrix=$m" >> "$GITHUB_OUTPUT"
+          jq . <<<"$m"
+
+  repro:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cell: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.cell.app }} cwd=${{ matrix.cell.cwd }} override=${{ matrix.cell.override_name || '-' }} ${{ matrix.cell.command }}${{ matrix.cell.remote && ' (remote)' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Dashboard build command (pnpm install --frozen-lockfile && pnpm build)
+        working-directory: site/${{ matrix.cell.app }}
+        run: pnpm install --frozen-lockfile && pnpm build
+      - name: Redirected config (no secrets in it)
+        working-directory: site/${{ matrix.cell.app }}
+        run: |
+          cat .wrangler/deploy/config.json; echo
+          jq '{name, topLevelName, previews, main, assets, configPath, userConfigPath}' dist/client/wrangler.json
+      - name: npx wrangler ${{ matrix.cell.command }}
+        id: run
+        env:
+          APP: ${{ matrix.cell.app }}
+          CELL_CWD: ${{ matrix.cell.cwd }}
+          OVERRIDE: ${{ matrix.cell.override_name }}
+          COMMAND: ${{ matrix.cell.command }}
+          WVER: ${{ matrix.cell.wrangler_version }}
+          # Secrets reach only cells that need Cloudflare; empty otherwise.
+          CLOUDFLARE_API_TOKEN: ${{ matrix.cell.remote && secrets.CLOUDFLARE_API_TOKEN || '' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ matrix.cell.remote && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
+        run: |
+          case "$CELL_CWD" in
+            root) dir="$GITHUB_WORKSPACE" ;;
+            site) dir="$GITHUB_WORKSPACE/site" ;;
+            app)  dir="$GITHUB_WORKSPACE/site/$APP" ;;
+          esac
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || unset CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+          [ -n "$OVERRIDE" ] && export WRANGLER_CI_OVERRIDE_NAME="$OVERRIDE"
+          # The Workers Builds environment markers Wrangler reads.
+          export CI=true WORKERS_CI=1 WORKERS_CI_BRANCH="${GITHUB_REF_NAME}"
+          if [ "$WVER" = lockfile ]; then pkg=wrangler; else pkg="wrangler@$WVER"; fi
+          log="$RUNNER_TEMP/wrangler.log"
+          cd "$dir"
+          echo "cwd=$dir override=${WRANGLER_CI_OVERRIDE_NAME:-<unset>} pkg=$pkg"
+          set +e
+          # shellcheck disable=SC2086
+          npx -y "$pkg" $COMMAND --log-level debug 2>&1 | tee "$log"
+          rc=${PIPESTATUS[0]}
+          set -e
+          echo "exit=$rc" | tee -a "$log"
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          echo "--- decisive lines"
+          grep -n -E 'redirected|Failed to match Worker name|previews|ERROR|✘|No access|not found|code: [0-9]+' "$log" | grep -v -E '^\S+:\s*"' | head -40 || true
+          # Never upload a log that contains the token, whatever Wrangler redacts.
+          if [ -n "${CLOUDFLARE_API_TOKEN:-}" ] && grep -qF "$CLOUDFLARE_API_TOKEN" "$log"; then
+            echo "::error::token found in the log; refusing to upload it"; rm -f "$log"
+          fi
+          cp "site/$APP/dist/client/wrangler.json" "$RUNNER_TEMP/redirected-wrangler.json" 2>/dev/null \
+            || cp "$GITHUB_WORKSPACE/site/$APP/dist/client/wrangler.json" "$RUNNER_TEMP/redirected-wrangler.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: repro-${{ strategy.job-index }}-${{ matrix.cell.app }}-${{ matrix.cell.cwd }}-${{ matrix.cell.override_name || 'none' }}
+          path: |
+            ${{ runner.temp }}/wrangler.log
+            ${{ runner.temp }}/redirected-wrangler.json
+          if-no-files-found: warn
+      - name: Report outcome
+        if: always()
+        run: echo "wrangler exit=${{ steps.run.outputs.rc }}"
