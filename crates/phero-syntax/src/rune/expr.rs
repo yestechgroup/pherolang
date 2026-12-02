@@ -1,5 +1,5 @@
 //! Expression grammar (a direct transcription of the *Expressions*
-//! section of `docs/reference/Rosetta.xtext`).
+//! section of `docs/rune/reference/Rosetta.xtext`).
 //!
 //! Binding is bottom-up, loosest first:
 //!

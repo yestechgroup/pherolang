@@ -10,7 +10,7 @@ driver-checked `"rune"` statement body (Rune mapping rule 8),
 remains only for functions without a `"rune"` target (#61 is closed) — and
 the bare-call surface is open (#63).
 
-The sigil side of this contract lives in the `phero-driver` rune module docs
+The Rune side of this contract lives in the `phero-driver` rune module docs
 (`crates/phero-driver/src/rune/mod.rs`, mapping rule 8; the lowering is
 `rune/bodies.rs`); the Rust-backend stub
 policy lives in `docs/BACKENDS.md`.
@@ -34,7 +34,7 @@ them. Concretely, a body is:
   accumulation statements.
 - **Dispatch heads** — `func Foo(attr: Enum->VALUE)` (`FunctionDispatchDef`):
   the head constrains the function to one enum case. The Rosetta
-  multi-branch spelling is several same-name declarations; sigil resolution
+  multi-branch spelling is several same-name declarations; Rune resolution
   rejects duplicate function names within a kind, so what survives lowering
   is one declaration per surviving name, head included.
 
@@ -89,7 +89,7 @@ Pinned decision: **dispatch lowers to branching inside one operation**, not
 one operation per branch.
 
 - Lowered Rune names must stay unique (`Package::functions` is keyed by
-  name; sigil already rejects same-kind duplicates), so per-branch
+  name; the Rune resolver already rejects same-kind duplicates), so per-branch
   operations would need synthesized names — a wire-visible invention for
   host languages to trip over.
 - A dispatched function lowers to: a plain signature (the dispatch head's
@@ -227,7 +227,7 @@ layer, `phero_expr::stmt` (issue pherolang#178):
   synthetic repository classes (empty features, the repository's operations
   plus synthesized `findById`/`findAll`/`save`/`delete` signatures) and
   binds `self`/injected-repository names as class-typed receivers.
-- Unlike the sigil path's generate-time deferral, `.ddd` bodies are
+- Unlike the Rune path's generate-time deferral, `.ddd` bodies are
   **always** checked: every parse/type/flow failure is a hard compile error
   (E0360; an unresolved `=>` receiver is E0359), and an unchecked body is
   never attached.
@@ -240,7 +240,7 @@ fields.
 
 1. Statement IR + parser over the retained Rune statement grammar (the
    Rune AST shapes above are the reference), typechecked against the
-   extended `DomainTypes`; the driver lowers at sigil time and attaches the
+   extended `DomainTypes`; the driver lowers at Rune-lowering time and attaches the
    neutral body beside the verbatim `"rosetta"` one.
    — landed as `phero_expr::body::RuneBody` plus the `"rune"` wire target
    (rule 15) and the driver's checked lowering (Rune mapping rule 8:

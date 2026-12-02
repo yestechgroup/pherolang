@@ -47,7 +47,7 @@ smaller batches would silently unresolve cross-batch references.
 
 Files that sigil cannot parse (9.56-era `[synonym ...]` syntax the
 newer-main vendored grammar dropped — reverse drift, see
-docs/compatibility.md) are discovered with `pherolang check` and excluded from
+docs/RUNE.md#oracle-caveats) are discovered with `pherolang check` and excluded from
 the value comparison. Additional per-file exclusions live in CDM_SKIP_LIST
 below with an explicit reason string each; a bare glob is deliberately
 avoided. Both dumps are reduced by normalize_cdm() (shared normalize() plus
@@ -80,14 +80,14 @@ CDM_SPARSE = "rosetta-source/src/main/rosetta"
 
 # Per-file exclusions from the CDM value comparison, with an explicit,
 # reviewable reason for each (mirroring the oracle-version caveats in
-# docs/compatibility.md). Keys are corpus file names.
+# docs/RUNE.md#oracle-caveats). Keys are corpus file names.
 #
 # Deliberately EMPTY today: the divergences anticipated by the issue-#10
 # probe turned out to be either absent (CDM 6.7.0 contains no `expr as
 # Type` casts at all) or reducible to a common shape by normalize_cdm()
 # (bare `one-of` conditions, see below). The mechanism stays so that any
 # future genuinely-unfixable divergence gets an enumerated entry instead of
-# a glob. Rationale and the full drift inventory: docs/cdm-conformance.md.
+# a glob. Rationale and the full drift inventory: docs/RUNE.md#the-java-oracle-differential.
 CDM_SKIP_LIST: dict[str, str] = {}
 
 
@@ -804,8 +804,8 @@ def resolve_ref(value):
 # constructs that occur in CDM 6.7.0 but not in the tests/rune/oracle fixtures.
 # Each reduction below is a documented, shape-exact mapping — never a value
 # guess. The inventory (with occurrence counts over the corpus) lives in
-# docs/cdm-conformance.md; the grammar-drift background in
-# docs/compatibility.md.
+# docs/RUNE.md#the-java-oracle-differential; the grammar-drift background in
+# docs/RUNE.md#oracle-caveats.
 
 # Cross-reference fields whose value is written source text; when the 9.58.1
 # dumper slices node text it can drag a preceding `//` line comment into the
@@ -967,7 +967,7 @@ def cdm_compare() -> bool:
 
     # Discover what sigil cannot parse (reverse drift: 9.56-era synonym
     # syntax dropped from the newer-main vendored grammar — never "fix"
-    # sigil for these, see docs/compatibility.md).
+    # sigil for these, see docs/RUNE.md#the-java-oracle-differential).
     # `pherolang check` over several `.rosetta` files compiles them exactly,
     # as one workspace, and renders each diagnostic as an ariadne block whose
     # first line names the code (`E0500` is the Rune syntax error) and whose

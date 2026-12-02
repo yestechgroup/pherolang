@@ -272,7 +272,7 @@ R1–R4 argument rules unchanged; there is no R3 auto-propagation, so an
 the declared return type lifted by the function's **return multiplicity**,
 the same mapping as the parameter rule above: `0..*` → `List(T)`, `0..1` →
 `Option(T)`, the single-valued convention (unset, or a required `(1..1)`)
-→ `T` (a sigil `func` output's cardinality lowers into the multiplicity;
+→ `T` (a Rune `func` output's cardinality lowers into the multiplicity;
 wire contract rule 15, and the Rust backend's emitted signature mirrors
 it). There is no `?.` form (a function has no receiver to be optional).
 Receiver calls (`x.name(...)`) never consult the function index — they

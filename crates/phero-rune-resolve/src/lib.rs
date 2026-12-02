@@ -1205,7 +1205,7 @@ impl<'a> ElementResolver<'a> {
     /// (inputs, output, aliases, closure parameters, enclosing-type
     /// attributes) shadow the file-wide element scope. Only the head is
     /// resolved — `->` feature segments inside expressions are parsed but
-    /// not type-checked (see docs/compatibility.md).
+    /// not type-checked (see docs/RUNE.md#expression-symbols).
     fn resolve_expr_heads(
         &mut self,
         path: &str,

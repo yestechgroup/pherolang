@@ -135,30 +135,29 @@
 //!     semantics: reflexive even for `NaN`, `-0.0` distinguished from
 //!     `0.0`. Wire artifacts therefore compare and hash deterministically,
 //!     and a raw float never appears in a public artifact field.
-//! 15. **Functions (additive).** [`Package::functions`] carries the Rune
-//!     free functions an `import rune` lowers (`func`/`library function` declarations) as
-//!     signature-only [`Operation`]s under the same additive rules as
-//!     vocabularies (rule 6): `#[serde(default)]` and omitted when empty, so
-//!     artifacts for function-less models are byte-identical to earlier
-//!     output. A function's return cardinality lowers into
+//! 15. **Functions (additive).** [`Package::functions`] carries the Rune free
+//!     functions an `import rune` lowers (`func`/`library function`
+//!     declarations) as signature-only [`Operation`]s under the same additive
+//!     rules as vocabularies (rule 6): `#[serde(default)]` and omitted when
+//!     empty, so artifacts for function-less models are byte-identical to
+//!     earlier output. A function's return cardinality lowers into
 //!     [`Operation::return_multiplicity`] (serialized as `returnMultiplicity`,
 //!     omitted when `None` — the single-valued convention): the same additive
 //!     rules apply, so operations without one stay byte-identical to earlier
-//!     output. The verbatim body targets [`Operation::bodies`] may carry
-//!     beyond codegen targets are **`"rosetta"`** — the declaration's
-//!     complete Rune source text, embedded ends-trimmed verbatim (the
-//!     declaration's text without trailing whitespace, like `when`
-//!     conditions and `cedar` policy bodies) — the IR never parses or
-//!     reformats it, and backends never emit it (they skip body targets
-//!     they do not own) — and **`"rune"`**: the statement body of a
-//!     statement-bearing Rune function, lowered and type-checked by the
-//!     driver at lowering time into one canonical JSON string (the phero-expr
-//!     `RuneBody` shape: guards with `pre`/`post` phases, `alias` bindings,
-//!     `set`/`add` steps; every expression slot an phero-expr program in
-//!     source-text form). The `"rune"` target is attached only when the
-//!     statements translated and type-checked — a function whose statements
-//!     cannot be checked defers with a warning and keeps the verbatim
-//!     `"rosetta"` text alone (the documented generation-time deferral
+//!     output. The verbatim body targets [`Operation::bodies`] may carry beyond
+//!     codegen targets are **`"rosetta"`** — the declaration's complete Rune
+//!     source text, embedded ends-trimmed verbatim (the declaration's text
+//!     without trailing whitespace, like `when` conditions and `cedar` policy
+//!     bodies) — the IR never parses or reformats it, and backends never emit
+//!     it (they skip body targets they do not own) — and **`"rune"`**: the
+//!     statement body of a statement-bearing Rune function, lowered and
+//!     type-checked by the driver at lowering time into one canonical JSON
+//!     string (the phero-expr `RuneBody` shape: guards with `pre`/`post`
+//!     phases, `alias` bindings, `set`/`add` steps; every expression slot an
+//!     phero-expr program in source-text form). The `"rune"` target is attached
+//!     only when the statements translated and type-checked — a function whose
+//!     statements cannot be checked defers with a warning and keeps the
+//!     verbatim `"rosetta"` text alone (the documented generation-time deferral
 //!     contract). phero-ir never depends on phero-expr: the target's value is
 //!     an opaque string to this crate; backends that do not lower Rune
 //!     statements skip it like any target they do not own.

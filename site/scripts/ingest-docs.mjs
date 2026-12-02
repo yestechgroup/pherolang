@@ -106,11 +106,15 @@ const PLACEMENT = {
   usecases: ['reference', 60],
   cmmn: ['reference', 70],
   dmn: ['reference', 80],
+  // The FINOS Rune DSL: an upstream language, so the contract page is the
+  // reference (its user guide lives at rune.finos.org).
+  rune: ['reference', 85],
   ifml: ['reference', 90],
   intents: ['reference', 95],
   graph: ['reference', 100],
   diagnostics: ['reference', 110],
   backends: ['reference', 120],
+  cedar: ['reference', 125],
   versioning: ['reference', 130],
   naming: ['reference', 140],
   highlighting: ['reference', 150],

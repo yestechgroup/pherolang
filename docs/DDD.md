@@ -1385,7 +1385,7 @@ in first-appearance order; terminalness is membership in `terminals`.
 every designed machine onto the
 [restingstate](https://github.com/yestechgroup/restingstate) toolchain's
 language-neutral `xstate_ir::Machine` (rev-pinned as `xstate-ir` in the
-workspace `Cargo.toml`; the sigil precedent). The mapping is total and
+workspace `Cargo.toml`, like the dsntk fork). The mapping is total and
 lossless for the v1 surface: `id` is the design class name; `context` is
 one field (the bound feature, typed by the enum's qualified name, default
 the initial state); states follow `StateMachine::states()` with terminals

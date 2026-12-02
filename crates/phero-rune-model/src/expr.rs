@@ -180,7 +180,7 @@ pub struct ConstructorPair {
 }
 
 /// The expression tree. Variant names and JSON shapes mirror the
-/// `RosettaExpression` EClasses; see `docs/compatibility.md`.
+/// `RosettaExpression` EClasses; see `docs/RUNE.md#concept-matrix`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     BooleanLiteral {

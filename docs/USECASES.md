@@ -193,7 +193,7 @@ the operation after the step itself). Each step's operation must name an
 guarded; an `extends` target naming no class of the union errors;
 interface targets end the walk — they carry no operations).
 
-The sigil limitation, precisely: Rune functions are **free functions**, not
+The Rune limitation, precisely: Rune functions are **free functions**, not
 class members. Rune lowering (rule 8 of its contract) places them on the
 namespace package's `functions`, never on a class, so Rune-lowered classes
 carry attributes only and a **Rune-typed subject cannot take steps**
@@ -433,12 +433,12 @@ case occurrences are scenario-local lifetime points, not events — no
 occurrence, message, or use case ever appears in an `EventModel`, and no
 channel or subscription semantics exist on this surface.
 
-### Sigil (`.rosetta`)
+### Rune (`.rosetta`)
 
 Rune-lowered classes participate in the union namespace like any other
 domain type (typed subjects and payload types resolve through them). Rune
-functions lower to package-level `functions` (rule 8 of the sigil
-contract), never onto a class — sigil classes carry no operations, so
+functions lower to package-level `functions` (rule 8 of the Rune
+lowering contract), never onto a class — Rune-lowered classes carry no operations, so
 Rune-typed subjects cannot take steps (rule 3). The lowered functions
 are not inert: every expression position that shares the domain's
 `DomainTypes` can call them — `.cmmn` `when` guards, `.ddd` document
@@ -504,8 +504,9 @@ successions) and deviates deliberately where Phero Lang's model demands it:
 7. **Policy checks are structural** — `requires` coverage and
    `never_both` are compile-time checks over `.actor` artifacts;
    `when` conditions are never evaluated.
-8. **Sigil limitation** — Rune `Function` declarations are skipped in
-   sigil v1, so Rune-typed subjects cannot take steps.
+8. **Rune limitation** — Rune functions lower to package-level free
+   functions, never class operations, so Rune-typed subjects cannot take
+   steps.
 9. **No use case generalization, `include`, or `extend`** — out of scope
    for slice 1.
 

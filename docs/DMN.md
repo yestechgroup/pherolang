@@ -502,7 +502,7 @@ files: `pherolang fmt` formats the `.dmn`, never the markdown.
 
 `compile_dmn_str`'s `tables` parameter carries the contents **keyed by the
 path as written** — hosts resolve the path relative to the `.dmn` file, the
-driver never touches the filesystem (the sigil/`DomainImports`
+driver never touches the filesystem (the `DomainImports`
 discipline).
 
 ---
@@ -680,7 +680,7 @@ model demands it:
 
 The dsntk crates the surface does use (`dsntk-recognizer` for table
 ingest, `dsntk-feel-parser`/`dsntk-feel` for syntax) are **rev-pinned in
-`[workspace.dependencies]`** to one fork revision — the sigil/restingstate
+`[workspace.dependencies]`** to one fork revision — the restingstate
 discipline — so a compiler build never floats on an upstream release; the
 pin carries the dsntk-rs#14 conditional-expression fix.
 7. **`emits` names events, never payloads** — a decision maps its outcome

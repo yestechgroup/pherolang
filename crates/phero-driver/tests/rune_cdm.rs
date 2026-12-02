@@ -1,7 +1,7 @@
 //! Golden conformance over the FINOS **Common Domain Model** (CDM): the
 //! full published `.rosetta` corpus (145 files), pinned by SHA, as the
 //! "does sigil digest the real world?" companion to the small curated
-//! `tests/rune/conformance/` corpus. See `docs/rune/cdm-conformance.md`.
+//! `tests/rune/conformance/` corpus. See `docs/RUNE.md#cdm-conformance`.
 //!
 //! The corpus is **not** vendored into this repo (license size) and is
 //! **not** expected to be diagnostic-clean: it references the external
@@ -253,7 +253,7 @@ fn cdm_corpus_matches_golden_snapshot() {
         expected["masterSha"], actual["masterSha"],
         "snapshot is pinned to a different CDM revision than the fetched corpus — \
          refetch with scripts/rune/fetch-cdm.sh master --force (or re-pin deliberately, \
-         see docs/cdm-conformance.md)"
+         see docs/RUNE.md#cdm-conformance)"
     );
     assert_eq!(
         expected,

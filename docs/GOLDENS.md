@@ -91,8 +91,8 @@ is a property of the writer, not of git.
 | `site/packages/highlighting/**/*.json` | pretty JSON with one trailing newline |
 | `docs/DIAGNOSTICS.md`, `docs/VERIFICATION.md` | Markdown with one trailing newline |
 | `tests/conformance/fmt/*.fmt.*` | the formatter's own text output, which ends with one newline |
-| `tests/rune/conformance/**/expected.json` | sigil's canonical model JSON (`phero_rune_resolve::canonical_json`), pretty, with one trailing newline |
-| `tests/rune/oracle/**/*expected.json` | the `sigil-model/1` JSON `pherolang ir --exact` prints for the fixture (`compile_rune`, `RuneSelection::Exact`), sorted keys, pretty, with one trailing newline; pool keys are fixture-relative |
+| `tests/rune/conformance/**/expected.json` | the `phero_ir::rune::RuneModel` artifact (`phero_rune_resolve::to_wire`) with sorted keys plus the harness's `syntaxDiagnostics` key, pretty, with one trailing newline |
+| `tests/rune/oracle/**/*expected.json` | the `RuneModel` artifact `pherolang ir --exact` prints for the fixture (`compile_rune`, `RuneSelection::Exact`; the root's own `to_json_pretty`), with one trailing newline; pool keys are fixture-relative |
 
 Two rules follow:
 

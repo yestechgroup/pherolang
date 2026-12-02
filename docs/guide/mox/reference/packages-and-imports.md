@@ -66,7 +66,7 @@ import rune "models/pricing.rosetta"
   parse as JSON; a missing import is an error, never an empty class.
 - A stem-derived import name must be a valid identifier; otherwise write an
   explicit alias.
-- A sigil import must be provided by the host, like a schema import.
+- A Rune import must be provided by the host, like a schema import.
 
 ## Examples
 

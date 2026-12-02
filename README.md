@@ -158,7 +158,7 @@ import content arrive as text:
 // .mox (multi-package): import content provided by the host
 let compilation = phero_driver::compile_files(
     &sources,                                   // (path, source) pairs
-    &imports,                                   // DomainImports: schema JSON + sigil rosetta
+    &imports,                                   // DomainImports: schema JSON + rune rosetta
 );
 // Every artifact entry point takes one typed compile-input bundle: the
 // gathered sources plus the pre-compiled artifacts a surface resolves its
@@ -185,7 +185,7 @@ let ifml = phero_ifml::parse_ifml(&source)?;
 `Compilation`/`ActorCompilation`/`DddCompilation`/`EventCompilation`/
 `DeployCompilation`/`UseCaseCompilation`/`CmmnCompilation` carry every
 file's
-diagnostics tagged with its path (`sigil` content errors are tagged with the
+diagnostics tagged with its path (Rune content errors are tagged with the
 rosetta path); `phero_driver::render(path, source, &diagnostics)` produces
 ariadne output, and every diagnostic span is a byte offset into its file.
 Hosts read `import schema` JSON, `import rune` rosetta, and imported

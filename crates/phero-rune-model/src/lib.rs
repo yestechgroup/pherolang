@@ -124,7 +124,7 @@ pub struct DocReference {
     /// entry per path step (`item` start and `->`/`->>` deep markers kept
     /// verbatim, e.g. `["item", "->>trade->id"]`). Only present for the
     /// `for` form, which the published 9.58.1 oracle rejects outright
-    /// (grammar drift; see docs/compatibility.md).
+    /// (grammar drift; see docs/RUNE.md#oracle-caveats).
     pub for_path: Option<Vec<String>>,
     pub body: String,
     pub corpora: Vec<String>,

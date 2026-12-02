@@ -288,7 +288,7 @@ actor.
 ### Rune nodes (RN14)
 
 The Rune nodes are read from the file's own `files[]` entry of its
-`sigil-model/1` artifact, so the graph never re-parses. Reports are
+`phero_ir::rune::RuneModel` artifact, so the graph never re-parses. Reports are
 anonymous and emit no node; rule sources, schemas, bodies, corpora,
 segments, meta types and the `com.rosetta.model` builtins are not nodes
 either. The class, enum or datatype an `import rune` lowered keeps its
