@@ -21,12 +21,13 @@ policies they carry.
 
 ## Syntax
 
-Imports come first and name a `.ddd` design or an `.ifml` flow. A binding's path
-is written exactly as its import is:
+Imports come first and name a `.ddd` design, an `.ifml` flow, or an `.evt`
+event contract. A binding's path is written exactly as its import is:
 
 ```deploy,fragment
 import "support.ddd"
 import "support.ifml"
+import "support.evt"
 ```
 
 An application declares components and their connections:
@@ -49,7 +50,8 @@ application SupportDesk {
 }
 ```
 
-A profile selects a target and carries defaults, mappings, and policies:
+A profile selects a target and carries defaults, mappings, transports, and
+policies:
 
 ```deploy,fragment
 profile production_k8s {
@@ -62,6 +64,9 @@ profile production_k8s {
     mappings {
         api -> kubernetes.deployment
         database -> external.postgres
+    }
+    transports {
+        tickets -> kafka
     }
     require (api.replicas >= 3)
     prohibit (db.storage == "local")
@@ -113,6 +118,15 @@ database engines it hosts:
 | `kubernetes` | The same set as `dockerCompose` | `postgres` |
 | `cloudflareWorkers` | `sqlDatabase`, `horizontalScaling`, `edgeExecution` | `d1`; `postgres` through Hyperdrive (see below) |
 
+The transports each target offers for an event channel:
+
+| Target | Transports |
+|---|---|
+| `standalone` | `inProcess` |
+| `dockerCompose` | `kafka`, `nats`, `rabbitmq` |
+| `kubernetes` | `kafka`, `nats`, `rabbitmq` |
+| `cloudflareWorkers` | `cloudflare.queues` |
+
 `cloudflareWorkers` hosts `postgres` only for a database whose effective
 `storage` is `external` and only when the profile maps
 `database -> cloudflare.hyperdrive`. A Worker cannot open a direct connection
@@ -138,8 +152,9 @@ A `component` names a kind, then declares what is true wherever it runs:
 A `profile` is a reusable runtime configuration. Its `target` line is required.
 `defaults` entries use two segments — a component name and a setting name — and
 apply to every deployment that selects the profile. `mappings` say how a
-component kind becomes a platform resource. `require` and `prohibit` state
-conditions over component settings.
+component kind becomes a platform resource. `transports` place each channel of
+an imported event contract on a transport the target offers. `require` and
+`prohibit` state conditions over component settings.
 
 A `deployment` names one application and one profile from the same file. Its
 `configure` entries use the same two-segment form as profile defaults and
@@ -195,6 +210,13 @@ default. The store must be an engine the target accepts for that database, or
 holds the case state and `caseStore` names the store for the case read model.
 A case-hosting component with no store is an error.
 
+**Channels are placed per profile.** A `transports` entry names a channel of an
+imported `.evt` contract and a transport from the target's list. When two
+imported contracts declare a channel of the same name, write
+`<contract file stem>.<channel>`. A profile that places any channel should place
+them all; one it leaves out is reported as a warning. Consumer addresses —
+queue names, URLs, credentials — stay runtime configuration.
+
 **Nothing is generated.** A deployment model carries authored intent. The
 language defines no container, manifest, or cloud-resource output; producing
 platform material is a consumer's responsibility.
@@ -203,7 +225,7 @@ platform material is a consumer's responsibility.
 
 | Rule | Consequence |
 |---|---|
-| Imports precede the first declaration and name only `.ddd` or `.ifml` files. | A later `import` is a syntax error; another extension is refused as an unsupported import. |
+| Imports precede the first declaration and name only `.ddd`, `.ifml`, or `.evt` files. | A later `import` is a syntax error; another extension is refused as an unsupported import. |
 | A component kind and a mapping kind are one of the six listed kinds. | An unknown kind is an error that lists the known kinds. |
 | Application, profile, and deployment names are unique in the file; component names are unique in their application. | A repeated name is an error. |
 | A `requires` name is one of the eight platform capabilities. | An unknown capability is an error, so a misspelling cannot become a vacuous requirement. |
@@ -221,6 +243,9 @@ platform material is a consumer's responsibility.
 | A database's effective engine is hosted by the target. | An incompatible engine is an error naming the database, the engine, and the target. |
 | Every `require` condition holds and every `prohibit` condition does not, after defaults and overrides. | A violation is an error naming the deployment and the policy. |
 | A policy's settings resolve to declared values. | An unknown or unset setting is an error, not an empty comparison. |
+| A `transports` channel names one channel of an imported event contract, once per profile. | An unknown, ambiguous, or repeated channel is an error naming the profile. |
+| A transport is one the profile's target offers. | An unknown transport is an error listing what the target offers. |
+| A profile with a `transports` block places every imported channel. | An unplaced channel is a warning naming the profile. |
 
 ## Examples
 
@@ -357,8 +382,8 @@ has its own effective settings; none of them changes the application.
 
 ## Diagnostics
 
-No diagnostic codes are allocated for `.deploy`; each failure is reported as a
-message naming the declaration it concerns.
+Most `.deploy` failures carry no code and are reported as a message naming the
+declaration they concern; the transport checks carry `E0700`–`E0703`.
 
 | Message | Meaning |
 |---|---|
@@ -374,6 +399,10 @@ message naming the declaration it concerns.
 | `database '<name>' engine '<engine>' is not available on target '<target>'` | The target does not host the effective engine. |
 | `policy violated in deployment '<name>': require (<condition>)` | A `require` does not hold; `prohibit` is the twin message. |
 | `cannot evaluate policy condition: component '<name>' has no effective setting '<setting>'` | A policy reads a setting no level declares. |
+| `E0700 unknown channel '<c>' in transports of profile '<p>'` | No imported contract declares the channel, or several do (`ambiguous channel`). |
+| `E0701 channel '<c>' is bound twice in transports of profile '<p>'` | One profile places a channel twice. |
+| `E0702 unknown transport '<t>' for target '<target>'` | The target does not offer the transport. |
+| `E0703 channel '<c>' has no transport in profile '<p>'` | A warning: the profile places some channels but not this one. |
 
 ## Compatibility
 
@@ -382,7 +411,8 @@ message naming the declaration it concerns.
 - `pherolang artifact check` validates an emitted model from the file alone.
 - The semantic core is closed and the platform surface is open. Kinds and
   targets are fixed words; capability names, setting paths, policy expressions,
-  and mapping resources are carried as authored text, so a new platform resource
+  and mapping resources are carried as authored text (transports are checked
+  against the target's list), so a new platform resource
   needs no language change.
 - Policy expressions are carried verbatim between their parentheses; the model
   never reformats them.

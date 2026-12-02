@@ -326,6 +326,8 @@ on a Rune type reaches the lowered class and everything that uses it.
 | `publishes` | channel → event | — |
 | `subscribes` | subscription → event | — |
 | `delivers` | subscription → deployComponent | — |
+| `publishedFrom` | integration event → the domain event a `publish X as Y` mapping publishes it from (pherolang#462) | — |
+| `transports` | deployProfile → channel (a profile's `transports` entry; the channel named `<contract stem>.<channel>`, pherolang#462) | `transport` |
 | `navigates` / `refreshes` / `invokesAction` | view/component/command source → view/container/component/action | `trigger`, `source` |
 | `data` | `.ifml` component → class | `asWritten` |
 | `readsFeature` | component/search → feature | `via=column\|filter\|sort\|text` |
