@@ -457,8 +457,8 @@ case RefundDesk {
             .collect();
         assert_eq!(
             items.len(),
-            9,
-            "the stage, its seven children, and the top-level milestone"
+            10,
+            "the stage, its seven children, and the two top-level milestones"
         );
         assert!(items
             .iter()

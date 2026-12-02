@@ -908,6 +908,13 @@
       "application": "SupportDesk"
     },
     {
+      "id": "planItem:support/support.cmmn#RefundDesk.RefundRaised",
+      "kind": "planItem",
+      "name": "RefundDesk.RefundRaised",
+      "file": "support/support.cmmn",
+      "application": "SupportDesk"
+    },
+    {
       "id": "planItem:support/support.cmmn#RefundDesk.RefundSettled",
       "kind": "planItem",
       "name": "RefundDesk.RefundSettled",
@@ -3366,6 +3373,38 @@
       "kind": "memberOf"
     },
     {
+      "from": "deployProfile:support/support.deploy#edge",
+      "to": "channel:support/support.evt#support.refunds",
+      "kind": "transports",
+      "attributes": {
+        "transport": "cloudflare.queues"
+      }
+    },
+    {
+      "from": "deployProfile:support/support.deploy#edge",
+      "to": "channel:support/support.evt#support.tickets",
+      "kind": "transports",
+      "attributes": {
+        "transport": "cloudflare.queues"
+      }
+    },
+    {
+      "from": "deployProfile:support/support.deploy#production_k8s",
+      "to": "channel:support/support.evt#support.refunds",
+      "kind": "transports",
+      "attributes": {
+        "transport": "kafka"
+      }
+    },
+    {
+      "from": "deployProfile:support/support.deploy#production_k8s",
+      "to": "channel:support/support.evt#support.tickets",
+      "kind": "transports",
+      "attributes": {
+        "transport": "kafka"
+      }
+    },
+    {
       "from": "deployment:support/support.deploy#SupportDesk.edgeLive",
       "to": "deployApplication:support/support.deploy#SupportDesk",
       "kind": "deploys"
@@ -4223,6 +4262,11 @@
     },
     {
       "from": "file:support/support.deploy#support/support.deploy",
+      "to": "file:support/support.evt#support/support.evt",
+      "kind": "imports"
+    },
+    {
+      "from": "file:support/support.deploy#support/support.deploy",
       "to": "file:support/support.ifml#support/support.ifml",
       "kind": "imports"
     },
@@ -4621,6 +4665,19 @@
       "from": "planItem:support/support.cmmn#RefundDesk.Escalate",
       "to": "case:support/support.cmmn#RefundDesk",
       "kind": "memberOf"
+    },
+    {
+      "from": "planItem:support/support.cmmn#RefundDesk.RefundRaised",
+      "to": "case:support/support.cmmn#RefundDesk",
+      "kind": "memberOf"
+    },
+    {
+      "from": "planItem:support/support.cmmn#RefundDesk.RefundRaised",
+      "to": "event:support/support.evt#support.RefundRequested",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry"
+      }
     },
     {
       "from": "planItem:support/support.cmmn#RefundDesk.RefundSettled",

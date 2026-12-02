@@ -95,7 +95,7 @@
     "contextualWords": {
       "patterns": [
         {
-          "match": "^[\\t ]*((?:backoffSeconds|classification|timeoutSeconds|cloudEvents|maxAttempts|deadLetter|retention|consumer|delivery|subject|events|source|owner|scope|mode|pii|of))\\b",
+          "match": "^[\\t ]*((?:backoffSeconds|classification|timeoutSeconds|cloudEvents|maxAttempts|deadLetter|retention|consumer|delivery|publish|subject|events|source|owner|scope|mode|pii|of))\\b",
           "captures": {
             "1": {
               "name": "keyword.control.pherolang"
@@ -165,7 +165,7 @@
       "patterns": [
         {
           "name": "keyword.control.pherolang",
-          "match": "\\b(?:subscription|publishes|channel|version|import|event|type|when)\\b"
+          "match": "\\b(?:subscription|publishes|channel|version|import|event|type|when|as)\\b"
         }
       ]
     },

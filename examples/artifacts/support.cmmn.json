@@ -426,6 +426,43 @@
               ]
             }
           ]
+        },
+        {
+          "name": "RefundRaised",
+          "description": "A refund raised against the ticket — the domain event\n`raiseRefund` emits, wherever it ran — is an external signal: the\nreference lowering watches a user event listener the host raises\nwhen the outbox row lands (pherolang#452).",
+          "kind": {
+            "type": "milestone"
+          },
+          "entry": [
+            {
+              "onParts": [
+                {
+                  "type": "domainEvent",
+                  "value": {
+                    "item": "ticket",
+                    "event": {
+                      "name": "RefundRequested",
+                      "payload": [
+                        {
+                          "field": "ticketNo",
+                          "expr": "ticketNo",
+                          "source": "explicit"
+                        },
+                        {
+                          "field": "refundCents",
+                          "expr": "cents",
+                          "source": "explicit"
+                        }
+                      ]
+                    },
+                    "operations": [
+                      "TicketService.raiseRefund"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
         }
       ]
     }

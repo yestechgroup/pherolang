@@ -561,7 +561,11 @@ fn deploy_examples_match_golden_artifacts_and_round_trip() {
             &source,
             &phero_driver::CompileInputs::new()
                 .with_designs(designs)
-                .with_flows(flows),
+                .with_flows(flows)
+                .with_events([(
+                    dir.join("support.evt").display().to_string(),
+                    compile_evt("support/support"),
+                )]),
         );
         assert_clean(&format!("{name}.deploy"), &compilation.diagnostics);
         let model = compilation

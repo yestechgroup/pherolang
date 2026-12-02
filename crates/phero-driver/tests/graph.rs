@@ -342,7 +342,14 @@ fn deploy_model() -> phero_ir::deploy::DeployModel {
         &read(display),
         &phero_driver::CompileInputs::new()
             .with_designs(designs.to_vec())
-            .with_flows(flows.to_vec()),
+            .with_flows(flows.to_vec())
+            .with_events([(
+                disk("examples/support/support.evt").display().to_string(),
+                evt_model(
+                    "examples/support/support.evt",
+                    "examples/support/support.mox",
+                ),
+            )]),
     );
     assert_clean(display, &compilation.diagnostics);
     compilation.model.expect("deployment must lower")
@@ -1865,7 +1872,7 @@ fn emitted_kinds_are_the_published_vocabulary() {
         kinds::DEPLOYMENT,
         kinds::PLATFORM_CAPABILITY,
     ];
-    const EDGE_KINDS: [&str; 45] = [
+    const EDGE_KINDS: [&str; 47] = [
         kinds::TRIGGERED_BY,
         kinds::IMPORTS,
         kinds::MEMBER_OF,
@@ -1911,6 +1918,8 @@ fn emitted_kinds_are_the_published_vocabulary() {
         kinds::DEPLOYS,
         kinds::EXPRESSES,
         kinds::VERIFIED_BY,
+        kinds::PUBLISHED_FROM,
+        kinds::TRANSPORTS,
     ];
     // A merged tree: both example applications plus the CLI flow (commands)
     // and the conformance interaction model (containers, refreshes), so every
@@ -2036,6 +2045,7 @@ fn emitted_kinds_are_the_published_vocabulary() {
         kinds::EXPRESSES,
         kinds::VERIFIED_BY,
         kinds::OWNS,
+        kinds::TRANSPORTS,
     ] {
         assert!(seen_edges.contains(kind), "no {kind} edge emitted");
         seen_edges.remove(kind);
@@ -2628,5 +2638,38 @@ fn case_work_carries_capabilities_into_the_analytics() {
     assert_eq!(
         envelope.results[0].cases,
         ["case:examples/support/support.cmmn#RefundDesk"]
+    );
+}
+
+/// pherolang#462: a `.deploy` profile's `transports` entry is a
+/// `transports` edge to the bound channel, and a `publish X as Y` mapping
+/// is a `publishedFrom` edge from the integration event to the domain
+/// event.
+#[test]
+fn transports_and_published_from_edges_emit() {
+    let graph = build(&support_inputs());
+    let transport = edge(
+        &graph,
+        &format!("{}:{DEPLOY}#production_k8s", kinds::DEPLOY_PROFILE),
+        kinds::TRANSPORTS,
+        &format!("{}:{EVT}#support.tickets", kinds::CHANNEL),
+    );
+    assert_eq!(
+        transport.attributes.get("transport").map(String::as_str),
+        Some("kafka")
+    );
+
+    const ORDERS: &str = "tests/conformance/events/orders.evt";
+    let mut inputs = GraphInputs::default();
+    inputs.events.push(graph_file(
+        ORDERS,
+        evt_model(ORDERS, "tests/conformance/events/orders.mox"),
+    ));
+    let graph = build(&inputs);
+    edge(
+        &graph,
+        &format!("{}:{ORDERS}#orders.OrderRepricedV1", kinds::EVENT),
+        kinds::PUBLISHED_FROM,
+        &format!("{}:{ORDERS}#orders.OrderRepriced", kinds::EVENT),
     );
 }
