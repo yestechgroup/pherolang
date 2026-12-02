@@ -1,0 +1,125 @@
+{
+  "formatVersion": 2,
+  "applications": [
+    {
+      "name": "Desk",
+      "components": [
+        {
+          "name": "api",
+          "kind": "api",
+          "designs": [
+            {
+              "source": "../ddd/owned/desk.ddd",
+              "module": "desk"
+            }
+          ]
+        },
+        {
+          "name": "db",
+          "kind": "database",
+          "settings": [
+            {
+              "path": "storage",
+              "value": {
+                "type": "word",
+                "value": "external"
+              }
+            }
+          ]
+        }
+      ],
+      "connections": [
+        {
+          "from": "api",
+          "to": "db"
+        }
+      ]
+    }
+  ],
+  "profiles": [
+    {
+      "name": "workflows",
+      "target": "cloudflareWorkers",
+      "defaults": [
+        {
+          "path": "api.runtime",
+          "value": {
+            "type": "word",
+            "value": "worker"
+          }
+        },
+        {
+          "path": "db.engine",
+          "value": {
+            "type": "word",
+            "value": "d1"
+          }
+        }
+      ],
+      "policies": [
+        {
+          "prohibit": false,
+          "expression": "api.caseStore == \"d1\""
+        }
+      ],
+      "mappings": [
+        {
+          "kind": "api",
+          "resource": "cloudflare.workflows"
+        },
+        {
+          "kind": "database",
+          "resource": "cloudflare.d1"
+        }
+      ]
+    },
+    {
+      "name": "hyperdrive",
+      "target": "cloudflareWorkers",
+      "defaults": [
+        {
+          "path": "api.runtime",
+          "value": {
+            "type": "word",
+            "value": "worker"
+          }
+        },
+        {
+          "path": "db.engine",
+          "value": {
+            "type": "word",
+            "value": "postgres"
+          }
+        }
+      ],
+      "policies": [
+        {
+          "prohibit": false,
+          "expression": "api.caseStore == \"postgres\""
+        }
+      ],
+      "mappings": [
+        {
+          "kind": "api",
+          "resource": "cloudflare.workflows"
+        },
+        {
+          "kind": "database",
+          "resource": "cloudflare.hyperdrive"
+        }
+      ]
+    }
+  ],
+  "deployments": [
+    {
+      "name": "edgeD1",
+      "application": "Desk",
+      "profile": "workflows"
+    },
+    {
+      "name": "edgePostgres",
+      "application": "Desk",
+      "profile": "hyperdrive"
+    }
+  ]
+}

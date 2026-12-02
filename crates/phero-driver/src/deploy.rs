@@ -68,14 +68,29 @@ pub const PLATFORM_CAPABILITIES: [&str; 10] = [
 /// fire on deadlines — it needs timers. Implied, never authored.
 const CASE_HOSTING_CAPABILITIES: [&str; 2] = ["durableState", "timers"];
 
-/// The mapping resource that supplies [`CASE_HOSTING_CAPABILITIES`] on a
+/// The mapping resources that supply [`CASE_HOSTING_CAPABILITIES`] on a
 /// target that does not provide them natively: Cloudflare Durable Objects
-/// (transactional storage plus alarms). A `cloudflareWorkers` profile that
-/// maps the hosting component's kind to it (`api -> cloudflare.durableObjects`)
-/// hosts cases; without it, a cased component is rejected by name.
-const CASE_HOSTING_MAPPING: &str = "cloudflare.durableObjects";
+/// (transactional storage plus alarms) and Cloudflare Workflows (persisted
+/// `step.do` results plus `step.sleepUntil`/`waitForEvent` timeouts —
+/// pherolang#478). A `cloudflareWorkers` profile that maps the hosting
+/// component's kind to either (`api -> cloudflare.durableObjects`,
+/// `api -> cloudflare.workflows`) hosts cases; without one, a cased
+/// component is rejected by name.
+const CASE_HOSTING_MAPPINGS: [&str; 2] = [DURABLE_OBJECTS_MAPPING, "cloudflare.workflows"];
+
+/// The one mapping that makes `caseStore: durableObjects` hostable: the
+/// Durable Objects store needs Durable Objects, whatever else hosts cases.
+const DURABLE_OBJECTS_MAPPING: &str = "cloudflare.durableObjects";
+
+/// The mapping through which a `cloudflareWorkers` Worker reaches an
+/// external Postgres (pherolang#479): with it — and `storage: external` on
+/// the database — `postgres` is a legal engine and case store at the edge.
+const HYPERDRIVE_MAPPING: &str = "cloudflare.hyperdrive";
 
 /// The case-store engines (CM5): the database engines plus Durable Objects.
+/// Under a Cloudflare Workflows mapping the Workflow instance holds the case
+/// state, and `caseStore` names the **projection** store (the read model),
+/// which is why `workflows` is deliberately not a store word.
 const CASE_STORES: &[&str] = &["sqlite", "postgres", "d1", "durableObjects"];
 
 /// Whether `name` is one of the closed [`PLATFORM_CAPABILITIES`] — the words
@@ -147,6 +162,41 @@ fn target_engines(target: DeployTarget) -> &'static [&'static str] {
         DeployTarget::DockerCompose => &["sqlite", "postgres"],
         DeployTarget::Kubernetes => &["postgres"],
         DeployTarget::CloudflareWorkers => &["d1"],
+    }
+}
+
+/// Whether `profile` admits a database with the effective `settings` running
+/// `engine`: the target hosts it natively ([`target_engines`]), or —
+/// pherolang#479 — the target is `cloudflareWorkers`, the engine is
+/// `postgres`, the database is `storage: external`, and the profile maps
+/// `database -> cloudflare.hyperdrive` (a Worker opens no raw TCP pool; it
+/// reaches an external Postgres only through Hyperdrive).
+fn engine_admitted(
+    profile: &DeployProfile,
+    settings: &BTreeMap<String, DeployValue>,
+    engine: &str,
+) -> bool {
+    target_engines(profile.target).contains(&engine)
+        || (profile.target == DeployTarget::CloudflareWorkers
+            && engine == "postgres"
+            && effective_word(settings, "storage") == Some("external")
+            && profile.mappings.iter().any(|mapping| {
+                mapping.kind == ComponentKind::Database && mapping.resource == HYPERDRIVE_MAPPING
+            }))
+}
+
+/// The engines `target` hosts, for a refusal's help: the native table plus,
+/// on `cloudflareWorkers`, the Hyperdrive route to Postgres.
+fn engines_help(target: DeployTarget) -> String {
+    let native = target_engines(target).join(", ");
+    if target == DeployTarget::CloudflareWorkers {
+        format!(
+            "target '{}' hosts: {native}; postgres only with `storage: external` and a \
+             `database -> {HYPERDRIVE_MAPPING}` mapping",
+            target.keyword()
+        )
+    } else {
+        format!("target '{}' hosts: {native}", target.keyword())
     }
 }
 
@@ -913,12 +963,17 @@ fn stage_deployments(
             }
         }
         // A target hosts cases natively, or — `cloudflareWorkers` — through
-        // a Durable Objects mapping of the component's kind.
-        let maps_case_hosting = |kind: ComponentKind| {
+        // a Durable Objects or Workflows mapping of the component's kind.
+        let maps = |kind: ComponentKind, resource: &str| {
             profile
                 .mappings
                 .iter()
-                .any(|mapping| mapping.kind == kind && mapping.resource == CASE_HOSTING_MAPPING)
+                .any(|mapping| mapping.kind == kind && mapping.resource == resource)
+        };
+        let maps_case_hosting = |kind: ComponentKind| {
+            CASE_HOSTING_MAPPINGS
+                .iter()
+                .any(|resource| maps(kind, resource))
         };
 
         // Rule 9 — capability validation: each component's intrinsic and
@@ -963,12 +1018,17 @@ fn stage_deployments(
                     && maps_case_hosting(component.kind);
                 if !target_capabilities(profile.target).contains(&capability) && !mapped {
                     let help = if case_host && CASE_HOSTING_CAPABILITIES.contains(&capability) {
+                        let kind = component.kind.keyword();
+                        let mappings = CASE_HOSTING_MAPPINGS
+                            .iter()
+                            .map(|resource| format!("`{kind} -> {resource}`"))
+                            .collect::<Vec<_>>()
+                            .join(" or ");
                         format!(
                             "component '{}' binds a design module that owns cases; target '{}' \
-                             hosts them only through a `{} -> {CASE_HOSTING_MAPPING}` mapping",
+                             hosts them only through a {mappings} mapping",
                             component.name,
                             profile.target.keyword(),
-                            component.kind.keyword()
                         )
                     } else {
                         format!(
@@ -995,7 +1055,10 @@ fn stage_deployments(
 
             // Rule 12 (CM5) — a cased component's case store must exist
             // and be hostable: a database engine the target hosts, or
-            // Durable Objects through the mapping.
+            // Durable Objects through the mapping. Postgres at the edge
+            // (pherolang#479) is a store only when the component connects
+            // to a Hyperdrive-admitted postgres database — the Worker must
+            // be able to reach it.
             if case_host {
                 let target = profile.target.keyword();
                 match effective_word(settings, "caseStore") {
@@ -1012,21 +1075,32 @@ fn stage_deployments(
                              whose engine it then defaults to",
                         ),
                     ),
-                    Some("durableObjects") if !maps_case_hosting(component.kind) => local.push(
-                        Diagnostic::error(
-                            format!(
-                                "component '{}' case store 'durableObjects' needs a `{} -> \
-                                 {CASE_HOSTING_MAPPING}` mapping on target '{}'",
-                                component.name,
-                                component.kind.keyword(),
-                                target
-                            ),
-                            Some(span),
+                    Some("durableObjects") if !maps(component.kind, DURABLE_OBJECTS_MAPPING) => {
+                        local.push(
+                            Diagnostic::error(
+                                format!(
+                                    "component '{}' case store 'durableObjects' needs a `{} -> \
+                                 {DURABLE_OBJECTS_MAPPING}` mapping on target '{}'",
+                                    component.name,
+                                    component.kind.keyword(),
+                                    target
+                                ),
+                                Some(span),
+                            )
+                            .with_help("declare the mapping in the profile's `mappings` block"),
                         )
-                        .with_help("declare the mapping in the profile's `mappings` block"),
-                    ),
+                    }
                     Some("durableObjects") => {}
-                    Some(engine) if !target_engines(profile.target).contains(&engine) => {
+                    Some(engine)
+                        if !target_engines(profile.target).contains(&engine)
+                            && !connects_admitted_database(
+                                &application,
+                                &component.name,
+                                engine,
+                                &effective,
+                                profile,
+                            ) =>
+                    {
                         local.push(
                             Diagnostic::error(
                                 format!(
@@ -1035,11 +1109,7 @@ fn stage_deployments(
                                 ),
                                 Some(span),
                             )
-                            .with_help(format!(
-                                "target '{}' hosts: {}",
-                                target,
-                                target_engines(profile.target).join(", ")
-                            )),
+                            .with_help(engines_help(profile.target)),
                         );
                     }
                     Some(_) => {}
@@ -1051,7 +1121,7 @@ fn stage_deployments(
             // that cannot host it.
             if component.kind == ComponentKind::Database {
                 if let Some(engine) = effective_word(settings, "engine") {
-                    if !target_engines(profile.target).contains(&engine) {
+                    if !engine_admitted(profile, settings, engine) {
                         local.push(
                             Diagnostic::error(
                                 format!(
@@ -1062,11 +1132,7 @@ fn stage_deployments(
                                 ),
                                 Some(span),
                             )
-                            .with_help(format!(
-                                "target '{}' hosts: {}",
-                                profile.target.keyword(),
-                                target_engines(profile.target).join(", ")
-                            )),
+                            .with_help(engines_help(profile.target)),
                         );
                     }
                 }
@@ -1089,6 +1155,32 @@ fn stage_deployments(
         deployment_out.configure = configure_out;
         model.deployments.push(deployment_out);
     }
+}
+
+/// Whether `component` `connects` to a database whose effective engine is
+/// `engine` and which `profile` admits ([`engine_admitted`]) — the case-store
+/// route for an engine the target does not host natively (pherolang#479).
+fn connects_admitted_database(
+    application: &DeployApplication,
+    component: &str,
+    engine: &str,
+    effective: &BTreeMap<String, BTreeMap<String, DeployValue>>,
+    profile: &DeployProfile,
+) -> bool {
+    application
+        .connections
+        .iter()
+        .filter(|connection| connection.from == component)
+        .filter_map(|connection| {
+            application.components.iter().find(|candidate| {
+                candidate.name == connection.to && candidate.kind == ComponentKind::Database
+            })
+        })
+        .any(|database| {
+            let settings = &effective[&database.name];
+            effective_word(settings, "engine") == Some(engine)
+                && engine_admitted(profile, settings, engine)
+        })
 }
 
 /// The two-segment split of a `component.setting` path.

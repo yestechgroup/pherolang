@@ -1,0 +1,49 @@
+// Cased deployments at the edge without Durable Objects (pherolang#478,
+// pherolang#479): Cloudflare Workflows host the case instances, and the case
+// store names the projection — D1 natively, or an external Postgres the
+// Worker reaches through Hyperdrive.
+import "../ddd/owned/desk.ddd"
+
+application Desk {
+    component api: api {
+        design "../ddd/owned/desk.ddd#desk"
+    }
+    component db: database {
+        storage: external
+    }
+    connects api -> db
+}
+
+profile workflows {
+    target: cloudflareWorkers
+    defaults {
+        api.runtime: worker
+        db.engine: d1
+    }
+    mappings {
+        api -> cloudflare.workflows
+        database -> cloudflare.d1
+    }
+    require (api.caseStore == "d1")
+}
+
+profile hyperdrive {
+    target: cloudflareWorkers
+    defaults {
+        api.runtime: worker
+        db.engine: postgres
+    }
+    mappings {
+        api -> cloudflare.workflows
+        database -> cloudflare.hyperdrive
+    }
+    require (api.caseStore == "postgres")
+}
+
+deployment edgeD1 for Desk {
+    use workflows
+}
+
+deployment edgePostgres for Desk {
+    use hyperdrive
+}
