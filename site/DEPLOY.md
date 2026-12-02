@@ -16,8 +16,7 @@ been seen or a flag that has not been checked against the installed Wrangler.
 | | Marketing | Documentation |
 |---|---|---|
 | Directory | `site/phero-web` | `site/phero-docs` |
-| Worker name (`wrangler.jsonc`) | `pherolang-web` | `pherolang-docs` |
-| Cloudflare Worker (serves the origin, has the Workers Builds project) | **`pherolang`** | `pherolang-docs` |
+| Worker name (`wrangler.jsonc` = the Cloudflare Worker and Workers Builds project) | `pherolang` | `pherolang-docs` |
 | Origin | `https://pherolang.com` (and `www`) | `https://docs.pherolang.com` |
 | Build output | `dist/client` | `dist/client` |
 | Compatibility date | `2026-11-01` | `2026-11-01` |
@@ -36,19 +35,12 @@ writes `dist/client/wrangler.json` with `assets.directory` rewritten to `"."`
 (the client directory is the root) and Wrangler follows that redirect. Both
 files are in the repository, so the redirect is inspectable.
 
-**The marketing names disagree.** The config says `pherolang-web`, but the Worker
-that exists, owns the `pherolang.com` Custom Domain and is connected to Workers
-Builds is `pherolang`; no `pherolang-web` Worker exists. Workers Builds is
-unaffected: it exports `WRANGLER_CI_OVERRIDE_NAME=pherolang`, and Wrangler warns
-`Failed to match Worker name … Overriding using the CI provided Worker name` and
-deploys to `pherolang`. Anything that runs Wrangler **without** that override
-targets `pherolang-web`, including `site.yml`'s `deploy` job, which would create
-a second, unrouted Worker and leave `pherolang.com` unchanged, and the operator
-commands below, which take `--name pherolang` until the names are reconciled.
-Reconciling means renaming one side; renaming the config is the smaller change
-(the dashboard project, Custom Domain and Workers Builds history all stay on
-`pherolang`), but it changes what `site.yml` deploys, so it is a separate,
-deliberate decision.
+The config `name` must equal the Worker's name in the dashboard. Workers Builds
+overrides a mismatch (`WRANGLER_CI_OVERRIDE_NAME`, with a `Failed to match
+Worker name` warning), but nothing else does: `site.yml`'s `deploy` job and every
+operator command below would target a different Worker. The marketing config
+said `pherolang-web` until #485 while the Worker serving `pherolang.com` was
+`pherolang`, and no `pherolang-web` Worker ever existed.
 
 The static-asset control files live in each app's `public/` directory and are
 copied to `dist/client/` by the build:
@@ -502,8 +494,8 @@ upload log for a `*.workers.dev` URL and fails when there is none.
 
 ```sh
 pnpm -C phero-web exec wrangler versions list        # 10 most recent versions
-pnpm -C phero-web exec wrangler rollback <version-id> --name pherolang
-pnpm -C phero-web exec wrangler deployments status --name pherolang   # what production points at
+pnpm -C phero-web exec wrangler rollback <version-id>
+pnpm -C phero-web exec wrangler deployments status   # what production points at
 ```
 
 Rollback is per Worker; rolling back the marketing site does not roll back the
@@ -734,8 +726,8 @@ pnpm -C phero-web exec wrangler deploy --dry-run
 pnpm -C phero-docs exec wrangler deploy --dry-run
 pnpm -C phero-web exec wrangler dev --port 8787   # serve the built assets locally
 pnpm -C phero-web exec wrangler whoami
-pnpm -C phero-web exec wrangler versions list --name pherolang
-pnpm -C phero-web exec wrangler rollback <version-id> --name pherolang
+pnpm -C phero-web exec wrangler versions list
+pnpm -C phero-web exec wrangler rollback <version-id>
 pnpm -C phero-web exec wrangler tail pherolang
 ```
 

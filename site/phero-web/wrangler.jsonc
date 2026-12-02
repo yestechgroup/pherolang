@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "pherolang-web",
+  "name": "pherolang",
   // Cloudflare's version-preview build runs `wrangler preview`; an empty
   // block is the required opt-in (assets and compatibility stay top-level).
   "previews": {},
