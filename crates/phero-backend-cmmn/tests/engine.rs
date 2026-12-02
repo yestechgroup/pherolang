@@ -266,6 +266,14 @@ fn support_refund_desk_observes_a_domain_event_through_its_listener() {
                 )
         })
         .unwrap_or_else(|| panic!("no RefundRequested listener in {wiring:?}"));
+    // The design owns the same case: its wiring table is the same one.
+    let design =
+        phero_ir::ddd::DddModel::from_json(&read_golden("examples/artifacts/support.ddd.json"))
+            .expect("support design artifact");
+    assert_eq!(
+        phero_backend_cmmn::external_listeners_owned(&design),
+        wiring
+    );
 
     let executor = Arc::new(RecordingExecutor::default());
     let engine = engine("examples/artifacts/support.case.json", executor);
