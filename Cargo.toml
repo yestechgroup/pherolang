@@ -25,11 +25,8 @@ members = [
     "crates/phero-strings",
     "crates/phero-dates",
     "crates/phero-testkit",
-    # The Rune (`.rosetta`) toolchain, imported from yestechgroup/sigil
-    # (ADR 0012). Model and resolver carry Phero names since RN11; the
-    # staged sigil-* crates retire in RN10/RN15.
-    "crates/sigil-diag",
-    "crates/sigil-syntax",
+    # The Rune (`.rosetta`) toolchain, in-tree since ADR 0012: the grammar
+    # is phero_syntax::rune, the model and resolver are their own crates.
     "crates/phero-rune-model",
     "crates/phero-rune-resolve",
 ]
@@ -75,9 +72,7 @@ phero-testkit = { path = "crates/phero-testkit" }
 
 # The Rune DSL (`.rosetta`) toolchain, in-tree since ADR 0012 (imported
 # from yestechgroup/sigil at 0e1e4b1). The model and resolver are
-# phero-rune-* since RN11; RN10/RN15 retire the staged sigil-* crates.
-sigil-diag = { path = "crates/sigil-diag" }
-sigil-syntax = { path = "crates/sigil-syntax" }
+# phero-rune-* since RN11; the staged sigil-* crates are retired.
 phero-rune-model = { path = "crates/phero-rune-model" }
 phero-rune-resolve = { path = "crates/phero-rune-resolve" }
 

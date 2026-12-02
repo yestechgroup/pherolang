@@ -43,7 +43,7 @@ impl Lowerer<'_> {
     pub(super) fn with_rosetta_body(
         &self,
         file: &ModelFile,
-        span: sigil_diag::Span,
+        span: phero_rune_model::Span,
         operation: &mut ir::Operation,
     ) {
         if let Some(text) = self.texts.get(file.name.as_str()) {
@@ -401,7 +401,7 @@ struct Deferral {
 }
 
 /// A Rune model span as a driver span.
-fn to_span(span: sigil_diag::Span) -> Span {
+fn to_span(span: phero_rune_model::Span) -> Span {
     Span::from(span.start..span.end)
 }
 

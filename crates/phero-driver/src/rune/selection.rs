@@ -131,8 +131,8 @@ pub(crate) fn not_provided(decl: &mox::ImportSchemaDecl) -> Diagnostic {
 /// Parses one pool candidate, mapping sigil's syntax diagnostics (spans are
 /// byte offsets into the rosetta text, like ours).
 pub(crate) fn parse_candidate(mox_path: &str, key: &str, text: &str) -> Candidate {
-    let source = sigil_diag::SourceFile::new(key.to_string(), text.to_string());
-    let (unit, diags) = sigil_syntax::parse(&source);
+    let source = phero_rune_model::SourceFile::new(key.to_string(), text.to_string());
+    let (unit, diags) = phero_rune_resolve::syntax::parse(&source);
     let diagnostics: Vec<(String, Diagnostic)> = diags
         .iter()
         .map(|diagnostic| {
@@ -148,7 +148,9 @@ pub(crate) fn parse_candidate(mox_path: &str, key: &str, text: &str) -> Candidat
             )
         })
         .collect();
-    let file = unit.as_ref().map(|unit| sigil_syntax::lower(key, unit));
+    let file = unit
+        .as_ref()
+        .map(|unit| phero_rune_resolve::syntax::lower(key, unit));
     Candidate {
         mox_path: mox_path.to_string(),
         key: key.to_string(),

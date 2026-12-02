@@ -1,16 +1,14 @@
-//! Source file handling, spans, and diagnostics.
+//! Source file handling, spans, and the Rune toolchain's diagnostic record.
 //!
-//! **Staging shim (ADR 0012, RN8).** `Severity` is the workspace's
-//! `phero_diagnostics::Severity`, and every code this toolchain emits is a
-//! `phero_diagnostics` registry constant (the `rune.*` bands). What remains
-//! here — `Span`, `SourceFile`, `line_col_in`, the `Diagnostic` record and its
-//! caret renderer — serves the Rune resolver and the driver's Rune compile
-//! until they move onto the workspace diagnostics. The parser fold (RN9), the
-//! `sigil` binary's retirement (RN10) and the `sigil-lsp` retirement (RN15)
-//! are done.
+//! `Severity` is the workspace's `phero_diagnostics::Severity`, `Span` the
+//! workspace's `phero_parser::Span`, and every code the Rune toolchain emits
+//! is a `phero_diagnostics` registry constant (the `rune.*` bands, ADR 0012
+//! D5). The record here carries a resolved file name so the resolver can
+//! report across a whole `.rosetta` pool; the driver routes it into each
+//! host's diagnostic channel (`phero_driver::rune::diagnostics`).
 
 /// The workspace's one byte-offset span (`phero_parser::Span`, half-open):
-/// sigil's own struct is retired in favour of it (RN9, ADR 0012). Build one
+/// the staged toolchain's own struct is retired in favour of it (RN9, ADR 0012). Build one
 /// with `Span::from(start..end)` and join two with `a.union(b)` (chumsky's
 /// `Span` trait), or [`merge`].
 pub use phero_parser::Span;
@@ -72,8 +70,8 @@ impl SourceFile {
     }
 }
 
-/// The workspace's one severity (`phero_diagnostics::Severity`): sigil's own
-/// enum is retired in favour of it (RN8, ADR 0012 D5).
+/// The workspace's one severity (`phero_diagnostics::Severity`): the staged toolchain's
+/// own enum is retired in favour of it (RN8, ADR 0012 D5).
 pub use phero_diagnostics::Severity;
 
 /// A structured diagnostic with a span resolved into human-readable form.

@@ -59,7 +59,7 @@ fn load_files(
     paths: &[PathBuf],
 ) -> (
     Vec<phero_rune_model::ModelFile>,
-    Vec<sigil_syntax::Diagnostic>,
+    Vec<phero_rune_resolve::syntax::Diagnostic>,
 ) {
     let mut models = Vec::new();
     let mut diagnostics = Vec::new();
@@ -67,11 +67,11 @@ fn load_files(
         let Ok(text) = std::fs::read_to_string(path) else {
             continue;
         };
-        let source = sigil_syntax::SourceFile::new(path_to_uri(path), text);
-        let (unit, diags) = sigil_syntax::parse(&source);
+        let source = phero_rune_resolve::syntax::SourceFile::new(path_to_uri(path), text);
+        let (unit, diags) = phero_rune_resolve::syntax::parse(&source);
         diagnostics.extend(diags);
         if let Some(unit) = unit {
-            models.push(sigil_syntax::lower(&source.name, &unit));
+            models.push(phero_rune_resolve::syntax::lower(&source.name, &unit));
         }
     }
     (models, diagnostics)

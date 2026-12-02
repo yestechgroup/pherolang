@@ -14,15 +14,15 @@ use crate::lower::DomainPackage;
 /// numeric-code convention (`E0450 malformed intent id …`), and the
 /// severity carries over. Callers add their own help.
 pub(crate) fn sigil_diagnostic(
-    severity: sigil_diag::Severity,
+    severity: phero_rune_model::Severity,
     code: &impl std::fmt::Display,
     message: &str,
     span: Option<Span>,
 ) -> Diagnostic {
     let message = format!("{code} {message}");
     match severity {
-        sigil_diag::Severity::Error => Diagnostic::error(message, span),
-        sigil_diag::Severity::Warning => Diagnostic::warning(message, span),
+        phero_rune_model::Severity::Error => Diagnostic::error(message, span),
+        phero_rune_model::Severity::Warning => Diagnostic::warning(message, span),
     }
 }
 

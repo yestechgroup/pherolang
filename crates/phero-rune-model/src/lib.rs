@@ -1,16 +1,20 @@
-//! The semantic model: sigil's native Rust representation of Rune models.
+//! The semantic model: the native Rust representation of Rune models.
 //!
 //! This mirrors the Rune Ecore metamodel (`com.regnosys.rosetta.rosetta`,
 //! `...rosetta.simple`) rather than the surface grammar. It knows nothing
-//! about chumsky or the parser: `sigil-syntax` ASTs are *lowered* into these
+//! about chumsky or the parser: `phero_syntax::rune` ASTs are *lowered* into these
 //! types, and this crate is the compatibility boundary for the rest of the
 //! toolchain (resolution, validation, serialization, codegen).
 
 use serde::Serialize;
-use sigil_diag::Span;
 
+pub mod diagnostic;
 pub mod expr;
 mod expr_visit;
+
+pub use diagnostic::{
+    line_col_in, merge, Diagnostic, DiagnosticEngine, Severity, SourceFile, Span,
+};
 
 /// Reference to a type by (possibly qualified) name, resolved later.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]

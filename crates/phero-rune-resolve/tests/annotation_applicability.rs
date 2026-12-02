@@ -4,14 +4,14 @@
 //! metadata in the grammar). Other builtin annotations keep their usual
 //! targets.
 
+use phero_rune_model::SourceFile;
 use phero_rune_resolve::{canonical_json, resolve};
-use sigil_diag::SourceFile;
 
 fn resolved(src: &str) -> serde_json::Value {
     let source = SourceFile::new("test.rosetta", src.to_string());
-    let (unit, syntax) = sigil_syntax::parse(&source);
+    let (unit, syntax) = phero_rune_resolve::syntax::parse(&source);
     assert!(syntax.is_empty(), "{syntax:?}");
-    let model = sigil_syntax::lower("test.rosetta", &unit.unwrap());
+    let model = phero_rune_resolve::syntax::lower("test.rosetta", &unit.unwrap());
     let resolution = resolve(vec![model]);
     canonical_json(&resolution, &[("test.rosetta".into(), src.to_string())])
 }

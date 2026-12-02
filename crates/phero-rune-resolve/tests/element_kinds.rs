@@ -4,9 +4,9 @@
 
 use std::path::{Path, PathBuf};
 
+use phero_rune_model::SourceFile;
 use phero_rune_model::{ModelFile, SemanticElement};
 use phero_rune_resolve::{resolve, ElementId, ElementKind, Resolution};
-use sigil_diag::SourceFile;
 
 fn conformance_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -45,8 +45,8 @@ fn resolve_case(dir: &Path) -> Resolution {
         .filter_map(|path| {
             let text = std::fs::read_to_string(path).expect("read case file");
             let name = path.file_name().unwrap().to_string_lossy().to_string();
-            let (unit, _) = sigil_syntax::parse(&SourceFile::new(name.clone(), text));
-            unit.map(|unit| sigil_syntax::lower(&name, &unit))
+            let (unit, _) = phero_rune_resolve::syntax::parse(&SourceFile::new(name.clone(), text));
+            unit.map(|unit| phero_rune_resolve::syntax::lower(&name, &unit))
         })
         .collect();
     resolve(models)

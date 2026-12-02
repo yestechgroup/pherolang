@@ -26,9 +26,10 @@
 //! under a key that hashes the file's whole pool, so an edit re-resolves only
 //! the files whose pool it touched.
 
-use phero_rune_model::{ModelFile, SemanticElement, TypeRef};
+use phero_rune_model::{ModelFile, SemanticElement, Severity, Span, TypeRef};
 use serde::Serialize;
-use sigil_diag::{Severity, Span};
+
+pub mod syntax;
 
 /// The namespace of Rune's built-in library, implicitly wildcard-imported
 /// into every model.
@@ -242,13 +243,13 @@ pub fn builtin_files() -> Vec<ModelFile> {
         ("basictypes.rosetta", BUILTIN_BASIC_TYPES),
         ("annotations.rosetta", BUILTIN_ANNOTATIONS),
     ] {
-        let source = sigil_diag::SourceFile::new(name, text);
-        let (unit, diags) = sigil_syntax::parse(&source);
+        let source = phero_rune_model::SourceFile::new(name, text);
+        let (unit, diags) = crate::syntax::parse(&source);
         if !diags.is_empty() || unit.is_none() {
             // Builtins must parse; failure is a programming error.
             panic!("builtin model {name} failed to parse: {diags:?}");
         }
-        files.push(sigil_syntax::lower(name, &unit.unwrap()));
+        files.push(crate::syntax::lower(name, &unit.unwrap()));
     }
     files
 }
@@ -2369,8 +2370,8 @@ pub fn canonical_json(resolution: &Resolution, sources: &[(String, String)]) -> 
         .map(|d| {
             let located = d.span.and_then(|span| {
                 let text = &sources.iter().find(|(n, _)| *n == d.file)?.1;
-                let (start_line, start_column) = sigil_diag::line_col_in(text, span.start);
-                let (end_line, end_column) = sigil_diag::line_col_in(text, span.end);
+                let (start_line, start_column) = phero_rune_model::line_col_in(text, span.start);
+                let (end_line, end_column) = phero_rune_model::line_col_in(text, span.end);
                 Some((start_line, start_column, end_line, end_column))
             });
             json!({
@@ -2398,13 +2399,13 @@ pub fn canonical_json(resolution: &Resolution, sources: &[(String, String)]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sigil_diag::SourceFile;
+    use phero_rune_model::SourceFile;
 
     fn resolution_for(text: &str) -> Resolution {
         let source = SourceFile::new("test.rosetta", text);
-        let (unit, syntax) = sigil_syntax::parse(&source);
+        let (unit, syntax) = crate::syntax::parse(&source);
         assert!(syntax.is_empty(), "{syntax:?}");
-        resolve(vec![sigil_syntax::lower("test.rosetta", &unit.unwrap())])
+        resolve(vec![crate::syntax::lower("test.rosetta", &unit.unwrap())])
     }
 
     fn codes(res: &Resolution) -> Vec<(&'static str, String)> {
@@ -2501,9 +2502,9 @@ type Trade:
         let text = "namespace test\n\ntype Foo:\n    attr Unknown (1..1)\n";
         let offset = text.find("Unknown").unwrap();
         let source = SourceFile::new("test.rosetta", text);
-        let (unit, syntax) = sigil_syntax::parse(&source);
+        let (unit, syntax) = crate::syntax::parse(&source);
         assert!(syntax.is_empty(), "{syntax:?}");
-        let resolution = resolve(vec![sigil_syntax::lower("test.rosetta", &unit.unwrap())]);
+        let resolution = resolve(vec![crate::syntax::lower("test.rosetta", &unit.unwrap())]);
 
         let diag = resolution
             .diagnostics
@@ -2707,7 +2708,7 @@ impl Resolution {
 #[cfg(test)]
 mod lsp_support_tests {
     use super::*;
-    use sigil_diag::SourceFile;
+    use phero_rune_model::SourceFile;
 
     fn resolution() -> Resolution {
         let base = SourceFile::new(
@@ -2717,9 +2718,9 @@ mod lsp_support_tests {
         let main = SourceFile::new("main.rosetta", "namespace test\n\nimport test.Party\n\ntype Trade:\n    party Party (1..1)\n    [metadata id]\n");
         let mut models = Vec::new();
         for f in [&base, &main] {
-            let (unit, diags) = sigil_syntax::parse(f);
+            let (unit, diags) = crate::syntax::parse(f);
             assert!(diags.is_empty(), "{diags:?}");
-            models.push(sigil_syntax::lower(&f.name.clone(), &unit.unwrap()));
+            models.push(crate::syntax::lower(&f.name.clone(), &unit.unwrap()));
         }
         resolve(models)
     }

@@ -6,8 +6,8 @@
 use std::path::{Path, PathBuf};
 
 use phero_rune_model::ModelFile;
+use phero_rune_model::{Diagnostic, SourceFile};
 use phero_rune_resolve::{canonical_json, resolve};
-use sigil_diag::{Diagnostic, SourceFile};
 
 fn conformance_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -31,10 +31,10 @@ fn run_case(dir: &Path) -> Result<serde_json::Value, String> {
         let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         let file = SourceFile::new(name, text);
-        let (unit, diags) = sigil_syntax::parse(&file);
+        let (unit, diags) = phero_rune_resolve::syntax::parse(&file);
         syntax_diagnostics.extend(diags);
         if let Some(unit) = unit {
-            units.push(sigil_syntax::lower(&file.name, &unit));
+            units.push(phero_rune_resolve::syntax::lower(&file.name, &unit));
         }
         sources.push(file);
     }
@@ -159,7 +159,7 @@ fn error_case_expected_spans_point_at_source() {
     )
     .unwrap();
 
-    let source = sigil_diag::SourceFile::new("case.rosetta", text.clone());
+    let source = phero_rune_model::SourceFile::new("case.rosetta", text.clone());
     let offset = text
         .find("Unknown")
         .expect("Unknown reference in case.rosetta");
