@@ -178,6 +178,11 @@ fn compile_evt_with(
 ///     out of the artifact; a type failure still lowers the verbatim
 ///     interior (the `.cmmn` precedent) — the artifact drops on any error
 ///     either way.
+/// 14. **Event versions** (pherolang#462) — an event's `version` must be a
+///     strict `MAJOR.MINOR.PATCH` (`E0650 invalid version 'v' on event
+///     'E'`, anchored at the event name); the text is kept verbatim. The
+///     version is the compatibility contract `pherolang artifact check
+///     <new> --against <old>` compares (`events::compat`, EVC1–EVC6).
 ///
 /// Scope labels are **never** validated: a channel's `of <scope>` clause
 /// and a subscription's `scope <name>` binding are opaque topic-template

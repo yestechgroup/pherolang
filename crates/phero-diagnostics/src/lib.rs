@@ -49,9 +49,11 @@ use std::sync::LazyLock;
 
 pub mod cmmn;
 pub mod ddd;
+pub mod deploy;
 pub mod dmn;
 pub mod domain;
 pub mod driver;
+pub mod evt;
 pub mod ifml_check;
 pub mod ifml_lints;
 pub mod ifml_resolver;
@@ -63,9 +65,11 @@ pub mod suggest;
 
 pub use cmmn::*;
 pub use ddd::*;
+pub use deploy::*;
 pub use dmn::*;
 pub use domain::*;
 pub use driver::*;
+pub use evt::*;
 pub use ifml_check::*;
 pub use ifml_lints::*;
 pub use ifml_resolver::*;
@@ -163,6 +167,8 @@ const BAND_ENTRIES: &[&[Entry]] = &[
     intents::ENTRIES,
     rune::ENTRIES,
     cmmn::ENTRIES,
+    evt::ENTRIES,
+    deploy::ENTRIES,
 ];
 
 /// All registered entries, flattened once.
@@ -280,6 +286,20 @@ const BANDS: &[Band] = &[
         owner: "phero-driver `.cmmn` case-management checks",
         severity_note: "error",
         next_free: "E0636",
+    },
+    Band {
+        id: "driver.evt",
+        range: "E0650–E0699",
+        owner: "phero-driver `.evt` event-contract checks",
+        severity_note: "error",
+        next_free: "E0656",
+    },
+    Band {
+        id: "driver.deploy",
+        range: "E0700–E0749",
+        owner: "phero-driver `.deploy` transport-binding checks",
+        severity_note: "error, warning",
+        next_free: "E0704",
     },
 ];
 

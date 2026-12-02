@@ -1,5 +1,6 @@
 //! `.evt` event-contract emission: events, channels, and subscriptions, with
-//! the publication/subscription edges and the payload `typeOf` edges.
+//! the publication/subscription edges, the payload `typeOf` edges, and the
+//! integration mappings' `publishedFrom` edges (pherolang#462).
 //!
 //! The event model carries no name of its own, so the surface-qualified name
 //! prefix is the file stem (`support.evt` → `support.TicketRaised`), the
@@ -47,6 +48,23 @@ pub(super) fn edges(builder: &mut Builder, file: &FileRef, model: &EventModel) {
                             .attribute("field", &field.name),
                     );
                 }
+            }
+        }
+
+        // pherolang#462 — the integration event depends on the domain
+        // event it is published from.
+        for mapping in &model.mappings {
+            let from = ids::event_name(&model_name, &mapping.from);
+            let to = ids::event_name(&model_name, &mapping.to);
+            if let (Some(from), Some(to)) = (
+                symbols.one(kinds::EVENT, &from, application),
+                symbols.one(kinds::EVENT, &to, application),
+            ) {
+                edges.push(GraphEdge::new(
+                    to.id.clone(),
+                    from.id.clone(),
+                    kinds::PUBLISHED_FROM,
+                ));
             }
         }
 

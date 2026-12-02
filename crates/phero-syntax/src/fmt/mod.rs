@@ -428,6 +428,8 @@ enum BodyKind {
     EvtChannel,
     /// the `events [...]`/`consumer` lines of an `.evt` subscription.
     EvtSubscription,
+    /// `field = expr;` bindings of an `.evt` `publish X as Y` mapping.
+    EvtMapping,
     /// `component` blocks and `connects` lines of a `.deploy` application.
     DeployApplication,
     /// `requires`/`design`/`flow`/`env`/setting members of a `.deploy`
@@ -1244,6 +1246,7 @@ impl<'src> Formatter<'src> {
                 BodyKind::EvtEvent => self.scan_evt_event_item(),
                 BodyKind::EvtChannel => self.scan_evt_channel_item(),
                 BodyKind::EvtSubscription => self.scan_evt_subscription_item(),
+                BodyKind::EvtMapping => self.scan_evt_mapping_item(),
                 BodyKind::DeployApplication => self.scan_deploy_application_item(),
                 BodyKind::DeployComponent => self.scan_deploy_component_item(),
                 BodyKind::DeployEnv => self.scan_deploy_env_item(),

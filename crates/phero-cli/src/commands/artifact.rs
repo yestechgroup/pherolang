@@ -19,8 +19,8 @@ pub(crate) fn check(
     if files.is_empty() {
         anyhow::bail!("no input files");
     }
-    let old_cases = match &against {
-        Some(old) => Some(load_cases(old)?),
+    let previous = match &against {
+        Some(old) => Some(load_against(old)?),
         None => None,
     };
     let expected = load_domain_fingerprint(&domain_files)?;
@@ -58,10 +58,22 @@ pub(crate) fn check(
                         }
                     }
                 }
-                if let Some(old_cases) = &old_cases {
-                    let new_cases = cases_of(kind, &text)
-                        .map_err(|message| anyhow::anyhow!("{}: {message}", file.display()))?;
-                    if !report_compatibility(file, old_cases, &new_cases) {
+                if let Some(previous) = &previous {
+                    let compatible = match previous {
+                        Against::Cases(old_cases) => {
+                            let new_cases = cases_of(kind, &text).map_err(|message| {
+                                anyhow::anyhow!("{}: {message}", file.display())
+                            })?;
+                            report_compatibility(file, old_cases, &new_cases)
+                        }
+                        Against::Events(old_events) => {
+                            let new_events = events_of(kind, &text).map_err(|message| {
+                                anyhow::anyhow!("{}: {message}", file.display())
+                            })?;
+                            report_event_compatibility(file, old_events, &new_events)
+                        }
+                    };
+                    if !compatible {
                         failed = true;
                         continue;
                     }
@@ -126,16 +138,40 @@ fn cases_of(
                     .collect()
             })
             .map_err(|error| error.to_string()),
-        _ => Err(
-            "`--against` compares cases: check a `.cmmn` case artifact or a `.ddd` design \
-             artifact"
-                .to_string(),
-        ),
+        _ => Err(AGAINST_KINDS.to_string()),
     }
 }
 
-/// Reads and classifies the `--against` artifact, returning its cases.
-fn load_cases(file: &Path) -> anyhow::Result<Vec<phero_ir::cmmn::CaseDef>> {
+/// What `--against` compares: cases (a `.cmmn` case artifact or a `.ddd`
+/// design's owned cases, CM7) or an event contract (pherolang#462).
+const AGAINST_KINDS: &str = "`--against` compares cases or event contracts: check a `.cmmn` \
+                             case artifact, a `.ddd` design artifact, or an `.evt` event-contract \
+                             artifact against one of the same family";
+
+/// The `--against` artifact's comparable content.
+enum Against {
+    /// The previous cases.
+    Cases(Vec<phero_ir::cmmn::CaseDef>),
+    /// The previous event contract.
+    Events(phero_ir::events::EventModel),
+}
+
+/// The event contract an artifact carries (pherolang#462).
+fn events_of(
+    kind: artifact_check::ArtifactKind,
+    text: &str,
+) -> Result<phero_ir::events::EventModel, String> {
+    match kind {
+        artifact_check::ArtifactKind::EventModel => {
+            phero_ir::events::EventModel::from_json(text).map_err(|error| error.to_string())
+        }
+        _ => Err(AGAINST_KINDS.to_string()),
+    }
+}
+
+/// Reads and classifies the `--against` artifact: an event contract, or
+/// the cases a case/design artifact carries.
+fn load_against(file: &Path) -> anyhow::Result<Against> {
     let text = std::fs::read_to_string(file)
         .map_err(|error| anyhow::anyhow!("cannot read {}: {error}", file.display()))?;
     let kind = artifact_check::check_str(&file.display().to_string(), &text).map_err(|errors| {
@@ -148,7 +184,33 @@ fn load_cases(file: &Path) -> anyhow::Result<Vec<phero_ir::cmmn::CaseDef>> {
                 .join("\n")
         )
     })?;
-    cases_of(kind, &text).map_err(|message| anyhow::anyhow!("{}: {message}", file.display()))
+    let comparable = if kind == artifact_check::ArtifactKind::EventModel {
+        events_of(kind, &text).map(Against::Events)
+    } else {
+        cases_of(kind, &text).map(Against::Cases)
+    };
+    comparable.map_err(|message| anyhow::anyhow!("{}: {message}", file.display()))
+}
+
+/// Prints the event-contract compatibility report of `new` against `old`
+/// (`phero_driver::event_compat::report`, pherolang#462) — info lines on
+/// stdout, errors on stderr naming the file. Returns `false` when the
+/// report is incompatible (an EVC4/EVC5 violation or a removed published
+/// event).
+fn report_event_compatibility(
+    file: &Path,
+    old: &phero_ir::events::EventModel,
+    new: &phero_ir::events::EventModel,
+) -> bool {
+    use phero_driver::event_compat::{report, ReportLine};
+    let report = report(old, new);
+    for line in &report.lines {
+        match line {
+            ReportLine::Info(text) => println!("{text}"),
+            ReportLine::Error(text) => eprintln!("error: {}: {text}", file.display()),
+        }
+    }
+    report.compatible
 }
 
 /// Prints the compatibility report of `new` against `old` (CM7): the text

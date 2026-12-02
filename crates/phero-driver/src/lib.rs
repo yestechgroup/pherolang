@@ -32,6 +32,7 @@ pub(crate) mod conditions;
 mod ddd;
 pub(crate) mod deploy;
 pub mod diagnostic;
+pub mod event_compat;
 pub(crate) mod dmn;
 pub(crate) mod engine_common;
 pub(crate) mod events;

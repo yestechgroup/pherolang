@@ -64,6 +64,10 @@
 //!   typing it against every subscribed event is the driver's job — a
 //!   filter must hold for each listed event, because routing is per-event.
 //!
+//! An [`EventMapping`] (`publish X as Y`, pherolang#462) separates an
+//! internal domain event from the integration event published in its
+//! place, so the domain event can evolve without breaking consumers.
+//!
 //! A channel may carry a `scope` (the `.evt` `of` clause) and a
 //! subscription a `scope` binding: opaque topic-template labels carried
 //! verbatim — interpretation is a consumer concern, never a wire concern.
@@ -104,6 +108,13 @@ pub struct EventModel {
     /// Declared subscriptions, in declaration order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub subscriptions: Vec<SubscriptionDef>,
+    /// Declared integration-event mappings (`publish X as Y { ... }`,
+    /// pherolang#462), in declaration order: each maps an internal domain
+    /// event onto the published integration event. Added after v2 under
+    /// the additive rules — omitted when empty, so mapping-less artifacts
+    /// stay byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mappings: Vec<EventMapping>,
 }
 
 impl EventModel {
@@ -115,7 +126,17 @@ impl EventModel {
             events: Vec::new(),
             channels: Vec::new(),
             subscriptions: Vec::new(),
+            mappings: Vec::new(),
         }
+    }
+
+    /// The integration event `event` is published as, when `event` is the
+    /// source of a mapping — an **internal** event (pherolang#462).
+    pub fn published_as(&self, event: &str) -> Option<&str> {
+        self.mappings
+            .iter()
+            .find(|mapping| mapping.from == event)
+            .map(|mapping| mapping.to.as_str())
     }
 
     /// Chainable setter appending an event.
@@ -135,6 +156,36 @@ impl EventModel {
         self.subscriptions.push(subscription);
         self
     }
+}
+
+/// One `publish <from> as <to> { ... }` mapping (pherolang#462): the
+/// anti-corruption step from an internal domain event onto the published
+/// integration event. `from` never leaves the boundary itself (no channel
+/// publishes it, no subscription names it); `to` is the published shape.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventMapping {
+    /// The internal (domain) event.
+    pub from: String,
+    /// The published (integration) event.
+    pub to: String,
+    /// One binding per field of `to`, in `to`'s field order: explicit
+    /// bindings as authored, same-named fields completed implicitly
+    /// (`orderId` → `orderId`). The expression is phero-expr text over
+    /// `from`'s payload fields.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bindings: Vec<MappingBinding>,
+}
+
+/// One field binding of an [`EventMapping`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MappingBinding {
+    /// The integration event's field.
+    pub field: String,
+    /// The phero-expr text over the domain event's fields, verbatim
+    /// (trimmed) — a bare field name for an implicit binding.
+    pub expr: String,
 }
 
 crate::wire::versioned_artifact!(

@@ -1,4 +1,5 @@
 // Event contracts for the sample order flow.
+publish  OrderPlaced  as   OrderPlacedV1 { total = total ; }
 subscription billing {
   events [ OrderPlaced OrderCancelled ]
   consumer billing_service
@@ -35,3 +36,5 @@ event AccountTradeUpdate {
 }
 
 event OrderCancelled {}
+
+event OrderPlacedV1 { total : int; }

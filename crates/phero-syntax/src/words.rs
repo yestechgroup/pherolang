@@ -202,11 +202,13 @@ pub const EVT_KEYWORDS: &[&str] = &[
     "version",
     "when",
     "type",
+    "as",
 ];
 
 /// The contextual words of `.evt`: subscription/channel words and the
 /// delivery-policy clause words.
 pub const EVT_CONTEXTUAL: &[&str] = &[
+    "publish",
     "events",
     "consumer",
     "of",

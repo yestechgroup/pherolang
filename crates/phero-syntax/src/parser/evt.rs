@@ -5,6 +5,10 @@ use crate::lexer::{lex, Token};
 
 use super::imports::import_decl;
 use super::*;
+
+/// The contextual `publish` word introducing an integration-event mapping
+/// (pherolang#462) — an ordinary identifier everywhere else.
+const PUBLISH: &str = "publish";
 /// One top-level item of an `.evt` file.
 #[derive(Clone)]
 pub(crate) enum EvtFileItem {
@@ -12,6 +16,7 @@ pub(crate) enum EvtFileItem {
     Event(EventDecl),
     Channel(ChannelDecl),
     Subscription(SubscriptionDecl),
+    Mapping(MappingDecl),
     Junk,
 }
 
@@ -738,6 +743,89 @@ pub(crate) fn subscription_decl<'src>(
         )
 }
 
+/// A `publish <Domain> as <Integration> { binding* }` mapping
+/// (pherolang#462). `publish` is a contextual word (escapable, and never
+/// confused with the `publishes` keyword); the declaration is committed
+/// once it matched — a missing `as`, target, or brace is a reported error
+/// and the mapping still recovers. A binding is `field = <expr>;`, the
+/// expression captured raw (the `.ddd` payload-binding shape).
+pub(crate) fn mapping_decl<'src>(
+) -> impl Parser<'src, Tokens<'src>, MappingDecl, MoxExtra<'src>> + Clone {
+    let binding = name()
+        .then_ignore(kw(Token::Eq))
+        .then(super::ddd::ddd_raw_expr())
+        .map_with(|(field, expr), e| MappingBinding {
+            field,
+            expr,
+            span: e.span(),
+        });
+    let junk = {
+        let first = select! { t if !matches!(t, Token::RBrace) => () };
+        let rest = select! {
+            t if !matches!(t, Token::RBrace | Token::Ident(_) | Token::IdentEscaped(_)) => ()
+        };
+        first
+            .ignore_then(rest.repeated().ignored())
+            .validate(|(), e, emitter| {
+                emitter.emit(Rich::custom(
+                    e.span(),
+                    "expected a mapping binding (`field = <expression>;`)",
+                ));
+            })
+    };
+    let body = kw(Token::LBrace)
+        .ignore_then(
+            binding
+                .map(Some)
+                .or(junk.to(None))
+                .repeated()
+                .collect::<Vec<_>>(),
+        )
+        .then_ignore(kw(Token::RBrace))
+        .map(|entries| entries.into_iter().flatten().collect::<Vec<_>>());
+    evt_word(PUBLISH)
+        .ignore_then(name().or_not())
+        .then(kw(Token::As).ignore_then(name().or_not()).or_not())
+        .then(body.or_not())
+        .map_with(|((from, to), bindings), e| (from, to, bindings, e.span()))
+        .validate(|(from, to, bindings, span), _e, emitter| {
+            let placeholder = || Name {
+                text: String::new(),
+                span,
+                escaped: false,
+            };
+            if from.is_none() {
+                emitter.emit(Rich::custom(span, "expected a domain event after `publish`"));
+            }
+            let to = match to {
+                Some(Some(to)) => Some(to),
+                Some(None) => {
+                    emitter.emit(Rich::custom(span, "expected an integration event after `as`"));
+                    None
+                }
+                None => {
+                    emitter.emit(Rich::custom(
+                        span,
+                        "expected `as <IntegrationEvent>` after the published event",
+                    ));
+                    None
+                }
+            };
+            if bindings.is_none() {
+                emitter.emit(Rich::custom(
+                    span,
+                    "expected a `{ field = <expression>; ... }` mapping block",
+                ));
+            }
+            MappingDecl {
+                from: from.unwrap_or_else(placeholder),
+                to: to.unwrap_or_else(placeholder),
+                bindings: bindings.unwrap_or_default(),
+                span,
+            }
+        })
+}
+
 /// Consumes a run of tokens up to the next `import`/`event`/`channel`/
 /// `subscription` keyword (or end of input). Declaration-level recovery for
 /// `.evt` files: always consumes at least one token (guaranteeing progress)
@@ -747,7 +835,7 @@ pub(crate) fn junk_evt_file<'src>() -> impl Parser<'src, Tokens<'src>, (), MoxEx
         t if !matches!(
             t,
             Token::Import | Token::Event | Token::Channel | Token::Subscription
-        ) =>
+        ) && t != Token::Ident(PUBLISH) =>
         ()
     };
     any()
@@ -755,7 +843,7 @@ pub(crate) fn junk_evt_file<'src>() -> impl Parser<'src, Tokens<'src>, (), MoxEx
         .validate(|(), e, emitter| {
             emitter.emit(Rich::custom(
                 e.span(),
-                "expected an import, event, channel, or subscription declaration",
+                "expected an import, event, publish, channel, or subscription declaration",
             ));
         })
 }
@@ -765,13 +853,18 @@ pub(crate) fn fold_evt_file(items: Vec<EvtFileItem>) -> (EvtFile, Option<Span>) 
     let mut events = Vec::new();
     let mut channels = Vec::new();
     let mut subscriptions = Vec::new();
+    let mut mappings = Vec::new();
     // Span of the first `import` that follows a declaration (a syntax error
     // reported by the caller's `validate`).
     let mut late_import = None;
     for item in items {
         match item {
             EvtFileItem::Import(decl) => {
-                if events.is_empty() && channels.is_empty() && subscriptions.is_empty() {
+                if events.is_empty()
+                    && channels.is_empty()
+                    && subscriptions.is_empty()
+                    && mappings.is_empty()
+                {
                     imports.push(decl);
                 } else if late_import.is_none() {
                     late_import = Some(decl.span);
@@ -780,6 +873,7 @@ pub(crate) fn fold_evt_file(items: Vec<EvtFileItem>) -> (EvtFile, Option<Span>) 
             EvtFileItem::Event(decl) => events.push(decl),
             EvtFileItem::Channel(decl) => channels.push(decl),
             EvtFileItem::Subscription(decl) => subscriptions.push(decl),
+            EvtFileItem::Mapping(decl) => mappings.push(decl),
             EvtFileItem::Junk => {}
         }
     }
@@ -789,6 +883,7 @@ pub(crate) fn fold_evt_file(items: Vec<EvtFileItem>) -> (EvtFile, Option<Span>) 
             events,
             channels,
             subscriptions,
+            mappings,
         },
         late_import,
     )
@@ -800,6 +895,7 @@ pub(crate) fn evt_file<'src>() -> impl Parser<'src, Tokens<'src>, EvtFile, MoxEx
         event_decl().map(EvtFileItem::Event),
         channel_decl().map(EvtFileItem::Channel),
         subscription_decl().map(EvtFileItem::Subscription),
+        mapping_decl().map(EvtFileItem::Mapping),
     ))
     .or(junk_evt_file().to(EvtFileItem::Junk));
 
@@ -811,7 +907,7 @@ pub(crate) fn evt_file<'src>() -> impl Parser<'src, Tokens<'src>, EvtFile, MoxEx
             if let Some(span) = late_import {
                 emitter.emit(Rich::custom(
                     span,
-                    "`import` after an event, channel, or subscription declaration",
+                    "`import` after an event, publish, channel, or subscription declaration",
                 ));
             }
             file

@@ -19,6 +19,14 @@ event AccountTradeUpdate {
 
 event OrderCancelled {}
 
+event OrderPlacedV1 {
+    total: int;
+}
+
+publish OrderPlaced as OrderPlacedV1 {
+    total = total;
+}
+
 channel orders {
     publishes OrderPlaced;
     publishes OrderCancelled;

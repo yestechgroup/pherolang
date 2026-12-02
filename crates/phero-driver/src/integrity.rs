@@ -118,7 +118,9 @@ fn coded(code: &str, message: impl std::fmt::Display) -> String {
 ///    event names. The clause is loosely coupled by design (the design
 ///    compile has no event bucket), so this is where the names resolve.
 ///    Fires when any event artifacts are provided.
-/// 7. **Emission coverage** (`X0004`, the reverse): every declared event
+/// 7. **Emission coverage** (`X0004`, the reverse; an integration event
+///    counts as emitted when the domain event it is published from — `publish
+///    X as Y`, pherolang#462 — is): every declared event
 ///    must be emitted by at least one service operation across the
 ///    designs — `event 'E' is declared but no operation emits it`, help
 ///    naming the remedy. Channel `publishes` entries and subscription
@@ -645,7 +647,7 @@ fn check_emission_coverage(
     if designs.is_empty() {
         return Vec::new();
     }
-    let emitted: BTreeSet<String> = designs
+    let mut emitted: BTreeSet<String> = designs
         .iter()
         .flat_map(|(_, design)| design.modules.iter())
         .flat_map(|module| module.services.iter())
@@ -653,6 +655,15 @@ fn check_emission_coverage(
         .flat_map(|operation| operation.emits.iter())
         .cloned()
         .collect();
+    // pherolang#462 — an integration event is emitted whenever its mapped
+    // domain event is: the producer publishes `to` in `from`'s place.
+    for (_, model) in events {
+        for mapping in &model.mappings {
+            if emitted.contains(&mapping.from) {
+                emitted.insert(mapping.to.clone());
+            }
+        }
+    }
     let help = "emit the event from a service operation's `emits` clause, \
                 or drop the declaration";
     let mut diagnostics = Vec::new();
