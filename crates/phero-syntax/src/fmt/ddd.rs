@@ -1194,7 +1194,9 @@ impl<'src> Formatter<'src> {
                                     }
                                     _ => {}
                                 }
-                                self.advance();
+                                // Glue the split operators (`!=`, `<=`, …)
+                                // so the expression re-lexes unchanged.
+                                self.advance_body_token();
                             }
                         }
                     }

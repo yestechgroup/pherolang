@@ -428,6 +428,8 @@ enum BodyKind {
     EvtChannel,
     /// the `events [...]`/`consumer` lines of an `.evt` subscription.
     EvtSubscription,
+    /// `field = expr;` bindings of an `.evt` `publish X as Y` mapping.
+    EvtMapping,
     /// `component` blocks and `connects` lines of a `.deploy` application.
     DeployApplication,
     /// `requires`/`design`/`flow`/`env`/setting members of a `.deploy`
@@ -442,6 +444,9 @@ enum BodyKind {
     DeploySettings,
     /// `kind -> resource` entries of a `.deploy` `mappings` block.
     DeployMappings,
+    /// `channel -> transport` entries of a `.deploy` profile's
+    /// `transports` block.
+    DeployTransports,
     /// the `use`/`configure` members of a `.deploy` deployment.
     DeployDeployment,
     /// members of a `.uc` usecase body.
@@ -1244,12 +1249,14 @@ impl<'src> Formatter<'src> {
                 BodyKind::EvtEvent => self.scan_evt_event_item(),
                 BodyKind::EvtChannel => self.scan_evt_channel_item(),
                 BodyKind::EvtSubscription => self.scan_evt_subscription_item(),
+                BodyKind::EvtMapping => self.scan_evt_mapping_item(),
                 BodyKind::DeployApplication => self.scan_deploy_application_item(),
                 BodyKind::DeployComponent => self.scan_deploy_component_item(),
                 BodyKind::DeployEnv => self.scan_deploy_env_item(),
                 BodyKind::DeployProfile => self.scan_deploy_profile_item(),
                 BodyKind::DeploySettings => self.scan_deploy_setting_item(),
                 BodyKind::DeployMappings => self.scan_deploy_mapping_item(),
+                BodyKind::DeployTransports => self.scan_deploy_transport_item(),
                 BodyKind::DeployDeployment => self.scan_deploy_deployment_item(),
                 BodyKind::UcUseCase => self.scan_uc_item(),
                 BodyKind::UcParticipant => self.scan_uc_participant_item(),

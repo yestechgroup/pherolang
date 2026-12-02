@@ -206,6 +206,23 @@ pub(super) fn edges(builder: &mut Builder, file: &FileRef, model: &DeployModel) 
             }
         }
 
+        // pherolang#462 — a profile depends on the channels its
+        // `transports` block places (event nodes are named by their
+        // contract's file stem).
+        for profile in &model.profiles {
+            let profile_id = ids::node(kinds::DEPLOY_PROFILE, display, &profile.name);
+            for transport in &profile.transports {
+                let channel =
+                    ids::channel_name(&ids::file_stem(&transport.contract), &transport.channel);
+                if let Some(target) = symbols.one(kinds::CHANNEL, &channel, application) {
+                    edges.push(
+                        GraphEdge::new(profile_id.clone(), target.id.clone(), kinds::TRANSPORTS)
+                            .attribute("transport", &transport.transport),
+                    );
+                }
+            }
+        }
+
         for deployment in &model.deployments {
             let deployment_name = ids::deployment_name(&deployment.application, &deployment.name);
             let deployment_id = ids::node(kinds::DEPLOYMENT, display, &deployment_name);

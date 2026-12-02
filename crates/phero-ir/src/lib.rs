@@ -229,6 +229,7 @@ pub mod ifml;
 pub mod ifml_manifest;
 pub mod intents;
 pub mod usecases;
+pub mod version;
 mod wire;
 
 /// The artifact format version this crate writes and accepts for domain

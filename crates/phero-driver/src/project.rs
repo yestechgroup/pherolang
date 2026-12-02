@@ -981,13 +981,16 @@ fn gather_decision_model(
     )
 }
 
-/// A `.deploy` file's compiled designs and flows.
+/// A `.deploy` file's compiled designs, flows, and event contracts.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DeployPairs {
     /// Each imported `.ddd` design, compiled, keyed by its resolved path.
     pub designs: Vec<(String, phero_ir::ddd::DddModel)>,
     /// Each imported `.ifml` flow, compiled, keyed by its resolved path.
     pub flows: Vec<(String, phero_ir::ifml::IfmlModel)>,
+    /// Each imported `.evt` contract, compiled, keyed by its resolved path
+    /// — the channels a profile's `transports` block binds (pherolang#462).
+    pub events: Vec<(String, phero_ir::events::EventModel)>,
 }
 
 impl DeployPairs {
@@ -1036,7 +1039,11 @@ pub fn gather_deploy_imports(
         source,
         &import_paths,
         fetch,
-        &[("ddd", Kind::Design), ("ifml", Kind::Flow)],
+        &[
+            ("ddd", Kind::Design),
+            ("ifml", Kind::Flow),
+            ("evt", Kind::Event),
+        ],
         &mut |kind, site, text, fetch| {
             let key = &site.resolved;
             match kind {
@@ -1045,6 +1052,10 @@ pub fn gather_deploy_imports(
                     pairs.designs.push((key.clone(), model));
                 }
                 Kind::Flow => pairs.absorb_flow(key, text, fetch)?,
+                Kind::Event => {
+                    let model = gather_event_model(key, text, fetch)?;
+                    pairs.events.push((key.clone(), model));
+                }
                 _ => unreachable!("the deploy routes declare no other bucket"),
             }
             Ok(())

@@ -5,7 +5,7 @@ use super::*;
 // --- .evt event-contract DSL -------------------------------------------------
 
 /// The root node of a parsed `.evt` source: `import` declarations followed by
-/// `event`, `channel`, and `subscription` declarations. Imports must precede
+/// `event`, `publish`, `channel`, and `subscription` declarations. Imports must precede
 /// the first declaration (a later `import` is a syntax error); the three
 /// declaration kinds may be interleaved and are collected into per-kind
 /// lists — the same fold the `.mox` `actors` block makes. An empty import or
@@ -21,6 +21,38 @@ pub struct EvtFile {
     pub channels: Vec<ChannelDecl>,
     /// Declared subscriptions, in source order.
     pub subscriptions: Vec<SubscriptionDecl>,
+    /// Declared `publish X as Y { ... }` integration-event mappings, in
+    /// source order (pherolang#462).
+    pub mappings: Vec<MappingDecl>,
+}
+
+/// A `publish <Domain> as <Integration> { field = <expr>; ... }`
+/// declaration (pherolang#462): the anti-corruption mapping from an
+/// internal domain event onto the published integration event. The block
+/// may be empty (`{ }`) when every integration field has a same-named
+/// domain field; the driver checks completeness and types.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MappingDecl {
+    /// The internal (domain) event.
+    pub from: Name,
+    /// The published (integration) event.
+    pub to: Name,
+    /// The explicit field bindings, in source order.
+    pub bindings: Vec<MappingBinding>,
+    /// Span of the whole declaration, `publish` word included.
+    pub span: Span,
+}
+
+/// One `field = <expr>;` binding of a [`MappingDecl`]: the integration
+/// field and the raw expression over the domain event's fields.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MappingBinding {
+    /// The bound integration-event field.
+    pub field: Name,
+    /// Span of the raw expression source (the `;` excluded).
+    pub expr: Span,
+    /// Span covering the whole binding, `;` included.
+    pub span: Span,
 }
 
 /// An `event <name> ("version" string)? { ... }` declaration: a named event

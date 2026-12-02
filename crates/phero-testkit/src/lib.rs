@@ -552,7 +552,8 @@ pub fn support_graph() -> &'static GraphModel {
             &fixture(deploy_display),
             &phero_driver::CompileInputs::new()
                 .with_designs([(disk(ddd_display).display().to_string(), design.clone())].to_vec())
-                .with_flows([(ifml_key, flow.clone())].to_vec()),
+                .with_flows([(ifml_key, flow.clone())].to_vec())
+                .with_events([(disk(evt_display).display().to_string(), events.clone())].to_vec()),
         );
         let deployment = lowered(deploy_display, compilation.model, &compilation.diagnostics);
 

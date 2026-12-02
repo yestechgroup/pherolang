@@ -1,0 +1,27 @@
+// Transport bindings (pherolang#462): the order contract's channels placed
+// on a broker per target. Placement is per profile, because the brokers a
+// target offers differ; webhook endpoints stay runtime/tenant data.
+import "../events/orders.evt"
+
+application Orders {
+    component billing_service: worker {}
+    component analytics_service: api {}
+}
+
+profile cluster {
+    target: kubernetes
+    transports {
+        orders -> kafka
+    }
+}
+
+profile edge {
+    target: cloudflareWorkers
+    transports {
+        orders.orders -> cloudflare.queues
+    }
+}
+
+deployment production for Orders {
+    use cluster
+}

@@ -110,12 +110,12 @@ fn the_diagnostic_emission_order_is_stable() {
         (
             Severity::Error,
             "imported file \"missing.ddd\" was not provided".to_string(),
-            Some("imports must name a .ddd design or an .ifml flow the host provides".to_string()),
+            Some("imports must name a .ddd design, an .ifml flow, or an .evt contract the host provides".to_string()),
         ),
         (
             Severity::Error,
             "imported file \"missing.ifml\" was not provided".to_string(),
-            Some("imports must name a .ddd design or an .ifml flow the host provides".to_string()),
+            Some("imports must name a .ddd design, an .ifml flow, or an .evt contract the host provides".to_string()),
         ),
         // Stage 2 — applications: the duplicate setting fires; the duplicate
         // skips value validation, so no "setting 'port' expects a string"

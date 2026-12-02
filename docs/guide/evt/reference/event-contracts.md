@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/evt/overview.md]
 related: [docs/guide/evt/concepts/events-channels-and-subscriptions.md, docs/guide/evt/how-to/declare-an-event-contract.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-02
 ---
 
 # Event contracts
@@ -36,6 +36,10 @@ event <Name> version "<version>" {
     }
 }
 
+publish <DomainEvent> as <IntegrationEvent> {
+    <payloadName> = <expression>;
+}
+
 channel <name> of <scope> {
     publishes <Event>;
 }
@@ -55,7 +59,8 @@ subscription <name> {
 ```
 
 The `version` clause, a channel's `of` scope, and an event's governance and
-`cloudEvents` blocks are optional; so are a subscription's `scope`, `when`, and
+`cloudEvents` blocks are optional, as is a `publish` mapping's binding list when
+every payload member has a same-named source; so are a subscription's `scope`, `when`, and
 `delivery` clauses. In an event body the members may be written in any order;
 in a subscription the clause order is fixed: `events`, `consumer`, `scope`,
 `when`, `delivery`.
@@ -65,17 +70,24 @@ in a subscription the clause order is fixed: `events`, `consumer`, `scope`,
 - **Imports come first.** One or more `import "<path>"` lines precede the first
   declaration. Each path names a `.mox` domain model, resolved relative to the
   contract's own directory. An import line has no trailing semicolon.
-- **Three declaration kinds.** `event`, `channel`, and `subscription` are the
-  only top-level declarations. They may be interleaved in the file.
+- **Four declaration kinds.** `event`, `publish`, `channel`, and
+  `subscription` are the only top-level declarations. They may be interleaved
+  in the file.
 - **Event payloads.** Each `<payloadName>: <Type>;` line declares one payload
   member. A type is a domain kind — class, enum, datatype, interface, or
   vocabulary — or one of the shared primitives such as `String`, `int`, or
   `boolean`. A payload member holds one value of its type; the declaration has
   no multiplicity syntax.
-- **Version.** `version "<version>"` is free-form text carried exactly as
-  written. The examples use the familiar `X.Y.Z` shape, but no spelling is
-  required and the text is never compared, ordered, or validated. The producer
-  and its consumers decide what a version change means.
+- **Version.** `version "<version>"` is a `MAJOR.MINOR.PATCH` version such as
+  `"1.2.0"`, carried exactly as written. It is the event's compatibility
+  contract: comparing two compiled contracts reports each change as additive or
+  breaking, and a breaking change needs a new major version.
+- **Integration events.** `publish <DomainEvent> as <IntegrationEvent>`
+  separates an event a domain operation emits from the event consumers receive.
+  The domain event stays internal and may change freely; the integration event
+  is the published shape. Each `<payloadName> = <expression>;` binds one
+  payload member of the integration event from the domain event's members; a
+  member with the same name and type in both events is bound automatically.
 - **Governance declarations.** `owner`, `classification`, `retention`, and `pii`
   are labels stored as written. The language does not interpret an owner name, a
   classification word, or a retention period. The `pii` list names payload
@@ -126,6 +138,11 @@ in a subscription the clause order is fixed: `events`, `consumer`, `scope`,
 | Delivery attempt, backoff, and timeout values are positive | The setting is invalid. |
 | A `deadLetter` entry names a channel in the same file | The policy names an unknown channel. |
 | A filter parses and types as `boolean` against every subscribed event | The filter cannot decide the route. |
+| A `version` is `MAJOR.MINOR.PATCH` | The version cannot be compared. |
+| Both events of a `publish` mapping are declared in the file, and differ | The mapping names an unknown event or maps an event onto itself. |
+| An integration event has one source, and no mapping chains onto another | The published shape has more than one origin. |
+| Every payload member of the integration event is bound once, with its type | The published event would be incomplete or ill-typed. |
+| No channel publishes, and no subscription names, a mapped domain event | The internal event would leave the boundary. |
 
 An error anywhere in the contract, or in an imported domain model, means no
 usable compiled result. A warning does not prevent compilation.
@@ -202,6 +219,12 @@ entry points at the declared `tickets` channel.
 | Non-positive delivery setting | An attempt, backoff, or timeout value is zero or negative. |
 | Unknown dead-letter channel | The `deadLetter` entry names no channel in the file. |
 | Invalid filter | The `when` text does not parse, or does not type as `boolean` against every subscribed event. |
+| `E0650` invalid event version | The `version` is not `MAJOR.MINOR.PATCH`. |
+| `E0651` unknown event in a publish mapping | A mapping names an event the file does not declare. |
+| `E0652` invalid publish mapping | A mapping maps an event onto itself, gives an integration event a second source, or chains. |
+| `E0653` incomplete publish mapping | A payload member of the integration event is unbound, unknown, or bound twice. |
+| `E0654` ill-typed publish binding | A binding does not type against the domain event, or has another type than the member. |
+| `E0655` internal event published | A channel publishes, or a subscription names, a mapped domain event. |
 
 A project check adds three wiring findings across the surfaces:
 
@@ -216,9 +239,13 @@ of the checked application; the third fires when a deployment model is present.
 
 ## Compatibility
 
-- An event's `version` is free-form text with no ordering or comparison. Two
-  versions of one event share a name; the version label is how a consumer
-  distinguishes generations, and its meaning is a producer decision.
+- An event's `version` is its compatibility contract. Comparing a new compiled
+  contract against the previous one reports each event as unchanged, additive
+  (a new event, payload member, or channel), or breaking (a removed event or
+  member, a changed member type, a dropped channel, an event turned internal). A breaking
+  change under the same major version is refused.
+- Changes to an internal domain event are never breaking: consumers only see
+  its integration event, so the domain event can evolve behind the mapping.
 - The compiled contract keeps every name, scope label, governance label, and
   CloudEvents value exactly as written. Consumers resolve channel membership and
   subscription lists against the declaring file.
@@ -226,6 +253,7 @@ of the checked application; the third fires when a deployment model is present.
   treat them as opaque identifiers.
 - A contract that compiles contains only declarations. Delivery, transport,
   broker configuration, and consumer addresses are outside the contract; a
-  deployment model and the consumer's own runtime provide them.
+  deployment model places each channel on a transport, and the consumer's own
+  runtime provides addresses.
 - When an event declares CloudEvents attributes, those values take precedence
   over any derived mapping a generator would otherwise use.

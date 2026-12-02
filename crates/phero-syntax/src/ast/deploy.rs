@@ -126,7 +126,24 @@ pub struct DeployProfileDecl {
     pub policies: Vec<DeployPolicyDecl>,
     /// `kind -> platform.resource` mappings in source order.
     pub mappings: Vec<DeployMappingDecl>,
+    /// `channel -> transport` bindings of the `transports` block in source
+    /// order (pherolang#462).
+    pub transports: Vec<DeployTransportDecl>,
     /// Span of the whole declaration, `profile` keyword included.
+    pub span: Span,
+}
+
+/// One `<channel> -> <transport>` entry of a profile's `transports` block
+/// (pherolang#462): an imported `.evt` channel (`channel`, or
+/// `<contract stem>.channel` to disambiguate) placed on a transport of the
+/// profile's target.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeployTransportDecl {
+    /// The channel, optionally qualified by its contract's file stem.
+    pub channel: QualifiedName,
+    /// The transport (`kafka`, `cloudflare.queues`, ...).
+    pub transport: QualifiedName,
+    /// Span of the whole entry.
     pub span: Span,
 }
 

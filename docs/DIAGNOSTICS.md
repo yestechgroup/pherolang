@@ -19,6 +19,8 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `rune.resolve` | E0520–E0579 | Rune name resolution (`phero-rune-resolve`) | error | E0527 |
 | `rune.lints` | W0580–W0599 | Rune resolution warnings (`phero-rune-resolve`) | warning | W0581 |
 | `driver.cmmn` | E0600–E0649 | phero-driver `.cmmn` case-management checks | error | E0636 |
+| `driver.evt` | E0650–E0699 | phero-driver `.evt` event-contract checks | error | E0656 |
+| `driver.deploy` | E0700–E0749 | phero-driver `.deploy` transport-binding checks | error, warning | E0704 |
 
 ## Band `ifml.resolver` (E0001–E0099)
 
@@ -273,3 +275,23 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `E0633` | error | Timer carries a forbidden member | `timer '<timer>' in case '<case>' cannot carry <what>` — a timer is a CMMN event listener: it is armed while its stage is active and occurs when its duration elapses, so it carries no entry or exit criteria (Table 5.24) and no `required;`, `auto;`, or `repeats;` control rule (Table 5.55; pherolang#464). | Drop the member; to make work wait on the timer, give that work `entry on <Timer>.occur;`. |
 | `E0634` | error | Unbound service parameter | `parameter '<parameter>' of '<Service.operation>' is not bound on service task '<task>' in case '<case>'` (or `input binding '<entry>' … does not resolve`) — a service task that declares an `inputs` clause binds **every** parameter of its executed operation to a case-file item (pherolang#467): an explicit `<parameter> = <item>(.<feature>)*` entry, else a listed item of the parameter's name, else a unique same-named feature of a listed item, each of a compatible type. An explicit entry must name a parameter of the operation and resolve to a compatible item or feature; on a decision task, inputs bind by name only. The resolved bindings are carried as `ServiceDef.parameters` and lowered to engine parameter mappings. | Add `<parameter> = <item>` (or `<item>.<feature>`) to the `inputs` list, or list the item that supplies the parameter by name. |
 | `E0635` | warning | Service task executes an abstract operation | `service task '<task>' in case '<case>' executes '<Service.operation>', which has no body or delegation` — the operation an `execute` binding names declares neither a statement body, a delegation (`=> Repository.op`), nor a body receiver, so the design gives the task nothing to run (pherolang#465). A warning, not an error: an abstract operation is a legitimate design-first placeholder a host may implement by hand, but a generated executor has no behavior to call. | Give the operation an orchestration body or a delegation in the `.ddd` design, or bind the task to an operation that has one. |
+
+## Band `driver.evt` (E0650–E0699)
+
+| Code | Class | Title | Meaning | Fix |
+|------|-------|-------|---------|-----|
+| `E0650` | error | Invalid event version | `invalid version '<v>' on event '<e>'` — an event's `version` must be a strict `MAJOR.MINOR.PATCH` (three dot-separated runs of digits). The version is the event's compatibility contract: `pherolang artifact check <new> --against <old>` compares it across artifacts (EVC4/EVC5), so a version it cannot read is refused (pherolang#462). | Write the version as `MAJOR.MINOR.PATCH`, e.g. `event OrderPlaced version "1.2.0" { … }`. |
+| `E0651` | error | Unknown event in a publish mapping | `unknown event '<e>' in publish mapping` — `publish X as Y` maps a domain event onto an integration event, and both must be declared in the same `.evt` file. | Declare the event in this file, or correct the name. |
+| `E0652` | error | Invalid publish mapping | `event '<y>' cannot be published from '<x>'` — a mapping is one anti-corruption step: the two events differ, an integration event has one source, and no event is both a mapping's source and another mapping's target. | Map each domain event onto its own integration event once; publish the integration event, not a chain. |
+| `E0653` | error | Incomplete publish mapping | `publish '<x>' as '<y>' leaves field '<f>' unbound` (or binds an unknown field, or binds one twice) — every payload field of the integration event is bound exactly once, so the published shape is always complete. | Add `<field> = <expression>;` for every field of the integration event, once each. |
+| `E0654` | error | Ill-typed publish binding | `publish '<x>' as '<y>': binding for '<f>' …` — a binding is a phero-expr typed against the domain event's payload fields, and its type must be the integration field's type. | Rewrite the expression over the domain event's fields so it yields the field's declared type. |
+| `E0655` | error | Internal event published | `event '<x>' is internal (published as '<y>') and cannot be published on channel '<c>'` (or `subscribed by '<s>'`) — the source of a `publish … as` mapping is a domain event: it may evolve freely because only its integration event crosses the boundary. | Publish (or subscribe to) the integration event instead. |
+
+## Band `driver.deploy` (E0700–E0749)
+
+| Code | Class | Title | Meaning | Fix |
+|------|-------|-------|---------|-----|
+| `E0700` | error | Unknown transport channel | `unknown channel '<c>' in transports of profile '<p>'` (or `ambiguous channel '<c>' …`) — a transport binding names a channel of an imported `.evt` contract; the name resolves across every imported contract, and `<contract stem>.<channel>` disambiguates (pherolang#462). | Import the `.evt` contract that declares the channel, correct the name, or qualify it with the contract's file stem. |
+| `E0701` | error | Duplicate transport binding | `channel '<c>' is bound twice in transports of profile '<p>'` — a profile places each channel on exactly one transport. | Keep one binding per channel. |
+| `E0702` | error | Unknown transport | `unknown transport '<t>' for target '<target>'` — the transports a target offers are a closed driver table (`standalone`: `inProcess`; `dockerCompose`/`kubernetes`: `kafka`, `nats`, `rabbitmq`; `cloudflareWorkers`: `cloudflare.queues`), never authored in a source. | Pick a transport the profile's target offers (the help names them). |
+| `E0703` | warning | Channel without a transport | `channel '<c>' has no transport in profile '<p>'` — the profile binds transports but leaves a channel of an imported `.evt` contract unbound, so its placement falls back to name-matching downstream. | Add `<channel> -> <transport>` to the profile's `transports` block. |

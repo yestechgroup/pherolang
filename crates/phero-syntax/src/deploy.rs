@@ -27,6 +27,8 @@ pub(crate) const TARGET: &str = "target";
 pub(crate) const DEFAULTS: &str = "defaults";
 /// The `mappings { ... }` block of a profile body.
 pub(crate) const MAPPINGS: &str = "mappings";
+/// The `transports { ... }` block of a profile body (pherolang#462).
+pub(crate) const TRANSPORTS: &str = "transports";
 /// The `require (...)` policy keyword of a profile body.
 pub(crate) const REQUIRE: &str = "require";
 /// The `prohibit (...)` policy keyword of a profile body.

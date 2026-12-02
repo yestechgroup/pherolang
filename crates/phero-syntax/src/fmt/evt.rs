@@ -2,11 +2,16 @@
 
 use super::*;
 
+/// The contextual word introducing an integration-event mapping
+/// (pherolang#462); the parser's `parser::evt` table holds the same word.
+const PUBLISH: &str = "publish";
+
 impl<'src> Formatter<'src> {
     /// Like [`Formatter::run_ddd`], but for `.evt` files: the only
     /// recognized top-level constructs are `import` declarations and
-    /// `event`/`channel`/`subscription` declarations, canonicalized into
-    /// imports → events → channels → subscriptions order by
+    /// `event`/`publish`/`channel`/`subscription` declarations,
+    /// canonicalized into imports → events → mappings → channels →
+    /// subscriptions order by
     /// [`Formatter::hoist_evt_items`].
     pub(crate) fn run_evt(&mut self) -> String {
         self.hoist_evt_items();
@@ -20,6 +25,7 @@ impl<'src> Formatter<'src> {
                     Token::Event => self.scan_evt_event(),
                     Token::Channel => self.scan_evt_channel(),
                     Token::Subscription => self.scan_evt_subscription(),
+                    Token::Ident(PUBLISH) => self.scan_evt_mapping(),
                     _ => self.scan_top_junk_evt(),
                 },
             }
@@ -518,8 +524,9 @@ impl<'src> Formatter<'src> {
             match token {
                 Token::Import => 0,
                 Token::Event => 1,
-                Token::Channel => 2,
-                Token::Subscription => 3,
+                Token::Ident(PUBLISH) => 2,
+                Token::Channel => 3,
+                Token::Subscription => 4,
                 _ => usize::MAX,
             }
         }
@@ -533,23 +540,34 @@ impl<'src> Formatter<'src> {
 
         let mut items: Vec<(usize, usize, usize)> = Vec::new(); // (rank, start, end)
         let mut depth = 0usize;
+        // The contextual `publish` begins a declaration only at a
+        // declaration boundary — the file start, after a closing `}`, or
+        // after an import's path string — never as a name (`event publish`).
+        let mut at_boundary = true;
+        let rank = |token: &Token<'_>, at_boundary: bool| match token {
+            Token::Ident(PUBLISH) if !at_boundary => usize::MAX,
+            other => rank(other),
+        };
         for (index, node) in self.nodes.iter().enumerate().skip(header_end) {
             let (starts_item, rank) = match node {
-                Node::Token(token, _) => (depth == 0 && rank(token) != usize::MAX, rank(token)),
+                Node::Token(token, _) => {
+                    let rank = rank(token, at_boundary);
+                    (depth == 0 && rank != usize::MAX, rank)
+                }
                 Node::Comment { own_line, .. } => {
                     // A depth-0 own-line comment whose next token is a
                     // top-level declaration begins that declaration's item.
                     let leads_decl = *own_line
                         && depth == 0
                         && self.nodes[index..].iter().find_map(|node| match node {
-                            Node::Token(token, _) => Some(rank(token) != usize::MAX),
+                            Node::Token(token, _) => Some(rank(token, at_boundary) != usize::MAX),
                             Node::Comment { .. } => None,
                         }) == Some(true);
                     let rank = if leads_decl {
                         self.nodes[index..]
                             .iter()
                             .find_map(|node| match node {
-                                Node::Token(token, _) => Some(rank(token)),
+                                Node::Token(token, _) => Some(rank(token, at_boundary)),
                                 _ => None,
                             })
                             .unwrap_or(usize::MAX)
@@ -569,6 +587,7 @@ impl<'src> Formatter<'src> {
                     Token::RBrace => depth = depth.saturating_sub(1),
                     _ => {}
                 }
+                at_boundary = depth == 0 && matches!(token, Token::RBrace | Token::Str(_));
             }
         }
         if items.len() < 2 {
@@ -619,6 +638,45 @@ impl<'src> Formatter<'src> {
         self.scan_body(BodyKind::EvtSubscription);
     }
 
+    /// Consumes and emits one `publish <Domain> as <Integration> { ... }`
+    /// mapping (pherolang#462): the header on one line, then one
+    /// `field = <expr>;` binding per line, expressions verbatim.
+    pub(crate) fn scan_evt_mapping(&mut self) {
+        self.begin_top_decl();
+        self.advance(); // the contextual `publish` word
+        self.take_name();
+        if self.take_if(|token| matches!(token, Token::As)) {
+            self.take_name();
+        }
+        self.scan_body(BodyKind::EvtMapping);
+    }
+
+    /// One `field = <expr>;` binding of a mapping: the expression re-emits
+    /// **verbatim** through the depth-0 `;` (the `.ddd` emit-payload
+    /// contract — operator spellings are never respaced token by token).
+    pub(crate) fn scan_evt_mapping_item(&mut self) {
+        match self.peek_tok() {
+            Some(Token::Ident(_) | Token::IdentEscaped(_))
+                if matches!(self.peek_tok_nth(1), Some(Token::Eq)) =>
+            {
+                self.take_name();
+                self.advance(); // `=`
+                self.scan_raw_expr_verbatim_until_semicolon();
+            }
+            _ => {
+                if !matches!(self.peek_tok(), Some(Token::RBrace) | None) {
+                    self.advance();
+                    self.scan_junk_until(|token| {
+                        matches!(
+                            token,
+                            Token::RBrace | Token::Ident(_) | Token::IdentEscaped(_)
+                        )
+                    });
+                }
+            }
+        }
+    }
+
     /// Unrecognized top-level tokens of an `.evt` file: emit them on one
     /// line, stopping at the next `import`/`event`/`channel`/`subscription`
     /// keyword (mirrors the parser's file-level recovery).
@@ -629,7 +687,11 @@ impl<'src> Formatter<'src> {
                 Some(token)
                     if !matches!(
                         token,
-                        Token::Import | Token::Event | Token::Channel | Token::Subscription
+                        Token::Import
+                            | Token::Event
+                            | Token::Channel
+                            | Token::Subscription
+                            | Token::Ident(PUBLISH)
                     ) =>
                 {
                     self.advance()

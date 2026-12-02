@@ -25,6 +25,10 @@ use crate::diagnostic::Diagnostic;
 use crate::engine_common;
 use crate::lower::{self, DomainUnit};
 use crate::pipeline;
+use phero_diagnostics::evt::{
+    E_INTERNAL_EVENT_PUBLISHED, E_INVALID_EVENT_VERSION, E_INVALID_MAPPING, E_MAPPING_BINDING_TYPE,
+    E_MAPPING_FIELD, E_UNKNOWN_MAPPING_EVENT,
+};
 
 /// The closed delivery-mode vocabulary of a `delivery` block's `mode`
 /// entry (the transition-vocabulary discipline: the words live in the
@@ -89,6 +93,23 @@ pub(crate) fn compile_evt_file(
         );
 
         let mut event_out = EventDef::new(event.name.text.clone());
+        // pherolang#462 — the version is the event's compatibility contract
+        // (`artifact check --against`, EVC4/EVC5): a strict `X.Y.Z`, kept
+        // verbatim.
+        if let Some(version) = &event.version {
+            if phero_ir::version::strict_version(version).is_none() {
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{E_INVALID_EVENT_VERSION} invalid version '{version}' on event '{}'",
+                            event.name.text
+                        ),
+                        Some(event.name.span),
+                    )
+                    .with_help("an event version is `MAJOR.MINOR.PATCH`, e.g. `version \"1.2.0\"`"),
+                );
+            }
+        }
         event_out.version = event.version.clone();
         // Governance metadata rides through verbatim — labels the driver
         // never interprets (the retention period stays whatever string the
@@ -192,6 +213,12 @@ pub(crate) fn compile_evt_file(
         }
         model.events.push(event_out);
     }
+
+    // Mappings (pherolang#462): `publish X as Y { ... }` — both events
+    // declared here (E0651), one acyclic step per integration event
+    // (E0652), every field of Y bound once (explicit or same-named, E0653),
+    // each binding typed over X's fields (E0654).
+    lower_mappings(ast, source, domains, &mut model, &mut local);
 
     // Channels: unique names, every `publishes` entry naming a declared
     // event.
@@ -511,5 +538,316 @@ pub(crate) fn compile_evt_file(
         model.subscriptions.push(subscription_out);
     }
 
+    // Rule 19 (pherolang#462) — a mapped domain event is internal: no
+    // channel publishes it and no subscription names it (E0655).
+    for channel in &ast.channels {
+        for publishes in &channel.publishes {
+            if let Some(to) = model.published_as(&publishes.event.text) {
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{E_INTERNAL_EVENT_PUBLISHED} event '{}' is internal (published as \
+                             '{to}') and cannot be published on channel '{}'",
+                            publishes.event.text, channel.name.text
+                        ),
+                        Some(publishes.event.span),
+                    )
+                    .with_help(format!("publish the integration event: `publishes {to};`")),
+                );
+            }
+        }
+    }
+    for subscription in &ast.subscriptions {
+        for event in &subscription.events {
+            if let Some(to) = model.published_as(&event.text) {
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{E_INTERNAL_EVENT_PUBLISHED} event '{}' is internal (published as \
+                             '{to}') and cannot be subscribed by '{}'",
+                            event.text, subscription.name.text
+                        ),
+                        Some(event.span),
+                    )
+                    .with_help(format!("subscribe to the integration event '{to}'")),
+                );
+            }
+        }
+    }
+
     pipeline::engine_finish(path, local, diags, model)
+}
+
+/// Lowers and validates the file's `publish X as Y { ... }` mappings
+/// (pherolang#462, rules 15–18), after the events lowered.
+fn lower_mappings(
+    ast: &dsl::EvtFile,
+    source: &str,
+    domains: &[DomainUnit],
+    model: &mut EventModel,
+    local: &mut Vec<Diagnostic>,
+) {
+    let mut types = engine_common::union_types(domains);
+    let mut sources: Vec<&str> = Vec::new();
+    let mut targets: Vec<&str> = Vec::new();
+    let all_from: Vec<&str> = ast.mappings.iter().map(|m| m.from.text.as_str()).collect();
+    let all_to: Vec<&str> = ast.mappings.iter().map(|m| m.to.text.as_str()).collect();
+    for mapping in &ast.mappings {
+        let (from, to) = (mapping.from.text.as_str(), mapping.to.text.as_str());
+        if from.is_empty() || to.is_empty() {
+            continue; // parser recovery; the syntax error fired
+        }
+        // Rule 15 — both events are declared in this file.
+        let mut known = true;
+        for name in [&mapping.from, &mapping.to] {
+            if !model.events.iter().any(|event| event.name == name.text) {
+                let declared: std::collections::BTreeSet<String> = model
+                    .events
+                    .iter()
+                    .map(|event| event.name.clone())
+                    .collect();
+                let mut diagnostic = Diagnostic::error(
+                    format!(
+                        "{E_UNKNOWN_MAPPING_EVENT} unknown event '{}' in publish mapping",
+                        name.text
+                    ),
+                    Some(name.span),
+                );
+                if let Some(suggestion) =
+                    phero_diagnostics::did_you_mean_adaptive(&name.text, &declared)
+                {
+                    diagnostic = diagnostic.with_help(format!("did you mean '{suggestion}'?"));
+                }
+                local.push(diagnostic);
+                known = false;
+            }
+        }
+        if !known {
+            continue;
+        }
+        // Rule 16 — one acyclic step: X ≠ Y, one source per integration
+        // event, and no event on both sides of the file's mappings.
+        let invalid = if from == to {
+            Some("an event cannot be published as itself".to_string())
+        } else if targets.contains(&to) {
+            Some(format!(
+                "'{to}' is already the integration event of another mapping"
+            ))
+        } else if sources.contains(&from) {
+            Some(format!(
+                "'{from}' is already published as another integration event"
+            ))
+        } else if all_to.contains(&from) {
+            Some(format!(
+                "'{from}' is itself an integration event; map from its domain event"
+            ))
+        } else if all_from.contains(&to) {
+            Some(format!(
+                "'{to}' is itself mapped onward; publish the final integration event"
+            ))
+        } else {
+            None
+        };
+        if let Some(reason) = invalid {
+            local.push(
+                Diagnostic::error(
+                    format!("{E_INVALID_MAPPING} event '{to}' cannot be published from '{from}'"),
+                    Some(mapping.span),
+                )
+                .with_help(reason),
+            );
+            continue;
+        }
+        sources.push(from);
+        targets.push(to);
+
+        let from_def = model
+            .events
+            .iter()
+            .find(|event| event.name == from)
+            .cloned();
+        let to_def = model.events.iter().find(|event| event.name == to).cloned();
+        let (Some(from_def), Some(to_def)) = (from_def, to_def) else {
+            continue;
+        };
+        // The domain event's payload is the expression's implicit `self`
+        // (the rule-13 synthetic per-event class).
+        let features = from_def
+            .fields
+            .iter()
+            .map(|field| {
+                phero_ir::Feature::new(
+                    field.name.clone(),
+                    phero_ir::FeatureKind::Attribute,
+                    field.ty.clone(),
+                    phero_ir::Multiplicity::REQUIRED,
+                )
+            })
+            .collect();
+        types.insert_class("", from, Vec::new(), features, Vec::new());
+
+        let mut explicit: Vec<(String, String)> = Vec::new();
+        for binding in &mapping.bindings {
+            let field = binding.field.text.as_str();
+            // Rule 17 — a binding names a field of the integration event,
+            // once.
+            let Some(target_field) = to_def.fields.iter().find(|f| f.name == field) else {
+                let declared: std::collections::BTreeSet<String> =
+                    to_def.fields.iter().map(|f| f.name.clone()).collect();
+                let help = match phero_diagnostics::did_you_mean_adaptive(field, &declared) {
+                    Some(suggestion) => format!("did you mean '{suggestion}'?"),
+                    None => format!("event '{to}' declares no field '{field}'"),
+                };
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{E_MAPPING_FIELD} publish '{from}' as '{to}' binds unknown field \
+                             '{field}'"
+                        ),
+                        Some(binding.field.span),
+                    )
+                    .with_help(help),
+                );
+                continue;
+            };
+            if explicit.iter().any(|(bound, _)| bound == field) {
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{E_MAPPING_FIELD} publish '{from}' as '{to}' binds field '{field}' \
+                             twice"
+                        ),
+                        Some(binding.field.span),
+                    )
+                    .with_help("remove the duplicate binding"),
+                );
+                continue;
+            }
+            let end = binding.expr.end.min(source.len());
+            let text = &source[binding.expr.start.min(end)..end];
+            let leading = text.len() - text.trim_start().len();
+            let trimmed = text.trim();
+            // Rule 18 — the expression types over the domain event's
+            // fields, to the integration field's type.
+            type_mapping_binding(
+                trimmed,
+                binding.expr.start + leading,
+                binding.expr,
+                (from, to, field),
+                &target_field.ty,
+                &types,
+                local,
+            );
+            explicit.push((field.to_string(), trimmed.to_string()));
+        }
+
+        let mut out = phero_ir::events::EventMapping {
+            from: from.to_string(),
+            to: to.to_string(),
+            bindings: Vec::new(),
+        };
+        for field in &to_def.fields {
+            if let Some((_, expr)) = explicit.iter().find(|(bound, _)| *bound == field.name) {
+                out.bindings.push(phero_ir::events::MappingBinding {
+                    field: field.name.clone(),
+                    expr: expr.clone(),
+                });
+                continue;
+            }
+            // The implicit completion: a same-named domain field of the
+            // same type.
+            match from_def.fields.iter().find(|f| f.name == field.name) {
+                Some(source_field) if source_field.ty == field.ty => {
+                    out.bindings.push(phero_ir::events::MappingBinding {
+                        field: field.name.clone(),
+                        expr: field.name.clone(),
+                    });
+                }
+                Some(_) => local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{E_MAPPING_BINDING_TYPE} publish '{from}' as '{to}': field '{}' \
+                             has a different type in '{from}'",
+                            field.name
+                        ),
+                        Some(mapping.to.span),
+                    )
+                    .with_help(format!(
+                        "bind it explicitly: `{} = <expression>;`",
+                        field.name
+                    )),
+                ),
+                None => local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{E_MAPPING_FIELD} publish '{from}' as '{to}' leaves field '{}' \
+                             unbound",
+                            field.name
+                        ),
+                        Some(mapping.to.span),
+                    )
+                    .with_help(format!(
+                        "bind it in the mapping block: `{} = <expression>;`",
+                        field.name
+                    )),
+                ),
+            }
+        }
+        model.mappings.push(out);
+    }
+}
+
+/// Types one mapping binding's expression over the domain event's fields
+/// (the synthetic class `from` in `types`), checking it against the
+/// integration field's type (E0654). Errors land inside the expression.
+fn type_mapping_binding(
+    text: &str,
+    origin: usize,
+    span: Span,
+    (from, to, field): (&str, &str, &str),
+    expected: &phero_ir::TypeRef,
+    types: &phero_expr::DomainTypes,
+    local: &mut Vec<Diagnostic>,
+) {
+    let cap = span.end;
+    let rebase = |relative: phero_expr::ast::Span| -> Span {
+        let start = (origin + relative.start).min(cap);
+        let end = (origin + relative.end).min(cap).max(start);
+        (start..end).into()
+    };
+    let label =
+        format!("{E_MAPPING_BINDING_TYPE} publish '{from}' as '{to}': binding for '{field}'");
+    let parsed = phero_expr::parse(text);
+    if !parsed.errors.is_empty() {
+        for error in &parsed.errors {
+            local.push(Diagnostic::error(
+                format!("{label}: {}", error.message),
+                Some(rebase(error.span)),
+            ));
+        }
+        return;
+    }
+    let Some(ast) = parsed.ast else {
+        return;
+    };
+    let checker = phero_expr::TypeChecker::new(types.clone()).with_self("", from);
+    match checker.type_of(&ast) {
+        Ok(found) => {
+            let expected = phero_expr::Ty::from_type_ref(expected);
+            if found != expected {
+                local.push(Diagnostic::error(
+                    format!("{label} expects {expected}, found {found}"),
+                    Some(span),
+                ));
+            }
+        }
+        Err(errors) => {
+            for error in errors {
+                local.push(Diagnostic::error(
+                    format!("{label}: {}", error.message),
+                    Some(rebase(error.span)),
+                ));
+            }
+        }
+    }
 }

@@ -61,6 +61,63 @@
           }
         }
       ]
+    },
+    {
+      "name": "OrderRepriced",
+      "version": "1.0.0",
+      "fields": [
+        {
+          "name": "orderId",
+          "type": {
+            "type": "primitive",
+            "value": "string"
+          }
+        },
+        {
+          "name": "total",
+          "type": {
+            "type": "primitive",
+            "value": "int"
+          }
+        },
+        {
+          "name": "status",
+          "type": {
+            "type": "enum",
+            "value": {
+              "package": "nz.example.orders",
+              "name": "OrderStatus"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "OrderRepricedV1",
+      "version": "1.0.0",
+      "fields": [
+        {
+          "name": "orderId",
+          "type": {
+            "type": "primitive",
+            "value": "string"
+          }
+        },
+        {
+          "name": "totalCents",
+          "type": {
+            "type": "primitive",
+            "value": "int"
+          }
+        },
+        {
+          "name": "open",
+          "type": {
+            "type": "primitive",
+            "value": "boolean"
+          }
+        }
+      ]
     }
   ],
   "channels": [
@@ -73,6 +130,9 @@
         },
         {
           "event": "OrderCancelled"
+        },
+        {
+          "event": "OrderRepricedV1"
         }
       ]
     }
@@ -102,6 +162,26 @@
       ],
       "consumer": "analytics_service",
       "when": "total > 0"
+    }
+  ],
+  "mappings": [
+    {
+      "from": "OrderRepriced",
+      "to": "OrderRepricedV1",
+      "bindings": [
+        {
+          "field": "orderId",
+          "expr": "orderId"
+        },
+        {
+          "field": "totalCents",
+          "expr": "total * 100"
+        },
+        {
+          "field": "open",
+          "expr": "status != OrderStatus.Cancelled"
+        }
+      ]
     }
   ]
 }

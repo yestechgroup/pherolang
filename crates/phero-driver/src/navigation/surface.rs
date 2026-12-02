@@ -164,6 +164,9 @@ pub enum ReferenceContext {
     DeployFor,
     /// A deployment's `use <Profile>` selection.
     ProfileUse,
+    /// A profile's `transports { <channel> -> … }` entry — the transported
+    /// `.evt` channel (pherolang#462).
+    TransportChannel,
 
     // --- `.uc` ------------------------------------------------------------
     /// A participant's `: <type>` reference (the subject's classifier or a
@@ -292,6 +295,7 @@ impl ReferenceContext {
             Self::Connection => "connection",
             Self::DeployFor => "deploy-for",
             Self::ProfileUse => "profile-use",
+            Self::TransportChannel => "transport-channel",
             Self::ParticipantType => "participant-type",
             Self::PolicyActor => "policy-actor",
             Self::Realizes => "realizes",

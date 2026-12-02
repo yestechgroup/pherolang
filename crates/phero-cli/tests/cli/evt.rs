@@ -129,3 +129,116 @@ fn ir_evt_file_writes_event_model_artifact() {
 fn fmt_evt_files_rewrites_in_place_and_check_then_passes() {
     fmt_rewrites_in_place_and_check_then_passes(&evt());
 }
+
+/// `artifact check --against` on event contracts (pherolang#462): the
+/// support contract against itself is unchanged; dropping a payload field
+/// under a minor bump fails naming EVC4, and a major bump passes while
+/// still reporting the classification. A case artifact is no baseline for
+/// an event contract.
+#[test]
+fn artifact_check_against_classifies_event_compatibility() {
+    let old = workspace_root().join("examples/artifacts/support.evt.json");
+    let text = std::fs::read_to_string(&old).expect("support event artifact");
+
+    let same = pherolang()
+        .args([
+            "artifact",
+            "check",
+            old.to_str().unwrap(),
+            "--against",
+            old.to_str().unwrap(),
+        ])
+        .output()
+        .expect("run pherolang artifact check");
+    assert!(
+        same.status.success(),
+        "{}",
+        String::from_utf8_lossy(&same.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&same.stdout);
+    assert!(
+        stdout.contains("event RefundRequested 1.1.0 -> 1.1.0: unchanged\n"),
+        "stdout was: {stdout}"
+    );
+
+    let mut model = phero_ir::events::EventModel::from_json(&text).expect("deserialize");
+    let requested = model
+        .events
+        .iter_mut()
+        .find(|event| event.name == "RefundRequested")
+        .expect("RefundRequested");
+    requested.fields.retain(|field| field.name != "refundCents");
+    requested.version = Some("1.2.0".to_string());
+    let breaking = write_source(
+        "support-1.2.0.evt.json",
+        &model.to_json_pretty().expect("serialize"),
+    );
+    let output = pherolang()
+        .args([
+            "artifact",
+            "check",
+            breaking.to_str().unwrap(),
+            "--against",
+            old.to_str().unwrap(),
+        ])
+        .output()
+        .expect("run pherolang artifact check");
+    assert!(!output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("event RefundRequested 1.1.0 -> 1.2.0: breaking\n")
+            && stdout.contains("  EVC2 breaking: field 'refundCents' removed\n"),
+        "stdout was: {stdout}"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("a breaking change under an unchanged major version (1.1.0 -> 1.2.0)")
+            && stderr.contains("(EVC4)"),
+        "stderr was: {stderr}"
+    );
+
+    let requested = model
+        .events
+        .iter_mut()
+        .find(|event| event.name == "RefundRequested")
+        .expect("RefundRequested");
+    requested.version = Some("2.0.0".to_string());
+    let bumped = write_source(
+        "support-2.0.0.evt.json",
+        &model.to_json_pretty().expect("serialize"),
+    );
+    let output = pherolang()
+        .args([
+            "artifact",
+            "check",
+            bumped.to_str().unwrap(),
+            "--against",
+            old.to_str().unwrap(),
+        ])
+        .output()
+        .expect("run pherolang artifact check");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let case = workspace_root().join("examples/artifacts/support.cmmn.json");
+    let mixed = pherolang()
+        .args([
+            "artifact",
+            "check",
+            case.to_str().unwrap(),
+            "--against",
+            old.to_str().unwrap(),
+        ])
+        .output()
+        .expect("run pherolang artifact check");
+    assert!(!mixed.status.success());
+    assert!(
+        String::from_utf8_lossy(&mixed.stderr)
+            .contains("`--against` compares cases or event contracts"),
+        "{}",
+        String::from_utf8_lossy(&mixed.stderr)
+    );
+}

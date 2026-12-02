@@ -186,8 +186,9 @@ pub(super) fn check_ddd_model(
 }
 
 /// Validates an event-contract artifact: the version gate mirrors
-/// [`phero_ir::events::EventModel::from_json`], and `events`, `channels`,
-/// and `subscriptions` must be arrays of named objects.
+/// [`phero_ir::events::EventModel::from_json`], `events`, `channels`, and
+/// `subscriptions` must be arrays of named objects, and the integration
+/// mappings must hold from the artifact alone ([`check_event_mappings`]).
 pub(super) fn check_event_model(
     root: &serde_json::Map<String, Value>,
 ) -> Result<ArtifactKind, Vec<String>> {
@@ -197,8 +198,54 @@ pub(super) fn check_event_model(
         phero_ir::events::EVENT_MODEL_FORMAT_VERSION,
         "event artifact",
         &["events", "channels", "subscriptions"],
-        no_extra,
+        check_event_mappings,
     )
+}
+
+/// The `publish X as Y` contract (pherolang#462), re-checked from the
+/// artifact alone: both events declared, and the internal `from` event
+/// neither published on a channel nor subscribed.
+fn check_event_mappings(root: &serde_json::Map<String, Value>, errors: &mut Vec<String>) {
+    if !root.contains_key("mappings") {
+        return;
+    }
+    let model =
+        match serde_json::from_value::<phero_ir::events::EventModel>(Value::Object(root.clone())) {
+            Ok(model) => model,
+            Err(error) => {
+                errors.push(format!(
+                    "the event artifact does not match the event model: {error}"
+                ));
+                return;
+            }
+        };
+    let declared = |name: &str| model.events.iter().any(|event| event.name == name);
+    for mapping in &model.mappings {
+        for name in [&mapping.from, &mapping.to] {
+            if !declared(name) {
+                errors.push(format!(
+                    "mapping '{}' -> '{}' names undeclared event '{name}'",
+                    mapping.from, mapping.to
+                ));
+            }
+        }
+        for channel in &model.channels {
+            if channel.publishes.iter().any(|p| p.event == mapping.from) {
+                errors.push(format!(
+                    "internal event '{}' (published as '{}') is published on channel '{}'",
+                    mapping.from, mapping.to, channel.name
+                ));
+            }
+        }
+        for subscription in &model.subscriptions {
+            if subscription.events.contains(&mapping.from) {
+                errors.push(format!(
+                    "internal event '{}' (published as '{}') is subscribed by '{}'",
+                    mapping.from, mapping.to, subscription.name
+                ));
+            }
+        }
+    }
 }
 
 /// Validates a deployment artifact: the version gate mirrors

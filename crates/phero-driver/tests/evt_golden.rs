@@ -69,7 +69,12 @@ fn conformance_evt_contract_matches_golden_artifact() {
             .iter()
             .map(|event| event.name.as_str())
             .collect::<Vec<_>>(),
-        ["OrderPlaced", "OrderCancelled"]
+        [
+            "OrderPlaced",
+            "OrderCancelled",
+            "OrderRepriced",
+            "OrderRepricedV1"
+        ]
     );
     assert_eq!(
         model.channels[0].name, "orders",
@@ -80,7 +85,28 @@ fn conformance_evt_contract_matches_golden_artifact() {
         Some("account"),
         "the channel's scope label passes through verbatim"
     );
-    assert_eq!(model.channels[0].publishes.len(), 2);
+    assert_eq!(model.channels[0].publishes.len(), 3);
+    // pherolang#462 — the integration mapping: explicit bindings verbatim,
+    // the same-named `orderId` completed implicitly, in the target's field
+    // order.
+    let mapping = &model.mappings[0];
+    assert_eq!(
+        (mapping.from.as_str(), mapping.to.as_str()),
+        ("OrderRepriced", "OrderRepricedV1")
+    );
+    assert_eq!(
+        mapping
+            .bindings
+            .iter()
+            .map(|binding| (binding.field.as_str(), binding.expr.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("orderId", "orderId"),
+            ("totalCents", "total * 100"),
+            ("open", "status != OrderStatus.Cancelled"),
+        ]
+    );
+    assert_eq!(model.published_as("OrderRepriced"), Some("OrderRepricedV1"));
     assert_eq!(model.subscriptions.len(), 2);
     assert_eq!(
         model.subscriptions[0].scope.as_deref(),
@@ -506,4 +532,151 @@ fn slice2_diagnostics_are_ordered_within_their_groups() {
 fn order_domain() -> String {
     std::fs::read_to_string(fixture_path("tests/conformance/events/orders.mox"))
         .expect("read conformance domain orders.mox")
+}
+
+// --- pherolang#462: versions and integration mappings -------------------------
+
+#[test]
+fn a_non_semver_event_version_is_e0650() {
+    let message = expect_single_error(
+        &evt_with_domain("bad-version.evt", "event E version \"draft-3\" { a: int; }"),
+        "E0650",
+    );
+    assert_eq!(message, "E0650 invalid version 'draft-3' on event 'E'");
+}
+
+const MAPPED: &str = "event D { id: String; total: int; }\n\
+                      event I { id: String; cents: int; }\n";
+
+#[test]
+fn a_mapping_naming_an_unknown_event_is_e0651() {
+    let message = expect_single_error(
+        &evt_with_domain(
+            "unknown-mapping.evt",
+            &format!("{MAPPED}publish D as Missing {{ }}"),
+        ),
+        "E0651",
+    );
+    assert_eq!(message, "E0651 unknown event 'Missing' in publish mapping");
+}
+
+#[test]
+fn a_self_or_chained_mapping_is_e0652() {
+    let message = expect_single_error(
+        &evt_with_domain("self-mapping.evt", &format!("{MAPPED}publish D as D {{ }}")),
+        "E0652",
+    );
+    assert_eq!(message, "E0652 event 'D' cannot be published from 'D'");
+    let message = expect_single_error(
+        &evt_with_domain(
+            "twice-mapping.evt",
+            &format!(
+                "{MAPPED}event E {{ id: String; total: int; }}\n\
+                 publish D as I {{ cents = total; }}\npublish E as I {{ cents = total; }}"
+            ),
+        ),
+        "E0652",
+    );
+    assert_eq!(message, "E0652 event 'I' cannot be published from 'E'");
+}
+
+#[test]
+fn an_unbound_or_unknown_mapping_field_is_e0653() {
+    let message = expect_single_error(
+        &evt_with_domain("unbound.evt", &format!("{MAPPED}publish D as I {{ }}")),
+        "E0653",
+    );
+    assert_eq!(
+        message,
+        "E0653 publish 'D' as 'I' leaves field 'cents' unbound"
+    );
+    let message = expect_single_error(
+        &evt_with_domain(
+            "unknown-field.evt",
+            &format!("{MAPPED}publish D as I {{ cents = total; bogus = 1; }}"),
+        ),
+        "E0653",
+    );
+    assert_eq!(
+        message,
+        "E0653 publish 'D' as 'I' binds unknown field 'bogus'"
+    );
+}
+
+#[test]
+fn an_ill_typed_mapping_binding_is_e0654() {
+    let message = expect_single_error(
+        &evt_with_domain(
+            "ill-typed.evt",
+            &format!("{MAPPED}publish D as I {{ cents = id; }}"),
+        ),
+        "E0654",
+    );
+    assert!(
+        message.starts_with("E0654 publish 'D' as 'I': binding for 'cents' expects"),
+        "{message}"
+    );
+}
+
+#[test]
+fn publishing_or_subscribing_an_internal_event_is_e0655() {
+    let message = expect_single_error(
+        &evt_with_domain(
+            "internal.evt",
+            &format!(
+                "{MAPPED}publish D as I {{ cents = total * 100; }}\n\
+                 channel c {{ publishes D; }}"
+            ),
+        ),
+        "E0655",
+    );
+    assert_eq!(
+        message,
+        "E0655 event 'D' is internal (published as 'I') and cannot be published on channel 'c'"
+    );
+    let message = expect_single_error(
+        &evt_with_domain(
+            "internal-sub.evt",
+            &format!(
+                "{MAPPED}publish D as I {{ cents = total * 100; }}\n\
+                 subscription s {{ events [ D ] consumer svc }}"
+            ),
+        ),
+        "E0655",
+    );
+    assert_eq!(
+        message,
+        "E0655 event 'D' is internal (published as 'I') and cannot be subscribed by 's'"
+    );
+}
+
+#[test]
+fn a_complete_mapping_lowers_with_implicit_same_named_bindings() {
+    let compilation = evt_with_domain(
+        "good-mapping.evt",
+        &format!("{MAPPED}publish D as I {{ cents = total * 100; }}\nchannel c {{ publishes I; }}"),
+    );
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        compilation.diagnostics
+    );
+    let model = compilation.model.expect("lowered");
+    assert_eq!(
+        model.mappings,
+        [phero_ir::events::EventMapping {
+            from: "D".to_string(),
+            to: "I".to_string(),
+            bindings: vec![
+                phero_ir::events::MappingBinding {
+                    field: "id".to_string(),
+                    expr: "id".to_string(),
+                },
+                phero_ir::events::MappingBinding {
+                    field: "cents".to_string(),
+                    expr: "total * 100".to_string(),
+                },
+            ],
+        }]
+    );
 }

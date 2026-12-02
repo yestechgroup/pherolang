@@ -497,6 +497,14 @@ pub mod kinds {
     /// source, so a change to the Rune element reaches the synthetic class
     /// and everything that uses it.
     pub const LOWERS_FROM: &str = "lowersFrom";
+    /// Edge: integration event → the domain event a `publish X as Y`
+    /// mapping publishes it from (pherolang#462). The edge points at the
+    /// source, so a change to the domain event reaches the mapping's
+    /// integration event and everything that consumes it.
+    pub const PUBLISHED_FROM: &str = "publishedFrom";
+    /// Edge: `.deploy` profile → the `.evt` channel its `transports` block
+    /// places on a transport (pherolang#462; attribute `transport`).
+    pub const TRANSPORTS: &str = "transports";
 }
 
 #[cfg(test)]
@@ -707,6 +715,8 @@ mod tests {
             (kinds::USES_PROFILE, "usesProfile"),
             (kinds::DEPLOYS, "deploys"),
             (kinds::LOWERS_FROM, "lowersFrom"),
+            (kinds::PUBLISHED_FROM, "publishedFrom"),
+            (kinds::TRANSPORTS, "transports"),
         ];
         for (constant, expected) in edges {
             assert!(constant

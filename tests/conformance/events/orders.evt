@@ -21,9 +21,28 @@ event OrderCancelled version "1.1.0" {
     reason: String;
 }
 
+event OrderRepriced version "1.0.0" {
+    orderId: String;
+    total: int;
+    status: OrderStatus;
+}
+
+event OrderRepricedV1 version "1.0.0" {
+    orderId: String;
+    totalCents: int;
+    open: boolean;
+}
+
+// The domain event stays internal; consumers see the integration event.
+publish OrderRepriced as OrderRepricedV1 {
+    totalCents = total * 100;
+    open = status != OrderStatus.Cancelled;
+}
+
 channel orders of account {
     publishes OrderPlaced;
     publishes OrderCancelled;
+    publishes OrderRepricedV1;
 }
 
 subscription billing {

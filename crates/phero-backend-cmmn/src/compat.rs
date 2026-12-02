@@ -490,14 +490,9 @@ pub struct VersionViolation {
     pub message: String,
 }
 
-/// The strict `MAJOR.MINOR.PATCH` of a version string.
-fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
-    let mut parts = text.split('.');
-    let major = parts.next()?.parse().ok()?;
-    let minor = parts.next()?.parse().ok()?;
-    let patch = parts.next()?.parse().ok()?;
-    parts.next().is_none().then_some((major, minor, patch))
-}
+// The strict `MAJOR.MINOR.PATCH` of a version string — the shared
+// reading the driver's `E0623` check uses.
+use phero_ir::version::{format_version, strict_version as parse_version};
 
 /// Applies the version rule to a classification: a breaking change needs a
 /// new **major** version (CV6); a breaking change between unversioned (or
@@ -537,10 +532,6 @@ pub fn check_versions(classification: &Classification) -> Option<VersionViolatio
                 .to_string(),
         }),
     }
-}
-
-fn format_version((major, minor, patch): (u64, u64, u64)) -> String {
-    format!("{major}.{minor}.{patch}")
 }
 
 /// One line of a [`CompatReport`]: an informational line (what the CLI

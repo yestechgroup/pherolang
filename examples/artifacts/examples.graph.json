@@ -3373,6 +3373,38 @@
       "kind": "memberOf"
     },
     {
+      "from": "deployProfile:support/support.deploy#edge",
+      "to": "channel:support/support.evt#support.refunds",
+      "kind": "transports",
+      "attributes": {
+        "transport": "cloudflare.queues"
+      }
+    },
+    {
+      "from": "deployProfile:support/support.deploy#edge",
+      "to": "channel:support/support.evt#support.tickets",
+      "kind": "transports",
+      "attributes": {
+        "transport": "cloudflare.queues"
+      }
+    },
+    {
+      "from": "deployProfile:support/support.deploy#production_k8s",
+      "to": "channel:support/support.evt#support.refunds",
+      "kind": "transports",
+      "attributes": {
+        "transport": "kafka"
+      }
+    },
+    {
+      "from": "deployProfile:support/support.deploy#production_k8s",
+      "to": "channel:support/support.evt#support.tickets",
+      "kind": "transports",
+      "attributes": {
+        "transport": "kafka"
+      }
+    },
+    {
       "from": "deployment:support/support.deploy#SupportDesk.edgeLive",
       "to": "deployApplication:support/support.deploy#SupportDesk",
       "kind": "deploys"
@@ -4226,6 +4258,11 @@
     {
       "from": "file:support/support.deploy#support/support.deploy",
       "to": "file:support/support.ddd#support/support.ddd",
+      "kind": "imports"
+    },
+    {
+      "from": "file:support/support.deploy#support/support.deploy",
+      "to": "file:support/support.evt#support/support.evt",
       "kind": "imports"
     },
     {

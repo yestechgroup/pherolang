@@ -34,6 +34,7 @@ pub(crate) mod deploy;
 pub mod diagnostic;
 pub(crate) mod dmn;
 pub(crate) mod engine_common;
+pub mod event_compat;
 pub(crate) mod events;
 pub mod graph;
 pub(crate) mod integrity;

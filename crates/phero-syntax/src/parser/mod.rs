@@ -488,8 +488,8 @@
 //!
 //! ```text
 //! evt_file          := evt_file_item*
-//! evt_file_item     := evt_import | event_decl | channel_decl
-//!                    | subscription_decl
+//! evt_file_item     := evt_import | event_decl | mapping_decl
+//!                    | channel_decl | subscription_decl
 //! evt_import        := "import" string
 //! event_decl        := "event" name ("version" string)? "{"
 //!                      event_member* "}"
@@ -517,17 +517,25 @@
 //! ce_backoff        := "backoffSeconds" int ";"
 //! ce_timeout        := "timeoutSeconds" int ";"
 //! ce_dead_letter    := "deadLetter" name ";"
+//! mapping_decl      := "publish" name "as" name "{" mapping_binding* "}"
+//! mapping_binding   := name "=" raw_expr ";"
 //! ```
 //!
+//! * `mapping_decl` (pherolang#462) maps an internal domain event onto
+//!   the published integration event. `publish` is a contextual word (never
+//!   the `publishes` keyword; `^publish` escapes), `as` the real lexer
+//!   keyword; a binding's `raw_expr` is the `.ddd` payload-binding token run
+//!   up to the depth-0 `;`. The block may be empty (`{ }`) — the driver
+//!   completes same-named fields and checks the rest.
 //! * `evt_import` is the `.actor` import production verbatim (no trailing
 //!   `;`), and `type_ref` is the shared `.mox` production. Imports must
 //!   precede the first declaration; a later `import` is an error
 //!   (recovered, and the misplaced import is dropped), mirroring the
 //!   `.actor` rule. Duplicate imports are a driver concern, not a syntax
 //!   error.
-//! * The three declaration kinds may be **interleaved** in any order; the
+//! * The four declaration kinds may be **interleaved** in any order; the
 //!   AST folds them into per-kind lists (the `actors_block` precedent), and
-//!   the formatter canonicalizes to import → event → channel →
+//!   the formatter canonicalizes to import → event → publish → channel →
 //!   subscription order.
 //! * `events`, `consumer`, `of`, and `scope` are **contextual** words:
 //!   ordinary identifiers special only in their grammar positions —
@@ -596,13 +604,15 @@
 //! connects_decl     := "connects" name "->" name
 //! profile_decl      := "profile" name "{" profile_member* "}"
 //! profile_member    := target_line | defaults_block | mappings_block
-//!                    | policy_decl
+//!                    | transports_block | policy_decl
 //! target_line       := "target" ":" name
 //! defaults_block    := "defaults" "{" path_setting* "}"
 //! configure_block   := "configure" "{" path_setting* "}"
 //! path_setting      := qualified_name ":" setting_value
 //! mappings_block    := "mappings" "{" mapping_entry* "}"
 //! mapping_entry     := name "->" qualified_name
+//! transports_block  := "transports" "{" transport_entry* "}"
+//! transport_entry   := qualified_name "->" qualified_name
 //! policy_decl       := ("require" | "prohibit") raw_parens
 //! deployment_decl   := "deployment" name "for" name "{" use_line
 //!                      configure_block? "}"
@@ -621,6 +631,11 @@
 //!   expressions are `raw_parens` spans — the driver slices strictly
 //!   inside the parens (the `when`-condition convention) and parses, types,
 //!   and evaluates the text with phero-expr.
+//! * A `transport_entry` (pherolang#462) places an imported `.evt` channel —
+//!   `channel`, or `<contract stem>.channel` when the bare name is ambiguous
+//!   across the imported contracts — on a transport of the profile's
+//!   target; the transport vocabulary is a driver table, like the targets.
+//!   Repeated `transports` blocks append.
 //! * A binding's string is `"<path>"` or `"<path>#<Module>"`, split at its
 //!   last `#`; the path must match one of the file's imports *as written*.
 //! * An `env` entry's name is a bare word — keyword tokens included (the

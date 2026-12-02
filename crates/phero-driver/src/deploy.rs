@@ -22,12 +22,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use phero_diagnostics::deploy::{
+    E_DUPLICATE_TRANSPORT_BINDING, E_UNBOUND_TRANSPORT_CHANNEL, E_UNKNOWN_TRANSPORT,
+    E_UNKNOWN_TRANSPORT_CHANNEL,
+};
 use phero_ir::ddd::DddModel;
 use phero_ir::deploy::{
     ComponentKind, DeployApplication, DeployComponent, DeployConnection, DeployDeployment,
     DeployEnv, DeployMapping, DeployModel, DeployPolicy, DeployProfile, DeploySetting,
-    DeployTarget, DeployValue,
+    DeployTarget, DeployTransport, DeployValue,
 };
+use phero_ir::events::EventModel;
 use phero_ir::ifml::IfmlModel;
 use phero_syntax::ast as dsl;
 use phero_syntax::Span;
@@ -315,6 +320,7 @@ pub(crate) fn compile_deploy_file(
     parse_diagnostics: &[Diagnostic],
     designs: &[(String, DddModel)],
     flows: &[(String, IfmlModel)],
+    events: &[(String, EventModel)],
 ) -> (Option<DeployModel>, Vec<(String, Diagnostic)>) {
     let diags: Vec<(String, Diagnostic)> = parse_diagnostics
         .iter()
@@ -328,9 +334,10 @@ pub(crate) fn compile_deploy_file(
     let mut local: Vec<Diagnostic> = Vec::new();
     let mut model = DeployModel::new();
 
-    stage_imports(path, ast, designs, flows, &mut local);
+    stage_imports(path, ast, designs, flows, events, &mut local);
     stage_applications(path, ast, designs, flows, &mut model, &mut local);
     stage_profiles(source, ast, &mut model, &mut local);
+    stage_transports(path, ast, events, &mut model, &mut local);
     let cased = cased_components(path, &model, designs);
     stage_deployments(ast, &mut model, &cased, &mut local);
 
@@ -338,34 +345,53 @@ pub(crate) fn compile_deploy_file(
 }
 
 /// Stage 1 — imports (rule 2): every import must name a provided `.ddd`
-/// design or `.ifml` flow (exact string or lexical resolution, the
-/// `.actor` rule); an import that resolves to some other extension is
-/// rejected inside the same per-import pass, so a file mixing missing and
-/// unsupported imports keeps the interleaving.
+/// design, `.ifml` flow, or `.evt` contract (exact string or lexical
+/// resolution, the `.actor` rule); an import that resolves to some other
+/// extension is rejected inside the same per-import pass, so a file mixing
+/// missing and unsupported imports keeps the interleaving.
 fn stage_imports(
     path: &str,
     ast: &dsl::DeployFile,
     designs: &[(String, DddModel)],
     flows: &[(String, IfmlModel)],
+    events: &[(String, EventModel)],
     local: &mut Vec<Diagnostic>,
 ) {
-    let hits = engine_common::two_bucket_hits(&ast.imports, path, designs, flows);
+    let hits: Vec<[bool; 3]> = engine_common::two_bucket_hits(&ast.imports, path, designs, flows)
+        .into_iter()
+        .zip(&ast.imports)
+        .map(|([design, flow], import)| {
+            let event = events
+                .iter()
+                .any(|(provided, _)| import_matches(&import.path, path, provided));
+            [design, flow, event]
+        })
+        .collect();
     let import_diagnostics = engine_common::import_hit_diagnostics(
         &ast.imports,
         &hits,
-        Some("imports must name a .ddd design or an .ifml flow the host provides"),
+        Some(
+            "imports must name a .ddd design, an .ifml flow, or an .evt contract the host provides",
+        ),
         None,
         |import| {
-            if !import.path.ends_with(".ddd") && !import.path.ends_with(".ifml") {
+            if !import.path.ends_with(".ddd")
+                && !import.path.ends_with(".ifml")
+                && !import.path.ends_with(".evt")
+            {
                 Some(
                     Diagnostic::error(
                         format!(
-                            "unsupported import \"{}\" (expected a .ddd design or an .ifml flow)",
+                            "unsupported import \"{}\" (expected a .ddd design, an .ifml flow, \
+                             or an .evt contract)",
                             import.path
                         ),
                         Some(import.span),
                     )
-                    .with_help("a deployment composes .ddd designs and .ifml flows"),
+                    .with_help(
+                        "a deployment composes .ddd designs and .ifml flows, and binds .evt \
+                         channels to transports",
+                    ),
                 )
             } else {
                 None
@@ -726,6 +752,200 @@ fn stage_profiles(
         }
 
         model.profiles.push(profile_out);
+    }
+}
+
+/// The transports each target offers (pherolang#462) — a driver table like
+/// [`target_capabilities`], never authored in a `.deploy` source. A
+/// target's transports are the brokers its implementation can place a
+/// channel on.
+fn target_transports(target: DeployTarget) -> &'static [&'static str] {
+    match target {
+        DeployTarget::Standalone => &["inProcess"],
+        DeployTarget::DockerCompose | DeployTarget::Kubernetes => &["kafka", "nats", "rabbitmq"],
+        DeployTarget::CloudflareWorkers => &["cloudflare.queues"],
+    }
+}
+
+/// Stage 3b — transports (rule 14, pherolang#462): each profile's
+/// `transports` entries resolve their channel against the imported `.evt`
+/// contracts (E0700), bind it once (E0701), on a transport of the
+/// profile's target (E0702); a profile that binds any transport warns for
+/// every imported channel it leaves unbound (E0703).
+fn stage_transports(
+    path: &str,
+    ast: &dsl::DeployFile,
+    events: &[(String, EventModel)],
+    model: &mut DeployModel,
+    local: &mut Vec<Diagnostic>,
+) {
+    // Each imported contract as the `.deploy` file wrote it, with its stem
+    // (the qualifier) and its channels.
+    let contracts: Vec<(&str, String, &EventModel)> = ast
+        .imports
+        .iter()
+        .filter(|import| import.path.ends_with(".evt"))
+        .filter_map(|import| {
+            events
+                .iter()
+                .find(|(provided, _)| import_matches(&import.path, path, provided))
+                .map(|(_, model)| {
+                    let stem = std::path::Path::new(&import.path)
+                        .file_stem()
+                        .map(|stem| stem.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    (import.path.as_str(), stem, model)
+                })
+        })
+        .collect();
+    for profile in &ast.profiles {
+        let Some(profile_out) = model
+            .profiles
+            .iter_mut()
+            .find(|candidate| candidate.name == profile.name.text)
+        else {
+            continue; // the profile failed earlier (unknown target); reported there
+        };
+        let target = profile_out.target;
+        let mut bound: Vec<(String, String)> = Vec::new(); // (contract, channel)
+        for entry in &profile.transports {
+            if entry.channel.segments.is_empty() || entry.transport.segments.is_empty() {
+                continue; // parser recovery; the syntax error fired
+            }
+            let written = entry.channel.full_name();
+            let (qualifier, channel) = match entry.channel.segments.as_slice() {
+                [only] => (None, only.text.as_str()),
+                [qualifier, channel] => (Some(qualifier.text.as_str()), channel.text.as_str()),
+                _ => (None, written.as_str()),
+            };
+            let candidates: Vec<&(&str, String, &EventModel)> = contracts
+                .iter()
+                .filter(|(_, stem, _)| qualifier.is_none_or(|qualifier| qualifier == stem))
+                .filter(|(_, _, model)| model.channels.iter().any(|c| c.name == channel))
+                .collect();
+            let contract = match candidates.as_slice() {
+                [one] => one.0,
+                [] => {
+                    let known: std::collections::BTreeSet<String> = contracts
+                        .iter()
+                        .flat_map(|(_, _, model)| model.channels.iter().map(|c| c.name.clone()))
+                        .collect();
+                    let help = match phero_diagnostics::did_you_mean_adaptive(channel, &known) {
+                        Some(suggestion) => format!("did you mean '{suggestion}'?"),
+                        None if contracts.is_empty() => {
+                            "import the .evt contract that declares the channel".to_string()
+                        }
+                        None => format!(
+                            "the imported contracts declare: {}",
+                            known.into_iter().collect::<Vec<_>>().join(", ")
+                        ),
+                    };
+                    local.push(
+                        Diagnostic::error(
+                            format!(
+                                "{E_UNKNOWN_TRANSPORT_CHANNEL} unknown channel '{written}' in \
+                                 transports of profile '{}'",
+                                profile.name.text
+                            ),
+                            Some(entry.channel.span),
+                        )
+                        .with_help(help),
+                    );
+                    continue;
+                }
+                several => {
+                    let stems: Vec<&str> =
+                        several.iter().map(|(_, stem, _)| stem.as_str()).collect();
+                    local.push(
+                        Diagnostic::error(
+                            format!(
+                                "{E_UNKNOWN_TRANSPORT_CHANNEL} ambiguous channel '{written}' in \
+                                 transports of profile '{}'",
+                                profile.name.text
+                            ),
+                            Some(entry.channel.span),
+                        )
+                        .with_help(format!(
+                            "qualify it with its contract: {}",
+                            stems
+                                .iter()
+                                .map(|stem| format!("`{stem}.{channel}`"))
+                                .collect::<Vec<_>>()
+                                .join(" or ")
+                        )),
+                    );
+                    continue;
+                }
+            };
+            if bound
+                .iter()
+                .any(|(c, name)| c == contract && name == channel)
+            {
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{E_DUPLICATE_TRANSPORT_BINDING} channel '{written}' is bound twice in \
+                             transports of profile '{}'",
+                            profile.name.text
+                        ),
+                        Some(entry.channel.span),
+                    )
+                    .with_help("keep one binding per channel"),
+                );
+                continue;
+            }
+            bound.push((contract.to_string(), channel.to_string()));
+            let transport = entry.transport.full_name();
+            let offered = target_transports(target);
+            if !offered.contains(&transport.as_str()) {
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{E_UNKNOWN_TRANSPORT} unknown transport '{transport}' for target '{}'",
+                            target.keyword()
+                        ),
+                        Some(entry.transport.span),
+                    )
+                    .with_help(format!(
+                        "target '{}' offers: {}",
+                        target.keyword(),
+                        offered.join(", ")
+                    )),
+                );
+                continue;
+            }
+            profile_out.transports.push(DeployTransport {
+                channel: channel.to_string(),
+                contract: contract.to_string(),
+                transport,
+            });
+        }
+        if profile.transports.is_empty() {
+            continue;
+        }
+        for (contract, _, event_model) in &contracts {
+            for channel in &event_model.channels {
+                if !bound
+                    .iter()
+                    .any(|(c, name)| c == contract && *name == channel.name)
+                {
+                    local.push(
+                        Diagnostic::warning(
+                            format!(
+                                "{E_UNBOUND_TRANSPORT_CHANNEL} channel '{}' has no transport in \
+                                 profile '{}'",
+                                channel.name, profile.name.text
+                            ),
+                            Some(profile.name.span),
+                        )
+                        .with_help(format!(
+                            "add `{} -> <transport>` to the profile's `transports` block",
+                            channel.name
+                        )),
+                    );
+                }
+            }
+        }
     }
 }
 

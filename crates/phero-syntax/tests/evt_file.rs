@@ -345,7 +345,8 @@ fn import_after_declaration_is_an_error() {
         .errors
         .iter()
         .find(|error| {
-            error.message == "`import` after an event, channel, or subscription declaration"
+            error.message
+                == "`import` after an event, publish, channel, or subscription declaration"
         })
         .expect("expected the pinned late-import error");
     assert_eq!(span_text(source, error.span), "import \"late.evt\"");
@@ -1157,4 +1158,51 @@ fn canonical_fixture_is_a_fixpoint() {
     let once = fmt_evt(source);
     let twice = fmt_evt(&once);
     assert_eq!(once, twice, "formatting must be a fixpoint for:\n{source}");
+}
+
+// --- pherolang#462: `publish X as Y` mappings -------------------------------
+
+#[test]
+fn a_publish_mapping_parses_with_raw_binding_spans() {
+    let source = "event D { a: int; }\npublish D as I {\n    b = a * 2;\n    c = (a);\n}\n";
+    let result = parse_evt(source);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let file = result.ast.expect("ast");
+    let mapping = &file.mappings[0];
+    assert_eq!(mapping.from.text, "D");
+    assert_eq!(mapping.to.text, "I");
+    assert_eq!(
+        mapping
+            .bindings
+            .iter()
+            .map(|binding| (
+                binding.field.text.as_str(),
+                span_text(source, binding.expr).trim()
+            ))
+            .collect::<Vec<_>>(),
+        [("b", "a * 2"), ("c", "(a)")]
+    );
+}
+
+#[test]
+fn publish_stays_an_ordinary_name_and_its_errors_recover() {
+    // `publish` names an event: the contextual word is special only at a
+    // declaration start.
+    let result = parse_evt("event publish { a: int; }\nchannel c { publishes publish; }");
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    assert_eq!(result.ast.expect("ast").events[0].name.text, "publish");
+
+    // A missing `as` is reported, and the following declaration survives.
+    let result = parse_evt("publish D { }\nevent E { }");
+    assert!(
+        result
+            .errors
+            .iter()
+            .any(|error| error.message.contains("expected `as <IntegrationEvent>`")),
+        "{:?}",
+        result.errors
+    );
+    let file = result.ast.expect("ast");
+    assert_eq!(file.mappings.len(), 1);
+    assert_eq!(file.events.len(), 1);
 }

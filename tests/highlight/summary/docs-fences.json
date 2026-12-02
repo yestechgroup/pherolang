@@ -168,7 +168,7 @@
     },
     {
       "file": "docs/DEPLOY.md",
-      "line": 61,
+      "line": 63,
       "surface": "deploy",
       "degraded": false,
       "spans": 146,
@@ -184,6 +184,24 @@
         "string": 7,
         "type": 10,
         "variable": 9
+      }
+    },
+    {
+      "file": "docs/DEPLOY.md",
+      "line": 348,
+      "surface": "deploy",
+      "degraded": false,
+      "spans": 32,
+      "classes": {
+        "constant": 2,
+        "function": 1,
+        "keyword": 9,
+        "namespace": 3,
+        "operator": 1,
+        "punctuation": 11,
+        "string": 1,
+        "type": 2,
+        "variable": 2
       }
     },
     {
@@ -205,7 +223,7 @@
     },
     {
       "file": "docs/EVENTS.md",
-      "line": 400,
+      "line": 431,
       "surface": "evt",
       "degraded": false,
       "spans": 121,
@@ -220,6 +238,24 @@
         "string": 8,
         "type": 14,
         "variable": 8
+      }
+    },
+    {
+      "file": "docs/EVENTS.md",
+      "line": 556,
+      "surface": "evt",
+      "degraded": false,
+      "spans": 66,
+      "classes": {
+        "comment": 1,
+        "keyword": 9,
+        "number": 1,
+        "operator": 4,
+        "property": 6,
+        "punctuation": 24,
+        "string": 3,
+        "type": 14,
+        "variable": 4
       }
     },
     {
@@ -577,7 +613,7 @@
     },
     {
       "file": "docs/guide/deploy/reference/applications-and-profiles.md",
-      "line": 230,
+      "line": 255,
       "surface": "deploy",
       "degraded": false,
       "spans": 180,
@@ -597,7 +633,7 @@
     },
     {
       "file": "docs/guide/deploy/reference/applications-and-profiles.md",
-      "line": 299,
+      "line": 324,
       "surface": "deploy",
       "degraded": false,
       "spans": 129,

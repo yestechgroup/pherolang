@@ -40,7 +40,7 @@ is the language reference.
 docs):
 
 - Versioned independently of the domain-model marker via
-  **`EVENT_MODEL_FORMAT_VERSION`** (= 1), the `ActorModel` precedent.
+  **`EVENT_MODEL_FORMAT_VERSION`** (= 2), the `ActorModel` precedent.
   `EventModel::from_json` rejects absent/wrong versions with
   `IrError::UnsupportedFormatVersion` (an absent version reports as 0).
 - All struct field names serialize as `camelCase` (`formatVersion`,
@@ -77,7 +77,13 @@ docs):
   must keep the `#[serde(default)]` + skip discipline (the optional
   `version` is omitted when absent; so are the `scope` keys — a
   channel/subscription without a scope clause serializes byte-identical to
-  the pre-scope format, and the version stays 1).
+  the pre-scope format, and so does a contract without `publish` mappings —
+  the version stays 2).
+- The integration mappings ride as a sparse root `mappings` array
+  (pherolang#462): `{"from": "<domain event>", "to": "<integration event>",
+  "bindings": [{"field": ..., "expr": ...}]}`, one binding per field of
+  `to` in its field order, the same-named implicit ones included (see
+  [Integration events](#integration-events)).
 
 Minimal artifact: an empty model serializes as exactly `{"formatVersion":2}`.
 
@@ -172,11 +178,12 @@ sources*](https://docs.rs/phero-syntax/latest/phero_syntax/parser/index.html)
 
 Language-level rules:
 
-- **`event <name> (version "<string>")? { <member>* }`** — a named contract
+- **`event <name> (version "<X.Y.Z>")? { <member>* }`** — a named contract
   with its typed payload fields (`name: Type;`, one per line). The
-  `version` clause is a **free-form string** pinned into the artifact
-  verbatim; Phero Lang attaches no semantics to it (no comparison, no
-  ordering — consumers decide what a version means). Members may appear in
+  `version` is a **strict `MAJOR.MINOR.PATCH`** (`E0650` otherwise; the
+  text is kept verbatim): it is the event's compatibility contract, which
+  `pherolang artifact check --against` compares (see [Versions and
+  compatibility](#versions-and-compatibility)). Members may appear in
   any source order; the formatter canonicalizes them to fields →
   governance → `cloudEvents`.
 - **Governance lines** (inside an event body, each ending in `;`):
@@ -192,6 +199,10 @@ Language-level rules:
   optional. When present, the declarations are **authoritative** for a
   downstream generator (see the slice-2 section). The entries carry no `;`
   — the block's grammar is bracket-only.
+- **`publish <DomainEvent> as <IntegrationEvent> { <field> = <expr>; ... }`**
+  — an integration mapping (pherolang#462): see [Integration
+  events](#integration-events). `publish` is a contextual word, never the
+  `publishes` keyword.
 - **`channel <name> ("of" <scope>)? { publishes <event>; ... }`** — a
   named channel with the events published on it. A `publishes` entry is
   channel membership, nothing more. The optional `of` clause names the
@@ -226,10 +237,10 @@ Language-level rules:
   production) must precede the first declaration; a later `import` is a
   reported, recovered syntax error. Duplicate imports are a driver concern,
   not a syntax error (the CLI reads the file once).
-- The three declaration kinds may be **interleaved** in any order; the
+- The four declaration kinds may be **interleaved** in any order; the
   artifact groups them per kind and the formatter canonicalizes to
-  import → event → channel → subscription order (source order kept within
-  a kind).
+  import → event → publish → channel → subscription order (source order
+  kept within a kind).
 - **Keywords and contextual words**: `event`, `channel`, `publishes`,
   `subscription` are real keywords of the shared chumsky lexer — reserved
   in `.mox`, `.actor`, and `.ddd` sources too, escapable with `^` like
@@ -316,6 +327,25 @@ file or an imported domain — drops the artifact; warnings do not):
     leaves the filter out of the artifact; a type failure still lowers the
     verbatim interior (the `.cmmn` precedent) — the artifact drops on any
     error either way.
+14. **Event versions** — an event's `version` must be a strict
+    `MAJOR.MINOR.PATCH` (`E0650 invalid version 'v' on event 'E'`).
+15. **Mapping events** — both sides of a `publish X as Y` are events
+    declared in the file (`E0651 unknown event 'X' in publish mapping`).
+16. **One step** — a mapping is a single anti-corruption step: `X` and `Y`
+    differ, an integration event has one source, and no event is both a
+    mapping's source and another's target (`E0652 event 'Y' cannot be
+    published from 'X'`, help naming the reason).
+17. **Complete bindings** — every field of `Y` is bound exactly once:
+    explicitly, or implicitly by a same-named, same-typed field of `X`
+    (`E0653 … leaves field 'f' unbound` / `binds unknown field 'f'` /
+    `binds field 'f' twice`).
+18. **Typed bindings** — a binding is a phero-expr typed against `X`'s
+    payload (the rule-13 synthetic per-event class), and must have the
+    field's type (`E0654 publish 'X' as 'Y': binding for 'f' expects …`).
+19. **Internal events** — a mapped domain event `X` never leaves the
+    boundary: no channel publishes it and no subscription names it
+    (`E0655 event 'X' is internal (published as 'Y') and cannot be
+    published on channel 'C'` / `… subscribed by 'S'`).
 
 Scope labels are **never** validated: a channel's `of <scope>` clause and
 a subscription's `scope <name>` binding are opaque topic-template labels
@@ -330,8 +360,9 @@ never interpreted.
 Diagnostics are ordered deterministically: the contract file's parse
 diagnostics first, then the import errors, then each domain's own
 diagnostics (import order), then the contract's semantic diagnostics
-grouped by declaration kind — events, then channels, then subscriptions —
-each group in source order, matching the artifact's declaration order.
+grouped by declaration kind — events, then mappings, then channels, then
+subscriptions — each group in source order, matching the artifact's
+declaration order (the internal-event checks, rule 19, close the list).
 Within an event: its fields (source order), then `pii`, then
 `cloudEvents`; within a subscription: its `events [...]` list, then
 `when`, then `delivery`. Every diagnostic is tagged with its file's path,
@@ -489,13 +520,16 @@ decisions, recorded here as the contract:
   independently of the contract. Modeling it would couple the
   transport-independent DSL to a specific delivery topology. The
   `.deploy` surface is where environment binding belongs.
-- **Transports, schema-registry publication, and event
-  versioning/compatibility matrices are downstream concerns / future
-  slices.** The artifact names no broker, no wire encoding, no registry,
-  and carries no compatibility contract between `version` strings — a
-  backend chooses the transport (CloudEvents, AsyncAPI, MQTT topics, ...)
-  exactly the way the `.ddd` search projection leaves the engine to the
-  backend.
+- **Versioning is a compatibility contract; transports are placement.**
+  An event's `version` is a strict `MAJOR.MINOR.PATCH` that `pherolang
+  artifact check --against` holds to the EVC rules (below), and a
+  `.deploy` profile binds each channel to a transport of its target
+  ([DEPLOY.md](DEPLOY.md#transport-bindings), pherolang#462). The
+  contract itself still names no broker, wire encoding, or registry:
+  CloudEvents envelopes, AsyncAPI, schema-registry publication,
+  dead-letter machinery, and the transport adapters are downstream
+  (codegraph, decision D1) — exactly the way the `.ddd` search
+  projection leaves the engine to the backend.
 - **Delivery policy + governance + filters are carried, not executed.**
   `at_most_once`/`at_least_once`/`effectively_once`, the tuning knobs,
   the dead-letter channel, the PII list, and the `when` filters are
@@ -510,6 +544,71 @@ consumer binds it all to a transport endpoint that the artifact never
 names.
 
 ---
+
+## Integration events
+
+A domain event is the aggregate's own fact; an integration event is the
+shape published to consumers the producer never sees. `publish X as Y`
+keeps them apart (pherolang#462): `X` stays **internal** — it may be
+emitted by `.ddd` operations and evolve freely — and `Y` is what channels
+publish and subscriptions name.
+
+```evt
+import "../tests/conformance/events/orders.mox"
+
+event OrderRepriced version "1.0.0" {
+    orderId: String;
+    total: int;
+    status: OrderStatus;
+}
+
+event OrderRepricedV1 version "1.0.0" {
+    orderId: String;
+    totalCents: int;
+    open: boolean;
+}
+
+// The domain event stays internal; consumers see the integration event.
+publish OrderRepriced as OrderRepricedV1 {
+    totalCents = total * 100;
+    open = status != OrderStatus.Cancelled;
+}
+
+channel orders {
+    publishes OrderRepricedV1;
+}
+```
+
+Every field of `Y` is bound once: explicitly by a phero-expr over `X`'s
+payload, or implicitly by a same-named, same-typed field (`orderId`
+above). The artifact records the completed binding list in `Y`'s field
+order, so a producer serializes `Y` from an `X` without re-deriving
+anything. The union integrity pass counts `Y` as emitted whenever an
+operation emits `X` (`X0004`), and the semantic graph records a
+`publishedFrom` edge from `Y` to `X`, so `graph query affected-by` on the
+domain event reaches every consumer of its integration event.
+`pherolang artifact check` re-checks the internal rule from the artifact
+alone.
+
+## Versions and compatibility
+
+An event's `version` is its compatibility contract (pherolang#462). `pherolang
+artifact check <new.json> --against <old.json>` classifies every event of
+the new contract against the same-named event of the old one
+(`phero_driver::event_compat`, the `.cmmn` CV discipline):
+
+| Rule | Additive | Breaking |
+|---|---|---|
+| EVC1 events | a new event | a removed event (an internal one is additive — no consumer saw it) |
+| EVC2 payload | a new field | a removed field; a changed field type |
+| EVC3 publication | a new channel publishing the event | a channel that no longer publishes it |
+| EVC6 internal events | any change to an event internal on both sides; an event that stops being internal | an event that turns internal |
+
+Then the version rules apply: a breaking change under an unchanged major
+version is an error (**EVC4**), and a breaking change where either side
+lacks a `version` cannot be vouched for (**EVC5**). An additive change
+needs no bump. The check exits `1` on an EVC4/EVC5 violation or a removed
+published event; the report lines go to stdout, the refusals to stderr.
 
 ## Producer contract
 

@@ -95,7 +95,7 @@
     "contextualWords": {
       "patterns": [
         {
-          "match": "^[\\t ]*((?:application|deployment|component|configure|connects|defaults|mappings|prohibit|requires|profile|require|design|target|flow|env|for|use))\\b",
+          "match": "^[\\t ]*((?:application|deployment|transports|component|configure|connects|defaults|mappings|prohibit|requires|profile|require|design|target|flow|env|for|use))\\b",
           "captures": {
             "1": {
               "name": "keyword.control.pherolang"

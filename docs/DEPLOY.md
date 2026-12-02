@@ -24,8 +24,8 @@ The separation the surface enforces is the issue-#49 discipline:
 - **Architecture** — what components exist and how they relate
   (`application`). Nothing here says where anything runs.
 - **Profile** — the constraints and runtime topology of a target
-  (`profile`: `target`, `defaults`, `policies`, `mappings`). Profiles are
-  reusable across applications.
+  (`profile`: `target`, `defaults`, `policies`, `mappings`, `transports`).
+  Profiles are reusable across applications.
 - **Deployment** — the concrete projection (`deployment ... for ... use
   ... configure ...`). The effective configuration is *component
   baselines ⊕ profile defaults ⊕ overrides* (later levels win).
@@ -38,7 +38,9 @@ every target it is compatible with — incompatibility is a **compile
 error**, not a generated artifact ("validate before generating").
 
 The `.deploy` DSL composes the other surfaces: `import "<path>.ddd"` /
-`import "<path>.ifml"` pull in pre-compiled design and flow artifacts, and
+`import "<path>.ifml"` pull in pre-compiled design and flow artifacts,
+`import "<path>.evt"` pulls in event contracts whose channels a profile
+places on transports ([below](#transport-bindings)), and
 component bindings (`design "<path>#<Module>"` / `flow
 "<path>#<Module>"`) tie components to them by the import path *as
 written*. **No in-tree backend exists yet**: compose.yaml / Kubernetes
@@ -167,6 +169,8 @@ Language-level rules:
   configuration. `defaults { component.setting: value }` apply to every
   deployment selecting the profile; `mappings { kind ->
   platform.resource }` say how a kind translates into platform resources;
+  `transports { channel -> transport }` place imported `.evt` channels on
+  brokers ([Transport bindings](#transport-bindings));
   `require (...)`/`prohibit (...)` policies constrain every such
   deployment.
 - **`deployment <name> for <application> { use <profile> configure {
@@ -195,13 +199,13 @@ Language-level rules:
   included (`when = "always"` is an env entry).
 - **Imports come first**: `import "<path>"` (no trailing `;`, the
   `.actor` production) must precede the first declaration; a later
-  `import` is a reported, recovered syntax error. Only `.ddd` and `.ifml`
-  imports are supported.
+  `import` is a reported, recovered syntax error. Only `.ddd`, `.ifml`,
+  and `.evt` imports are supported.
 - The three declaration kinds may be **interleaved** in any order; the
   artifact groups them per kind and the formatter canonicalizes to
   import → application → profile → deployment order (source order kept
   within a kind).
-- The `->` arrow of `connects` and `mappings` is a real lexer token of
+- The `->` arrow of `connects`, `mappings`, and `transports` is a real lexer token of
   the shared chumsky lexer; it never appears in a parsed grammar position
   of the other surfaces (raw bodies are span-sliced verbatim).
 
@@ -246,9 +250,9 @@ Validation rules (any error-severity diagnostic drops the artifact;
 warnings do not):
 
 1. **Syntax** — parse errors are reported against the `.deploy` file.
-2. **Imports** — every import must name a provided `.ddd` design or
-   `.ifml` flow, else `imported file "<path>" was not provided`; other
-   extensions are `unsupported import`.
+2. **Imports** — every import must name a provided `.ddd` design,
+   `.ifml` flow, or `.evt` contract, else `imported file "<path>" was not
+   provided`; other extensions are `unsupported import`.
 3. **Kinds and capabilities** — component kinds and `requires` names must
    be in the closed vocabularies (typos are errors, not vacuous
    requirements).
@@ -334,9 +338,55 @@ warnings do not):
     `postgres` over Hyperdrive). It is never the instance store, which is why
     `workflows` is not a `caseStore` word.
 
+### Transport bindings
+
+A channel says *what* is published; where it travels depends on the
+target (pherolang#462). A profile's `transports` block places each
+channel of an imported `.evt` contract on a transport the profile's
+target offers:
+
+```deploy
+import "../tests/conformance/events/orders.evt"
+
+application Orders {
+    component billing_service: worker {}
+}
+
+profile cluster {
+    target: kubernetes
+    transports {
+        orders -> kafka
+    }
+}
+
+deployment production for Orders {
+    use cluster
+}
+```
+
+- The channel resolves across every imported contract by name; when
+  several contracts declare it, `<contract stem>.<channel>` qualifies it
+  (`orders.orders`). An unknown or ambiguous channel is `E0700`, a channel
+  bound twice in one profile `E0701`.
+- Transports are a closed driver table per target, like capabilities —
+  never authored: `standalone` offers `inProcess`; `dockerCompose` and
+  `kubernetes` offer `kafka`, `nats`, `rabbitmq`; `cloudflareWorkers`
+  offers `cloudflare.queues`. Anything else is `E0702`, its help naming
+  what the target offers.
+- A profile that binds any transport warns for every imported channel it
+  leaves unbound (`E0703`); a profile without a `transports` block leaves
+  placement to name-matching downstream, as before.
+- The artifact carries each binding as `profiles[].transports[]`
+  (`{"channel", "contract", "transport"}`, the contract as the `.deploy`
+  file imports it), sparse; the semantic graph adds a `transports` edge
+  from the profile to the channel.
+- Webhook targets stay a deliberate exclusion: URLs, queue ARNs, and
+  connection strings are runtime/tenant data, not deployment intent.
+
 Diagnostics are ordered deterministically: parse diagnostics first, then
 the file's semantic diagnostics in declaration order (applications,
-profiles, deployments — each in source order).
+profiles, deployments — each in source order; the transport checks follow
+the profiles).
 
 Components are also the anchor the `.evt` subscription layer resolves
 against: in a checked application (`pherolang check <dir>`, the union

@@ -382,12 +382,30 @@ fn compile_fence(fence: &Fence, workspace: &Path) -> String {
                 .iter()
                 .map(|(path, source)| compile_flow(path, source))
                 .collect();
+            // The `.evt` contracts whose channels a profile's `transports`
+            // block binds (pherolang#462), each with its own domains.
+            let events: Vec<(String, phero_ir::events::EventModel)> = gathered
+                .events
+                .iter()
+                .map(|(path, source)| {
+                    let dir = Path::new(path).parent().unwrap().to_path_buf();
+                    let inner = gather(&dir, source, "evt").expect("contract imports");
+                    let compiled = phero_driver::compile_evt_str(
+                        path,
+                        source,
+                        &phero_driver::CompileInputs::from_domains(&inner.domains)
+                            .with_imports(empty.clone()),
+                    );
+                    (path.clone(), compiled.model.expect("event artifact"))
+                })
+                .collect();
             let compilation = phero_driver::compile_deploy_str(
                 &virtual_path,
                 &fence.source,
                 &phero_driver::CompileInputs::new()
                     .with_designs(designs.to_vec())
-                    .with_flows(flows.to_vec()),
+                    .with_flows(flows.to_vec())
+                    .with_events(events),
             );
             problems(tagged_errors_of(&compilation.diagnostics))
         }
