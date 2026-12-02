@@ -1,0 +1,18 @@
+namespace test.aliasconditions
+version "1.0.0"
+
+typeAlias Code(scheme string):
+    <"A code drawn from a named scheme.">
+    string
+
+    condition IsValid:
+        <"The scheme is always present.">
+        scheme exists
+
+    condition Unknown:
+        nope exists
+
+typeAlias Ratio: number
+
+    condition NonNegative:
+        item >= 0

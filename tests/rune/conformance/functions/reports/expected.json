@@ -129,6 +129,7 @@
         },
         {
           "annotations": [],
+          "conditions": [],
           "definition": "A signed decimal integer.",
           "kind": "TypeAlias",
           "name": "int",
@@ -397,6 +398,7 @@
         },
         {
           "annotations": [],
+          "conditions": [],
           "definition": null,
           "kind": "TypeAlias",
           "name": "calculation",

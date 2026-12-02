@@ -34,3 +34,12 @@ func Scale:
 		value * factor
 	add result:
 		0.01 * value
+
+func RateFloor:
+	inputs:
+		rate number (1..1)
+	output:
+		result boolean (1..1)
+
+	set result:
+		rate >= 0.25

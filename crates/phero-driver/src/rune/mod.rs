@@ -90,8 +90,9 @@
 //!    enum `super_type` is skipped (`EnumDef` has no extends).
 //! 5. **`TypeAlias` → `DatatypeDef`** (`type X wraps <target>`). When the
 //!    target maps to a pherolang primitive, the datatype wraps it
-//!    (`platform`); otherwise the datatype is opaque. Type parameters are
-//!    skipped in v1.
+//!    (`platform`); otherwise the datatype is opaque. Type parameters and
+//!    alias conditions (resolved since RN20) are skipped in v1, like
+//!    `Data` conditions (rule 2).
 //! 6. **Builtin mapping.** The `com.rosetta.model` builtin namespace lowers
 //!    to primitives: `boolean` → `boolean`, `string` → `String`, `int` →
 //!    `int`, `number` → `double`, `date` → `date`. Every other builtin

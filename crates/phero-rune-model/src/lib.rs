@@ -264,6 +264,9 @@ pub struct TypeAlias {
     #[serde(rename = "type")]
     pub type_ref: TypeRef,
     pub annotations: Vec<AnnotationRef>,
+    /// `RosettaTypeWithConditions.conditions`: checked on every value of
+    /// the alias; the alias parameters are in scope (RN20, pherolang#439).
+    pub conditions: Vec<Condition>,
     /// Source span of the whole declaration (not serialized).
     #[serde(skip_serializing)]
     pub span: Span,

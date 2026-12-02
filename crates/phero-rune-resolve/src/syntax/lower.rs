@@ -344,6 +344,7 @@ fn lower_type_alias(t: &TypeAliasDef) -> m::TypeAlias {
         definition: t.definition.clone(),
         type_ref: lower_type_call(&t.type_call),
         annotations: lower_annotations(&t.annotations),
+        conditions: t.conditions.iter().map(lower_condition).collect(),
         span: t.span,
     }
 }

@@ -101,6 +101,7 @@
         },
         {
           "annotations": [],
+          "conditions": [],
           "definition": "A signed decimal integer.",
           "kind": "TypeAlias",
           "name": "int",
@@ -369,6 +370,7 @@
         },
         {
           "annotations": [],
+          "conditions": [],
           "definition": null,
           "kind": "TypeAlias",
           "name": "calculation",
@@ -763,6 +765,39 @@
         },
         {
           "annotations": [],
+          "conditions": [
+            {
+              "annotations": [],
+              "definition": null,
+              "docReferences": [],
+              "expression": {
+                "else": {
+                  "elements": [],
+                  "kind": "List"
+                },
+                "full": false,
+                "if": {
+                  "argument": {
+                    "kind": "ImplicitVariable"
+                  },
+                  "kind": "Exists",
+                  "modifier": "none"
+                },
+                "kind": "Conditional",
+                "then": {
+                  "args": [
+                    {
+                      "kind": "ImplicitVariable"
+                    }
+                  ],
+                  "explicit": true,
+                  "kind": "SymbolReference",
+                  "symbol": "RateFloor"
+                }
+              },
+              "name": "ValidRate"
+            }
+          ],
           "definition": null,
           "kind": "TypeAlias",
           "name": "CodedRate",
@@ -785,6 +820,7 @@
         },
         {
           "annotations": [],
+          "conditions": [],
           "definition": null,
           "kind": "TypeAlias",
           "name": "DefaultRate",
@@ -915,6 +951,74 @@
               "name": "factor"
             }
           ],
+          "superFunction": null,
+          "transform": []
+        },
+        {
+          "annotations": [],
+          "conditions": [],
+          "definition": null,
+          "dispatch": null,
+          "docReferences": [],
+          "inputs": [
+            {
+              "annotations": [],
+              "cardinality": "(1..1)",
+              "definition": null,
+              "docReferences": [],
+              "labels": [],
+              "name": "rate",
+              "override": false,
+              "ruleReferences": [],
+              "type": {
+                "arguments": [],
+                "name": "number",
+                "resolved": "com.rosetta.model.number"
+              }
+            }
+          ],
+          "kind": "Function",
+          "name": "RateFloor",
+          "operations": [
+            {
+              "add": false,
+              "assignRoot": "result",
+              "definition": null,
+              "expression": {
+                "cardMod": "none",
+                "kind": "Binary",
+                "left": {
+                  "args": [],
+                  "explicit": false,
+                  "kind": "SymbolReference",
+                  "symbol": "rate"
+                },
+                "op": ">=",
+                "right": {
+                  "kind": "Number",
+                  "text": "0.25"
+                }
+              },
+              "path": []
+            }
+          ],
+          "output": {
+            "annotations": [],
+            "cardinality": "(1..1)",
+            "definition": null,
+            "docReferences": [],
+            "labels": [],
+            "name": "result",
+            "override": false,
+            "ruleReferences": [],
+            "type": {
+              "arguments": [],
+              "name": "boolean",
+              "resolved": "com.rosetta.model.boolean"
+            }
+          },
+          "postConditions": [],
+          "shortcuts": [],
           "superFunction": null,
           "transform": []
         }

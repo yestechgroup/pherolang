@@ -409,6 +409,26 @@ impl<'a> ElementResolver<'a> {
                 self.resolve_type_ref(&path, &mut t, AnyType);
                 alias.type_ref = t;
                 self.resolve_annotations(&path, &mut alias.annotations, ElementKind::TypeAlias);
+                // Alias conditions see the alias parameters (the Ecore
+                // `RosettaTypeWithConditions` scope), then the file scope;
+                // the value itself is the implicit `item` (RN20).
+                let frame: Vec<String> = alias.parameters.iter().map(|p| p.name.clone()).collect();
+                for condition in alias.conditions.iter_mut() {
+                    let c_path = format!(
+                        "{path}.conditions[{}]",
+                        condition.name.as_deref().unwrap_or("")
+                    );
+                    self.resolve_annotations(
+                        &c_path,
+                        &mut condition.annotations,
+                        ElementKind::Data,
+                    );
+                    self.resolve_expr_heads(
+                        &c_path,
+                        &mut condition.expression,
+                        &mut vec![frame.clone()],
+                    );
+                }
             }
             SemanticElement::BasicType(basic) => {
                 let path = format!("basicType {}", basic.name);
@@ -1711,6 +1731,19 @@ fn emit_deprecation_warnings(res: &mut Resolution) {
                     }
                     warn_type_ref(&mut warnings, res, file_name, &path, &t.type_ref);
                     warn_annotation_refs(&mut warnings, res, file_name, &path, &t.annotations);
+                    for condition in &t.conditions {
+                        let p = format!(
+                            "{path}.conditions[{}]",
+                            condition.name.as_deref().unwrap_or("")
+                        );
+                        warn_annotation_refs(
+                            &mut warnings,
+                            res,
+                            file_name,
+                            &p,
+                            &condition.annotations,
+                        );
+                    }
                 }
                 SemanticElement::BasicType(b) => {
                     let path = format!("basicType {}", b.name);
@@ -2159,6 +2192,7 @@ fn element_json(element: &SemanticElement, res: &Resolution) -> serde_json::Valu
             "parameters": parameters_json(&t.parameters, res),
             "type": type_json(&t.type_ref, res),
             "annotations": annotations_json(&t.annotations, res),
+            "conditions": conditions_json(&t.conditions, res),
         }),
         SemanticElement::BasicType(b) => json!({
             "kind": "BasicType",
