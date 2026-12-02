@@ -1,8 +1,10 @@
 //! Tests for the `.cmmn` → cmmn-rs backend: the FEEL translation subset,
-//! the full conformance lowering (golden), and the named generate-time
-//! rejections (the honest gaps).
+//! the full conformance lowering (golden), the external-trigger listener
+//! bridge, and the named generate-time rejections (the honest gaps).
 
-use phero_backend_cmmn::{generate, GenerateError};
+use phero_backend_cmmn::{
+    external_listeners, generate, ExternalListener, ExternalTrigger, GenerateError,
+};
 use phero_ir::cmmn::CmmnModel;
 use phero_ir::Model;
 
@@ -111,30 +113,174 @@ fn the_feel_subset_translates_expression_by_expression() {
     }
 }
 
-// --- the named rejections --------------------------------------------------------
-
-#[test]
-fn an_event_on_part_is_a_named_error() {
-    let (mut model, domains) = conformance_inputs();
-    let case = &mut model.cases[0];
-    let milestone = case
+/// The `ApplicationReady` milestone of the conformance case, mutable.
+fn application_ready(model: &mut CmmnModel) -> &mut phero_ir::cmmn::PlanItem {
+    model.cases[0]
         .plan_items
         .iter_mut()
         .find(|item| item.name == "ApplicationReady")
-        .expect("milestone");
-    milestone.entry[0].on_parts = vec![phero_ir::cmmn::OnPart::Event(
+        .expect("milestone")
+}
+
+/// Generates the conformance case and checks the real engine accepts it
+/// (parse + `CaseDefinition::validate`); returns the JSON value.
+fn lowered(model: &CmmnModel, domains: &Model) -> serde_json::Value {
+    let generated = generate(model, domains).expect("lowers");
+    cmmn_json::deserialize_case_definition(&generated[0].json)
+        .expect("the engine accepts the lowered definition");
+    serde_json::from_str(&generated[0].json).expect("json")
+}
+
+/// A non-sole-entry machine transition (the case file cannot observe it).
+fn borrower_verify() -> phero_ir::cmmn::OnPart {
+    phero_ir::cmmn::OnPart::Transition {
+        item: "borrower".to_string(),
+        trigger: "verify".to_string(),
+        machine: "status".to_string(),
+        from: vec!["Pending".to_string()],
+        to: "Verified".to_string(),
+        sole_entry: false,
+    }
+}
+
+// --- external triggers: host-raised listeners (pherolang#452) ---------------------
+
+#[test]
+fn an_event_on_part_lowers_to_a_host_raised_listener() {
+    let (mut model, domains) = conformance_inputs();
+    application_ready(&mut model).entry[0].on_parts = vec![phero_ir::cmmn::OnPart::Event(
         "LoanApplicationSubmitted".into(),
     )];
-    let error = generate(&model, &domains).expect_err("generate must fail");
+    let json = lowered(&model, &domains);
+    let plan = &json["plan_model"];
     assert_eq!(
-        error,
-        GenerateError::EventOnPart {
+        plan["plan_items"]["on_event_LoanApplicationSubmitted"]["kind"],
+        serde_json::json!({"EventListener": "User"})
+    );
+    assert!(
+        plan["plan_items"]["CommercialLoan_plan"]["kind"]["Stage"]["children"]
+            .as_array()
+            .expect("root children")
+            .contains(&serde_json::json!("on_event_LoanApplicationSubmitted"))
+    );
+    assert_eq!(
+        plan["sentries"]["sentry_ApplicationReady_entry_0"]["on_parts"],
+        serde_json::json!([{"PlanItem": {"source": "on_event_LoanApplicationSubmitted", "event": "Occur"}}])
+    );
+    assert_eq!(
+        external_listeners(&model),
+        vec![ExternalListener {
             case: "CommercialLoan".into(),
-            item: "ApplicationReady".into(),
-            event: "LoanApplicationSubmitted".into(),
-        }
+            listener: "on_event_LoanApplicationSubmitted".into(),
+            trigger: ExternalTrigger::Event {
+                name: "LoanApplicationSubmitted".into()
+            },
+        }]
     );
 }
+
+/// CM2 (pherolang#426) + pherolang#452: a machine transition the case file
+/// cannot observe, and a domain event an operation emits, each lower to a
+/// host-raised listener; the `when` stays the if-part.
+#[test]
+fn lifecycle_on_parts_lower_to_host_raised_listeners() {
+    let (mut model, domains) = conformance_inputs();
+    let milestone = application_ready(&mut model);
+    milestone.entry[0].on_parts = vec![
+        borrower_verify(),
+        phero_ir::cmmn::OnPart::DomainEvent {
+            item: "borrower".to_string(),
+            event: phero_ir::ddd::EventRef::new("BorrowerVerified"),
+            operations: vec!["BorrowerService.verify".to_string()],
+        },
+    ];
+    milestone.entry[0].when = Some("borrower != null".to_string());
+    let json = lowered(&model, &domains);
+    let sentry = &json["plan_model"]["sentries"]["sentry_ApplicationReady_entry_0"];
+    assert_eq!(
+        sentry["on_parts"],
+        serde_json::json!([
+            {"PlanItem": {"source": "on_transition_borrower_verify", "event": "Occur"}},
+            {"PlanItem": {"source": "on_domain_event_borrower_BorrowerVerified", "event": "Occur"}},
+        ])
+    );
+    assert_eq!(sentry["if_part"]["source"], "borrower != {}");
+    assert_eq!(
+        external_listeners(&model)
+            .into_iter()
+            .map(|listener| (listener.listener, listener.trigger))
+            .collect::<Vec<_>>(),
+        vec![
+            (
+                "on_transition_borrower_verify".to_string(),
+                ExternalTrigger::Transition {
+                    item: "borrower".into(),
+                    trigger: "verify".into(),
+                    machine: "status".into(),
+                    to: "Verified".into(),
+                }
+            ),
+            (
+                "on_domain_event_borrower_BorrowerVerified".to_string(),
+                ExternalTrigger::DomainEvent {
+                    item: "borrower".into(),
+                    event: "BorrowerVerified".into(),
+                    operations: vec!["BorrowerService.verify".into()],
+                }
+            ),
+        ]
+    );
+}
+
+/// Two criteria watching one trigger share one listener.
+#[test]
+fn criteria_watching_one_trigger_share_its_listener() {
+    let (mut model, domains) = conformance_inputs();
+    let milestone = application_ready(&mut model);
+    milestone.entry[0].on_parts = vec![borrower_verify()];
+    let mut second = milestone.entry[0].clone();
+    second.when = None;
+    milestone.entry.push(second);
+    let json = lowered(&model, &domains);
+    for index in 0..2 {
+        assert_eq!(
+            json["plan_model"]["sentries"][format!("sentry_ApplicationReady_entry_{index}")]
+                ["on_parts"][0]["PlanItem"]["source"],
+            "on_transition_borrower_verify"
+        );
+    }
+    assert_eq!(external_listeners(&model).len(), 1);
+}
+
+/// A listener id that clashes with a plan item is suffixed, in the lowering
+/// and the wiring table alike.
+#[test]
+fn a_clashing_listener_id_is_suffixed() {
+    let (mut model, domains) = conformance_inputs();
+    application_ready(&mut model).entry[0].on_parts = vec![borrower_verify()];
+    let mut clash = model.cases[0]
+        .plan_items
+        .iter()
+        .find(|item| item.name == "ApplicationReady")
+        .expect("milestone")
+        .clone();
+    clash.name = "on_transition_borrower_verify".to_string();
+    clash.entry.clear();
+    clash.exit.clear();
+    model.cases[0].plan_items.push(clash);
+    let json = lowered(&model, &domains);
+    assert_eq!(
+        json["plan_model"]["sentries"]["sentry_ApplicationReady_entry_0"]["on_parts"][0]
+            ["PlanItem"]["source"],
+        "on_transition_borrower_verify_2"
+    );
+    assert_eq!(
+        external_listeners(&model)[0].listener,
+        "on_transition_borrower_verify_2"
+    );
+}
+
+// --- the named rejections --------------------------------------------------------
 
 #[test]
 fn a_plan_item_predicate_in_a_when_is_a_named_error() {
@@ -279,36 +425,6 @@ fn a_discretionary_task_plans_through_a_table() {
     );
 }
 
-/// CM2 (pherolang#426): an on-part watching the referenced aggregate's
-/// lifecycle — a machine transition or an emitted domain event — is a named
-/// generate-time rejection; the design-artifact consumer wires it.
-#[test]
-fn a_lifecycle_on_part_is_a_named_error() {
-    let (mut model, domains) = conformance_inputs();
-    let milestone = model.cases[0]
-        .plan_items
-        .iter_mut()
-        .find(|item| item.name == "ApplicationReady")
-        .expect("milestone");
-    milestone.entry[0].on_parts = vec![phero_ir::cmmn::OnPart::Transition {
-        item: "borrower".to_string(),
-        trigger: "verify".to_string(),
-        machine: "status".to_string(),
-        from: vec!["Pending".to_string()],
-        to: "Verified".to_string(),
-        sole_entry: false,
-    }];
-    let error = generate(&model, &domains).expect_err("rejected");
-    assert_eq!(
-        error,
-        GenerateError::LifecycleOnPart {
-            case: "CommercialLoan".to_string(),
-            item: "ApplicationReady".to_string(),
-            on_part: "borrower.verify".to_string(),
-        }
-    );
-}
-
 /// pherolang#452: a machine transition the case file can observe — the
 /// trigger is the only way into its target state — lowers to a case-file
 /// `Update` on-part plus the state test as the if-part, and-ed before the
@@ -343,22 +459,20 @@ fn a_state_observed_transition_lowers_to_a_case_file_update_with_a_state_test() 
     );
 
     // Beside another on-part the state test would gate that one too: the
-    // transition is not observed, and stays the named rejection.
-    let milestone = model.cases[0]
-        .plan_items
-        .iter_mut()
-        .find(|item| item.name == "ApplicationReady")
-        .expect("milestone");
-    milestone.entry[0]
+    // transition is not observed, and lowers through its listener instead.
+    application_ready(&mut model).entry[0]
         .on_parts
         .push(phero_ir::cmmn::OnPart::CaseFile {
             item: "borrower".to_string(),
             transition: phero_ir::cmmn::CaseFileTransition::Create,
         });
-    assert!(matches!(
-        generate(&model, &domains),
-        Err(GenerateError::LifecycleOnPart { .. })
-    ));
+    let json = lowered(&model, &domains);
+    let sentry = &json["plan_model"]["sentries"]["sentry_ApplicationReady_entry_0"];
+    assert_eq!(
+        sentry["on_parts"][0],
+        serde_json::json!({"PlanItem": {"source": "on_transition_borrower_verify", "event": "Occur"}})
+    );
+    assert_eq!(sentry["if_part"]["source"], "borrower != {}");
 }
 
 /// pherolang#464 — the conformance timer lowers to the engine's timer event

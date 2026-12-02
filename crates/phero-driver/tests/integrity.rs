@@ -1429,30 +1429,33 @@ fn a_lowerable_case_passes_the_case_checks() {
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
+/// pherolang#452: event, machine-transition, and domain-event on-parts
+/// lower through host-raised listeners, so the backend-rejection lint stays
+/// silent on them.
 #[test]
-fn an_event_on_part_warns_as_a_backend_rejection() {
-    let cases = vec![case_model(
-        "model/desk.cmmn",
-        "Worker",
-        phero_ir::cmmn::Criterion {
-            on_parts: vec![phero_ir::cmmn::OnPart::Event("RefundApproved".to_string())],
-            when: None,
-        },
-    )];
+fn external_on_parts_are_not_backend_rejections() {
+    let criterion = phero_ir::cmmn::Criterion {
+        on_parts: vec![
+            phero_ir::cmmn::OnPart::Event("RefundApproved".to_string()),
+            phero_ir::cmmn::OnPart::Transition {
+                item: "ticket".to_string(),
+                trigger: "approve".to_string(),
+                machine: "state".to_string(),
+                from: vec!["Open".to_string()],
+                to: "Approved".to_string(),
+                sole_entry: false,
+            },
+            phero_ir::cmmn::OnPart::DomainEvent {
+                item: "ticket".to_string(),
+                event: phero_ir::ddd::EventRef::new("TicketApproved"),
+                operations: vec!["TicketService.approve".to_string()],
+            },
+        ],
+        when: None,
+    };
+    let cases = vec![case_model("model/desk.cmmn", "Worker", criterion)];
     let diagnostics = check_integrity(&[], &[], &[], &[], &[], &cases);
-    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
-    let (path, diagnostic) = &diagnostics[0];
-    assert_eq!(path, "model/desk.cmmn");
-    assert_eq!(diagnostic.severity, Severity::Warning);
-    assert_eq!(
-        diagnostic.message,
-        "X0016 criterion on plan item 'Approve' in case 'Desk' watches domain event \
-         'RefundApproved'; the reference case lowering rejects it"
-    );
-    assert_eq!(
-        diagnostic.help.as_deref(),
-        Some("the case engine reacts to plan-item and case-file transitions only")
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]
