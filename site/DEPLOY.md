@@ -16,7 +16,7 @@ been seen or a flag that has not been checked against the installed Wrangler.
 | | Marketing | Documentation |
 |---|---|---|
 | Directory | `site/phero-web` | `site/phero-docs` |
-| Worker name (`wrangler.jsonc`) | `pherolang-web` | `pherolang-docs` |
+| Worker name (`wrangler.jsonc` = the Cloudflare Worker and Workers Builds project) | `pherolang` | `pherolang-docs` |
 | Origin | `https://pherolang.com` (and `www`) | `https://docs.pherolang.com` |
 | Build output | `dist/client` | `dist/client` |
 | Compatibility date | `2026-11-01` | `2026-11-01` |
@@ -34,6 +34,13 @@ the Worker never calls the Images API. The deploy is a file upload.
 writes `dist/client/wrangler.json` with `assets.directory` rewritten to `"."`
 (the client directory is the root) and Wrangler follows that redirect. Both
 files are in the repository, so the redirect is inspectable.
+
+The config `name` must equal the Worker's name in the dashboard. Workers Builds
+overrides a mismatch (`WRANGLER_CI_OVERRIDE_NAME`, with a `Failed to match
+Worker name` warning), but nothing else does: `site.yml`'s `deploy` job and every
+operator command below would target a different Worker. The marketing config
+said `pherolang-web` until #485 while the Worker serving `pherolang.com` was
+`pherolang`, and no `pherolang-web` Worker ever existed.
 
 The static-asset control files live in each app's `public/` directory and are
 copied to `dist/client/` by the build:
@@ -235,20 +242,52 @@ Using redirected Wrangler configuration.
 ```
 
 If that line is missing and `wrangler preview` reports "missing a `previews`
-block" (issue #415), the project's **root directory is not the app directory**.
-Reproduced with Wrangler 4.169.0: run from the repo root or `site/`, where no
-Wrangler config exists, with the Worker name supplied by Workers Builds
-(`WRANGLER_CI_OVERRIDE_NAME`), `wrangler preview` prints no redirect line and
-reaches its previews check with `previews` undefined. Production deploys keep
-working from the same directory because `wrangler deploy` runs framework
-autoconfig by default when no config exists, and `wrangler preview` does not.
+block" (#415; root cause found in #485), **the build ran from a directory with no Wrangler
+config**: `npx` then fetches the latest Wrangler, no redirect is followed, and
+the previews check sees `previews` undefined. Production deploys keep working
+from the same directory because `wrangler deploy` runs framework autoconfig when
+no config exists, and `wrangler preview` does not.
 
-The fix is the project setting, not the config files:
+**The root directory is set in three places**, and the failure lived in the two
+that #415's fix did not touch:
+
+| Setting (the Worker's build settings) | Used by | API field |
+|---|---|---|
+| production root directory | builds of `main` | `production_settings.root_directory` |
+| Previews base root directory | **template** for each new branch Preview | `previews_base_config.root_directory` |
+| one branch Preview's root directory | builds of that branch | `previews/{preview_id}.settings.root_directory` |
+
+A branch Preview **copies** the base config when it is created and keeps its own
+copy afterwards, so fixing the base config repairs new branches only; existing
+Previews must be updated one by one (or deleted so they are recreated).
+
+Until 2026-12-02 the `pherolang` Worker had production `/site/phero-web` but
+previews base `/site`, and all 35 existing branch Previews had copied `/site`;
+`pherolang-docs` had `/site/phero-docs` everywhere. Evidence (#485): on the same
+branch, with Wrangler 4.170.0 and `npx wrangler preview` both times,
+root `/site` failed with the line below, and root `/site/phero-web` succeeded
+with `Using redirected Wrangler configuration.` and `Preview:
+claude/adoring-carson-kwuvk2 (updated)`. All three layers now read
+`/site/phero-web`.
+
+```text
+✘ [ERROR] Your Wrangler configuration is missing a `previews` block to run this command.
+```
+
+The required settings, for every layer:
 
 | Worker | Root directory | Build command | Deploy | Non-production deploy |
 |---|---|---|---|---|
-| `pherolang-web` | `site/phero-web` | `pnpm install --frozen-lockfile && pnpm build` | `npx wrangler deploy` | `npx wrangler preview` |
-| `pherolang-docs` | `site/phero-docs` | same | same | same |
+| `pherolang` | `/site/phero-web` | `pnpm run build` | `npx wrangler deploy` | `npx wrangler preview` |
+| `pherolang-docs` | `/site/phero-docs` | same | same | same |
+
+To audit them without the dashboard (needs a token with Workers CI Read): `GET
+/accounts/{account_id}/builds/workers/{script_tag}` returns
+`production_settings` and `previews_base_config`, and `GET
+…/builds/workers/{script_tag}/previews/{preview_id}` returns one Preview's
+`settings`. A failed build's log is `GET
+/accounts/{account_id}/builds/builds/{build_uuid}/logs`; the build ID is in the
+check run's summary.
 
 ### The two secrets
 
@@ -284,7 +323,7 @@ Three hostnames, two Workers, one zone (`pherolang.com`).
 
 | Hostname | Serves | Mechanism |
 |---|---|---|
-| `pherolang.com` | `pherolang-web` | Worker **Custom Domain** |
+| `pherolang.com` | `pherolang` | Worker **Custom Domain** |
 | `docs.pherolang.com` | `pherolang-docs` | Worker **Custom Domain** |
 | `www.pherolang.com` | nothing | zone **Redirect Rule** → apex, `301` |
 
@@ -390,13 +429,13 @@ reachable on their `workers.dev` hostnames (whose exact subdomain `wrangler`
 prints at the end of the deploy):
 
 ```sh
-curl -sSI https://pherolang-web.<account-subdomain>.workers.dev/ | head -1   # 200
+curl -sSI https://pherolang.<account-subdomain>.workers.dev/ | head -1       # 200
 curl -sSI https://pherolang-docs.<account-subdomain>.workers.dev/ | head -1  # 200
 ```
 
 ### 5.5 Attach the two Custom Domains
 
-Workers & Pages → `pherolang-web` → Settings → Domains & Routes → Add → Custom
+Workers & Pages → `pherolang` → Settings → Domains & Routes → Add → Custom
 Domain → `pherolang.com`. Repeat on `pherolang-docs` for `docs.pherolang.com`.
 Cloudflare creates the DNS records and the certificate; both hostnames must stay
 on the same zone.
@@ -460,7 +499,7 @@ pnpm -C phero-web exec wrangler deployments status   # what production points at
 ```
 
 Rollback is per Worker; rolling back the marketing site does not roll back the
-docs site. `pnpm -C phero-web exec wrangler tail pherolang-web` streams live logs
+docs site. `pnpm -C phero-web exec wrangler tail pherolang` streams live logs
 if a deploy needs watching.
 
 ---
@@ -569,7 +608,7 @@ hostnames serve the same bytes as the canonical origins, and nothing should inde
 them. A `_headers` rule allows a single splat, so a hostname wildcard plus a path
 wildcard (`https://*.workers.dev/*`) is not expressible; the placeholder form is
 the one Cloudflare documents. The plain
-`pherolang-web.<account-subdomain>.workers.dev` hostname matches it too, which is
+`pherolang.<account-subdomain>.workers.dev` hostname matches it too, which is
 the intended outcome — the canonical URL is the custom domain.
 
 ---
@@ -689,7 +728,7 @@ pnpm -C phero-web exec wrangler dev --port 8787   # serve the built assets local
 pnpm -C phero-web exec wrangler whoami
 pnpm -C phero-web exec wrangler versions list
 pnpm -C phero-web exec wrangler rollback <version-id>
-pnpm -C phero-web exec wrangler tail pherolang-web
+pnpm -C phero-web exec wrangler tail pherolang
 ```
 
 | Symptom | Likely cause |
