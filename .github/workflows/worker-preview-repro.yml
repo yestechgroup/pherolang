@@ -146,7 +146,7 @@ jobs:
           echo "cwd=$dir override=${WRANGLER_CI_OVERRIDE_NAME:-<unset>} pkg=$pkg"
           set +e
           # shellcheck disable=SC2086
-          npx -y "$pkg" $COMMAND --log-level debug 2>&1 | tee "$log"
+          WRANGLER_LOG=debug npx -y "$pkg" $COMMAND 2>&1 | tee "$log"
           rc=${PIPESTATUS[0]}
           set -e
           echo "exit=$rc" | tee -a "$log"
@@ -167,6 +167,8 @@ jobs:
             ${{ runner.temp }}/wrangler.log
             ${{ runner.temp }}/redirected-wrangler.json
           if-no-files-found: warn
-      - name: Report outcome
+      - name: Wrangler exit code is the cell's verdict
         if: always()
-        run: echo "wrangler exit=${{ steps.run.outputs.rc }}"
+        run: |
+          echo "wrangler exit=${{ steps.run.outputs.rc }}"
+          [ "${{ steps.run.outputs.rc }}" = 0 ]

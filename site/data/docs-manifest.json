@@ -1188,6 +1188,18 @@
       "language": null,
       "section": null,
       "order": 23
+    },
+    {
+      "source": "docs/adr/0014-ddd-applications-own-their-cases.md",
+      "slug": "0014-ddd-applications-own-their-cases",
+      "collection": "adr",
+      "target": "adr/0014-ddd-applications-own-their-cases.md",
+      "url": "/adr/0014-ddd-applications-own-their-cases/",
+      "title": "ADR 0014: A `.ddd` application owns its `.cmmn` cases",
+      "type": null,
+      "language": null,
+      "section": null,
+      "order": 24
     }
   ]
 }
