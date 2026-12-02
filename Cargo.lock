@@ -109,12 +109,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57faad97edd36653b69c9cdab776883a3dd9051720572dc9f7cf6de550008d37"
 
 [[package]]
-name = "antex"
-version = "0.2.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75e1f0fdb887148f0a7dc46f809de8f567dcdacabe2d553c5a624aed82dc5d68"
-
-[[package]]
 name = "anyhow"
 version = "1.0.104"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -587,12 +581,12 @@ dependencies = [
 [[package]]
 name = "cmmn-core"
 version = "0.1.0"
-source = "git+https://github.com/yestechgroup/cmmn-rs.git?rev=4482fed2d14cb6db31822abe911d9fbbbebbfb80#4482fed2d14cb6db31822abe911d9fbbbebbfb80"
+source = "git+https://github.com/yestechgroup/cmmn-rs.git?rev=30245e085bfbf21959272fe696d2f7fe7e445846#30245e085bfbf21959272fe696d2f7fe7e445846"
 dependencies = [
  "chrono",
- "dsntk-feel 0.3.0",
- "dsntk-feel-evaluator 0.3.0",
- "dsntk-feel-parser 0.3.0",
+ "dsntk-feel",
+ "dsntk-feel-evaluator",
+ "dsntk-feel-parser",
  "indexmap 2.14.2",
  "serde",
  "serde_json",
@@ -605,7 +599,7 @@ dependencies = [
 [[package]]
 name = "cmmn-engine"
 version = "0.1.0"
-source = "git+https://github.com/yestechgroup/cmmn-rs.git?rev=4482fed2d14cb6db31822abe911d9fbbbebbfb80#4482fed2d14cb6db31822abe911d9fbbbebbfb80"
+source = "git+https://github.com/yestechgroup/cmmn-rs.git?rev=30245e085bfbf21959272fe696d2f7fe7e445846#30245e085bfbf21959272fe696d2f7fe7e445846"
 dependencies = [
  "chrono",
  "cmmn-core",
@@ -619,7 +613,7 @@ dependencies = [
 [[package]]
 name = "cmmn-json"
 version = "0.1.0"
-source = "git+https://github.com/yestechgroup/cmmn-rs.git?rev=4482fed2d14cb6db31822abe911d9fbbbebbfb80#4482fed2d14cb6db31822abe911d9fbbbebbfb80"
+source = "git+https://github.com/yestechgroup/cmmn-rs.git?rev=30245e085bfbf21959272fe696d2f7fe7e445846#30245e085bfbf21959272fe696d2f7fe7e445846"
 dependencies = [
  "cmmn-core",
  "serde",
@@ -670,25 +664,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "baaaa0ecca5b51987b9423ccdc971514dd8b0bb7b4060b983d3664dad3f1f89f"
 dependencies = [
  "unicode-segmentation",
-]
-
-[[package]]
-name = "convert_case"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "affbf0190ed2caf063e3def54ff444b449371d55c58e513a95ab98eca50adb49"
-dependencies = [
- "unicode-segmentation",
-]
-
-[[package]]
-name = "core-foundation"
-version = "0.9.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "91e195e091a93c46f7102ec7818a2aa394e1e1771c3ab4825963fa03e45afb8f"
-dependencies = [
- "core-foundation-sys",
- "libc",
 ]
 
 [[package]]
@@ -1004,25 +979,11 @@ name = "dsntk-common"
 version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
- "dsntk-macros 0.3.0-dev",
+ "dsntk-macros",
  "serde",
  "uriparse",
  "url",
  "urlencoding",
-]
-
-[[package]]
-name = "dsntk-common"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65ee58caab5b274df569dd2e241b8f725e4b36048ba764c91ec0992d07eb180c"
-dependencies = [
- "dsntk-macros 0.3.0",
- "serde",
- "uriparse",
- "url",
- "urlencoding",
- "uuid",
 ]
 
 [[package]]
@@ -1037,27 +998,10 @@ source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60
 dependencies = [
  "chrono",
  "chrono-tz",
- "dsntk-common 0.3.0-dev",
- "dsntk-feel-number 0.3.0-dev",
- "dsntk-feel-temporal 0.3.0-dev",
- "dsntk-macros 0.3.0-dev",
- "regex",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "dsntk-feel"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "afd5819f7a2138a396cd60be50ed75b1ce02b678a4a42a1ce7dcc8e6d5a9fca7"
-dependencies = [
- "chrono",
- "chrono-tz",
- "dsntk-common 0.3.0",
- "dsntk-feel-number 0.3.0",
- "dsntk-feel-temporal 0.3.0",
- "dsntk-macros 0.3.0",
+ "dsntk-common",
+ "dsntk-feel-number",
+ "dsntk-feel-temporal",
+ "dsntk-macros",
  "regex",
  "serde",
  "serde_json",
@@ -1068,31 +1012,13 @@ name = "dsntk-feel-evaluator"
 version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
- "dsntk-common 0.3.0-dev",
- "dsntk-feel 0.3.0-dev",
- "dsntk-feel-parser 0.3.0-dev",
- "dsntk-feel-regex 0.3.0-dev",
- "dsntk-feel-temporal 0.3.0-dev",
- "dsntk-macros 0.3.0-dev",
+ "dsntk-common",
+ "dsntk-feel",
+ "dsntk-feel-parser",
+ "dsntk-feel-regex",
+ "dsntk-feel-temporal",
+ "dsntk-macros",
  "regex",
-]
-
-[[package]]
-name = "dsntk-feel-evaluator"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f37ed26ddf58723c71c113d4b873bbcdad778db628c8a0f4ceabe4525877fa8"
-dependencies = [
- "dsntk-common 0.3.0",
- "dsntk-feel 0.3.0",
- "dsntk-feel-parser 0.3.0",
- "dsntk-feel-regex 0.3.0",
- "dsntk-feel-temporal 0.3.0",
- "dsntk-macros 0.3.0",
- "regex",
- "reqwest",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -1100,17 +1026,7 @@ name = "dsntk-feel-grammar"
 version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
- "convert_case 0.8.0",
- "regex",
-]
-
-[[package]]
-name = "dsntk-feel-grammar"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "437b6db2cee7b34192a0b1b0202de1bd2584419cc48fa5f07cb5fdefd5a9e794"
-dependencies = [
- "convert_case 0.11.0",
+ "convert_case",
  "regex",
 ]
 
@@ -1120,46 +1036,22 @@ version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "dfp-number-sys",
- "dsntk-common 0.3.0-dev",
- "dsntk-macros 0.3.0-dev",
+ "dsntk-common",
+ "dsntk-macros",
  "num-bigint",
  "num-traits",
 ]
 
 [[package]]
-name = "dsntk-feel-number"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5e2ddd95df93d5cbd6d458e98b117a1cdc4415b4b8fbc9eadbf7e2f447b09ce"
-dependencies = [
- "dfp-number-sys",
- "dsntk-common 0.3.0",
- "dsntk-macros 0.3.0",
-]
-
-[[package]]
 name = "dsntk-feel-parser"
 version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
- "antex 0.0.8",
- "dsntk-common 0.3.0-dev",
- "dsntk-feel 0.3.0-dev",
- "dsntk-feel-grammar 0.3.0-dev",
- "dsntk-macros 0.3.0-dev",
-]
-
-[[package]]
-name = "dsntk-feel-parser"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38fc2836a61622baaea471aa5a2a0d5cc6e3c9f2801142c097fb5a3eab58ea6f"
-dependencies = [
- "antex 0.2.6",
- "dsntk-common 0.3.0",
- "dsntk-feel 0.3.0",
- "dsntk-feel-grammar 0.3.0",
- "dsntk-macros 0.3.0",
+ "antex",
+ "dsntk-common",
+ "dsntk-feel",
+ "dsntk-feel-grammar",
+ "dsntk-macros",
 ]
 
 [[package]]
@@ -1167,19 +1059,8 @@ name = "dsntk-feel-regex"
 version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
- "dsntk-common 0.3.0-dev",
- "dsntk-macros 0.3.0-dev",
- "regex",
-]
-
-[[package]]
-name = "dsntk-feel-regex"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5332c06b782a0f6ae628d2fa85fa4b4e6fc4ae8f9313f9b0aa852b468c7ef260"
-dependencies = [
- "dsntk-common 0.3.0",
- "dsntk-macros 0.3.0",
+ "dsntk-common",
+ "dsntk-macros",
  "regex",
 ]
 
@@ -1190,23 +1071,9 @@ source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60
 dependencies = [
  "chrono",
  "chrono-tz",
- "dsntk-common 0.3.0-dev",
- "dsntk-feel-number 0.3.0-dev",
- "dsntk-macros 0.3.0-dev",
- "regex",
-]
-
-[[package]]
-name = "dsntk-feel-temporal"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c05e304bf66e49b241338850722238e876597152463776cd41ded713619a4cb1"
-dependencies = [
- "chrono",
- "chrono-tz",
- "dsntk-common 0.3.0",
- "dsntk-feel-number 0.3.0",
- "dsntk-macros 0.3.0",
+ "dsntk-common",
+ "dsntk-feel-number",
+ "dsntk-macros",
  "regex",
 ]
 
@@ -1214,17 +1081,6 @@ dependencies = [
 name = "dsntk-macros"
 version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "dsntk-macros"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "30add2042657f374405b129a9f7cbc1d04ba8066e2a97f8eb0357ce9c2d48e02"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1236,11 +1092,11 @@ name = "dsntk-model"
 version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
- "dsntk-common 0.3.0-dev",
+ "dsntk-common",
  "dsntk-examples",
- "dsntk-feel 0.3.0-dev",
- "dsntk-feel-parser 0.3.0-dev",
- "dsntk-macros 0.3.0-dev",
+ "dsntk-feel",
+ "dsntk-feel-parser",
+ "dsntk-macros",
  "dsntk-recognizer",
  "petgraph",
  "roxmltree",
@@ -1251,12 +1107,12 @@ name = "dsntk-model-evaluator"
 version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
- "dsntk-common 0.3.0-dev",
- "dsntk-feel 0.3.0-dev",
- "dsntk-feel-evaluator 0.3.0-dev",
- "dsntk-feel-parser 0.3.0-dev",
- "dsntk-feel-temporal 0.3.0-dev",
- "dsntk-macros 0.3.0-dev",
+ "dsntk-common",
+ "dsntk-feel",
+ "dsntk-feel-evaluator",
+ "dsntk-feel-parser",
+ "dsntk-feel-temporal",
+ "dsntk-macros",
  "dsntk-model",
 ]
 
@@ -1265,8 +1121,8 @@ name = "dsntk-recognizer"
 version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
- "dsntk-common 0.3.0-dev",
- "dsntk-macros 0.3.0-dev",
+ "dsntk-common",
+ "dsntk-macros",
 ]
 
 [[package]]
@@ -1315,20 +1171,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eabffdaee24bd1bf95c5ef7cec31260444317e72ea56c4c91750e8b7ee58d5f1"
 dependencies = [
  "log",
-]
-
-[[package]]
-name = "encoding_rs"
-version = "0.8.44"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "89253175e704ab869b04f9db224d38630e0211a53841a79181deae0889e169f5"
-dependencies = [
- "cfg-if",
- "core_detect",
- "multiversion_no_op",
- "rustversion",
- "scopeguard",
- "simdutf8",
 ]
 
 [[package]]
@@ -1566,10 +1408,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
 dependencies = [
  "cfg-if",
- "js-sys",
  "libc",
  "wasi",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -1593,11 +1433,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
 dependencies = [
  "cfg-if",
- "js-sys",
  "libc",
  "r-efi 6.0.0",
  "rand_core",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -1793,11 +1631,9 @@ dependencies = [
  "percent-encoding",
  "pin-project-lite",
  "socket2",
- "system-configuration",
  "tokio",
  "tower-service",
  "tracing",
- "windows-registry",
 ]
 
 [[package]]
@@ -2418,12 +2254,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lru-slab"
-version = "0.1.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
-
-[[package]]
 name = "ls-types"
 version = "0.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2472,12 +2302,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mime"
-version = "0.3.18"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
-
-[[package]]
 name = "miniz_oxide"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2497,12 +2321,6 @@ dependencies = [
  "wasi",
  "windows-sys 0.61.2",
 ]
-
-[[package]]
-name = "multiversion_no_op"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "new_debug_unreachable"
@@ -2941,10 +2759,10 @@ dependencies = [
 name = "phero-backend-dmn"
 version = "0.4.0"
 dependencies = [
- "dsntk-common 0.3.0-dev",
- "dsntk-feel 0.3.0-dev",
- "dsntk-feel-evaluator 0.3.0-dev",
- "dsntk-feel-parser 0.3.0-dev",
+ "dsntk-common",
+ "dsntk-feel",
+ "dsntk-feel-evaluator",
+ "dsntk-feel-parser",
  "dsntk-model",
  "dsntk-model-evaluator",
  "dsntk-recognizer",
@@ -3028,8 +2846,8 @@ version = "0.4.0"
 dependencies = [
  "anyhow",
  "ariadne",
- "dsntk-feel 0.3.0-dev",
- "dsntk-feel-parser 0.3.0-dev",
+ "dsntk-feel",
+ "dsntk-feel-parser",
  "dsntk-recognizer",
  "phero-backend-common",
  "phero-diagnostics",
@@ -3452,63 +3270,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a1d01941d82fa2ab50be1e79e6714289dd7cde78eba4c074bc5a4374f650dfe0"
 
 [[package]]
-name = "quinn"
-version = "0.11.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4051e23e9185c255a7e33ef59cdbca87a22d359052eecd22fc6b901fb37d9d11"
-dependencies = [
- "bytes",
- "cfg_aliases",
- "pin-project-lite",
- "quinn-proto",
- "quinn-udp",
- "rustc-hash",
- "rustls",
- "socket2",
- "thiserror",
- "tokio",
- "tracing",
- "web-time",
-]
-
-[[package]]
-name = "quinn-proto"
-version = "0.11.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
-dependencies = [
- "aws-lc-rs",
- "bytes",
- "getrandom 0.4.3",
- "lru-slab",
- "rand",
- "rand_pcg",
- "ring",
- "rustc-hash",
- "rustls",
- "rustls-pki-types",
- "slab",
- "thiserror",
- "tinyvec",
- "tracing",
- "web-time",
-]
-
-[[package]]
-name = "quinn-udp"
-version = "0.5.16"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "af66907df18639dcf4db56ca65490cabc4b27a97dbadd96f2926cca73298f016"
-dependencies = [
- "cfg_aliases",
- "libc",
- "once_cell",
- "socket2",
- "tracing",
- "windows-sys 0.52.0",
-]
-
-[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3535,7 +3296,6 @@ version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65c9fb96cbc91e3478eaae79a69fcd3f1ae4ad052e471fe6732fff548984b4af"
 dependencies = [
- "chacha20",
  "getrandom 0.4.3",
  "rand_core",
 ]
@@ -3545,15 +3305,6 @@ name = "rand_core"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
-
-[[package]]
-name = "rand_pcg"
-version = "0.10.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df"
-dependencies = [
- "rand_core",
-]
 
 [[package]]
 name = "rand_xorshift"
@@ -3667,7 +3418,6 @@ checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
 dependencies = [
  "base64 0.23.1",
  "bytes",
- "encoding_rs",
  "futures-channel",
  "futures-core",
  "futures-util",
@@ -3680,10 +3430,8 @@ dependencies = [
  "hyper-util",
  "js-sys",
  "log",
- "mime",
  "percent-encoding",
  "pin-project-lite",
- "quinn",
  "rustls",
  "rustls-pki-types",
  "rustls-platform-verifier",
@@ -3795,7 +3543,6 @@ version = "1.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2f4925028c7eb5d1fcdaf196971378ed9d2c1c4efc7dc5d011256f76c99c0a96"
 dependencies = [
- "web-time",
  "zeroize",
 ]
 
@@ -3805,7 +3552,7 @@ version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "26d1e2536ce4f35f4846aa13bff16bd0ff40157cdb14cc056c7b14ba41233ba0"
 dependencies = [
- "core-foundation 0.10.1",
+ "core-foundation",
  "core-foundation-sys",
  "jni",
  "log",
@@ -3966,7 +3713,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b7f4bc775c73d9a02cde8bf7b2ec4c9d12743edf609006c7facc23998404cd1d"
 dependencies = [
  "bitflags 2.13.2",
- "core-foundation 0.10.1",
+ "core-foundation",
  "core-foundation-sys",
  "libc",
  "security-framework-sys",
@@ -4304,27 +4051,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "system-configuration"
-version = "0.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a13f3d0daba03132c0aa9767f98351b3488edc2c100cda2d2ec2b04f3d8d3c8b"
-dependencies = [
- "bitflags 2.13.2",
- "core-foundation 0.9.4",
- "system-configuration-sys",
-]
-
-[[package]]
-name = "system-configuration-sys"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8e1d1b10ced5ca923a1fcb8d03e96b8d3268065d724548c0211415ff6ac6bac4"
-dependencies = [
- "core-foundation-sys",
- "libc",
 ]
 
 [[package]]
@@ -4965,16 +4691,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "web-time"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
-dependencies = [
- "js-sys",
- "wasm-bindgen",
-]
-
-[[package]]
 name = "webpki-root-certs"
 version = "1.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5041,17 +4757,6 @@ name = "windows-link"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
-
-[[package]]
-name = "windows-registry"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02752bf7fbdcce7f2a27a742f798510f3e5ad88dbe84871e5168e2120c3d5720"
-dependencies = [
- "windows-link",
- "windows-result",
- "windows-strings",
-]
 
 [[package]]
 name = "windows-result"
