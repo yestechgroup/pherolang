@@ -604,16 +604,17 @@ fn guard_diagnostics_follow_the_operation_checks_in_step_order() {
 }
 
 #[test]
-fn a_guard_on_a_sigil_typed_subject_still_errors_on_the_step_only() {
-    // Guards are unreachable for sigil-typed subjects: the step itself is
+fn a_guard_on_a_rune_typed_subject_still_errors_on_the_step_only() {
+    // Guards are unreachable for Rune-typed subjects: the step itself is
     // the documented error, and the guard adds no diagnostic of its own.
-    let mox = std::fs::read_to_string(fixture_path("tests/conformance/sigil/funcs.mox"))
+    let mox = std::fs::read_to_string(fixture_path("tests/conformance/rune-import/funcs.mox"))
         .expect("read funcs.mox");
-    let rosetta = std::fs::read_to_string(fixture_path("tests/conformance/sigil/funcs.rosetta"))
-        .expect("read funcs.rosetta");
+    let rosetta =
+        std::fs::read_to_string(fixture_path("tests/conformance/rune-import/funcs.rosetta"))
+            .expect("read funcs.rosetta");
     let domains = [("funcs.mox".to_string(), mox)];
     let imports = phero_driver::DomainImports {
-        sigil: phero_driver::SigilImports::new().provide("funcs.mox", "funcs.rosetta", rosetta),
+        rune: phero_driver::RuneImports::new().provide("funcs.mox", "funcs.rosetta", rosetta),
         ..phero_driver::DomainImports::default()
     };
     let source = concat!(
@@ -644,24 +645,25 @@ fn a_guard_on_a_sigil_typed_subject_still_errors_on_the_step_only() {
             .iter()
             .any(|(_, diagnostic)| diagnostic.help.as_deref()
                 == Some("in the `when` of step 'fix' in use case 'U'")),
-        "the sigil-typed subject's guard must not be checked: {:?}",
+        "the Rune-typed subject's guard must not be checked: {:?}",
         compilation.diagnostics
     );
 }
 
-/// A sigil-typed subject keeps the documented step contract: the lowered
+/// A Rune-typed subject keeps the documented step contract: the lowered
 /// `RateType` enum is not a class, so a step on it produces the exact
 /// must-be-class-typed diagnostic with the exact help — steps never
-/// resolve the package functions sigil lowering also produces.
+/// resolve the package functions Rune lowering also produces.
 #[test]
-fn a_step_on_a_sigil_typed_subject_still_errors_with_the_documented_help() {
-    let mox = std::fs::read_to_string(fixture_path("tests/conformance/sigil/funcs.mox"))
+fn a_step_on_a_rune_typed_subject_still_errors_with_the_documented_help() {
+    let mox = std::fs::read_to_string(fixture_path("tests/conformance/rune-import/funcs.mox"))
         .expect("read funcs.mox");
-    let rosetta = std::fs::read_to_string(fixture_path("tests/conformance/sigil/funcs.rosetta"))
-        .expect("read funcs.rosetta");
+    let rosetta =
+        std::fs::read_to_string(fixture_path("tests/conformance/rune-import/funcs.rosetta"))
+            .expect("read funcs.rosetta");
     let domains = [("funcs.mox".to_string(), mox)];
     let imports = phero_driver::DomainImports {
-        sigil: phero_driver::SigilImports::new().provide("funcs.mox", "funcs.rosetta", rosetta),
+        rune: phero_driver::RuneImports::new().provide("funcs.mox", "funcs.rosetta", rosetta),
         ..phero_driver::DomainImports::default()
     };
     let source = concat!(

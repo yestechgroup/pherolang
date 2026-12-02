@@ -663,7 +663,7 @@ fn check_step_operation(
 /// verbatim) — the artifact is dropped on any error anyway.
 ///
 /// Guards are a subject concern: a non-class-typed subject already errors
-/// on the step itself (the must-be-class-typed diagnostic), so sigil-typed
+/// on the step itself (the must-be-class-typed diagnostic), so Rune-typed
 /// subjects — whose lowered classes carry no operations — can never reach
 /// the guard check. Their guard text still lowers untouched.
 fn check_step_guard(

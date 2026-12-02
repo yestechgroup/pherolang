@@ -64,11 +64,11 @@ pub struct Compiled {
     pub model: Option<phero_ir::Model>,
     /// Parse and semantic diagnostics, in compilation order.
     pub diagnostics: Vec<Diagnostic>,
-    /// Diagnostics from the compilation's `import sigil` declarations (sigil
+    /// Diagnostics from the compilation's `import rune` declarations (sigil
     /// parse/resolution/lowering problems), each tagged with the rosetta
     /// file's key path — these concern rosetta sources, not the `.mox` file.
     /// Errors here block the artifact like any other error.
-    pub sigil_diagnostics: Vec<(String, Diagnostic)>,
+    pub rune_diagnostics: Vec<(String, Diagnostic)>,
 }
 compilation_struct!(
     /// The result of compiling a [`SourceFile`](crate::SourceFile) as an `.actor` file against its
@@ -221,7 +221,7 @@ pub struct IntentCompilation {
 impl IntentCompilation {
     /// Assembles the compilation from the surface engine's artifact,
     /// diagnostics, and span table, and the lowered domains (the shared
-    /// `entry::finish_surface` tail appends the domains' sigil diagnostics
+    /// `entry::finish_surface` tail appends the domains' Rune diagnostics
     /// before calling this).
     pub(crate) fn assemble(
         model: Option<phero_ir::intents::IntentModel>,
@@ -249,10 +249,10 @@ pub struct MultiCompilation {
     /// Diagnostics from every file, each tagged with its file's path, in
     /// compilation order.
     pub diagnostics: Vec<(String, Diagnostic)>,
-    /// Diagnostics from the compilation's `import sigil` declarations, each
+    /// Diagnostics from the compilation's `import rune` declarations, each
     /// tagged with the rosetta file's key path. Errors here block the
     /// artifact like any other error.
-    pub sigil_diagnostics: Vec<(String, Diagnostic)>,
+    pub rune_diagnostics: Vec<(String, Diagnostic)>,
 }
 /// A one-shot compilation: the [`Compiled`] result of [`compile`](crate::compile) on a fresh
 /// [`Database`](crate::Database), bundled for convenience.
@@ -262,10 +262,10 @@ pub struct Compilation {
     pub model: Option<phero_ir::Model>,
     /// Parse and semantic diagnostics, in compilation order.
     pub diagnostics: Vec<Diagnostic>,
-    /// Diagnostics from the compilation's `import sigil` declarations, each
+    /// Diagnostics from the compilation's `import rune` declarations, each
     /// tagged with the rosetta file's key path. Errors here block the
     /// artifact like any other error.
-    pub sigil_diagnostics: Vec<(String, Diagnostic)>,
+    pub rune_diagnostics: Vec<(String, Diagnostic)>,
 }
 compilation_struct!(
     /// The result of compiling a `.dmn` decision model against its imported

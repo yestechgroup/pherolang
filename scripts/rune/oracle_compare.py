@@ -605,7 +605,7 @@ def legacy_shape(doc: dict) -> dict:
 
 def extract_json(text: str) -> dict:
     """Parse the first JSON document embedded in `text`, skipping any
-    leading log/jvm noise (SLF4J wiring, stack traces, sigil diagnostics)."""
+    leading log/jvm noise (SLF4J wiring, stack traces, Rune diagnostics)."""
     i = text.find("{")
     while i != -1:
         try:

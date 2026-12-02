@@ -1,9 +1,9 @@
-//! Integration tests for `import sigil` declarations: a `.mox` file may
+//! Integration tests for `import rune` declarations: a `.mox` file may
 //! import a Rune DSL (`.rosetta`) file, whose namespaces lower into
 //! synthetic pherolang packages (see the `sigil` module's normative contract).
 //!
 //! The driver is filesystem-free: rosetta content arrives through
-//! [`phero_driver::SigilImports`], keyed by `(mox file path, import path)`.
+//! [`phero_driver::RuneImports`], keyed by `(mox file path, import path)`.
 //! Additional entries for the same mox path are candidates; the driver
 //! selects the transitive namespace closure the named file needs.
 
@@ -25,28 +25,28 @@ fn trade_rosetta() -> String {
     .to_string()
 }
 
-fn sigil_imports() -> phero_driver::SigilImports {
-    phero_driver::SigilImports::new().provide(MOX, TRADE, trade_rosetta())
+fn rune_imports() -> phero_driver::RuneImports {
+    phero_driver::RuneImports::new().provide(MOX, TRADE, trade_rosetta())
 }
 
-/// Compiles `files` with no schema content and the given sigil content.
-fn compile_with_sigil(
+/// Compiles `files` with no schema content and the given Rune content.
+fn compile_with_rune(
     files: &[(String, String)],
-    sigil: &phero_driver::SigilImports,
+    rune: &phero_driver::RuneImports,
 ) -> phero_driver::MultiCompilation {
     compile_files(
         files,
         &phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
-            sigil: sigil.clone(),
+            rune: rune.clone(),
         },
     )
 }
 
-fn mox_with_sigil() -> String {
+fn mox_with_rune() -> String {
     concat!(
         "package demo\n\n",
-        "import sigil \"oracle/trade.rosetta\"\n\n",
+        "import rune \"oracle/trade.rosetta\"\n\n",
         "class Book {\n",
         "    refers oracle.basic.Trade about\n",
         "}\n"
@@ -55,9 +55,9 @@ fn mox_with_sigil() -> String {
 }
 
 fn compile_clean(compilation: &phero_driver::MultiCompilation) -> &phero_ir::Model {
-    let sources = [(MOX, mox_with_sigil()), (TRADE, trade_rosetta())];
+    let sources = [(MOX, mox_with_rune()), (TRADE, trade_rosetta())];
     let mut all: Vec<(String, phero_driver::Diagnostic)> = compilation.diagnostics.clone();
-    all.extend(compilation.sigil_diagnostics.clone());
+    all.extend(compilation.rune_diagnostics.clone());
     assert!(
         all.is_empty(),
         "expected a clean compilation:\n{}",
@@ -80,7 +80,7 @@ fn compile_clean(compilation: &phero_driver::MultiCompilation) -> &phero_ir::Mod
 
 #[test]
 fn data_lowers_to_a_class_with_cardinalities_and_primitive_references() {
-    let compilation = compile_with_sigil(&[(MOX.to_string(), mox_with_sigil())], &sigil_imports());
+    let compilation = compile_with_rune(&[(MOX.to_string(), mox_with_rune())], &rune_imports());
     let model = compile_clean(&compilation);
     assert_eq!(model.packages.len(), 2);
     assert_eq!(model.packages[0].name, "demo");
@@ -133,12 +133,12 @@ fn zero_to_many_and_bounded_cardinalities_map_verbatim() {
         "    items string (0..*)\n",
         "    pair string (2..10)\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"bag.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"bag.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "bag.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "bag.rosetta", rosetta),
     );
     let model = compile_clean(&compilation);
     let bag = &model.packages[1].classes[0];
@@ -167,12 +167,12 @@ fn choice_lowers_to_an_interface_and_data_extends_it() {
         "type Isin:\n",
         "    value string (1..1)\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"choice.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"choice.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "choice.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "choice.rosetta", rosetta),
     );
     let model = compile_clean(&compilation);
     let package = &model.packages[1];
@@ -218,13 +218,12 @@ fn enumeration_lowers_with_synthesized_values_and_display_labels() {
         "    TRADE displayName \"By trade\" <\"Quoted by trade.\">\n",
         "    COUNTER\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"quoting.rosetta\"\n\nclass C { String x }\n"
-                .to_string(),
+            "package demo\n\nimport rune \"quoting.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "quoting.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "quoting.rosetta", rosetta),
     );
     let model = compile_clean(&compilation);
     let enum_def = &model.packages[1].enums[0];
@@ -259,12 +258,12 @@ fn type_alias_lowers_to_a_datatype_wrapping_the_primitive() {
         "typeAlias CurrencyCode: <\"An ISO currency code.\">\n",
         "    string\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"alias.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"alias.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "alias.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "alias.rosetta", rosetta),
     );
     let model = compile_clean(&compilation);
     let datatype = &model.packages[1].datatypes[0];
@@ -287,12 +286,12 @@ fn builtin_primitives_map_to_their_pherolang_counterparts() {
         "    d number (1..1)\n",
         "    e date (1..1)\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"all.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"all.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "all.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "all.rosetta", rosetta),
     );
     let model = compile_clean(&compilation);
     // No `com.rosetta.model` package: every reference mapped to a primitive.
@@ -324,12 +323,12 @@ fn unmapped_builtins_lower_to_opaque_datatypes_only_when_referenced() {
         "    at time (1..1)\n",
         "    regex pattern (0..1)\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"moment.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"moment.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "moment.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "moment.rosetta", rosetta),
     );
     let model = compile_clean(&compilation);
     // `time` and `pattern` are referenced, so the `com.rosetta.model`
@@ -362,12 +361,12 @@ fn unmapped_builtins_lower_to_opaque_datatypes_only_when_referenced() {
 #[test]
 fn builtin_namespace_is_absent_when_nothing_from_it_is_referenced() {
     let rosetta = "namespace oracle.pure\n\ntype Plain:\n    x int (1..1)\n";
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"plain.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"plain.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "plain.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "plain.rosetta", rosetta),
     );
     let model = compile_clean(&compilation);
     assert_eq!(model.packages.len(), 2);
@@ -387,19 +386,19 @@ fn references_to_skipped_kinds_are_clean_errors() {
         "type Holder:\n",
         "    thing Bad (1..1)\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"rules.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"rules.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "rules.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "rules.rosetta", rosetta),
     );
     assert!(
         compilation.model.is_none(),
         "a reference to a skipped kind blocks the artifact"
     );
     let all: Vec<&phero_driver::Diagnostic> = compilation
-        .sigil_diagnostics
+        .rune_diagnostics
         .iter()
         .map(|(_, diagnostic)| diagnostic)
         .collect();
@@ -422,12 +421,12 @@ fn the_same_namespace_across_files_merges_into_one_package() {
     let extra = "namespace oracle.extra\n\ntype Extra:\n    x int (1..1)\n";
     // The named file plus a candidate: the namespace import pulls the
     // candidate in transitively.
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"first.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"first.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new()
+        &phero_driver::RuneImports::new()
             .provide(MOX, "first.rosetta", named)
             .provide(MOX, "extra/extra.rosetta", extra),
     );
@@ -450,12 +449,12 @@ fn the_same_namespace_across_files_merges_into_one_package() {
 fn same_namespace_files_without_imports_still_see_each_other() {
     let named = "namespace oracle.sibling\n\ntype Mine:\n    yours Theirs (1..1)\n";
     let sibling = "namespace oracle.sibling\n\ntype Theirs:\n    x int (1..1)\n";
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"mine.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"mine.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new()
+        &phero_driver::RuneImports::new()
             .provide(MOX, "mine.rosetta", named)
             .provide(MOX, "theirs.rosetta", sibling),
     );
@@ -472,12 +471,12 @@ fn same_namespace_files_without_imports_still_see_each_other() {
 fn unselected_candidates_never_leak_into_the_artifact() {
     let named = "namespace oracle.only\n\ntype Only:\n    x int (1..1)\n";
     let unrelated = "namespace oracle.other\n\ntype Other:\n    x int (1..1)\n";
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"only.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"only.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new()
+        &phero_driver::RuneImports::new()
             .provide(MOX, "only.rosetta", named)
             .provide(MOX, "other/other.rosetta", unrelated),
     );
@@ -489,16 +488,16 @@ fn unselected_candidates_never_leak_into_the_artifact() {
 #[test]
 fn namespace_collision_with_a_declared_package_is_an_error_naming_both() {
     let rosetta = "namespace demo\n\ntype Clashing:\n    x int (1..1)\n";
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"clash.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"clash.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "clash.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "clash.rosetta", rosetta),
     );
     assert!(compilation.model.is_none());
     let (_, diagnostic) = compilation
-        .sigil_diagnostics
+        .rune_diagnostics
         .iter()
         .find(|(_, diagnostic)| diagnostic.message.contains("collides"))
         .expect("the collision error");
@@ -508,7 +507,7 @@ fn namespace_collision_with_a_declared_package_is_an_error_naming_both() {
         diagnostic.message
     );
     assert_eq!(
-        compilation.sigil_diagnostics[0].0, MOX,
+        compilation.rune_diagnostics[0].0, MOX,
         "collision errors are tagged with the importing .mox file"
     );
 }
@@ -516,14 +515,14 @@ fn namespace_collision_with_a_declared_package_is_an_error_naming_both() {
 // --- diagnostics propagation --------------------------------------------------
 
 #[test]
-fn a_sigil_parse_error_surfaces_tagged_with_the_rosetta_path() {
-    let compilation = compile_with_sigil(
+fn a_rune_parse_error_surfaces_tagged_with_the_rosetta_path() {
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"oracle/trade.rosetta\"\n\nclass C { String x }\n"
+            "package demo\n\nimport rune \"oracle/trade.rosetta\"\n\nclass C { String x }\n"
                 .to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(
+        &phero_driver::RuneImports::new().provide(
             MOX,
             TRADE,
             "namespace oracle.basic\n\ntype Trade:\n    id (1..1)\n",
@@ -534,7 +533,7 @@ fn a_sigil_parse_error_surfaces_tagged_with_the_rosetta_path() {
         "parse errors block the artifact"
     );
     let (path, diagnostic) = compilation
-        .sigil_diagnostics
+        .rune_diagnostics
         .iter()
         .find(|(_, diagnostic)| diagnostic.is_error())
         .expect("a tagged error");
@@ -546,14 +545,14 @@ fn a_sigil_parse_error_surfaces_tagged_with_the_rosetta_path() {
 }
 
 #[test]
-fn a_sigil_resolution_error_surfaces_tagged_with_the_rosetta_path() {
-    let compilation = compile_with_sigil(
+fn a_rune_resolution_error_surfaces_tagged_with_the_rosetta_path() {
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"oracle/trade.rosetta\"\n\nclass C { String x }\n"
+            "package demo\n\nimport rune \"oracle/trade.rosetta\"\n\nclass C { String x }\n"
                 .to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(
+        &phero_driver::RuneImports::new().provide(
             MOX,
             TRADE,
             "namespace oracle.basic\n\ntype Trade:\n    who NoSuchType (1..1)\n",
@@ -564,7 +563,7 @@ fn a_sigil_resolution_error_surfaces_tagged_with_the_rosetta_path() {
         "resolution errors block the artifact"
     );
     let (path, diagnostic) = compilation
-        .sigil_diagnostics
+        .rune_diagnostics
         .iter()
         .find(|(_, diagnostic)| diagnostic.is_error())
         .expect("a tagged error");
@@ -584,16 +583,16 @@ fn an_imported_namespace_no_file_declares_is_an_error() {
         "type Lonely:\n",
         "    other Phantom (1..1)\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"lonely.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"lonely.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "lonely.rosetta", named),
+        &phero_driver::RuneImports::new().provide(MOX, "lonely.rosetta", named),
     );
     assert!(compilation.model.is_none());
     assert!(compilation
-        .sigil_diagnostics
+        .rune_diagnostics
         .iter()
         .any(|(path, diagnostic)| {
             path == "lonely.rosetta"
@@ -606,12 +605,12 @@ fn an_imported_namespace_no_file_declares_is_an_error() {
 fn unselected_candidates_with_parse_errors_do_not_block_the_model() {
     let named = "namespace oracle.fine\n\ntype Fine:\n    x int (1..1)\n";
     let broken = "namespace oracle.broken\n\ntype Broken:\n    x (1..1)\n";
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"fine.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"fine.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new()
+        &phero_driver::RuneImports::new()
             .provide(MOX, "fine.rosetta", named)
             .provide(MOX, "broken/broken.rosetta", broken),
     );
@@ -623,17 +622,17 @@ fn unselected_candidates_with_parse_errors_do_not_block_the_model() {
 
 #[test]
 fn missing_content_is_an_error_with_the_schema_wording() {
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"oracle/trade.rosetta\"\n\nclass C { String x }\n"
+            "package demo\n\nimport rune \"oracle/trade.rosetta\"\n\nclass C { String x }\n"
                 .to_string(),
         )],
-        &phero_driver::SigilImports::new(),
+        &phero_driver::RuneImports::new(),
     );
     assert!(compilation.model.is_none());
     let (path, diagnostic) = compilation
-        .sigil_diagnostics
+        .rune_diagnostics
         .iter()
         .find(|(_, diagnostic)| diagnostic.message.contains("was not provided"))
         .expect("the not-provided diagnostic");
@@ -643,28 +642,28 @@ fn missing_content_is_an_error_with_the_schema_wording() {
     );
     assert_eq!(
         diagnostic.message,
-        "imported sigil 'oracle/trade.rosetta' was not provided"
+        "imported rune 'oracle/trade.rosetta' was not provided"
     );
 }
 
 #[test]
 fn content_provided_for_another_file_does_not_satisfy_the_import() {
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[
-            (MOX.to_string(), mox_with_sigil()),
+            (MOX.to_string(), mox_with_rune()),
             (
                 "other.mox".to_string(),
                 "package other\n\nclass Unrelated { String x }\n".to_string(),
             ),
         ],
-        &phero_driver::SigilImports::new().provide("other.mox", TRADE, trade_rosetta()),
+        &phero_driver::RuneImports::new().provide("other.mox", TRADE, trade_rosetta()),
     );
     assert!(
-        compilation.sigil_diagnostics.iter().any(
+        compilation.rune_diagnostics.iter().any(
             |(path, diagnostic)| path == MOX && diagnostic.message.contains("was not provided")
         ),
         "content keyed by another .mox file must not satisfy the import: {:?}",
-        compilation.sigil_diagnostics
+        compilation.rune_diagnostics
     );
 }
 
@@ -672,40 +671,40 @@ fn content_provided_for_another_file_does_not_satisfy_the_import() {
 fn compile_str_and_compile_files_error_without_imports() {
     let compilation = phero_driver::compile_str(
         MOX,
-        "package demo\n\nimport sigil \"x.rosetta\"\n\nclass C { String x }\n",
+        "package demo\n\nimport rune \"x.rosetta\"\n\nclass C { String x }\n",
         &phero_driver::DomainImports::default(),
     );
     assert!(compilation.model.is_none());
     assert!(
         compilation
-            .sigil_diagnostics
+            .rune_diagnostics
             .iter()
             .any(|(path, diagnostic)| path == MOX
-                && diagnostic.message == "imported sigil 'x.rosetta' was not provided"),
+                && diagnostic.message == "imported rune 'x.rosetta' was not provided"),
         "{:?}",
-        compilation.sigil_diagnostics
+        compilation.rune_diagnostics
     );
     let compilation = compile_files(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"x.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"x.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
         &phero_driver::DomainImports::default(),
     );
     assert!(compilation.model.is_none());
     assert!(
         compilation
-            .sigil_diagnostics
+            .rune_diagnostics
             .iter()
             .any(|(_, diagnostic)| diagnostic.message.contains("was not provided")),
         "{:?}",
-        compilation.sigil_diagnostics
+        compilation.rune_diagnostics
     );
 }
 
 #[test]
-fn compile_files_is_unchanged_without_sigil_imports() {
-    // Byte compatibility: a model without `import sigil` compiles to the
+fn compile_files_is_unchanged_without_rune_imports() {
+    // Byte compatibility: a model without `import rune` compiles to the
     // identical IR and diagnostics whether or not the new API is used.
     let files = vec![
         (
@@ -722,7 +721,7 @@ fn compile_files_is_unchanged_without_sigil_imports() {
         &files,
         &phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
-            sigil: phero_driver::SigilImports::new(),
+            rune: phero_driver::RuneImports::new(),
         },
     );
     assert_eq!(
@@ -736,19 +735,19 @@ fn compile_files_is_unchanged_without_sigil_imports() {
         "IR must be identical without import-sigil declarations"
     );
     assert_eq!(plain.diagnostics, with.diagnostics);
-    assert!(with.sigil_diagnostics.is_empty());
+    assert!(with.rune_diagnostics.is_empty());
 }
 
 // --- importing-package interaction -----------------------------------------------
 
 #[test]
 fn the_importing_package_resolves_bare_and_qualified_references() {
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
             concat!(
                 "package demo\n\n",
-                "import sigil \"oracle/trade.rosetta\"\n\n",
+                "import rune \"oracle/trade.rosetta\"\n\n",
                 "class Book {\n",
                 "    refers Trade bare\n",
                 "    refers oracle.basic.Trade qualified\n",
@@ -756,7 +755,7 @@ fn the_importing_package_resolves_bare_and_qualified_references() {
             )
             .to_string(),
         )],
-        &sigil_imports(),
+        &rune_imports(),
     );
     let model = compile_clean(&compilation);
     let book = &model.packages[0].classes[0];
@@ -772,12 +771,12 @@ fn the_importing_package_resolves_bare_and_qualified_references() {
 
 #[test]
 fn a_bare_name_collision_with_a_mox_class_is_the_ambiguous_type_error() {
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
             concat!(
                 "package demo\n\n",
-                "import sigil \"oracle/trade.rosetta\"\n\n",
+                "import rune \"oracle/trade.rosetta\"\n\n",
                 "class Trade { String x }\n\n",
                 "class Book {\n",
                 "    refers Trade ambiguous\n",
@@ -785,7 +784,7 @@ fn a_bare_name_collision_with_a_mox_class_is_the_ambiguous_type_error() {
             )
             .to_string(),
         )],
-        &sigil_imports(),
+        &rune_imports(),
     );
     assert!(compilation.model.is_none());
     let (_, diagnostic) = compilation
@@ -801,13 +800,13 @@ fn a_bare_name_collision_with_a_mox_class_is_the_ambiguous_type_error() {
 }
 
 #[test]
-fn cross_package_mox_declarations_resolve_sigil_names_too() {
+fn cross_package_mox_declarations_resolve_rune_names_too() {
     let rosetta = "namespace oracle.shared\n\ntype Shared:\n    x int (1..1)\n";
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[
             (
                 "a.mox".to_string(),
-                "package a\n\nimport sigil \"shared.rosetta\"\n\nclass Holder { refers Shared s }\n"
+                "package a\n\nimport rune \"shared.rosetta\"\n\nclass Holder { refers Shared s }\n"
                     .to_string(),
             ),
             (
@@ -815,10 +814,10 @@ fn cross_package_mox_declarations_resolve_sigil_names_too() {
                 "package b\n\nclass Other { refers oracle.shared.Shared s }\n".to_string(),
             ),
         ],
-        &phero_driver::SigilImports::new().provide("a.mox", "shared.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide("a.mox", "shared.rosetta", rosetta),
     );
     assert!(
-        compilation.diagnostics.is_empty() && compilation.sigil_diagnostics.is_empty(),
+        compilation.diagnostics.is_empty() && compilation.rune_diagnostics.is_empty(),
         "sigil namespaces join the whole compilation's union namespace: {:?}",
         compilation.diagnostics
     );
@@ -838,17 +837,17 @@ fn namespaces_order_by_first_appearance_across_import_declarations() {
     );
     // `beta` is declared first but its closure pulls `alpha` in; the
     // first-appearance order is by the namespaces the named files declare.
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
             concat!(
                 "package demo\n\n",
-                "import sigil \"beta.rosetta\"\n\n",
+                "import rune \"beta.rosetta\"\n\n",
                 "class C { String x }\n"
             )
             .to_string(),
         )],
-        &phero_driver::SigilImports::new()
+        &phero_driver::RuneImports::new()
             .provide(MOX, "beta.rosetta", beta)
             .provide(MOX, "alpha/alpha.rosetta", alpha),
     );
@@ -861,20 +860,20 @@ fn namespaces_order_by_first_appearance_across_import_declarations() {
 // --- single-file pipeline ---------------------------------------------------------
 
 #[test]
-fn the_single_file_pipeline_switches_to_the_union_scope_with_sigil_namespaces() {
+fn the_single_file_pipeline_switches_to_the_union_scope_with_rune_namespaces() {
     let compilation = compile_str(
         MOX,
-        &mox_with_sigil(),
+        &mox_with_rune(),
         &phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
-            sigil: sigil_imports(),
+            rune: rune_imports(),
         },
     );
     assert!(
-        compilation.diagnostics.is_empty() && compilation.sigil_diagnostics.is_empty(),
+        compilation.diagnostics.is_empty() && compilation.rune_diagnostics.is_empty(),
         "{:?} {:?}",
         compilation.diagnostics,
-        compilation.sigil_diagnostics
+        compilation.rune_diagnostics
     );
     let model = compilation.model.expect("model lowered");
     assert_eq!(model.packages.len(), 2);
@@ -891,12 +890,12 @@ fn the_single_file_pipeline_switches_to_the_union_scope_with_sigil_namespaces() 
 // --- .actor union path ---------------------------------------------------------
 
 #[test]
-fn a_domain_with_a_sigil_import_errors_cleanly_in_the_actor_path() {
-    // Sigil imports are not lowered in the `.actor`/`.ddd` union path yet;
+fn a_domain_with_a_rune_import_errors_cleanly_in_the_actor_path() {
+    // Rune imports are not lowered in the `.actor`/`.ddd` union path yet;
     // declaring one is the not-provided error on the declaring domain.
     let domain = concat!(
         "package demo\n\n",
-        "import sigil \"oracle/trade.rosetta\"\n\n",
+        "import rune \"oracle/trade.rosetta\"\n\n",
         "class Wrapper { String x }\n"
     );
     let actor = concat!(
@@ -918,7 +917,7 @@ fn a_domain_with_a_sigil_import_errors_cleanly_in_the_actor_path() {
             .diagnostics
             .iter()
             .any(|(path, diagnostic)| path == "demo.mox"
-                && diagnostic.message == "imported sigil 'oracle/trade.rosetta' was not provided"),
+                && diagnostic.message == "imported rune 'oracle/trade.rosetta' was not provided"),
         "{:?}",
         compilation.diagnostics
     );
@@ -941,16 +940,16 @@ fn actor_source() -> String {
 }
 
 #[test]
-fn actor_pipeline_resolves_sigil_domain_types() {
+fn actor_pipeline_resolves_rune_domain_types() {
     // The capability targets a lowered rosetta class and its `when`
     // condition type-checks against a rosetta feature.
     let compilation = phero_driver::compile_actors_str(
         "ops.actor",
         &actor_source(),
-        &phero_driver::CompileInputs::from_domains(&[(MOX.to_string(), mox_with_sigil())])
+        &phero_driver::CompileInputs::from_domains(&[(MOX.to_string(), mox_with_rune())])
             .with_imports(phero_driver::DomainImports {
                 schemas: phero_driver::SchemaImports::new(),
-                sigil: sigil_imports(),
+                rune: rune_imports(),
             }),
     );
     // Clean except the use-based guard lint (issue #142): `id` is a plain
@@ -992,7 +991,7 @@ fn actor_pipeline_resolves_sigil_domain_types() {
 }
 
 #[test]
-fn ddd_pipeline_designs_sigil_domain_types() {
+fn ddd_pipeline_designs_rune_domain_types() {
     // A rosetta class with no containment into it is an aggregate root: a
     // repository is legal, and a search over its string feature type-checks.
     let design = concat!(
@@ -1018,10 +1017,10 @@ fn ddd_pipeline_designs_sigil_domain_types() {
     let compilation = phero_driver::compile_ddd_str(
         "design.ddd",
         design,
-        &phero_driver::CompileInputs::from_domains(&[(MOX.to_string(), mox_with_sigil())])
+        &phero_driver::CompileInputs::from_domains(&[(MOX.to_string(), mox_with_rune())])
             .with_imports(phero_driver::DomainImports {
                 schemas: phero_driver::SchemaImports::new(),
-                sigil: sigil_imports(),
+                rune: rune_imports(),
             }),
     );
     assert!(
@@ -1042,11 +1041,11 @@ fn ddd_pipeline_designs_sigil_domain_types() {
 }
 
 #[test]
-fn missing_sigil_content_blocks_the_actor_domain() {
+fn missing_rune_content_blocks_the_actor_domain() {
     let compilation = phero_driver::compile_actors_str(
         "ops.actor",
         &actor_source(),
-        &phero_driver::CompileInputs::from_domains(&[(MOX.to_string(), mox_with_sigil())]),
+        &phero_driver::CompileInputs::from_domains(&[(MOX.to_string(), mox_with_rune())]),
     );
     assert!(
         compilation
@@ -1055,7 +1054,7 @@ fn missing_sigil_content_blocks_the_actor_domain() {
             .any(|(path, diagnostic)| path == MOX
                 && diagnostic
                     .message
-                    .contains("imported sigil 'oracle/trade.rosetta' was not provided")),
+                    .contains("imported rune 'oracle/trade.rosetta' was not provided")),
         "the not-provided error names the domain: {:?}",
         compilation.diagnostics
     );
@@ -1064,7 +1063,7 @@ fn missing_sigil_content_blocks_the_actor_domain() {
 }
 
 #[test]
-fn actor_pipeline_resolves_declared_schema_and_sigil_names_from_one_domain() {
+fn actor_pipeline_resolves_declared_schema_and_rune_names_from_one_domain() {
     // The model is the single source of the domain's kind registry: one
     // domain file contributes its declared class (Wrapper), its
     // `import schema` nominal class (TodoItem), and a synthetic sigil
@@ -1072,7 +1071,7 @@ fn actor_pipeline_resolves_declared_schema_and_sigil_names_from_one_domain() {
     let domain = concat!(
         "package demo\n\n",
         "import schema \"schemas/todo_item.json\" as TodoItem\n",
-        "import sigil \"oracle/trade.rosetta\"\n\n",
+        "import rune \"oracle/trade.rosetta\"\n\n",
         "class Wrapper { String x }\n"
     );
     let actor = concat!(
@@ -1097,7 +1096,7 @@ fn actor_pipeline_resolves_declared_schema_and_sigil_names_from_one_domain() {
                     "schemas/todo_item.json",
                     "{\"title\": \"Todo item\"}",
                 ),
-                sigil: sigil_imports(),
+                rune: rune_imports(),
             }),
     );
     assert!(
@@ -1131,7 +1130,7 @@ fn actor_pipeline_resolves_declared_schema_and_sigil_names_from_one_domain() {
 }
 
 #[test]
-fn sigil_content_errors_surface_tagged_with_the_rosetta_path() {
+fn rune_content_errors_surface_tagged_with_the_rosetta_path() {
     // A rosetta attribute typed by an unknown name fails resolution; the
     // diagnostic is keyed by the rosetta path and blocks the artifact.
     let broken = concat!(
@@ -1150,10 +1149,10 @@ fn sigil_content_errors_surface_tagged_with_the_rosetta_path() {
             "    }\n",
             "}\n",
         ),
-        &phero_driver::CompileInputs::from_domains(&[(MOX.to_string(), mox_with_sigil())])
+        &phero_driver::CompileInputs::from_domains(&[(MOX.to_string(), mox_with_rune())])
             .with_imports(phero_driver::DomainImports {
                 schemas: phero_driver::SchemaImports::new(),
-                sigil: phero_driver::SigilImports::new().provide(MOX, TRADE, broken),
+                rune: phero_driver::RuneImports::new().provide(MOX, TRADE, broken),
             }),
     );
     assert!(
@@ -1161,7 +1160,7 @@ fn sigil_content_errors_surface_tagged_with_the_rosetta_path() {
             .diagnostics
             .iter()
             .any(|(path, _)| path == TRADE),
-        "sigil diagnostics are keyed by the rosetta path: {:?}",
+        "Rune diagnostics are keyed by the rosetta path: {:?}",
         compilation.diagnostics
     );
     assert!(compilation.model.is_none());
@@ -1177,16 +1176,16 @@ fn sigil_content_errors_surface_tagged_with_the_rosetta_path() {
 /// class, or a rosetta class lowered through `a.mox`'s import).
 fn two_domain_actor(
     target: &str,
-    sigil: &phero_driver::SigilImports,
+    rune: &phero_driver::RuneImports,
 ) -> phero_driver::ActorCompilation {
     let domain_a = concat!(
         "package alpha\n\n",
-        "import sigil \"good.rosetta\"\n\n",
+        "import rune \"good.rosetta\"\n\n",
         "class Wrapper { String x }\n"
     );
     let domain_b = concat!(
         "package beta\n\n",
-        "import sigil \"bad.rosetta\"\n\n",
+        "import rune \"bad.rosetta\"\n\n",
         "class Other { String x }\n"
     );
     let actor = format!(
@@ -1210,7 +1209,7 @@ fn two_domain_actor(
         ])
         .with_imports(phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
-            sigil: sigil.clone(),
+            rune: rune.clone(),
         }),
     )
 }
@@ -1267,7 +1266,7 @@ fn a_failing_rosetta_namespace_blocks_only_its_declaring_file() {
     // capability resolution would add a second error).
     let compilation = two_domain_actor(
         "Wrapper",
-        &phero_driver::SigilImports::new()
+        &phero_driver::RuneImports::new()
             .provide("a.mox", "good.rosetta", good_rosetta())
             .provide(
                 "b.mox",
@@ -1285,7 +1284,7 @@ fn the_surviving_domains_synthetic_packages_stay_resolvable() {
     // namespace through the surviving domain's model.
     let compilation = two_domain_actor(
         "Fine",
-        &phero_driver::SigilImports::new()
+        &phero_driver::RuneImports::new()
             .provide("a.mox", "good.rosetta", good_rosetta())
             .provide(
                 "b.mox",
@@ -1301,7 +1300,7 @@ fn an_unparseable_rosetta_file_blocks_only_its_declaring_file() {
     // A parse failure names no namespace: only beta's model drops.
     let compilation = two_domain_actor(
         "Wrapper",
-        &phero_driver::SigilImports::new()
+        &phero_driver::RuneImports::new()
             .provide("a.mox", "good.rosetta", good_rosetta())
             .provide(
                 "b.mox",
@@ -1313,13 +1312,13 @@ fn an_unparseable_rosetta_file_blocks_only_its_declaring_file() {
 }
 
 #[test]
-fn a_domain_without_sigil_imports_survives_another_domains_sigil_failure() {
+fn a_domain_without_rune_imports_survives_another_domains_rune_failure() {
     // alpha declares no sigil import at all; beta's rosetta fails. alpha's
     // model must survive (the old coarse blocking dropped every domain).
     let domain_a = "package alpha\n\nclass Wrapper { String x }\n".to_string();
     let domain_b = concat!(
         "package beta\n\n",
-        "import sigil \"bad.rosetta\"\n\n",
+        "import rune \"bad.rosetta\"\n\n",
         "class Other { String x }\n"
     )
     .to_string();
@@ -1341,7 +1340,7 @@ fn a_domain_without_sigil_imports_survives_another_domains_sigil_failure() {
         ])
         .with_imports(phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
-            sigil: phero_driver::SigilImports::new().provide(
+            rune: phero_driver::RuneImports::new().provide(
                 "b.mox",
                 "bad.rosetta",
                 "namespace oracle.bad\n\ntype Broken:\n    who NoSuchType (1..1)\n",
@@ -1358,13 +1357,13 @@ fn references_into_a_failed_namespace_error_on_the_referencing_file() {
     // on beta, while alpha and the actor file stay clean.
     let domain_a = concat!(
         "package alpha\n\n",
-        "import sigil \"good.rosetta\"\n\n",
+        "import rune \"good.rosetta\"\n\n",
         "class Wrapper { String x }\n"
     )
     .to_string();
     let domain_b = concat!(
         "package beta\n\n",
-        "import sigil \"bad.rosetta\"\n\n",
+        "import rune \"bad.rosetta\"\n\n",
         "class Other { refers oracle.bad.Broken x }\n"
     )
     .to_string();
@@ -1386,7 +1385,7 @@ fn references_into_a_failed_namespace_error_on_the_referencing_file() {
         ])
         .with_imports(phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
-            sigil: phero_driver::SigilImports::new()
+            rune: phero_driver::RuneImports::new()
                 .provide("a.mox", "good.rosetta", good_rosetta())
                 .provide(
                     "b.mox",
@@ -1396,7 +1395,7 @@ fn references_into_a_failed_namespace_error_on_the_referencing_file() {
         }),
     );
     assert!(compilation.model.is_none());
-    // beta's own reference error, tagged with its file; the sigil content
+    // beta's own reference error, tagged with its file; the Rune content
     // error, keyed by the rosetta path; nothing else.
     assert!(compilation.diagnostics.iter().any(|(path, diagnostic)| {
         path == "b.mox"
@@ -1439,12 +1438,12 @@ fn a_user_function_lowers_to_a_signature_only_operation() {
         "    set rate:\n",
         "        trade -> price\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"f.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"f.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "f.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "f.rosetta", rosetta),
     );
     let model = compile_clean(&compilation);
     let package = &model.packages[1];
@@ -1516,12 +1515,12 @@ fn a_statement_bearing_function_lowers_guard_and_set_into_a_rune_body() {
         "    set rate:\n",
         "        notional\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"c.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"c.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "c.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "c.rosetta", rosetta),
     );
     let model = compile_clean(&compilation);
     let function = &model.packages[1].functions[0];
@@ -1557,27 +1556,27 @@ fn a_function_with_untypeable_statements_defers_the_rune_body_with_a_warning() {
         "    set rate:\n",
         "        1.0\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"d.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"d.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "d.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "d.rosetta", rosetta),
     );
     // No error blocks the namespace.
     assert!(
         compilation
-            .sigil_diagnostics
+            .rune_diagnostics
             .iter()
             .chain(compilation.diagnostics.iter())
             .all(|(_, diagnostic)| !diagnostic.is_error()),
         "{:?}",
-        compilation.sigil_diagnostics
+        compilation.rune_diagnostics
     );
     // ONE warning names the function and the failing slot (`trade exists`
     // has no phero-expr form).
     let warnings: Vec<_> = compilation
-        .sigil_diagnostics
+        .rune_diagnostics
         .iter()
         .filter(|(path, diagnostic)| path == "d.rosetta" && !diagnostic.is_error())
         .collect();
@@ -1631,15 +1630,15 @@ fn a_failing_statement_typecheck_defers_the_rune_body_with_a_warning() {
         "    set rate:\n",
         "        legId\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"m.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"m.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "m.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "m.rosetta", rosetta),
     );
     let warnings: Vec<_> = compilation
-        .sigil_diagnostics
+        .rune_diagnostics
         .iter()
         .filter(|(path, diagnostic)| path == "m.rosetta" && !diagnostic.is_error())
         .collect();
@@ -1659,7 +1658,7 @@ fn a_failing_statement_typecheck_defers_the_rune_body_with_a_warning() {
     assert!(!function.bodies.contains_key("rune"));
 }
 
-/// A `library function` carries no statements in the sigil AST and a
+/// A `library function` carries no statements in the Rune AST and a
 /// statement-less `func` carries none either: neither ever grows a `"rune"`
 /// body — the `"rosetta"` verbatim target is the only body.
 #[test]
@@ -1674,12 +1673,12 @@ fn statement_less_functions_never_carry_a_rune_body() {
         "    output:\n",
         "        ids string (0..*)\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"p.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"p.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "p.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "p.rosetta", rosetta),
     );
     let model = compile_clean(&compilation);
     for function in &model.packages[1].functions {
@@ -1702,12 +1701,12 @@ fn a_user_library_function_lowers_to_a_signature_only_operation() {
         "namespace oracle.lib\n\n",
         "library function Round(x number, cents int[]) boolean <\"Round a number.\">\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"l.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"l.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "l.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "l.rosetta", rosetta),
     );
     let model = compile_clean(&compilation);
     let function = &model.packages[1].functions[0];
@@ -1736,7 +1735,7 @@ fn a_user_library_function_lowers_to_a_signature_only_operation() {
 /// A func's output cardinality lowers into the operation's return
 /// multiplicity: `(0..*)` and `(0..1)` lower verbatim, the required `(1..1)`
 /// stays unset (the single-valued convention), and a `library function` —
-/// whose return carries no cardinality in the sigil AST — always stays
+/// whose return carries no cardinality in the Rune AST — always stays
 /// unset too.
 #[test]
 fn a_function_output_cardinality_lowers_a_return_multiplicity() {
@@ -1762,12 +1761,12 @@ fn a_function_output_cardinality_lowers_a_return_multiplicity() {
         "\n",
         "library function Any(xs number[]) boolean\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"r.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"r.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "r.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "r.rosetta", rosetta),
     );
     let model = compile_clean(&compilation);
     let functions = &model.packages[1].functions;
@@ -1797,7 +1796,7 @@ fn a_function_output_cardinality_lowers_a_return_multiplicity() {
     );
     assert_eq!(
         functions[3].return_multiplicity, None,
-        "a library function's return carries no cardinality in the sigil AST"
+        "a library function's return carries no cardinality in the Rune AST"
     );
 }
 
@@ -1809,12 +1808,12 @@ fn builtin_library_functions_stay_skipped() {
     // The builtin library namespace is implicitly present; a user namespace
     // that references nothing from `com.rosetta.model` must not grow it.
     let rosetta = "namespace oracle.pure\n\nfunc Alone:\n\tinputs:\n\t\tx int (1..1)\n\toutput:\n\t\ty int (1..1)\n";
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"p.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"p.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "p.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "p.rosetta", rosetta),
     );
     let model = compile_clean(&compilation);
     assert_eq!(
@@ -1843,16 +1842,16 @@ fn functions_are_not_referencable_as_types() {
         "    output:\n",
         "        y int (1..1)\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"t.rosetta\"\n\nclass C { oracle.typ.Maker m }\n"
+            "package demo\n\nimport rune \"t.rosetta\"\n\nclass C { oracle.typ.Maker m }\n"
                 .to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "t.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "t.rosetta", rosetta),
     );
     let mut all: Vec<_> = compilation.diagnostics.clone();
-    all.extend(compilation.sigil_diagnostics.clone());
+    all.extend(compilation.rune_diagnostics.clone());
     assert!(
         all.iter()
             .any(|(path, diagnostic)| path == MOX && diagnostic.is_error()),
@@ -1883,12 +1882,12 @@ fn a_dispatch_function_lowers_to_one_operation_with_a_verbatim_head() {
         "    set r:\n",
         "        1\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"d.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"d.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "d.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "d.rosetta", rosetta),
     );
     let model = compile_clean(&compilation);
     let functions = &model.packages[1].functions;
@@ -1924,12 +1923,12 @@ fn an_output_less_function_is_skipped_with_a_warning() {
         "    output:\n",
         "        y int (1..1)\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"v.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"v.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "v.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "v.rosetta", rosetta),
     );
     // The namespace lowers; the warning is content-keyed and non-blocking.
     let model = compilation.model.as_ref().expect("namespace still lowers");
@@ -1948,7 +1947,7 @@ fn an_output_less_function_is_skipped_with_a_warning() {
         "only the output-carrying function lowers"
     );
     let warning = compilation
-        .sigil_diagnostics
+        .rune_diagnostics
         .iter()
         .find(|(path, diagnostic)| path == "v.rosetta" && !diagnostic.is_error())
         .expect("a warning names the skipped function");
@@ -1999,17 +1998,17 @@ fn presence_default_lists_and_implicit_closures_lower_as_trees() {
         "    add picked:\n",
         "        (ids filter [item <> fallback] first) default \"y\"\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"t.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"t.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "t.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "t.rosetta", rosetta),
     );
     assert!(
-        compilation.sigil_diagnostics.is_empty(),
+        compilation.rune_diagnostics.is_empty(),
         "{:?}",
-        compilation.sigil_diagnostics
+        compilation.rune_diagnostics
     );
     let model = compile_clean(&compilation);
     let function = &model.packages[1].functions[0];
@@ -2055,15 +2054,15 @@ fn presence_on_a_required_value_defers_naming_why() {
         "    set rate:\n",
         "        notional\n"
     );
-    let compilation = compile_with_sigil(
+    let compilation = compile_with_rune(
         &[(
             MOX.to_string(),
-            "package demo\n\nimport sigil \"r.rosetta\"\n\nclass C { String x }\n".to_string(),
+            "package demo\n\nimport rune \"r.rosetta\"\n\nclass C { String x }\n".to_string(),
         )],
-        &phero_driver::SigilImports::new().provide(MOX, "r.rosetta", rosetta),
+        &phero_driver::RuneImports::new().provide(MOX, "r.rosetta", rosetta),
     );
     let warnings: Vec<_> = compilation
-        .sigil_diagnostics
+        .rune_diagnostics
         .iter()
         .filter(|(path, diagnostic)| path == "r.rosetta" && !diagnostic.is_error())
         .collect();

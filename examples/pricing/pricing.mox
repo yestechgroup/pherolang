@@ -1,6 +1,6 @@
 package nz.example.pricing
 
-import sigil "pricing.rosetta"
+import rune "pricing.rosetta"
 
 class Quote {
     String symbol

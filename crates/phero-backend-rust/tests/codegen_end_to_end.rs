@@ -525,44 +525,44 @@ fn generated_vocabulary_code_compiles_and_round_trips_by_key() {
     run_currency_scratch_crate();
 }
 
-// --- sigil-lowered package functions (wire contract rule 15) ----------------
+// --- Rune-lowered package functions (wire contract rule 15) ----------------
 
-const SIGIL_FUNCS_MOX: &str = "tests/conformance/sigil/funcs.mox";
-const SIGIL_FUNCS_ROSETTA: &str = "tests/conformance/sigil/funcs.rosetta";
+const RUNE_FUNCS_MOX: &str = "tests/conformance/rune-import/funcs.mox";
+const RUNE_FUNCS_ROSETTA: &str = "tests/conformance/rune-import/funcs.rosetta";
 
-/// The conformance sigil-func pair compiled through the full `import sigil`
+/// The conformance sigil-func pair compiled through the full `import rune`
 /// pipeline: the mox names the rosetta file, the driver lowers its
 /// namespaces to synthetic packages carrying `Package::functions`.
-fn sigil_funcs_model() -> Model {
+fn rune_funcs_model() -> Model {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../")
         .canonicalize()
         .expect("workspace root");
-    let mox = std::fs::read_to_string(root.join(SIGIL_FUNCS_MOX)).expect("read funcs.mox");
+    let mox = std::fs::read_to_string(root.join(RUNE_FUNCS_MOX)).expect("read funcs.mox");
     let rosetta =
-        std::fs::read_to_string(root.join(SIGIL_FUNCS_ROSETTA)).expect("read funcs.rosetta");
+        std::fs::read_to_string(root.join(RUNE_FUNCS_ROSETTA)).expect("read funcs.rosetta");
     let compilation = phero_driver::compile_str(
-        SIGIL_FUNCS_MOX,
+        RUNE_FUNCS_MOX,
         &mox,
         &phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
-            sigil: phero_driver::SigilImports::new().provide(
-                SIGIL_FUNCS_MOX,
+            rune: phero_driver::RuneImports::new().provide(
+                RUNE_FUNCS_MOX,
                 "funcs.rosetta",
                 rosetta,
             ),
         },
     );
     assert!(
-        compilation.diagnostics.is_empty() && compilation.sigil_diagnostics.is_empty(),
+        compilation.diagnostics.is_empty() && compilation.rune_diagnostics.is_empty(),
         "the sigil funcs pair must compile clean: {:?} {:?}",
         compilation.diagnostics,
-        compilation.sigil_diagnostics
+        compilation.rune_diagnostics
     );
     compilation.model.expect("funcs.mox lowered to the Core IR")
 }
 
-/// Sigil-lowered functions generate free functions named after the
+/// Rune-lowered functions generate free functions named after the
 /// declarations, with the backend's multiplicity conventions in their
 /// signatures. A function with a checked `rune` body (RUNE-BODIES stage 2)
 /// emits real straight-line Rust; a function without one — the library
@@ -570,8 +570,8 @@ fn sigil_funcs_model() -> Model {
 /// stub. The verbatim `rosetta` body text is never emitted as code (wire
 /// contract rule 15).
 #[test]
-fn sigil_functions_emit_bodies_or_stubs_by_body_target() {
-    let generated = phero_backend_rust::generate(&sigil_funcs_model()).expect("generate");
+fn rune_functions_emit_bodies_or_stubs_by_body_target() {
+    let generated = phero_backend_rust::generate(&rune_funcs_model()).expect("generate");
     let code = &generated["models.rs"];
     assert!(
         code.contains("pub fn any_active(ids: Vec<String>) -> bool"),
@@ -611,7 +611,7 @@ fn sigil_functions_emit_bodies_or_stubs_by_body_target() {
     assert!(!code.contains("set rate:"), "{code}");
     assert!(!code.contains("library function anyActive"), "{code}");
     // The header documents the function contract (only when functions exist).
-    assert!(code.contains("sigil-lowered package functions"), "{code}");
+    assert!(code.contains("Rune-lowered package functions"), "{code}");
 }
 
 /// A function stub generation-time model: one package carrying a single
@@ -679,7 +679,7 @@ fn emit_functions_bails_on_the_same_function_name_in_two_packages() {
 /// scratch crate compiles it with the stub-panic assertions appended.
 #[test]
 fn the_expr_body_op_lowering_calls_the_emitted_function_stub() {
-    let generated = phero_backend_rust::generate(&sigil_funcs_model()).expect("generate");
+    let generated = phero_backend_rust::generate(&rune_funcs_model()).expect("generate");
     let code = &generated["models.rs"];
     assert!(
         code.contains("pub fn double_rate(&self, res: &Resource, u: UnderlierId) -> f64"),
@@ -691,7 +691,7 @@ fn the_expr_body_op_lowering_calls_the_emitted_function_stub() {
     );
     // The scratch crate (with the appended stub-panic assertions) must
     // compile and run against this generated code.
-    run_sigil_funcs_scratch_crate();
+    run_rune_funcs_scratch_crate();
 }
 
 /// Byte-identity at the string level: a function-less model emits no
@@ -705,7 +705,7 @@ fn function_less_models_emit_no_function_section() {
     model.packages.push(package);
     let code = &phero_backend_rust::generate(&model).expect("generate")["models.rs"];
     assert!(!code.contains("Package function"), "{code}");
-    assert!(!code.contains("sigil-lowered package functions"), "{code}");
+    assert!(!code.contains("Rune-lowered package functions"), "{code}");
 }
 
 /// A function with a non-singleton return cardinality generates the lifted
@@ -787,8 +787,8 @@ fn a_function_parameter_multiplicity_lifts_the_generated_parameter_type() {
     );
 }
 
-fn sigil_funcs_scratch_crate_files() -> Vec<(std::path::PathBuf, String)> {
-    let generated = phero_backend_rust::generate(&sigil_funcs_model()).expect("generate");
+fn rune_funcs_scratch_crate_files() -> Vec<(std::path::PathBuf, String)> {
+    let generated = phero_backend_rust::generate(&rune_funcs_model()).expect("generate");
     let models_rs = &generated["models.rs"];
 
     let manifest = env!("CARGO_MANIFEST_DIR");
@@ -799,7 +799,7 @@ fn sigil_funcs_scratch_crate_files() -> Vec<(std::path::PathBuf, String)> {
 
     let lib_rs = format!(
         "{models_rs}\n{}",
-        include_str!("scratch/sigil_func_tests.rs")
+        include_str!("scratch/rune_func_tests.rs")
     );
 
     vec![
@@ -828,7 +828,7 @@ fn sigil_funcs_scratch_crate_files() -> Vec<(std::path::PathBuf, String)> {
 
 /// Runs `cargo test` inside the sigil-func scratch crate: the stubs compile
 /// with their declared signatures and panic as `todo!()` when called.
-fn run_sigil_funcs_scratch_crate() {
+fn run_rune_funcs_scratch_crate() {
     let cargo_available = std::process::Command::new("cargo")
         .arg("--version")
         .output()
@@ -842,7 +842,7 @@ fn run_sigil_funcs_scratch_crate() {
     let manifest = env!("CARGO_MANIFEST_DIR");
     let scratch = Path::new(manifest).join("../../target/scratch/phero-sigil-func-test");
     std::fs::create_dir_all(&scratch).expect("create scratch root");
-    for (relative, contents) in sigil_funcs_scratch_crate_files() {
+    for (relative, contents) in rune_funcs_scratch_crate_files() {
         let path = scratch.join(&relative);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).expect("create scratch dir");
@@ -874,8 +874,8 @@ fn run_sigil_funcs_scratch_crate() {
 }
 
 #[test]
-fn generated_sigil_function_stubs_compile_and_panic_as_todo() {
-    run_sigil_funcs_scratch_crate();
+fn generated_rune_function_stubs_compile_and_panic_as_todo() {
+    run_rune_funcs_scratch_crate();
 }
 
 // ------------------------------------------------------------------
@@ -883,7 +883,7 @@ fn generated_sigil_function_stubs_compile_and_panic_as_todo() {
 // (docs/RUNE-BODIES.md per-backend lowering order, item 1). The fixtures
 // below hand-build IR models carrying the canonical `"rune"` payload
 // exactly as the driver stores it (phero-expr's `RuneBody`, serde_json'd),
-// mirroring `tests/conformance/sigil/funcs.mox.json`.
+// mirroring `tests/conformance/rune-import/funcs.mox.json`.
 // ------------------------------------------------------------------
 
 /// Serializes a hand-built `RuneBody` into the `"rune"` payload shape the

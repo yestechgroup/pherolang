@@ -782,7 +782,7 @@ const entries: LanguageEntry[] = [
     id: 'rosetta',
     problem: [
       'A `.rosetta` file is a FINOS Rune DSL model, the language the Common Domain Model is written in: namespaces of types, choices, enums, functions, rules and reports, with cardinalities, conditions and annotations.',
-      'Phero Lang parses and resolves Rune in tree, and the result is checked against the Java reference implementation, so a Rune model behaves here as it does upstream. A `.mox` domain imports one with `import sigil`, and its namespaces become ordinary packages every other surface can reference.',
+      'Phero Lang parses and resolves Rune in tree, and the result is checked against the Java reference implementation, so a Rune model behaves here as it does upstream. A `.mox` domain imports one with `import rune`, and its namespaces become ordinary packages every other surface can reference.',
     ],
     concepts: [
       {
@@ -804,11 +804,11 @@ const entries: LanguageEntry[] = [
       {
         term: 'pool',
         definition:
-          'The `.rosetta` files under a file\u2019s directory: a compile resolves the namespaces the file imports from it, exactly as `import sigil` does.',
+          'The `.rosetta` files under a file\u2019s directory: a compile resolves the namespaces the file imports from it, exactly as `import rune` does.',
       },
     ],
     relations:
-      'A `.mox` domain imports a Rune model with `import sigil`, and its namespaces lower into packages that `.actor` capabilities, `.ddd` designs and every backend see as ordinary domain classes.',
+      'A `.mox` domain imports a Rune model with `import rune`, and its namespaces lower into packages that `.actor` capabilities, `.ddd` designs and every backend see as ordinary domain classes.',
     related: ['mox'],
     excerpt: languageExcerpt(
       'rosetta',
@@ -816,7 +816,7 @@ const entries: LanguageEntry[] = [
     ),
     artifactLines: 12,
     artifactSummary:
-      'One `sigil-model/1` model: the builtin `com.rosetta.model` files first, then every resolved Rune file with its namespace and elements, and the resolution diagnostics.',
+      'One versioned `RuneModel` artifact (`formatVersion` 1): the builtin `com.rosetta.model` files it references, every resolved Rune file with its namespace and elements, and the resolution diagnostics.',
   },
 ];
 

@@ -70,7 +70,7 @@ fn compile_cmmn_with(
 /// its surface — matches a provided entry by exact path or by lexical
 /// resolution relative to the `.cmmn` file's directory (the `.deploy`
 /// rule). The bundle's `imports` provides the domain files' own
-/// `import schema`/`import sigil` content (see
+/// `import schema`/`import rune` content (see
 /// [`DomainImports`](crate::DomainImports)).
 ///
 /// The artifact is `None` on any error-severity diagnostic anywhere;

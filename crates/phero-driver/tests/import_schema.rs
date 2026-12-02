@@ -7,7 +7,7 @@
 //! [`phero_driver::DomainImports`] (`SchemaImports`), keyed by
 //! `(mox file path, import path)`.
 
-use phero_driver::{compile_actors_str, compile_files, render, SchemaImports, SigilImports};
+use phero_driver::{compile_actors_str, compile_files, render, RuneImports, SchemaImports};
 use phero_ir::{FeatureKind, TypeRef};
 
 const MOX: &str = "demo.mox";
@@ -22,7 +22,7 @@ fn compile_with_schemas(
         files,
         &phero_driver::DomainImports {
             schemas: schemas.clone(),
-            sigil: SigilImports::new(),
+            rune: RuneImports::new(),
         },
     )
 }
@@ -395,7 +395,7 @@ fn actor_file_capabilities_resolve_imported_schema_names() {
         &phero_driver::CompileInputs::from_domains(&[("demo.mox".to_string(), domain.to_string())])
             .with_imports(phero_driver::DomainImports {
                 schemas: imports,
-                sigil: SigilImports::new(),
+                rune: RuneImports::new(),
             }),
     );
     assert!(

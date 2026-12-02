@@ -1,6 +1,6 @@
 package phero.conformance.sigil
 
-import sigil "basic.rosetta"
+import rune "basic.rosetta"
 
 /// A portfolio over the lowered sigil types: a class reference, an enum
 /// attribute, and a datatype attribute.

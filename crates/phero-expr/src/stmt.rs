@@ -2,7 +2,7 @@
 //! #178.
 //!
 //! [`StmtBody`] is a sequential statement IR beside
-//! [`RuneBody`](crate::body::RuneBody): the Rune body is the sigil-lowered
+//! [`RuneBody`](crate::body::RuneBody): the Rune body is the Rune-lowered
 //! guard/alias/`set` shape, while [`StmtBody`] is the closed procedural
 //! subset design operations need — `let`, `let … else error …`,
 //! `assign`, `guard … else error …`, `if`, and `return`, with every failure

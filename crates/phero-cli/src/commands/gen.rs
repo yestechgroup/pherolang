@@ -18,12 +18,12 @@ pub(crate) fn run(target: GenTarget) -> anyhow::Result<ExitCode> {
         GenTarget::Rust { files, out } => {
             let files = expand_inputs(&files)?;
             let sources = read_sources(&files)?;
-            let (compilation, sigil_sources) = compile_sources(&sources)?;
+            let (compilation, rune_sources) = compile_sources(&sources)?;
             report_multi_diagnostics(
                 &sources,
-                &sigil_sources.sources,
+                &rune_sources.sources,
                 &compilation.diagnostics,
-                &compilation.sigil_diagnostics,
+                &compilation.rune_diagnostics,
             );
             let Some(model) = compilation.model else {
                 return Ok(ExitCode::FAILURE);
@@ -39,12 +39,12 @@ pub(crate) fn run(target: GenTarget) -> anyhow::Result<ExitCode> {
         } => {
             let files = expand_inputs(&files)?;
             let sources = read_sources(&files)?;
-            let (compilation, sigil_sources) = compile_sources(&sources)?;
+            let (compilation, rune_sources) = compile_sources(&sources)?;
             report_multi_diagnostics(
                 &sources,
-                &sigil_sources.sources,
+                &rune_sources.sources,
                 &compilation.diagnostics,
-                &compilation.sigil_diagnostics,
+                &compilation.rune_diagnostics,
             );
             let Some(model) = compilation.model else {
                 return Ok(ExitCode::FAILURE);
@@ -97,12 +97,12 @@ pub(crate) fn run(target: GenTarget) -> anyhow::Result<ExitCode> {
                 Ok(ExitCode::SUCCESS)
             } else {
                 let sources = read_sources(&files)?;
-                let (compilation, sigil_sources) = compile_sources(&sources)?;
+                let (compilation, rune_sources) = compile_sources(&sources)?;
                 report_multi_diagnostics(
                     &sources,
-                    &sigil_sources.sources,
+                    &rune_sources.sources,
                     &compilation.diagnostics,
-                    &compilation.sigil_diagnostics,
+                    &compilation.rune_diagnostics,
                 );
                 let Some(model) = compilation.model else {
                     return Ok(ExitCode::FAILURE);
@@ -128,12 +128,12 @@ pub(crate) fn run(target: GenTarget) -> anyhow::Result<ExitCode> {
                 print_tool_manifests(&actor_model)?;
             } else {
                 let sources = read_sources(&files)?;
-                let (compilation, sigil_sources) = compile_sources(&sources)?;
+                let (compilation, rune_sources) = compile_sources(&sources)?;
                 report_multi_diagnostics(
                     &sources,
-                    &sigil_sources.sources,
+                    &rune_sources.sources,
                     &compilation.diagnostics,
-                    &compilation.sigil_diagnostics,
+                    &compilation.rune_diagnostics,
                 );
                 let Some(model) = compilation.model else {
                     return Ok(ExitCode::FAILURE);

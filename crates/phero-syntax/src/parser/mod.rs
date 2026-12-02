@@ -39,7 +39,7 @@
 //! * Real keywords are fixed lexer tokens, escapable with `^` — the list is
 //!   the [`Token`] enum. *Contextual* words are ordinary identifiers that are
 //!   special only in the grammar position noted: `id`/`readonly`
-//!   (feature modifiers), `schema`/`sigil` (only directly after `import`),
+//!   (feature modifiers), `schema`/`rune` and its `sigil` alias (only directly after `import`),
 //!   `to` (delegation line), `create`/`convert`/`format` (datatype blocks),
 //!   the constraint keywords, and every `.ddd` word — the `.ddd` word tables
 //!   in `crate::ddd` are that surface's keyword authority and are not
@@ -61,13 +61,13 @@
 //! ```text
 //! model            := item*
 //! item             := package_decl | annotation_decl | import_schema_decl
-//!                   | import_sigil_decl | class_decl | register_decl
+//!                   | import_rune_decl | class_decl | register_decl
 //!                   | interface_decl | enum_decl | datatype_decl
 //!                   | vocabulary_decl | actors_block
 //! package_decl     := "package" qualified_name
 //! annotation_decl  := "annotation" string ("as" name)?
 //! import_schema_decl := "import" "schema" string ("as" name)?
-//! import_sigil_decl  := "import" "sigil" string
+//! import_rune_decl  := "import" ("rune" | "sigil") string   (* `sigil`: the pre-RN13 alias *)
 //! class_decl       := "class" name table_annotation?
 //!                     ("extends" type_ref ("," type_ref)*)?
 //!                     "{" feature* "}"
@@ -116,7 +116,7 @@
 //!   dropped silently. `annotation` declarations are top-level only.
 //! * An `import schema` is committed once `"schema"` matched: a missing path
 //!   or a missing name after `as` is an error (recovered, so the model
-//!   parses on). `import sigil` likewise, and a present `as` clause is an
+//!   parses on). `import rune` likewise, and a present `as` clause is an
 //!   error — a whole namespace set is imported, never one type.
 //! * `op_body`'s bare `raw_body` alternative parses but is rejected by the
 //!   driver; a `derived` body must be a single `expr` target body (the
@@ -319,7 +319,8 @@
 //! search_field      := qualified_name ("boost" int)? ("analyzer" string)?
 //! document_entry    := name "=" raw_expr ";"
 //! pagination_member := "limit" int | "max" int | "cursor"
-//! children_decl     := ("children" | "extend") name "{" child_op* "}"
+//! children_decl     := "children" name "{" child_op* "}"
+//!                      (* "extend": the removed 0.4 alias, fmt-only *)
 //! child_op          := "protected"? signature "=>" name "." name
 //!                      guard_clause? ";"
 //! ```

@@ -51,7 +51,7 @@ deliberately has no write path.
 | `phero-driver` `intent_golden` | `tests/conformance/intents/delivery.intent.json` |
 | `phero-driver` `cmmn_golden` | `tests/conformance/cmmn/{lending,decision}.cmmn.json` |
 | `phero-driver` `dmn_golden` | `tests/conformance/dmn/*.dmn.json` |
-| `phero-driver` `sigil_golden` | `tests/conformance/sigil/{basic,funcs}.mox.json` |
+| `phero-driver` `rune_import_golden` | `tests/conformance/rune-import/{basic,funcs}.mox.json` |
 | `phero-driver` `rune_conformance` | `tests/rune/conformance/**/expected.json` (also `UPDATE_EXPECT=1`); the CDM snapshot `tests/rune/cdm/master-snapshot.json` regenerates only with `UPDATE_CDM_SNAPSHOT=1` and a fetched corpus |
 | `phero-driver` `rune_oracle` | `tests/rune/oracle/*.expected.json` and `tests/rune/oracle/*.multi/expected.json` (the Java oracle's answer, checked by the deep gate below) |
 | `phero-driver` `examples_artifacts` | `examples/artifacts/*.{evt,ddd,uc,deploy,cmmn,dmn,intent}.json` |

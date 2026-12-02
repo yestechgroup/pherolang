@@ -8,7 +8,7 @@ artifact. This index routes to the right document.
 
 | Document | Surface | What it covers |
 |---|---|---|
-| [LANGUAGE.md](LANGUAGE.md) | `.mox` / `.actor` | The normative reference: the structural domain model (packages, classes, features, operations, enums, datatypes, vocabularies), the `.actor` authorization dimension, `import schema`/`import sigil`, canonical instance JSON, tooling |
+| [LANGUAGE.md](LANGUAGE.md) | `.mox` / `.actor` | The normative reference: the structural domain model (packages, classes, features, operations, enums, datatypes, vocabularies), the `.actor` authorization dimension, `import schema`/`import rune`, canonical instance JSON, tooling |
 | [EXPRESSIONS.md](EXPRESSIONS.md) | all surfaces | The expression language: grammar, type system, and the numbered semantic rules (R1–R9, A1–A6, U1, L1/L2) that diagnostics cite |
 | [DDD.md](DDD.md) | `.ddd` | Sculptor-style designs: applications, modules, services, repositories, searches, entity state machines (lowered to xstate-ir) |
 | [EVENTS.md](EVENTS.md) | `.evt` | Event contracts: versioned events, channels, subscriptions |

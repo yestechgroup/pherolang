@@ -1557,27 +1557,24 @@ fn import_without_schema_stays_an_error() {
 }
 
 #[test]
-fn import_sigil_parses_top_level() {
-    let source = "package demo\n\nimport sigil \"cdm.rosetta\"";
+fn import_rune_parses_top_level() {
+    let source = "package demo\n\nimport rune \"cdm.rosetta\"";
     let result = parse(source);
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     let model = result.ast.expect("ast");
     let Decl::ImportSchema(import) = &model.declarations[0] else {
-        panic!("expected import sigil, found {:?}", model.declarations[0]);
+        panic!("expected import rune, found {:?}", model.declarations[0]);
     };
-    assert_eq!(import.kind, ImportKind::Sigil);
+    assert_eq!(import.kind, ImportKind::Rune);
     assert_eq!(import.path, "cdm.rosetta");
-    assert!(import.alias.is_none(), "a sigil import has no alias");
-    assert!(span_text(source, import.span).starts_with("import sigil"));
+    assert!(import.alias.is_none(), "a rune import has no alias");
+    assert!(span_text(source, import.span).starts_with("import rune"));
 }
 
 #[test]
-fn import_sigil_rejects_an_alias() {
-    let result = parse("package demo\n\nimport sigil \"x.rosetta\" as X");
-    assert!(
-        !result.errors.is_empty(),
-        "`import sigil ... as` must error"
-    );
+fn import_rune_rejects_an_alias() {
+    let result = parse("package demo\n\nimport rune \"x.rosetta\" as X");
+    assert!(!result.errors.is_empty(), "`import rune ... as` must error");
     assert!(
         result
             .errors
@@ -1593,11 +1590,11 @@ fn import_sigil_rejects_an_alias() {
 }
 
 #[test]
-fn import_sigil_requires_a_string_literal() {
-    let result = parse("package demo\n\nimport sigil");
+fn import_rune_requires_a_string_literal() {
+    let result = parse("package demo\n\nimport rune");
     assert!(
         !result.errors.is_empty(),
-        "`import sigil` without a path must error"
+        "`import rune` without a path must error"
     );
     assert!(
         result
@@ -1610,11 +1607,11 @@ fn import_sigil_requires_a_string_literal() {
 }
 
 #[test]
-fn import_schema_and_import_sigil_coexist_in_source_order() {
+fn import_schema_and_import_rune_coexist_in_source_order() {
     let source = concat!(
         "package demo\n\n",
         "import schema \"a.json\" as A\n",
-        "import sigil \"sigils/b.rosetta\"\n",
+        "import rune \"runes/b.rosetta\"\n",
         "import schema \"c.json\"\n\n",
         "enum Color { Red = 0 }\n\n",
         "class Book { refers A a }"
@@ -1632,40 +1629,75 @@ fn import_schema_and_import_sigil_coexist_in_source_order() {
         .collect();
     assert_eq!(
         kinds,
-        vec![ImportKind::Schema, ImportKind::Sigil, ImportKind::Schema]
+        vec![ImportKind::Schema, ImportKind::Rune, ImportKind::Schema]
     );
     assert!(matches!(&declarations[3], Decl::Enum(_)));
     assert!(matches!(&declarations[4], Decl::Class(_)));
 }
 
 #[test]
-fn sigil_stays_a_contextual_keyword() {
-    // Regression guard: an existing model may use `sigil` as a class name,
-    // a feature name, and a plain identifier — adding `import sigil` must
-    // not reserve the word.
-    let source = concat!(
-        "package demo\n\n",
-        "class sigil { String sigil int sigil2 }\n\n",
-        "class Other { refers sigil[] sigil }"
-    );
-    let result = parse(source);
-    assert!(
-        result.errors.is_empty(),
-        "`sigil` must remain usable as an identifier: {:?}",
-        result.errors
-    );
-    let declarations = &result.ast.expect("ast").declarations;
-    let Decl::Class(class) = &declarations[0] else {
-        panic!("expected class named sigil")
-    };
-    assert_eq!(class.name.text, "sigil");
+fn rune_and_sigil_stay_contextual_keywords() {
+    // Regression guard: an existing model may use `rune` or `sigil` as a
+    // class name, a feature name, and a plain identifier — `import rune`
+    // and its `sigil` alias must not reserve either word.
+    for word in ["rune", "sigil"] {
+        let source = format!(
+            "package demo\n\nclass {word} {{ String {word} int {word}2 }}\n\n\
+             class Other {{ refers {word}[] {word} }}"
+        );
+        let result = parse(&source);
+        assert!(
+            result.errors.is_empty(),
+            "`{word}` must remain usable as an identifier: {:?}",
+            result.errors
+        );
+        let declarations = &result.ast.expect("ast").declarations;
+        let Decl::Class(class) = &declarations[0] else {
+            panic!("expected class named {word}")
+        };
+        assert_eq!(class.name.text, word);
+    }
 }
 
 #[test]
-fn escaped_sigil_is_an_ordinary_identifier() {
-    let source = "package demo\n\nclass ^sigil { String ^sigil }";
-    let result = parse(source);
-    assert!(result.errors.is_empty(), "{:?}", result.errors);
+fn escaped_rune_and_sigil_are_ordinary_identifiers() {
+    for word in ["rune", "sigil"] {
+        let source = format!("package demo\n\nclass ^{word} {{ String ^{word} }}");
+        let result = parse(&source);
+        assert!(result.errors.is_empty(), "{word}: {:?}", result.errors);
+    }
+}
+
+/// RN13 (pherolang#404): `import sigil` is the pre-0.5 spelling, kept as an
+/// alias of `import rune` until 1.0. Both parse to one declaration; only the
+/// spans differ by the keyword's length.
+#[test]
+fn the_sigil_alias_parses_like_import_rune() {
+    let canonical = parse("package demo\n\nimport rune \"cdm.rosetta\"\n\nclass A { }");
+    let alias = parse("package demo\n\nimport sigil \"cdm.rosetta\"\n\nclass A { }");
+    assert!(canonical.errors.is_empty(), "{:?}", canonical.errors);
+    assert!(alias.errors.is_empty(), "{:?}", alias.errors);
+    let (canonical, alias) = (canonical.ast.expect("ast"), alias.ast.expect("ast"));
+    let (Decl::ImportSchema(left), Decl::ImportSchema(right)) =
+        (&canonical.declarations[0], &alias.declarations[0])
+    else {
+        panic!("expected two import declarations");
+    };
+    assert_eq!(
+        (left.kind, &left.path, &left.alias),
+        (right.kind, &right.path, &right.alias)
+    );
+    assert_eq!(right.kind, ImportKind::Rune);
+    // The alias's diagnostics speak the canonical spelling.
+    let missing = parse("package demo\n\nimport sigil");
+    assert!(
+        missing
+            .errors
+            .iter()
+            .any(|error| error.message.contains("`import rune` requires")),
+        "{:?}",
+        missing.errors
+    );
 }
 
 #[test]

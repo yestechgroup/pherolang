@@ -194,9 +194,9 @@ guarded; an `extends` target naming no class of the union errors;
 interface targets end the walk — they carry no operations).
 
 The sigil limitation, precisely: Rune functions are **free functions**, not
-class members. Sigil lowering (rule 8 of its contract) places them on the
-namespace package's `functions`, never on a class, so sigil-lowered classes
-carry attributes only and a **sigil-typed subject cannot take steps**
+class members. Rune lowering (rule 8 of its contract) places them on the
+namespace package's `functions`, never on a class, so Rune-lowered classes
+carry attributes only and a **Rune-typed subject cannot take steps**
 (operations never resolve through them). Steps need an `.mox`-declared `op`
 on the subject's class.
 
@@ -215,7 +215,7 @@ failure, unknown name, or non-boolean type is an error naming the step
 them drops the artifact — but the condition text still lowers, as the
 **verbatim trimmed paren interior** (interior spacing is never normalized,
 so `pherolang fmt` round-trips it byte-identically; guards are never wrapped
-and may exceed the column budget). Guards are unreachable for sigil-typed
+and may exceed the column budget). Guards are unreachable for Rune-typed
 subjects: those error on the step itself, and the guard adds no diagnostic
 of its own. The normative grammar is the `perform_decl` production of the
 parser module docs; `when` is a real lexer keyword there (escapable with
@@ -435,11 +435,11 @@ channel or subscription semantics exist on this surface.
 
 ### Sigil (`.rosetta`)
 
-Sigil-lowered classes participate in the union namespace like any other
+Rune-lowered classes participate in the union namespace like any other
 domain type (typed subjects and payload types resolve through them). Rune
 functions lower to package-level `functions` (rule 8 of the sigil
 contract), never onto a class — sigil classes carry no operations, so
-sigil-typed subjects cannot take steps (rule 3). The lowered functions
+Rune-typed subjects cannot take steps (rule 3). The lowered functions
 are not inert: every expression position that shares the domain's
 `DomainTypes` can call them — `.cmmn` `when` guards, `.ddd` document
 expressions, IFML handlers, and generated code. Use-case steps remain
@@ -505,7 +505,7 @@ successions) and deviates deliberately where Phero Lang's model demands it:
    `never_both` are compile-time checks over `.actor` artifacts;
    `when` conditions are never evaluated.
 8. **Sigil limitation** — Rune `Function` declarations are skipped in
-   sigil v1, so sigil-typed subjects cannot take steps.
+   sigil v1, so Rune-typed subjects cannot take steps.
 9. **No use case generalization, `include`, or `extend`** — out of scope
    for slice 1.
 

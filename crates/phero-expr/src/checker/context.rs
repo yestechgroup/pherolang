@@ -15,7 +15,7 @@ pub struct ClassInfo {
     pub operations: Vec<Operation>,
 }
 
-/// The signature of one sigil-lowered package function (`phero_ir::Package::functions`),
+/// The signature of one Rune-lowered package function (`phero_ir::Package::functions`),
 /// registered under its bare name. Several packages may declare the same
 /// bare name: their signatures coexist in insertion order, and a call
 /// resolving to more than one is an ambiguity error naming every package.

@@ -370,7 +370,7 @@ fn search_document_expressions_type_check_with_the_entity() {
     single(&compilation, "invalid document expression in field 'blurb'");
 }
 
-/// A document expression may call a sigil-lowered package function: the
+/// A document expression may call a Rune-lowered package function: the
 /// domain lowers through the sigil pipeline, so `Package::functions`
 /// populate the `DomainTypes` the document-expression checker builds with
 /// `TypeContext::from_model`.
@@ -378,17 +378,17 @@ fn search_document_expressions_type_check_with_the_entity() {
 fn a_ddd_document_expression_may_call_a_package_function() {
     let mox = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/conformance/sigil/funcs.mox"),
+            .join("../../tests/conformance/rune-import/funcs.mox"),
     )
     .expect("read funcs.mox");
     let rosetta = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/conformance/sigil/funcs.rosetta"),
+            .join("../../tests/conformance/rune-import/funcs.rosetta"),
     )
     .expect("read funcs.rosetta");
     let domains = vec![("funcs.mox".to_string(), mox)];
     let imports = phero_driver::DomainImports {
-        sigil: phero_driver::SigilImports::new().provide("funcs.mox", "funcs.rosetta", rosetta),
+        rune: phero_driver::RuneImports::new().provide("funcs.mox", "funcs.rosetta", rosetta),
         ..phero_driver::DomainImports::default()
     };
     let source = concat!(

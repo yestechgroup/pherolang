@@ -152,7 +152,7 @@ fn library_model() -> Model {
         TypeRef::Primitive(PrimitiveType::String),
         vec![],
     ));
-    // A sigil-lowered package function (the `phero_ir::Package::functions`
+    // A Rune-lowered package function (the `phero_ir::Package::functions`
     // shape wire contract rule 15 lowers Rune declarations to): long return,
     // a required long param, and a many string param.
     package.functions.push(Operation::new(

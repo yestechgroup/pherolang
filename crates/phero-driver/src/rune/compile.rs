@@ -4,10 +4,10 @@
 //! because Rune namespaces import each other by name, not by path. The host
 //! gathers the pool. The CLI uses
 //! [`crate::workspace_imports::rosetta_candidates`], the same pool an
-//! `import sigil` reads. The driver stays filesystem-free and receives texts
+//! `import rune` reads. The driver stays filesystem-free and receives texts
 //! only.
 //!
-//! [`compile_rune`] selects the files it resolves the way `import sigil`
+//! [`compile_rune`] selects the files it resolves the way `import rune`
 //! does: the named files, then every pool file whose namespace the selection
 //! imports, transitively (the [`super`] module contract, rules 1–4). With
 //! [`RuneSelection::Exact`], the given files are resolved as they are, which
@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 use phero_syntax::Span;
 
-use super::diagnostics::sigil_diagnostic;
+use super::diagnostics::rune_diagnostic;
 use super::selection::{close, exact, parse_candidate, Candidate};
 use crate::diagnostic::Diagnostic;
 
@@ -35,7 +35,7 @@ use crate::diagnostic::Diagnostic;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuneSelection {
     /// The named files plus the namespace closure they import, the
-    /// `import sigil` rule.
+    /// `import rune` rule.
     Closure,
     /// Every pool file, as given.
     Exact,
@@ -154,7 +154,7 @@ pub fn compile_rune(
     let resolution = phero_rune_resolve::resolve(files);
     for diagnostic in &resolution.diagnostics {
         let span = diagnostic.span.map(|span| Span::from(span.start..span.end));
-        let mapped = sigil_diagnostic(
+        let mapped = rune_diagnostic(
             diagnostic.severity,
             &diagnostic.code,
             &diagnostic.message,

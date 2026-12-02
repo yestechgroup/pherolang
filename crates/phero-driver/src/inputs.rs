@@ -78,7 +78,7 @@ pub struct CompileInputs {
     /// External decision-table markdown contents, keyed by the `logic table
     /// "<path>"` string **as written** (the `.dmn` matching rule).
     tables: Vec<(String, String)>,
-    /// The `import schema`/`import sigil` content of the domain files.
+    /// The `import schema`/`import rune` content of the domain files.
     imports: DomainImports,
     /// The `.ddd` machine-reference TypeScript texts, keyed by the
     /// **(design path, machine path)** pair as the host names them (issue
@@ -177,7 +177,7 @@ impl CompileInputs {
         self
     }
 
-    /// Provides the domain files' `import schema`/`import sigil` content.
+    /// Provides the domain files' `import schema`/`import rune` content.
     pub fn with_imports(mut self, imports: DomainImports) -> Self {
         self.imports = imports;
         self
@@ -279,7 +279,7 @@ impl CompileInputs {
         &self.tables
     }
 
-    /// The domain files' `import schema`/`import sigil` content.
+    /// The domain files' `import schema`/`import rune` content.
     pub fn imports(&self) -> &DomainImports {
         &self.imports
     }

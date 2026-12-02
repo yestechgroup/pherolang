@@ -38,7 +38,7 @@ pub fn compile_ddd(db: &dyn Db, design: SourceFile, domains: Vec<SourceFile>) ->
 
 /// The body of [`compile_ddd`], parameterized over the compile-input bundle:
 /// its `imports` bucket provides the domain files' `import schema`/`import
-/// sigil` content (see [`compile_file`] for the import shape), its `actors`
+/// rune` content (see [`compile_file`] for the import shape), its `actors`
 /// bucket is the capability table to validate against (absent or empty =
 /// record the names unvalidated), its `decisions` bucket is the
 /// decision-service

@@ -91,7 +91,7 @@ pub const E_UNKNOWN_BODY_RECEIVER: &str = "E0359";
 /// repository-body wording) — the closed statement subset's typing and flow
 /// contract: an unknown feature/operation, a type mismatch, a non-boolean
 /// guard, an unknown raise variant/arity, or a value-returning path that
-/// does not return. Unlike the sigil statement bodies, every failure here is
+/// does not return. Unlike the Rune statement bodies, every failure here is
 /// a hard compile error.
 pub const E_INVALID_OPERATION_BODY: &str = "E0360";
 /// `value design '<design>' in module '<module>' of application
@@ -413,7 +413,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         band: DDD_BAND,
         severity: Severity::Error,
         title: "Invalid operation body",
-        meaning: "`invalid service body in operation '<op>': <slot>: <detail>` (repository bodies use the same shape) — the `.ddd` statement body is a closed procedural subset (`let`, `let … else error …`, assignment, `guard … else error …`, `if`/`else`, `return`), typed against the operation's parameters, the designed aggregate, and the synthetic repository classes. Unknown features/operations, type mismatches, non-boolean guards, unknown raise variants or arities, and value-returning paths that do not return (`missing return`) are all hard compile errors — unlike the sigil Rune bodies' generate-time deferral, the `.ddd` compiler never attaches an unchecked body.",
+        meaning: "`invalid service body in operation '<op>': <slot>: <detail>` (repository bodies use the same shape) — the `.ddd` statement body is a closed procedural subset (`let`, `let … else error …`, assignment, `guard … else error …`, `if`/`else`, `return`), typed against the operation's parameters, the designed aggregate, and the synthetic repository classes. Unknown features/operations, type mismatches, non-boolean guards, unknown raise variants or arities, and value-returning paths that do not return (`missing return`) are all hard compile errors — unlike the Rune function bodies' generate-time deferral, the `.ddd` compiler never attaches an unchecked body.",
         fix: "Fix the named slot: use a declared feature or operation, match the target type exactly, make guards boolean, raise `NotFound` (2 arguments) or `Conflict` (1 argument), and return on every successful path of a value-returning operation.",
     },
     Entry {

@@ -35,7 +35,7 @@ fn snapshot_path() -> PathBuf {
 /// Mirrors the default/env logic of `scripts/rune/fetch-cdm.sh` (do not add a
 /// dependency on the shell script).
 fn corpus_dir() -> Option<PathBuf> {
-    let cache_root = match std::env::var("SIGIL_CDM_CACHE") {
+    let cache_root = match std::env::var("RUNE_CDM_CACHE") {
         Ok(dir) => PathBuf::from(dir),
         Err(_) => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/cdm-corpus"),
     };

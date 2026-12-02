@@ -9,12 +9,12 @@ use crate::inputs::{ActorPair, DddDesignPair, DeployPair, DomainPair, EvtPair};
 /// Renders a compilation's diagnostics grouped per file: each file's
 /// diagnostics are ariadne-rendered against that file's own source, the way
 /// `check` renders single-model diagnostics. The `.mox` diagnostics render
-/// first, then the `import sigil` diagnostics against their rosetta sources.
+/// first, then the `import rune` diagnostics against their rosetta sources.
 pub(crate) fn report_multi_diagnostics(
     sources: &[(String, String)],
     rosetta_sources: &[(String, String)],
     diagnostics: &[(String, phero_driver::Diagnostic)],
-    sigil_diagnostics: &[(String, phero_driver::Diagnostic)],
+    rune_diagnostics: &[(String, phero_driver::Diagnostic)],
 ) {
     let lookup = |path: &str| {
         sources
@@ -24,7 +24,7 @@ pub(crate) fn report_multi_diagnostics(
             .map(|(_, source)| source.as_str())
     };
     render_grouped(diagnostics, lookup);
-    render_grouped(sigil_diagnostics, lookup);
+    render_grouped(rune_diagnostics, lookup);
 }
 
 /// Renders Rune diagnostics grouped per file, each against its pool text

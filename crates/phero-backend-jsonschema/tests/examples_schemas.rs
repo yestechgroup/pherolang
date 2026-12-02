@@ -62,21 +62,21 @@ fn example_source(stem: &str) -> String {
 
 fn compile_example(stem: &str) -> phero_ir::Model {
     let path = example_path(stem);
-    // The `import sigil` content (the pricing example) gathers through the
+    // The `import rune` content (the pricing example) gathers through the
     // CLI collector, scoped to the example's own directory; examples
-    // without sigil imports yield an empty bundle.
+    // without Rune imports yield an empty bundle.
     let sources = [(
         path.to_str().expect("utf-8 example path").to_string(),
         example_source(stem),
     )];
-    let sigil = phero_driver::workspace_imports::collect_sigil_imports(&sources)
-        .expect("gather sigil imports for the example");
+    let sigil = phero_driver::workspace_imports::collect_rune_imports(&sources)
+        .expect("gather Rune imports for the example");
     let compilation = compile_str(
         path.to_str().expect("utf-8 example path"),
         &example_source(stem),
         &phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
-            sigil: sigil.imports,
+            rune: sigil.imports,
         },
     );
     assert!(

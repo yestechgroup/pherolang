@@ -243,7 +243,7 @@ fn generate_unit(model: &Model) -> anyhow::Result<String> {
     Ok(e)
 }
 
-/// The sigil-lowered package functions ([`phero_ir::Package::functions`],
+/// The Rune-lowered package functions ([`phero_ir::Package::functions`],
 /// wire contract rule 15) as free functions in the flattened module.
 ///
 /// Body policy: a `rust` body emits verbatim (the class-operation

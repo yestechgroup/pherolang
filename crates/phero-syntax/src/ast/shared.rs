@@ -370,13 +370,14 @@ pub enum ImportKind {
     /// `import schema "<path>" (as <name>)?`: a JSON Schema type imported
     /// into the package's namespace.
     Schema,
-    /// `import sigil "<path>"`: a Rune DSL (`.rosetta`) namespace set
+    /// `import rune "<path>"`: a Rune DSL (`.rosetta`) namespace set
     /// imported into the package's namespace. A whole namespace set is
     /// imported, not one type, so the declaration takes no `as` alias.
-    Sigil,
+    /// The pre-RN13 `import sigil` spelling parses to this kind too.
+    Rune,
 }
 
-/// An `import schema "<path>" (as <name>)?` or `import sigil "<path>"`
+/// An `import schema "<path>" (as <name>)?` or `import rune "<path>"`
 /// declaration of a `.mox` file, discriminated by [`ImportSchemaDecl::kind`]:
 /// a JSON Schema type or a Rune DSL (`.rosetta`) namespace set imported into
 /// the package's namespace. The `schema`/`sigil` words are contextual

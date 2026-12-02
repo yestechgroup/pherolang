@@ -502,7 +502,7 @@ impl<'a> Lowerer<'a> {
 
     /// A `LibraryFunction` → signature-only [`ir::Operation`] (rule 8); an
     /// `is_array` parameter carries a `0..*` multiplicity. Library functions
-    /// always declare a return type, so nothing is skipped; the sigil AST
+    /// always declare a return type, so nothing is skipped; the Rune AST
     /// carries no return cardinality for them, so the operation's return
     /// multiplicity always stays unset.
     pub(super) fn lower_library_function(
@@ -561,7 +561,7 @@ impl<'a> Lowerer<'a> {
                     },
                     Diagnostic::error(
                         format!(
-                            "imported sigil namespace '{namespace}' collides with the package \
+                            "imported rune namespace '{namespace}' collides with the package \
                              declared by '{mox_path}'"
                         ),
                         Some(anchor.1),
@@ -598,7 +598,7 @@ impl<'a> Lowerer<'a> {
                     },
                     Diagnostic::error(
                         format!(
-                            "imported sigil namespace '{BUILTIN_NAMESPACE}' collides with the \
+                            "imported rune namespace '{BUILTIN_NAMESPACE}' collides with the \
                              package declared by '{mox_path}'"
                         ),
                         Some(anchor.1),

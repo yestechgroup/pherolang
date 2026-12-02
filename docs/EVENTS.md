@@ -392,7 +392,7 @@ cargo run -p phero-cli -- ir tests/conformance/events/orders.evt -o orders.evt.j
   imported `.mox` is read from disk and compiled through the ordinary
   domain pipeline. A missing import file is a clean error naming the
   resolved path. An imported domain may itself declare `import schema` and
-  `import sigil` — the CLI provides that content too, so event fields
+  `import rune` — the CLI provides that content too, so event fields
   target lowered JSON-Schema and Rune types like any other class.
 - Diagnostics come from every file involved and render grouped per file,
   the way `.actor` compiles render them.

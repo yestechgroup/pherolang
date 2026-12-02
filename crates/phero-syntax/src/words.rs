@@ -72,12 +72,13 @@ pub const BOOLEAN_WORDS: &[&str] = &["true", "false"];
 pub const MOX_KEYWORDS: &[&str] = KEYWORDS;
 
 /// The contextual words of `.mox` and the inline `actors` block: feature
-/// modifiers, import sigils, the `register` declaration word, the `table`
+/// modifiers, the import kinds (`schema`, `rune`, and the `sigil` alias), the `register` declaration word, the `table`
 /// annotation, datatype blocks, and the constraint keywords.
 pub const MOX_CONTEXTUAL: &[&str] = &[
     "id",
     "readonly",
     "schema",
+    "rune",
     "sigil",
     "to",
     "register",

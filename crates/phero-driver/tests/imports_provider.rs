@@ -1,5 +1,5 @@
 //! Characterization tests for the import-content provider contract:
-//! [`phero_driver::SchemaImports`] and [`phero_driver::SigilImports`] — the
+//! [`phero_driver::SchemaImports`] and [`phero_driver::RuneImports`] — the
 //! twin `(mox path, import path)` providers bundled in
 //! [`phero_driver::DomainImports`].
 //!
@@ -7,7 +7,7 @@
 //! on (insert last-wins, insertion order, independence of the two
 //! buckets) so refactors of the shared store stay behavior-identical.
 
-use phero_driver::{compile_str, DomainImports, SchemaImports, SigilImports};
+use phero_driver::{compile_str, DomainImports, RuneImports, SchemaImports};
 
 // --- provider-level contract -----------------------------------------------------
 
@@ -22,7 +22,7 @@ fn re_inserting_a_pair_replaces_the_entry_last_wins() {
         "a re-provided (mox, import) pair must replace the earlier content"
     );
     assert_eq!(schema.get("demo.mox", "y.json"), None);
-    let sigil = SigilImports::new()
+    let sigil = RuneImports::new()
         .provide("demo.mox", "a.rosetta", "first")
         .provide("demo.mox", "a.rosetta", "second");
     assert_eq!(
@@ -34,7 +34,7 @@ fn re_inserting_a_pair_replaces_the_entry_last_wins() {
 
 #[test]
 fn replacement_keeps_the_first_appearance_position() {
-    let sigil = SigilImports::new()
+    let sigil = RuneImports::new()
         .provide("demo.mox", "a.rosetta", "a1")
         .provide("demo.mox", "b.rosetta", "b1")
         .provide("demo.mox", "c.rosetta", "c1")
@@ -57,9 +57,9 @@ fn replacement_keeps_the_first_appearance_position() {
 
 #[test]
 fn distinct_import_paths_under_one_mox_path_stay_separate() {
-    // The `.sigil` candidate-file shape: every *.rosetta sibling is
+    // The `.rune` candidate-file shape: every *.rosetta sibling is
     // provided under its own import path; each must stay retrievable.
-    let sigil = SigilImports::new()
+    let sigil = RuneImports::new()
         .provide("demo.mox", "trade.rosetta", "namespace oracle.trade")
         .provide("demo.mox", "party.rosetta", "namespace oracle.party");
     assert_eq!(
@@ -92,7 +92,7 @@ fn is_empty_tracks_provided_content() {
     assert!(schema.is_empty());
     schema.insert("demo.mox", "x.json", "{}");
     assert!(!schema.is_empty());
-    let sigil = SigilImports::new();
+    let sigil = RuneImports::new();
     assert!(sigil.is_empty());
 }
 
@@ -120,7 +120,7 @@ fn re_provided_schema_content_replaces_the_first() {
         schemas: SchemaImports::new()
             .provide("demo.mox", "x.json", "{ not json")
             .provide("demo.mox", "x.json", "{}"),
-        sigil: SigilImports::new(),
+        rune: RuneImports::new(),
     };
     let compilation = compile_str(
         "demo.mox",
@@ -140,13 +140,13 @@ fn re_provided_schema_content_replaces_the_first() {
 }
 
 #[test]
-fn re_provided_sigil_content_replaces_the_first() {
+fn re_provided_rune_content_replaces_the_first() {
     // The mox source references `oracle.two.Trade`; only the second
     // provided rosetta text declares that namespace. First-wins would
     // lower `oracle.one` and leave the reference unresolved.
     let imports = DomainImports {
         schemas: SchemaImports::new(),
-        sigil: SigilImports::new()
+        rune: RuneImports::new()
             .provide(
                 "demo.mox",
                 "trade.rosetta",
@@ -162,14 +162,14 @@ fn re_provided_sigil_content_replaces_the_first() {
         "demo.mox",
         concat!(
             "package demo\n\n",
-            "import sigil \"trade.rosetta\"\n\n",
+            "import rune \"trade.rosetta\"\n\n",
             "class Book { refers oracle.two.Trade about }\n"
         ),
         &imports,
     );
     assert!(
         compilation.diagnostics.is_empty(),
-        "the last-provided sigil content must be the one lowered: {:?}",
+        "the last-provided Rune content must be the one lowered: {:?}",
         compilation
             .diagnostics
             .iter()
@@ -182,12 +182,12 @@ fn re_provided_sigil_content_replaces_the_first() {
 }
 
 #[test]
-fn schema_and_sigil_buckets_are_independent() {
+fn schema_and_rune_buckets_are_independent() {
     // Schema content parked in the sigil bucket (and vice versa) never
     // satisfies the other surface's import.
     let imports = DomainImports {
         schemas: SchemaImports::new(),
-        sigil: SigilImports::new().provide("demo.mox", "x.json", "{}"),
+        rune: RuneImports::new().provide("demo.mox", "x.json", "{}"),
     };
     let compilation = compile_str(
         "demo.mox",
@@ -213,13 +213,13 @@ fn schema_and_sigil_buckets_are_independent() {
             "trade.rosetta",
             "namespace oracle.one\n\ntype Trade:\n    id string (1..1)\n",
         ),
-        sigil: SigilImports::new(),
+        rune: RuneImports::new(),
     };
     let compilation = compile_str(
         "demo.mox",
         concat!(
             "package demo\n\n",
-            "import sigil \"trade.rosetta\"\n\n",
+            "import rune \"trade.rosetta\"\n\n",
             "class Book { refers oracle.one.Trade about }\n"
         ),
         &imports,
@@ -229,12 +229,12 @@ fn schema_and_sigil_buckets_are_independent() {
     // downstream unresolved reference instead.
     assert!(
         compilation
-            .sigil_diagnostics
+            .rune_diagnostics
             .iter()
-            .any(|(_, d)| d.message == "imported sigil 'trade.rosetta' was not provided"),
+            .any(|(_, d)| d.message == "imported rune 'trade.rosetta' was not provided"),
         "a schema-bucket entry must not satisfy a sigil import: {:?}",
         compilation
-            .sigil_diagnostics
+            .rune_diagnostics
             .iter()
             .map(|(_, d)| d.message.clone())
             .collect::<Vec<_>>()

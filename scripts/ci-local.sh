@@ -91,7 +91,7 @@ FIXTURE_FORMAT_GLOBS=(
   tests/conformance/events
   tests/conformance/deploy
   tests/conformance/graph
-  tests/conformance/sigil
+  tests/conformance/rune-import
   tests/conformance/models/*.mox
   tests/conformance/models/*.actor
   tests/conformance/ddd

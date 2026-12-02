@@ -177,7 +177,7 @@ an actor artifact).
   neither body emits **no** method: it stays a hand-written hook. The
   expression language is `docs/EXPRESSIONS.md`.
 - **Functions and unknown body targets.** `Package.functions` carries
-  sigil-lowered Rune functions as signature-only `Operation`s whose bodies
+  Rune-lowered Rune functions as signature-only `Operation`s whose bodies
   are the ends-trimmed verbatim `"rosetta"` target plus — for functions
   whose statements the driver translated and checked — the canonical
   `"rune"` statement IR (wire contract rule 15, RUNE-BODIES). Backends

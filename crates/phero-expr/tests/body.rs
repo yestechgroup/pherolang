@@ -439,7 +439,7 @@ fn check_body_threads_the_scopes_in_declaration_order() {
     assert_eq!(errors[1].slot, "binding 'forward'");
 }
 
-/// A step root must be the output slot or a binding (the sigil AST's
+/// A step root must be the output slot or a binding (the Rune AST's
 /// assign-root rule); a path must name real features on the way.
 #[test]
 fn check_body_rejects_unknown_roots_and_unknown_path_features() {

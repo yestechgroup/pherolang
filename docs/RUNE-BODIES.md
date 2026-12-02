@@ -1,11 +1,11 @@
 # Rune body translation — design (RFC)
 
 Status: **landed** — all three implementation stages shipped. This doc
-records the design decisions for making sigil-lowered Rune function bodies
+records the design decisions for making Rune-lowered Rune function bodies
 executable; the sections below stay as the design record. The `"rosetta"`
 body target still carries the declaration's ends-trimmed verbatim source
 (wire contract rule 15); statement-bearing functions additionally carry the
-driver-checked `"rune"` statement body (sigil mapping rule 8),
+driver-checked `"rune"` statement body (Rune mapping rule 8),
 `phero-backend-rust` emits it as straight-line Rust — the `todo!()` stub
 remains only for functions without a `"rune"` target (#61 is closed) — and
 the bare-call surface is open (#63).
@@ -161,7 +161,7 @@ statement defers the body (one warning naming the construct):
 
 Before RN12, `exists`, `is absent`, `default`, list literals, and implicit
 closures over `item` were in this set too. Over
-`tests/conformance/sigil/funcs.rosetta` the deferral count went from 2 to 0
+`tests/conformance/rune-import/funcs.rosetta` the deferral count went from 2 to 0
 (its five statement-bearing functions all type); `examples/pricing` stayed
 at 0.
 
@@ -209,7 +209,7 @@ real runtime test (`docs/BACKENDS.md`).
 
 ## Sister statement IR: `.ddd` operation bodies
 
-The Rune body above is the sigil-lowered shape; `.ddd` service/repository
+The Rune body above is the Rune-lowered shape; `.ddd` service/repository
 operations are the first **hand-authored** consumer of the shared statement
 layer, `phero_expr::stmt` (issue pherolang#178):
 
@@ -239,11 +239,11 @@ fields.
 ## Implementation stages
 
 1. Statement IR + parser over the retained Rune statement grammar (the
-   sigil AST shapes above are the reference), typechecked against the
+   Rune AST shapes above are the reference), typechecked against the
    extended `DomainTypes`; the driver lowers at sigil time and attaches the
    neutral body beside the verbatim `"rosetta"` one.
    — landed as `phero_expr::body::RuneBody` plus the `"rune"` wire target
-   (rule 15) and the driver's checked lowering (sigil mapping rule 8:
+   (rule 15) and the driver's checked lowering (Rune mapping rule 8:
    dispatch heads lower as the leading synthetic pre guard; a deferral
    attaches no target and emits one warning naming the function).
 2. phero-backend-rust emits bodies instead of stubs; the stub remains only

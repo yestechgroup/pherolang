@@ -3,5 +3,5 @@
 //! core stays filesystem-free; this module is its host-side bridge).
 
 pub(crate) use phero_driver::workspace_imports::{
-    collect_schema_imports, collect_sigil_imports, SigilSources,
+    collect_rune_imports, collect_schema_imports, RuneSources,
 };

@@ -111,8 +111,8 @@ struct Gathered {
     decisions: Vec<(String, String)>,
     /// `.ifml` sources, keyed by resolved path.
     flows: Vec<(String, String)>,
-    /// `import sigil` rosetta sources, keyed by the path as written.
-    sigil: BTreeMap<String, String>,
+    /// `import rune` rosetta sources, keyed by the path as written.
+    rune: BTreeMap<String, String>,
     /// `import schema` JSON documents, keyed by the path as written.
     schemas: BTreeMap<String, String>,
 }
@@ -141,18 +141,18 @@ fn gather(base: &Path, source: &str, surface: &str) -> anyhow::Result<Gathered> 
     queue.push((base.to_path_buf(), source.to_string(), surface.to_string()));
     let mut seen: Vec<String> = Vec::new();
 
-    let sigil_re = |line: &str| line.trim().starts_with("import sigil");
+    let rune_re = |line: &str| line.trim().starts_with("import rune");
     let schema_re = |line: &str| line.trim().starts_with("import schema");
 
     while let Some((origin, text, origin_extension)) = queue.pop() {
         for line in text.lines() {
             let base = origin.as_path();
             let trimmed = line.trim();
-            let import = if sigil_re(trimmed) || schema_re(trimmed) {
-                // `import schema "<path>" [as Alias]` / `import sigil "<path>"`
+            let import = if rune_re(trimmed) || schema_re(trimmed) {
+                // `import schema "<path>" [as Alias]` / `import rune "<path>"`
                 let rest = trimmed
                     .strip_prefix("import schema")
-                    .or_else(|| trimmed.strip_prefix("import sigil"))
+                    .or_else(|| trimmed.strip_prefix("import rune"))
                     .unwrap()
                     .trim();
                 let quoted = rest
@@ -167,10 +167,10 @@ fn gather(base: &Path, source: &str, surface: &str) -> anyhow::Result<Gathered> 
                         base.display()
                     ));
                 };
-                if sigil_re(trimmed) {
-                    if !gathered.sigil.contains_key(&quoted) {
+                if rune_re(trimmed) {
+                    if !gathered.rune.contains_key(&quoted) {
                         gathered
-                            .sigil
+                            .rune
                             .insert(quoted.clone(), std::fs::read_to_string(resolved)?);
                     }
                 } else if !gathered.schemas.contains_key(&quoted) {
@@ -274,9 +274,9 @@ fn compile_fence(fence: &Fence, workspace: &Path) -> String {
         Err(error) => return error.to_string(),
     };
     let empty = phero_driver::DomainImports::default();
-    // `import schema`/`import sigil` content arrives through the bundle.
+    // `import schema`/`import rune` content arrives through the bundle.
     let imports = {
-        // `import schema`/`import sigil` keys are `(mox path, import path)`;
+        // `import schema`/`import rune` keys are `(mox path, import path)`;
         // doc fences have one mox path (the virtual one), so the same
         // content is provided under it for every import path.
         let mut schemas = phero_driver::SchemaImports::default();
@@ -285,13 +285,13 @@ fn compile_fence(fence: &Fence, workspace: &Path) -> String {
                 .clone()
                 .provide(&virtual_path, path.clone(), content.clone());
         }
-        let mut sigil = phero_driver::SigilImports::default();
-        for (path, content) in &gathered.sigil {
-            sigil = sigil
+        let mut rune = phero_driver::RuneImports::default();
+        for (path, content) in &gathered.rune {
+            rune = rune
                 .clone()
                 .provide(&virtual_path, path.clone(), content.clone());
         }
-        phero_driver::DomainImports { schemas, sigil }
+        phero_driver::DomainImports { schemas, rune }
     };
     let label = fence_label(fence);
     let problems = |messages: Vec<String>| -> String {

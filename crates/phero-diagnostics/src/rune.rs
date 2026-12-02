@@ -53,8 +53,8 @@ pub(crate) const ENTRIES: &[Entry] = &[
         band: RUNE_SYNTAX_BAND,
         severity: Severity::Error,
         title: "Rune syntax error",
-        meaning: "A `.rosetta` file does not parse against the Rune grammar (the FINOS Rune DSL, as accepted by the reference implementation sigil is checked against). The message names what the parser expected. Every namespace the file declares fails, so a `.mox` `import sigil` that needs it fails too.",
-        fix: "Correct the syntax at the reported position. The Rune grammar is the reference in `docs/rune/` until it moves into `phero-syntax`.",
+        meaning: "A `.rosetta` file does not parse against the Rune grammar (the FINOS Rune DSL, as accepted by the FINOS reference implementation the Rune toolchain is checked against). The message names what the parser expected. Every namespace the file declares fails, so a `.mox` `import rune` that needs it fails too.",
+        fix: "Correct the syntax at the reported position. The normative Rune grammar is the EBNF in the `phero_syntax::rune` module docs; the language reference is `docs/RUNE.md`.",
     },
     Entry {
         code: E_RUNE_UNKNOWN_SYMBOL,

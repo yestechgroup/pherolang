@@ -404,7 +404,7 @@ pub(crate) struct DomainUnit {
 /// Builds the combined type namespace of the error-free domains (in
 /// first-appearance order): each domain's lowered model is the single
 /// source of truth — its declared top-level types, its `import schema`
-/// nominal classes, and the synthetic sigil packages it carries are all
+/// nominal classes, and the synthetic Rune packages it carries are all
 /// already lowered into it. This is the shared namespace the `.actor` and
 /// `.ddd` pipelines resolve their references against. A domain that failed
 /// to lower (its model is absent) contributes no namespaces.

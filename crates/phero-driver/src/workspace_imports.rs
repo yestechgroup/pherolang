@@ -1,5 +1,5 @@
 //! Host-side workspace import collection: `import schema` and `import
-//! sigil` resolution from disk, relative to the declaring `.mox` file. The
+//! rune` resolution from disk, relative to the declaring `.mox` file. The
 //! driver core stays filesystem-free — every compile entry point receives
 //! texts through [`crate::DomainImports`] — and this module is the
 //! sanctioned bridge for hosts (the CLI, the LSP) that own filesystem
@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{DomainImports, SchemaImports, SigilImports};
+use crate::{DomainImports, RuneImports, SchemaImports};
 
 /// Collects the JSON content of every `import schema` declaration across
 /// `sources`, resolving each import path **relative to the declaring `.mox`
@@ -42,19 +42,19 @@ pub fn collect_schema_imports(sources: &[(String, String)]) -> anyhow::Result<Sc
     Ok(imports)
 }
 
-/// The rosetta sources a compilation's `import sigil` declarations resolve
+/// The rosetta sources a compilation's `import rune` declarations resolve
 /// to: every file handed to the driver, as `(tag path, source text)`. The
-/// tag path is what sigil diagnostics are labeled with.
-pub struct SigilSources {
+/// tag path is what Rune diagnostics are labeled with.
+pub struct RuneSources {
     /// The provider entries keyed `(mox path, import path)` — the named
     /// imports plus the discovered candidates.
-    pub imports: SigilImports,
+    pub imports: RuneImports,
     /// Every provided rosetta source keyed by its tag path, for rendering
-    /// sigil diagnostics against their own text.
+    /// Rune diagnostics against their own text.
     pub sources: Vec<(String, String)>,
 }
 
-/// Collects the rosetta content of every `import sigil` declaration across
+/// Collects the rosetta content of every `import rune` declaration across
 /// `sources`, resolving each import path **relative to the declaring `.mox`
 /// file's directory** (the `.actor` import-resolution precedent: the CLI
 /// owns filesystem access, the driver receives texts only). A missing import
@@ -67,9 +67,9 @@ pub struct SigilSources {
 /// skipped, depth-capped), keyed by its resolved path. The driver lowers
 /// only the namespace closure the named file actually needs, so unrelated
 /// siblings never leak into the artifact.
-pub fn collect_sigil_imports(sources: &[(String, String)]) -> anyhow::Result<SigilSources> {
-    let mut sigil = SigilSources {
-        imports: SigilImports::new(),
+pub fn collect_rune_imports(sources: &[(String, String)]) -> anyhow::Result<RuneSources> {
+    let mut sigil = RuneSources {
+        imports: RuneImports::new(),
         sources: Vec::new(),
     };
     for (path, source) in sources {
@@ -81,13 +81,13 @@ pub fn collect_sigil_imports(sources: &[(String, String)]) -> anyhow::Result<Sig
             let phero_syntax::ast::Decl::ImportSchema(import) = decl else {
                 continue;
             };
-            if import.kind != phero_syntax::ast::ImportKind::Sigil {
+            if import.kind != phero_syntax::ast::ImportKind::Rune {
                 continue;
             }
             let resolved = dir.join(&import.path);
             let text = std::fs::read_to_string(&resolved).map_err(|error| {
                 anyhow::anyhow!(
-                    "cannot read imported sigil {} (imported by {}): {error}",
+                    "cannot read imported rune {} (imported by {}): {error}",
                     resolved.display(),
                     path
                 )
@@ -108,7 +108,7 @@ pub fn collect_sigil_imports(sources: &[(String, String)]) -> anyhow::Result<Sig
                 }
                 let text = std::fs::read_to_string(&candidate).map_err(|error| {
                     anyhow::anyhow!(
-                        "cannot read imported sigil {} (discovered for {} imported by {}): {error}",
+                        "cannot read imported rune {} (discovered for {} imported by {}): {error}",
                         candidate.display(),
                         import.path,
                         path
@@ -181,7 +181,7 @@ pub fn discover_rosetta_files(roots: &[PathBuf]) -> Vec<PathBuf> {
     out
 }
 
-/// The `import sigil` candidate pool for the named rosetta file: every
+/// The `import rune` candidate pool for the named rosetta file: every
 /// [`discover_rosetta_files`] result under its directory except the named
 /// file itself. A candidate changes the lowering, so `verify` counts each one
 /// as a source.
@@ -205,7 +205,7 @@ pub fn rosetta_pool(named: &Path, read: impl Fn(&Path) -> Option<String>) -> Vec
         .collect()
 }
 
-/// The `.rosetta` files a `.mox` compile's `import sigil` lowering read, as
+/// The `.rosetta` files a `.mox` compile's `import rune` lowering read, as
 /// the graph's import list (RN14): every named file, plus each pool
 /// candidate whose namespace is one of the lowered `packages`. With these
 /// imports the `.mox` and its Rune files are one application, which the
@@ -214,7 +214,7 @@ pub fn rosetta_pool(named: &Path, read: impl Fn(&Path) -> Option<String>) -> Vec
 /// `sources` are the compiled `.mox` files' `(path, text)` pairs; `read`
 /// supplies a candidate's text (the CLI reads disk, the editor prefers an
 /// open buffer).
-pub fn sigil_graph_imports<'a>(
+pub fn rune_graph_imports<'a>(
     sources: &[(String, String)],
     packages: impl IntoIterator<Item = &'a str>,
     read: impl Fn(&Path) -> Option<String>,
@@ -230,7 +230,7 @@ pub fn sigil_graph_imports<'a>(
             let phero_syntax::ast::Decl::ImportSchema(import) = declaration else {
                 continue;
             };
-            if import.kind != phero_syntax::ast::ImportKind::Sigil {
+            if import.kind != phero_syntax::ast::ImportKind::Rune {
                 continue;
             }
             let named = directory.join(&import.path);
@@ -273,7 +273,7 @@ pub fn rune_closure_imports(
 /// from its disk location — the LSP case: documents key by URI, imports
 /// resolve relative to the file on disk. The bundle is gathered from disk
 /// under the disk path, then re-keyed under `driver_key` so the driver
-/// matches it against the compiling source. The sigil candidate pool comes
+/// matches it against the compiling source. The Rune candidate pool comes
 /// along: every discovered rosetta sibling re-keys too.
 pub fn collect_for_source(
     driver_key: &str,
@@ -282,7 +282,7 @@ pub fn collect_for_source(
 ) -> anyhow::Result<DomainImports> {
     let disk_key = disk_path.display().to_string();
     let schemas = collect_schema_imports(&[(disk_key.clone(), source.to_string())])?;
-    let sigil = collect_sigil_imports(&[(disk_key.clone(), source.to_string())])?;
+    let sigil = collect_rune_imports(&[(disk_key.clone(), source.to_string())])?;
 
     let declared = phero_syntax::parse(source)
         .ast
@@ -300,13 +300,13 @@ pub fn collect_for_source(
         .unwrap_or_default();
 
     let mut rekeyed_schemas = SchemaImports::new();
-    let mut rekeyed_sigil = SigilImports::new();
+    let mut rekeyed_rune = RuneImports::new();
     for (import_path, kind) in declared {
-        let is_sigil = kind == phero_syntax::ast::ImportKind::Sigil;
-        if is_sigil {
+        let is_rune = kind == phero_syntax::ast::ImportKind::Rune;
+        if is_rune {
             for (tag, _) in &sigil.sources {
                 if let Some(text) = sigil.imports.get(&disk_key, tag) {
-                    rekeyed_sigil.insert(driver_key.to_string(), tag.clone(), text.to_string());
+                    rekeyed_rune.insert(driver_key.to_string(), tag.clone(), text.to_string());
                 }
             }
         } else if let Some(json) = schemas.get(&disk_key, &import_path) {
@@ -319,7 +319,7 @@ pub fn collect_for_source(
     }
     Ok(DomainImports {
         schemas: rekeyed_schemas,
-        sigil: rekeyed_sigil,
+        rune: rekeyed_rune,
     })
 }
 

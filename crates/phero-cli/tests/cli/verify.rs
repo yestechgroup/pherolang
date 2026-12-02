@@ -709,7 +709,7 @@ fn check_and_check_fresh_are_mutually_exclusive() {
 }
 
 /// `verify`'s source closure follows the shared `.rosetta` discovery walk
-/// (RN11): an `import sigil` brings its discovered siblings in as sources,
+/// (RN11): an `import rune` brings its discovered siblings in as sources,
 /// and a sibling under `target/` or a dot directory is not one.
 #[test]
 fn the_closure_includes_discovered_rosetta_siblings_only() {
@@ -738,7 +738,7 @@ fn the_closure_includes_discovered_rosetta_siblings_only() {
     write("oracle/.cache/hidden.rosetta", "namespace hidden\n");
     write(
         "book.mox",
-        "package demo\n\nimport sigil \"oracle/trade.rosetta\"\n\nclass Book { refers oracle.basic.Trade about }\n",
+        "package demo\n\nimport rune \"oracle/trade.rosetta\"\n\nclass Book { refers oracle.basic.Trade about }\n",
     );
 
     let output = pherolang()

@@ -260,7 +260,7 @@ and no literal adaptation. The `if` expression's type is that type.
   synthetic repository operations use it for `findById`/`findAll`.
 
 **Function calls.** The bare form `name(args)` (no receiver) resolves
-against the sigil-lowered package functions of the domain union
+against the Rune-lowered package functions of the domain union
 (`phero_ir::Package::functions`), indexed by bare name across every package.
 A name declared by several packages is a type error naming them all; an
 unknown name is a type error at the name span (with a did-you-mean hint when
@@ -532,7 +532,7 @@ self.citation(res).zip(Some(self.title.clone()))
 
 ## Rune statement bodies
 
-A sigil-lowered Rune function body (the `"rune"` target, wire contract
+A Rune-lowered Rune function body (the `"rune"` target, wire contract
 rule 15) is a statement layer above this expression language — not a second
 semantics: every expression slot in it (guards, `alias` bindings,
 `set`/`add` steps) is a phero-expr program, checked and lowered by the same

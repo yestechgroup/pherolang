@@ -22,7 +22,7 @@
 //! with a project snapshot, so every import fetch lands in one map
 //! (`Project::keys_with_extension("")` — the empty suffix is every key).
 //! Two families are read outside that funnel by their collectors
-//! (`import schema`, `import sigil` and the sigil candidate pool; a `.dmn`
+//! (`import schema`, `import rune` and the Rune candidate pool; a `.dmn`
 //! model's external decision tables), so the completion pass adds them from
 //! the same AST declarations the collectors read.
 //!
@@ -386,8 +386,8 @@ fn artifact_key(artifact: &ArtifactRef) -> (String, String, String) {
 /// `read_ifml_inputs`) lands a resolved key in the snapshot, which is then
 /// the closure's spine. The completion pass adds the three families those
 /// collectors read outside the snapshot funnel, from the same AST
-/// declarations they read: `import schema`/`import sigil` targets (plus the
-/// rosetta candidate pool sigil discovery reads), a `.rosetta` file's pool,
+/// declarations they read: `import schema`/`import rune` targets (plus the
+/// rosetta candidate pool Rune discovery reads), a `.rosetta` file's pool,
 /// and a `.dmn` model's external decision tables.
 fn collect_sources(inputs: &[PathBuf]) -> anyhow::Result<Vec<SourceFile>> {
     let mut project = Project::gather(inputs);
@@ -422,7 +422,7 @@ fn collect_sources(inputs: &[PathBuf]) -> anyhow::Result<Vec<SourceFile>> {
 
 /// Reads one input through the CLI's own reader so its import fetches land
 /// in the recording snapshot. `.mox` has no domain imports (its schema and
-/// sigil targets are added by [`complete_closure`]).
+/// Rune targets are added by [`complete_closure`]).
 fn record_imports(input: &Path, project: &mut Project) -> anyhow::Result<()> {
     if is_ifml_file(input) {
         read_ifml_inputs(input, Some(project))?;
@@ -447,8 +447,8 @@ fn record_imports(input: &Path, project: &mut Project) -> anyhow::Result<()> {
 }
 
 /// Adds the files a surface's collectors read directly from disk (see
-/// [`collect_sources`]): a `.mox` model's `import schema`/`import sigil`
-/// targets and the rosetta candidates sigil discovery reads, a `.rosetta`
+/// [`collect_sources`]): a `.mox` model's `import schema`/`import rune`
+/// targets and the rosetta candidates Rune discovery reads, a `.rosetta`
 /// file's compile pool (RN19), and a `.dmn` model's `logic table` files.
 fn complete_closure(path: &Path, out: &mut BTreeSet<PathBuf>) {
     let extension = path.extension().and_then(|extension| extension.to_str());
@@ -485,7 +485,7 @@ fn complete_closure(path: &Path, out: &mut BTreeSet<PathBuf>) {
             if resolved.is_file() {
                 out.insert(resolved.clone());
             }
-            if kind == phero_syntax::ast::ImportKind::Sigil {
+            if kind == phero_syntax::ast::ImportKind::Rune {
                 // A sibling candidate changes the lowering, so it is a
                 // source like any other.
                 out.extend(phero_driver::workspace_imports::rosetta_candidates(

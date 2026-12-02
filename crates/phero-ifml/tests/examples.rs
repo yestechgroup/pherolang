@@ -248,7 +248,7 @@ fn domain_union(stem: &str) -> phero_ir::Model {
     for (path, source) in &example.domains {
         let compilation = compile_str(path, source, &DomainImports::default());
         assert!(
-            compilation.diagnostics.is_empty() && compilation.sigil_diagnostics.is_empty(),
+            compilation.diagnostics.is_empty() && compilation.rune_diagnostics.is_empty(),
             "imported domain {path} must compile cleanly:\n{:+?}",
             compilation.diagnostics
         );

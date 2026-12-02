@@ -517,7 +517,7 @@ Goldens live next to the other conformance fixtures: `tests/conformance/ifml/app
 `check_ifml(&compilation, Option<&domain_model>)` type-checks every
 type-checkable expression in a compiled model against a domain model —
 the union `phero_ir::Model` every domain surface lowers into (`.mox`
-declarations, `import sigil` packages, `import schema` classes). It
+declarations, `import rune` packages, `import schema` classes). It
 reuses `phero_expr`'s `DomainTypes`/`TypeChecker` — the same checker that
 validates `.mox` operation bodies — so navigation, operations, and the
 typing rules of `docs/EXPRESSIONS.md` behave identically.

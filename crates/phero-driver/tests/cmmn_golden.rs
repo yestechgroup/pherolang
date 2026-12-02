@@ -637,17 +637,18 @@ fn an_event_on_part_binds_by_event_name() {
 /// `funcs.mox` domain lowers through the sigil pipeline (the provided
 /// rosetta content), so its synthetic packages carry the lowered
 /// `Package::functions` the `when` universe must see.
-fn compile_with_sigil_domain(source: &str) -> CmmnCompilation {
-    let mox = std::fs::read_to_string(fixture_path("tests/conformance/sigil/funcs.mox"))
+fn compile_with_rune_domain(source: &str) -> CmmnCompilation {
+    let mox = std::fs::read_to_string(fixture_path("tests/conformance/rune-import/funcs.mox"))
         .expect("read funcs.mox");
-    let rosetta = std::fs::read_to_string(fixture_path("tests/conformance/sigil/funcs.rosetta"))
-        .expect("read funcs.rosetta");
+    let rosetta =
+        std::fs::read_to_string(fixture_path("tests/conformance/rune-import/funcs.rosetta"))
+            .expect("read funcs.rosetta");
     compile_cmmn_str(
         "case.cmmn",
         source,
         &phero_driver::CompileInputs::from_domains(&[("funcs.mox".to_string(), mox)])
             .with_imports(phero_driver::DomainImports {
-                sigil: phero_driver::SigilImports::new().provide(
+                rune: phero_driver::RuneImports::new().provide(
                     "funcs.mox",
                     "funcs.rosetta",
                     rosetta,
@@ -666,7 +667,7 @@ fn compile_with_sigil_domain(source: &str) -> CmmnCompilation {
 /// returns `rate number`, so the comparison lowers to a boolean criterion.
 #[test]
 fn a_cmmn_when_may_call_a_package_function() {
-    let compilation = compile_with_sigil_domain(concat!(
+    let compilation = compile_with_rune_domain(concat!(
         "import \"funcs.mox\"\n",
         "\n",
         "case C {\n",
@@ -696,7 +697,7 @@ fn a_cmmn_when_may_call_a_package_function() {
 /// diagnostic (with its did-you-mean help when a close name exists).
 #[test]
 fn an_unknown_function_call_in_a_when_is_an_error() {
-    let compilation = compile_with_sigil_domain(concat!(
+    let compilation = compile_with_rune_domain(concat!(
         "import \"funcs.mox\"\n",
         "\n",
         "case C {\n",

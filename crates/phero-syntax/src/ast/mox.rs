@@ -43,7 +43,7 @@ pub enum Decl {
     /// A `register <name> { ... }` declaration: a register class (issue
     /// pherolang#181), lowered as a class carrying its attributes.
     Register(RegisterDecl),
-    /// An `import schema "<path>" (as <name>)?` or `import sigil "<path>"`
+    /// An `import schema "<path>" (as <name>)?` or `import rune "<path>"`
     /// declaration: a JSON Schema type or a Rune DSL (`.rosetta`) namespace
     /// set imported into the package's namespace.
     ImportSchema(ImportSchemaDecl),

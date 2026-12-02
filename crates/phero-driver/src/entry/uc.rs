@@ -162,7 +162,7 @@ fn compile_usecase_with(
 ///    operation must name an `Operation` on the subject's resolved class,
 ///    walking `extends` (cycles guarded by a seen set; a class-typed
 ///    extends target naming no class of the union errors; interface targets
-///    end the walk — they carry no operations). Sigil-lowered classes have
+///    end the walk — they carry no operations). Rune-lowered classes have
 ///    attributes only, so operations never resolve through them. The
 ///    lowered package functions stay callable from expression positions
 ///    that share the domain's `DomainTypes` (`.cmmn` `when` guards, `.ddd`
@@ -176,7 +176,7 @@ fn compile_usecase_with(
 ///    condition text still lowers into the artifact verbatim (trimmed
 ///    paren interior), and any error drops the artifact per the general
 ///    rule. Guards are a subject concern: a non-class-typed subject errors
-///    on the step itself, so sigil-typed subjects never reach the guard
+///    on the step itself, so Rune-typed subjects never reach the guard
 ///    check.
 /// 4. **Placement** — steps are subject-only (a step on an actor errors);
 ///    occurrences are allowed on any participant.

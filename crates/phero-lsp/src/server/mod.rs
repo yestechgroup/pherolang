@@ -130,7 +130,7 @@ pub struct PheroBackend {
     /// clears the entry, so a stale answer is never served; the version check
     /// is the second guard (and makes a repeated request cheap).
     semantic_cache: Mutex<HashMap<Uri, (i32, SemanticTokens)>>,
-    /// The `import sigil` content diagnostics published on `.rosetta`
+    /// The `import rune` content diagnostics published on `.rosetta`
     /// URIs, per owning `.mox` document (pherolang#398).
     rosetta_diagnostics: Mutex<rosetta::RosettaDiagnostics>,
     /// The position encoding `initialize` negotiated (RN15): UTF-8 when the

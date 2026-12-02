@@ -251,7 +251,7 @@ receipt regeneration is CI-red with the command to run above.
 - The register snapshot is validated at generation time with
   `phero_evidence::register::validate`; an invalid register refuses to become
   a receipt.
-- `sources` includes the `import sigil` named file *and* the rosetta
+- `sources` includes the `import rune` named file *and* the rosetta
   candidate pool the collector reads from the same directory tree (dot and
   `target` directories skipped, depth-capped) — a sibling `.rosetta` change
   moves the receipt.

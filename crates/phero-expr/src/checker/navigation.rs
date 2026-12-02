@@ -280,7 +280,7 @@ impl TypeChecker {
     }
 
     /// The bare free-function call (issue #63): resolves against the
-    /// sigil-lowered package functions of the domain union only — a
+    /// Rune-lowered package functions of the domain union only — a
     /// receiver call never falls back to them, and a bare call never sees
     /// class operations. A name declared by several packages is an
     /// ambiguity error naming them all; an unknown name is a type error at

@@ -71,10 +71,10 @@ pub fn example_source(stem: &str) -> String {
     })
 }
 
-/// The example's `import sigil` content, gathered through the sanctioned
-/// disk bridge (`phero_driver::workspace_imports::collect_sigil_imports` —
+/// The example's `import rune` content, gathered through the sanctioned
+/// disk bridge (`phero_driver::workspace_imports::collect_rune_imports` —
 /// the CLI collector) so the rosetta walk is scoped to the example's own
-/// directory. Examples without sigil imports yield an empty bundle, so
+/// directory. Examples without Rune imports yield an empty bundle, so
 /// every example compiles through the same path.
 pub fn example_imports(stem: &str) -> phero_driver::DomainImports {
     let path = example_path(stem);
@@ -82,11 +82,11 @@ pub fn example_imports(stem: &str) -> phero_driver::DomainImports {
         path.to_str().expect("utf-8 example path").to_string(),
         example_source(stem),
     )];
-    let sigil = phero_driver::workspace_imports::collect_sigil_imports(&sources)
-        .expect("gather sigil imports for the example");
+    let sigil = phero_driver::workspace_imports::collect_rune_imports(&sources)
+        .expect("gather Rune imports for the example");
     phero_driver::DomainImports {
         schemas: phero_driver::SchemaImports::new(),
-        sigil: sigil.imports,
+        rune: sigil.imports,
     }
 }
 

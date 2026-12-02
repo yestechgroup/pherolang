@@ -161,16 +161,17 @@
 //!   it fits within 100 columns; past the budget — or when the source
 //!   already listed names across lines or carried a comment inside the
 //!   braces — it renders one name per line.
-//! * An `import schema` or `import sigil` declaration of a `.mox` source is
+//! * An `import schema` or `import rune` declaration of a `.mox` source is
 //!   hoisted into a canonical section directly after the `package`
 //!   declaration (mirroring the `.actor` import rule): the section renders
 //!   before every other declaration, one per line, tight — no blank lines
 //!   between imports, but one blank line separating the section from the
 //!   package above and from the first following declaration. A top-level
-//!   item is an import declaration only when it starts `import` → `schema`
-//!   or `sigil` → string literal, so keyword or identifier lookalikes
-//!   inside dotted references (`nz.package.Thing`, `nz.import.schema.X`,
-//!   `nz.import.sigil.X`) are never hoisted.
+//!   item is an import declaration only when it starts `import` → `schema`,
+//!   `rune` or its `sigil` alias → string literal, so keyword or identifier
+//!   lookalikes inside dotted references (`nz.package.Thing`,
+//!   `nz.import.schema.X`, `nz.import.rune.X`) are never hoisted. The
+//!   `sigil` alias is rewritten to `rune`.
 
 use crate::ast::Span;
 use crate::lexer::{lex_with_comments, CommentKind, LexError, Token};
@@ -531,7 +532,7 @@ struct Formatter<'src> {
     /// When set, the next text joins the line without a leading space
     /// (used after `(` so param lists read `size(String unit)`).
     glue_next: bool,
-    /// Whether a `.mox` import declaration (`import schema`/`import sigil`)
+    /// Whether a `.mox` import declaration (`import schema`/`import rune`)
     /// was emitted already; the section's first declaration gets the
     /// canonical blank line above it (after the package), the rest render
     /// tight.

@@ -42,7 +42,7 @@ recorded in
    |                              rust backend   json-schema backend      cedar backend
    |                                                                      ^
    +-- import schema "x.json"    .actor policy file -> resolve & check ---+-+
-   +-- import sigil "x.rosetta"                       -> ActorModel (.actors.phero.json)
+   +-- import rune "x.rosetta"                        -> ActorModel (.actors.phero.json)
                                     .ddd design file  -> resolve & validate
                                                     -> DddModel (.ddd.json) --xstate-ir--> machines
                                     .evt contract file -> resolve & validate
@@ -78,7 +78,7 @@ service operations declaring the decision services they invoke), the
 `.deploy` deployment-projection surface, the
 `.uc` use-case-pattern surface, the `.cmmn` case-management surface with
 its cmmn-rs lowering backend, the `.ifml` interaction-flow surface, and
-structural `import schema` / `import sigil` (Rune DSL) imports —
+structural `import schema` / `import rune` (Rune DSL) imports —
 implemented and CI-enforced. C#/Java backends and filter/query predicates
 are future work.
 
@@ -188,7 +188,7 @@ file's
 diagnostics tagged with its path (`sigil` content errors are tagged with the
 rosetta path); `phero_driver::render(path, source, &diagnostics)` produces
 ariadne output, and every diagnostic span is a byte offset into its file.
-Hosts read `import schema` JSON, `import sigil` rosetta, and imported
+Hosts read `import schema` JSON, `import rune` rosetta, and imported
 domains from disk themselves — relative to the declaring file — and thread
 them through one `DomainImports` bundle on every compile entry point (the
 empty `DomainImports::default()` is the no-import compilation).

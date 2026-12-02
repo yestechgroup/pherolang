@@ -480,7 +480,7 @@
     },
     {
       "file": "docs/LANGUAGE.md",
-      "line": 351,
+      "line": 353,
       "surface": "rosetta",
       "degraded": false,
       "spans": 48,
@@ -500,7 +500,7 @@
     },
     {
       "file": "docs/LANGUAGE.md",
-      "line": 530,
+      "line": 532,
       "surface": "mox",
       "degraded": false,
       "spans": 43,
@@ -519,7 +519,7 @@
     },
     {
       "file": "docs/LANGUAGE.md",
-      "line": 675,
+      "line": 677,
       "surface": "mox",
       "degraded": false,
       "spans": 57,
@@ -808,7 +808,7 @@
     },
     {
       "file": "docs/guide/mox/reference/packages-and-imports.md",
-      "line": 71,
+      "line": 73,
       "surface": "mox",
       "degraded": false,
       "spans": 65,

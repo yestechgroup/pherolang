@@ -969,13 +969,13 @@ fn query_fail_on_findings_exits_1_only_with_findings() {
     }
 }
 
-/// RN14 (pherolang#405): a `.mox` and the `.rosetta` files its `import sigil`
+/// RN14 (pherolang#405): a `.mox` and the `.rosetta` files its `import rune`
 /// reads are one application, the lowered class links back to its Rune type
 /// with `lowersFrom`, and so a change to the Rune type reaches the synthetic
 /// class and the `.actor` capability granted on it.
 #[test]
 fn affected_by_a_rune_type_reaches_the_lowered_class_and_its_capability() {
-    let directory = workspace_root().join("tests/conformance/sigil");
+    let directory = workspace_root().join("tests/conformance/rune-import");
     let directory = directory.to_str().expect("utf-8 path");
     let build = run_build(&[directory]);
     let graph = read_graph(&build);

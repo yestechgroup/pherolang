@@ -34,8 +34,8 @@ restate it. All eleven surfaces (`.mox`, `.actor`, `.ddd`, `.evt`, `.dmn`,
 one process. A `.rosetta` file compiles with the Rune files around it and
 navigates through the same graph snapshot as the other surfaces (RN15); a
 reference into the Rune built-in library hovers but has no location. The
-diagnostics of a `.mox` file's `import sigil` content are published on the
-rosetta file itself, and the `.mox` gets one error on the `import sigil` line
+diagnostics of a `.mox` file's `import rune` content are published on the
+rosetta file itself, and the `.mox` gets one error on the `import rune` line
 naming the broken file (pherolang#398).
 
 A ten-second smoke test without an editor: start `pherolang lsp` in a

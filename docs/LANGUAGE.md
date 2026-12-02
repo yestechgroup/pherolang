@@ -212,13 +212,13 @@ one per line, no blank lines between them (the `.actor` import rule).
 ### Importing Rune models
 
 A `.mox` package can import a Rune DSL (`.rosetta`) file, whose namespaces
-lower into synthetic Phero Lang packages — the `import_sigil_decl` production
-of the grammar authority (`import sigil "<path>"`, no alias):
+lower into synthetic Phero Lang packages — the `import_rune_decl` production
+of the grammar authority (`import rune "<path>"`, no alias):
 
 ```mox
 package nz.example.pricing
 
-import sigil "../examples/pricing/pricing.rosetta"
+import rune "../examples/pricing/pricing.rosetta"
 
 /// The lowered `pricing.model` package carries the Rune namespace's
 /// functions (signature-only operations with verbatim `"rosetta"` bodies);
@@ -233,8 +233,10 @@ class Quote {
 
 The path resolves **relative to the declaring `.mox` file's directory**,
 like `import schema`. A whole namespace set is imported, not one type, so
-the declaration takes no `as` alias (an `as` clause after `import sigil`
-is a syntax error). Beyond the named file, `pherolang check`/`ir`/`gen` also
+the declaration takes no `as` alias (an `as` clause after `import rune`
+is a syntax error). `import sigil` is the pre-0.5 spelling of the same
+declaration: it parses to the identical import until 1.0, and `pherolang fmt`
+rewrites it to `import rune`. Beyond the named file, `pherolang check`/`ir`/`gen` also
 read every other `*.rosetta` file in the named file's directory (walking
 subdirectories, skipping dot and `target` directories) as **candidate**
 files, so rosetta-internal namespace imports (`import a.b.*`,
@@ -271,7 +273,7 @@ convention), the `output` → the return type **and the output's cardinality
 the Rust backend do), the `definition` string → the
 description, and a `library function`'s array parameters carry a `0..*`
 multiplicity (a library function's return carries no cardinality in the
-sigil AST, so its return multiplicity always stays unset). A func without
+Rune AST, so its return multiplicity always stays unset). A func without
 an `output` cannot become an operation (Phero Lang
 operations always return) and is skipped with a warning naming it. The
 declaration's complete Rune source is embedded **ends-trimmed verbatim**
@@ -329,8 +331,8 @@ path)* pair exactly as named — additional entries for the same mox path
 are the candidate files described above. Every compile entry point takes
 one `phero_driver::DomainImports` bundle holding the `SchemaImports` and
 `SigilImports` maps; the empty `DomainImports::default()` provides
-nothing, so a model with `import sigil` declarations compiled through it
-errors with ``imported sigil '<path>' was not provided``. (For the
+nothing, so a model with `import rune` declarations compiled through it
+errors with ``imported rune '<path>' was not provided``. (For the
 `.actor`/`.ddd` entry points the bundle carries the `.actor`/`.ddd`
 file's domains' import content, keyed by each domain's path.)
 
@@ -339,7 +341,7 @@ after the `package` declaration, before every other declaration.
 
 **Rune files on their own.** A `.rosetta` file is also a surface in its own
 right. `pherolang check`, `ir` and `build` compile it with the same candidate
-pool an `import sigil` reads: the other `*.rosetta` files under its directory,
+pool an `import rune` reads: the other `*.rosetta` files under its directory,
 resolving the namespaces it imports. `ir` emits the Rune model, the
 `sigil-model/1` JSON that the Rune conformance suite and the Java oracle pin.
 That artifact is a documented exception to the `phero-ir` wire rules: it has
@@ -637,7 +639,7 @@ The `actors` block grammar is identical to the inline `actors` block of a
 `.mox` model. Import paths are resolved **relative to the `.actor` file's
 directory** and may name any `.mox` domain; multiple imports are allowed and
 duplicates are collapsed. An imported domain's own `import schema` and
-`import sigil` declarations are provided too (the CLI reads that content
+`import rune` declarations are provided too (the CLI reads that content
 from disk relative to the domain file), so capabilities may target lowered
 JSON-Schema and Rune types like any other class. The compiled policy set is the **union** of the
 actor file's blocks followed by every imported domain's inline blocks

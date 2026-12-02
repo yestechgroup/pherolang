@@ -3,7 +3,7 @@
 //! [docs/EXPRESSIONS.md] (the deliberate Xbase replacement).
 //!
 //! The language is deliberately small — literals, feature access, operation
-//! calls and bare package-function calls (the sigil-lowered free functions
+//! calls and bare package-function calls (the Rune-lowered free functions
 //! of the union's packages), arithmetic/comparison, `if`/`let`, and a fixed
 //! collection algebra — with the four disagreeing-language semantics pinned
 //! as rules **R1**–**R4** in the spec document (integer overflow, string

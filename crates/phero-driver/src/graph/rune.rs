@@ -147,7 +147,7 @@ mod tests {
     use super::*;
     use crate::graph::{build, GraphFile, GraphInputs};
     use crate::rune::{compile_rune, RuneSelection};
-    use crate::{DomainImports, SigilImports};
+    use crate::{DomainImports, RuneImports};
     use phero_ir::graph::GraphModel;
 
     const RUNE: &str = "namespace a\n\ntype Base:\n    x int (1..1)\n\ntype T extends Base:\n    e E (0..1)\n    s string (1..1)\n\nenum E:\n    ONE\n";
@@ -239,9 +239,9 @@ mod tests {
 
     #[test]
     fn a_lowered_class_lowers_from_its_rune_type() {
-        let domain = "package p\n\nimport sigil \"a.rosetta\"\n\nclass P {\n    refers a.T[] t\n    a.E e\n}\n";
+        let domain = "package p\n\nimport rune \"a.rosetta\"\n\nclass P {\n    refers a.T[] t\n    a.E e\n}\n";
         let imports = DomainImports {
-            sigil: SigilImports::new().provide("p.mox", "a.rosetta", RUNE),
+            rune: RuneImports::new().provide("p.mox", "a.rosetta", RUNE),
             ..DomainImports::default()
         };
         let compilation = crate::compile_str("p.mox", domain, &imports);

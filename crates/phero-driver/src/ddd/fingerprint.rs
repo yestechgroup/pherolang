@@ -19,7 +19,7 @@
 //! - SHA-256 over that byte stream, lowercase hex.
 //!
 //! Not hashed: the `.ddd` source, the `.mox` source text, `import
-//! schema`/`import sigil` raw content (the lowered model already carries the
+//! schema`/`import rune` raw content (the lowered model already carries the
 //! resolved types), `.actor`/`.dmn` artifacts (their absence is legal), and
 //! the design's own `pheroVersion`.
 //!

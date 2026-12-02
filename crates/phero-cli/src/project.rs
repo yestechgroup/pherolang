@@ -623,7 +623,7 @@ fn application_members(sources: &BTreeMap<String, String>) -> BTreeMap<String, V
 
 /// The `import "…"` strings one snapshot member writes, dispatched on the
 /// one surface table. `.mox` writes none (its `import schema`/`import
-/// sigil` targets are vocabulary content, not application files), and every
+/// rune` targets are vocabulary content, not application files), and every
 /// other surface's written imports are its parse's `imports` list — the same
 /// strings the reader later resolves, so the clustering never invents an
 /// edge the compile would not follow.

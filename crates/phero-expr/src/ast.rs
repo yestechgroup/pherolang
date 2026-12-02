@@ -84,7 +84,7 @@ pub enum ExprKind {
         optional_safe: bool,
     },
     /// A bare free-function call `name(args)` with no receiver (issue #63):
-    /// resolved against the sigil-lowered package functions of the domain
+    /// resolved against the Rune-lowered package functions of the domain
     /// union. Like the `date` constructor, the form is contextual on the
     /// parentheses — a bare `name` without them is a [`ExprKind::Name`].
     FunctionCall {
