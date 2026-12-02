@@ -186,11 +186,10 @@ pub fn check_integrity(
 }
 
 /// The cases' constructs the reference lowering (`phero-backend-cmmn`)
-/// rejects at generate time (pherolang#430): a bare on-part watching a
-/// domain event, an aggregate-lifecycle on-part the case file cannot
-/// observe (a domain event, or a transition outside
-/// `CaseDef::state_observed_transition` — pherolang#452), and a `when`
-/// condition naming a plan item. Mirrors the
+/// rejects at generate time (pherolang#430): a `when` condition naming a
+/// plan item. Event, machine-transition, and domain-event on-parts lower
+/// through host-raised listeners (pherolang#452), so they stay silent.
+/// Mirrors the
 /// backend's own detection — any bare name equal to a plan item of the
 /// case — so the lint and the rejection agree. Warning severity; silent
 /// with no cases.
@@ -205,70 +204,6 @@ fn check_case_backend_rejections(cases: &[(String, CmmnModel)]) -> Vec<(String, 
                 .collect();
             for item in &case.plan_items {
                 for criterion in item.entry.iter().chain(&item.exit) {
-                    for part in &criterion.on_parts {
-                        // CM2 — the aggregate-lifecycle on-parts are named
-                        // backend rejections too, warned at check time.
-                        // A transition observable through the case file
-                        // lowers (pherolang#452), so it stays silent.
-                        let lifecycle = match part {
-                            phero_ir::cmmn::OnPart::Transition {
-                                item: source,
-                                trigger,
-                                ..
-                            } if case.state_observed_transition(criterion).is_none() => {
-                                Some(format!("{source}.{trigger}"))
-                            }
-                            phero_ir::cmmn::OnPart::DomainEvent {
-                                item: source,
-                                event,
-                                ..
-                            } => Some(format!("{source}.{}", event.name)),
-                            _ => None,
-                        };
-                        if let Some(on_part) = lifecycle {
-                            diagnostics.push((
-                                path.clone(),
-                                Diagnostic::warning(
-                                    coded(
-                                        X_CASE_BACKEND_REJECTED,
-                                        format!(
-                                            "criterion on plan item '{}' in case '{}' watches \
-                                             the aggregate lifecycle '{on_part}'; the reference \
-                                             case lowering rejects it",
-                                            item.name, case.name
-                                        ),
-                                    ),
-                                    None,
-                                )
-                                .with_help(
-                                    "the case engine reacts to plan-item and case-file \
-                                     transitions only; a design-artifact consumer wires the \
-                                     aggregate's transitions and events",
-                                ),
-                            ));
-                        }
-                        if let phero_ir::cmmn::OnPart::Event(event) = part {
-                            diagnostics.push((
-                                path.clone(),
-                                Diagnostic::warning(
-                                    coded(
-                                        X_CASE_BACKEND_REJECTED,
-                                        format!(
-                                            "criterion on plan item '{}' in case '{}' watches \
-                                             domain event '{event}'; the reference case \
-                                             lowering rejects it",
-                                            item.name, case.name
-                                        ),
-                                    ),
-                                    None,
-                                )
-                                .with_help(
-                                    "the case engine reacts to plan-item and case-file \
-                                     transitions only",
-                                ),
-                            ));
-                        }
-                    }
                     let Some(when) = &criterion.when else {
                         continue;
                     };

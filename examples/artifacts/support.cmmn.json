@@ -426,6 +426,43 @@
               ]
             }
           ]
+        },
+        {
+          "name": "RefundRaised",
+          "description": "The refund request the ticket's aggregate emits (`raiseRefund`'s\n`RefundRequested`), watched as a domain event: the reference\nlowering bridges it through a host-raised listener the host fires\nwhen the outbox row lands (pherolang#452).",
+          "kind": {
+            "type": "milestone"
+          },
+          "entry": [
+            {
+              "onParts": [
+                {
+                  "type": "domainEvent",
+                  "value": {
+                    "item": "ticket",
+                    "event": {
+                      "name": "RefundRequested",
+                      "payload": [
+                        {
+                          "field": "ticketNo",
+                          "expr": "ticketNo",
+                          "source": "explicit"
+                        },
+                        {
+                          "field": "refundCents",
+                          "expr": "cents",
+                          "source": "explicit"
+                        }
+                      ]
+                    },
+                    "operations": [
+                      "TicketService.raiseRefund"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
         }
       ]
     }

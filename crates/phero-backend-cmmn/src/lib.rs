@@ -81,13 +81,9 @@
 //! Cedar-backend convention: the backend rejects what it cannot map,
 //! naming the case and plan item.
 //!
-//! More rejections document today's engine gaps honestly: a **bare
-//! event on-part** (`.evt` events — the engine's `OnPart` is plan-item and
-//! case-file transitions only), a **domain-event on-part** on an aggregate,
-//! a **machine-transition on-part** the case file cannot observe, and a
-//! **plan-item predicate inside a `when`** (the engine evaluates if-parts
-//! against the case-file scope alone; plan-item states are on-parts, not
-//! scope lookups).
+//! One more rejection documents an engine gap honestly: a **plan-item
+//! predicate inside a `when`** (the engine evaluates if-parts against the
+//! case-file scope alone; plan-item states are on-parts, not scope lookups).
 //!
 //! # Start triggers are host metadata
 //!
@@ -107,8 +103,28 @@
 //! `<item>.<machine> = "<to>"` (and-ed before any `when`): the trigger is
 //! the only way into `to`, so the state becoming `to` is the transition
 //! (pherolang#452). The host reflects each save of the by-identity
-//! aggregate as a case-file update. Any other transition stays the named
-//! [`GenerateError::LifecycleOnPart`] rejection.
+//! aggregate as a case-file update. Any other transition lowers through an
+//! external listener (below).
+//!
+//! # External triggers are host-raised listeners
+//!
+//! The engine's `OnPart` watches plan-item and case-file transitions only,
+//! and its one host-raised input is a `User` event listener
+//! (`CaseAction::UserEvent`). Every on-part whose trigger lives outside the
+//! case — a **bare `.evt` event**, a **machine transition** the case file
+//! cannot observe, and a **domain event** an operation emits on the
+//! referenced aggregate (pherolang#452) — therefore lowers to a generated
+//! `User` listener on the case plan model, watched with a plan-item `Occur`
+//! on-part. One listener stands for one trigger per case and is shared by
+//! every criterion that watches it; its id is deterministic
+//! (`on_event_<Event>`, `on_transition_<item>_<trigger>`,
+//! `on_domain_event_<item>_<Event>`, suffixed `_<n>` on a clash with a plan
+//! item, a case-file item, or the plan model). [`external_listeners`] is the
+//! host's wiring table: when the trigger lands (the `.evt` delivery, the
+//! machine transition, the emitting operation's outbox row), the host
+//! applies `CaseAction::UserEvent` to that listener's instance. A listener
+//! occurs once per case instance, so a repeated trigger is observed the
+//! first time only.
 //!
 //! # Determinism
 //!
@@ -134,34 +150,6 @@ use phero_ir::{Model, PrimitiveType, TypeRef};
 /// convention — rejections name the case and plan item).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum GenerateError {
-    /// A criterion's bare on-part names a domain event. The engine's
-    /// `OnPart` is plan-item and case-file transitions only; event
-    /// listeners are an engine milestone away.
-    #[error("case '{case}': plan item '{item}': on-part '{event}' is a domain event; the case engine reacts to plan-item and case-file transitions only")]
-    EventOnPart {
-        /// The declaring case.
-        case: String,
-        /// The declaring plan item.
-        item: String,
-        /// The event name.
-        event: String,
-    },
-    /// A criterion watches the referenced aggregate's own lifecycle — a
-    /// domain event an operation emits, or a machine transition the case
-    /// file cannot observe (CM2, pherolang#426). The engine's sentries see
-    /// case-file transitions only; the design-artifact consumer wires these
-    /// from the domain side. A transition
-    /// [`CaseDef::state_observed_transition`](phero_ir::cmmn::CaseDef::state_observed_transition)
-    /// accepts lowers instead (pherolang#452).
-    #[error("case '{case}': plan item '{item}': on-part '{on_part}' watches the aggregate's lifecycle; the case engine reacts to plan-item and case-file transitions only")]
-    LifecycleOnPart {
-        /// The declaring case.
-        case: String,
-        /// The declaring plan item.
-        item: String,
-        /// The on-part as written (`ticket.approve`).
-        on_part: String,
-    },
     /// A `when` condition references a plan item. The engine evaluates
     /// if-parts against the case-file scope; plan-item states are on-parts.
     #[error("case '{case}': plan item '{item}': the when condition references plan item '{reference}'; only case-file items can appear in a when condition")]
@@ -285,6 +273,179 @@ pub fn generate_owned(
     generate(&model, domains)
 }
 
+/// The external trigger a generated `User` listener stands for
+/// (pherolang#452): what the host watches before it raises the listener.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExternalTrigger {
+    /// A bare `.evt` on-part: the host raises the listener when the event is
+    /// delivered to the case (its `subscriptions[]` entry).
+    Event {
+        /// The `.evt` event name.
+        name: String,
+    },
+    /// A machine transition of the aggregate a case-file item references,
+    /// one the case file cannot observe: the host raises the listener when
+    /// the trigger fires on that aggregate.
+    Transition {
+        /// The case-file item holding the aggregate.
+        item: String,
+        /// The transition trigger.
+        trigger: String,
+        /// The machine's state field on the item's class.
+        machine: String,
+        /// The transition's target state.
+        to: String,
+    },
+    /// A domain event an operation emits on the aggregate a case-file item
+    /// references: the host raises the listener when one of `operations`
+    /// lands the event (its outbox row).
+    DomainEvent {
+        /// The case-file item holding the aggregate.
+        item: String,
+        /// The emitted event's name.
+        event: String,
+        /// The emitting operations, as the artifact lists them.
+        operations: Vec<String>,
+    },
+}
+
+/// One generated host-raised listener: the case, the listener's plan-item
+/// id in the emitted `CaseDefinition`, and the trigger it stands for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExternalListener {
+    /// The declaring case.
+    pub case: String,
+    /// The listener's plan-item id (`CaseAction::UserEvent` targets its
+    /// instance).
+    pub listener: String,
+    /// What the host watches.
+    pub trigger: ExternalTrigger,
+}
+
+/// The host wiring table of [`generate`]'s output: every external trigger
+/// of every case, with the `User` listener the lowering generated for it,
+/// in case then first-use order. A host raises
+/// `CaseAction::UserEvent(<listener instance>)` when the trigger lands.
+pub fn external_listeners(model: &CmmnModel) -> Vec<ExternalListener> {
+    model.cases.iter().flat_map(case_listeners).collect()
+}
+
+/// [`external_listeners`] for the cases a design artifact owns — the table
+/// matching [`generate_owned`].
+pub fn external_listeners_owned(design: &phero_ir::ddd::DddModel) -> Vec<ExternalListener> {
+    design
+        .modules
+        .iter()
+        .flat_map(|module| {
+            module
+                .cases
+                .iter()
+                .flat_map(|owned| case_listeners(&owned.case))
+        })
+        .collect()
+}
+
+/// The trigger an on-part needs a listener for, or `None` when the on-part
+/// lowers natively (plan-item, case-file, or a case-file-observed
+/// transition).
+fn external_trigger(
+    case: &CaseDef,
+    criterion: &Criterion,
+    part: &OnPart,
+) -> Option<ExternalTrigger> {
+    match part {
+        OnPart::Event(name) => Some(ExternalTrigger::Event { name: name.clone() }),
+        OnPart::Transition { .. } if case.state_observed_transition(criterion).is_some() => None,
+        OnPart::Transition {
+            item,
+            trigger,
+            machine,
+            to,
+            ..
+        } => Some(ExternalTrigger::Transition {
+            item: item.clone(),
+            trigger: trigger.clone(),
+            machine: machine.clone(),
+            to: to.clone(),
+        }),
+        OnPart::DomainEvent {
+            item,
+            event,
+            operations,
+        } => Some(ExternalTrigger::DomainEvent {
+            item: item.clone(),
+            event: event.name.clone(),
+            operations: operations.clone(),
+        }),
+        OnPart::Item { .. } | OnPart::CaseFile { .. } => None,
+    }
+}
+
+impl ExternalTrigger {
+    /// The trigger's identity within a case: two on-parts with the same key
+    /// share one listener.
+    fn key(&self) -> (u8, &str, &str) {
+        match self {
+            Self::Event { name } => (0, "", name),
+            Self::Transition { item, trigger, .. } => (1, item, trigger),
+            Self::DomainEvent { item, event, .. } => (2, item, event),
+        }
+    }
+
+    /// The listener's base id, before clash suffixing.
+    fn base_id(&self) -> String {
+        match self {
+            Self::Event { name } => format!("on_event_{name}"),
+            Self::Transition { item, trigger, .. } => format!("on_transition_{item}_{trigger}"),
+            Self::DomainEvent { item, event, .. } => format!("on_domain_event_{item}_{event}"),
+        }
+    }
+}
+
+/// Every external trigger of one case with its listener id, in first-use
+/// order (plan items in declaration order, entry before exit criteria,
+/// on-parts in order). The one naming source the lowering and
+/// [`external_listeners`] share.
+fn case_listeners(case: &CaseDef) -> Vec<ExternalListener> {
+    let mut taken: std::collections::BTreeSet<String> = case
+        .plan_items
+        .iter()
+        .map(|item| item.name.clone())
+        .chain(case.case_file.iter().map(|item| item.name.clone()))
+        .chain(std::iter::once(format!("{}_plan", case.name)))
+        .collect();
+    let mut listeners: Vec<ExternalListener> = Vec::new();
+    for item in &case.plan_items {
+        for criterion in item.entry.iter().chain(&item.exit) {
+            for part in &criterion.on_parts {
+                let Some(trigger) = external_trigger(case, criterion, part) else {
+                    continue;
+                };
+                if listeners
+                    .iter()
+                    .any(|known| known.trigger.key() == trigger.key())
+                {
+                    continue;
+                }
+                let base = trigger.base_id();
+                let mut listener = base.clone();
+                let mut suffix = 2;
+                while taken.contains(&listener) {
+                    listener = format!("{base}_{suffix}");
+                    suffix += 1;
+                }
+                taken.insert(listener.clone());
+                listeners.push(ExternalListener {
+                    case: case.name.clone(),
+                    listener,
+                    trigger,
+                });
+            }
+        }
+    }
+    listeners
+}
+
 // --- engine-shaped emission types ---------------------------------------------
 
 /// The engine `CaseDefinition` (snake_case, its wire shape).
@@ -368,6 +529,9 @@ enum EngineKind {
 /// The engine `EventListenerDefinition` (externally tagged).
 #[derive(Serialize)]
 enum EngineEventListener {
+    /// A host-raised listener: `"User"` — the bridge for external triggers
+    /// (pherolang#452).
+    User,
     /// A timer listener: `{"Timer": {"duration_iso": "PT72H"}}`.
     Timer {
         /// The ISO-8601 duration.
@@ -558,6 +722,8 @@ struct CaseDefinitionEmitter<'a> {
     sentries: BTreeMap<String, EngineSentry>,
     planning_tables: BTreeMap<String, EnginePlanningTable>,
     discretionary_items: BTreeMap<String, EngineDiscretionaryItem>,
+    /// The case's external triggers → their generated listener ids.
+    listeners: Vec<ExternalListener>,
 }
 
 impl<'a> CaseDefinitionEmitter<'a> {
@@ -584,6 +750,7 @@ impl<'a> CaseDefinitionEmitter<'a> {
             sentries: BTreeMap::new(),
             planning_tables: BTreeMap::new(),
             discretionary_items: BTreeMap::new(),
+            listeners: case_listeners(case),
         }
     }
 
@@ -614,13 +781,30 @@ impl<'a> CaseDefinitionEmitter<'a> {
                 staged.extend(stage.children.iter().map(String::as_str));
             }
         }
-        let root_children: Vec<String> = self
+        let mut root_children: Vec<String> = self
             .case
             .plan_items
             .iter()
             .filter(|item| !item.discretionary_planning() && !staged.contains(&item.name.as_str()))
             .map(|item| item.name.clone())
             .collect();
+
+        // External triggers: one host-raised `User` listener each, a child
+        // of the root stage so it is armed for the whole case.
+        for listener in &self.listeners {
+            root_children.push(listener.listener.clone());
+            self.plan_items.insert(
+                listener.listener.clone(),
+                EnginePlanItem {
+                    id: listener.listener.clone(),
+                    name: listener.listener.clone(),
+                    kind: EngineKind::EventListener(EngineEventListener::User),
+                    entry_criteria: Vec::new(),
+                    exit_criteria: Vec::new(),
+                    control: None,
+                },
+            );
+        }
         self.plan_items.insert(
             root_id.clone(),
             EnginePlanItem {
@@ -911,6 +1095,14 @@ impl<'a> CaseDefinitionEmitter<'a> {
         let observed = case_def.state_observed_transition(criterion);
         let mut state_test = None;
         for part in &criterion.on_parts {
+            // A trigger outside the case: watch its host-raised listener.
+            if let Some(trigger) = external_trigger(case_def, criterion, part) {
+                on_parts.push(EngineOnPart::PlanItem {
+                    source: self.listener_id(&trigger),
+                    event: plan_item_transition(PlanItemTransition::Occur),
+                });
+                continue;
+            }
             on_parts.push(match part {
                 OnPart::Transition { .. } if observed.is_some() => {
                     let Some((source, machine, to)) = observed else {
@@ -940,34 +1132,8 @@ impl<'a> CaseDefinitionEmitter<'a> {
                     source: source.clone(),
                     transition: case_file_transition(*transition),
                 },
-                OnPart::Event(event) => {
-                    return Err(GenerateError::EventOnPart {
-                        case: case.to_string(),
-                        item: item.to_string(),
-                        event: event.clone(),
-                    })
-                }
-                OnPart::Transition {
-                    item: source,
-                    trigger,
-                    ..
-                } => {
-                    return Err(GenerateError::LifecycleOnPart {
-                        case: case.to_string(),
-                        item: item.to_string(),
-                        on_part: format!("{source}.{trigger}"),
-                    })
-                }
-                OnPart::DomainEvent {
-                    item: source,
-                    event,
-                    ..
-                } => {
-                    return Err(GenerateError::LifecycleOnPart {
-                        case: case.to_string(),
-                        item: item.to_string(),
-                        on_part: format!("{source}.{}", event.name),
-                    })
+                OnPart::Event(_) | OnPart::Transition { .. } | OnPart::DomainEvent { .. } => {
+                    unreachable!("external_trigger covers every external on-part")
                 }
             });
         }
@@ -996,6 +1162,15 @@ impl<'a> CaseDefinitionEmitter<'a> {
             id: format!("crit_{item}_{side}_{index}"),
             sentry_ref: sentry_id,
         })
+    }
+
+    /// The generated listener id of an external trigger (see
+    /// [`case_listeners`], which covers every trigger of the case).
+    fn listener_id(&self, trigger: &ExternalTrigger) -> String {
+        self.listeners
+            .iter()
+            .find(|listener| listener.trigger.key() == trigger.key())
+            .map_or_else(|| trigger.base_id(), |listener| listener.listener.clone())
     }
 
     /// Translates one `when` condition's phero-expr text into FEEL, within

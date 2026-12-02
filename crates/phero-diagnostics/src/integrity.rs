@@ -66,10 +66,10 @@ pub const X_DUPLICATE_INTENT_ID: &str = "X0014";
 /// an explicit-only payload; pooled with the application's events, a bound
 /// field the event does not declare is an error (epic pherolang#381).
 pub const X_EMISSION_PAYLOAD_SHAPE: &str = "X0015";
-/// `criterion on plan item '<item>' in case '<case>' <watches domain event
-/// '<event>' / references plan item '<reference>' in its when condition>;
-/// the reference case lowering rejects it` — a valid case the reference
-/// backend (`phero-backend-cmmn`) cannot lower today (pherolang#430).
+/// `criterion on plan item '<item>' in case '<case>' references plan item
+/// '<reference>' in its when condition; the reference case lowering
+/// rejects it` — a valid case the reference backend (`phero-backend-cmmn`)
+/// cannot lower today (pherolang#430; on-parts lower since pherolang#452).
 pub const X_CASE_BACKEND_REJECTED: &str = "X0016";
 /// `unknown actor '<actor>' on role '<role>' in case '<case>'` — a case
 /// role's `as` binding names no actor of the application's actor layer
@@ -206,8 +206,8 @@ pub(crate) const ENTRIES: &[Entry] = &[
         band: INTEGRITY_BAND,
         severity: Severity::Warning,
         title: "Case construct the reference lowering rejects",
-        meaning: "`criterion on plan item '<item>' in case '<case>' watches domain event '<event>'; the reference case lowering rejects it` (or `references plan item '<reference>' in its when condition`) — the case compiles, but the reference lowering to the case engine (`phero-backend-cmmn`) names it as a generate-time rejection: the engine's on-parts are plan-item and case-file transitions only, and its if-parts evaluate against the case-file scope alone. The lint surfaces the engine gap before generation (pherolang#430).",
-        fix: "Watch a plan-item or case-file transition instead (a domain event reaches the case through the case file), and express plan-item state as an on-part rather than a `when` predicate.",
+        meaning: "`criterion on plan item '<item>' in case '<case>' references plan item '<reference>' in its when condition; the reference case lowering rejects it` — the case compiles, but the reference lowering to the case engine (`phero-backend-cmmn`) names it as a generate-time rejection: the engine evaluates if-parts against the case-file scope alone. The lint surfaces the engine gap before generation (pherolang#430). Event, machine-transition, and domain-event on-parts are not warned: they lower through host-raised listeners (pherolang#452).",
+        fix: "Express plan-item state as an on-part (`on <item>.complete`) rather than a `when` predicate.",
     },
     Entry {
         code: X_CASE_ROLE_UNKNOWN_ACTOR,

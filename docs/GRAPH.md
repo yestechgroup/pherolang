@@ -704,7 +704,7 @@ table — messages, severities, help — is generated into
 | `X0007` | every `.evt` subscription consumer names a declared deploy component | error |
 | `X0008` | every `.ifml` `requires:`/`roles:` name resolves against the actor layer | error |
 | `X0015` | every field an emission payload binds is declared by the event | error |
-| `X0016` | a case criterion the reference case lowering rejects — a bare event on-part, or a `when` naming a plan item (pherolang#430) | warning |
+| `X0016` | a case criterion the reference case lowering rejects — a `when` naming a plan item (pherolang#430; event and lifecycle on-parts lower through host-raised listeners since pherolang#452) | warning |
 | `X0017` | every case role's `as` actor is declared by the application's actor layer (pherolang#430) | warning |
 
 The two capability checks are **warnings since pherolang#128**: their joins

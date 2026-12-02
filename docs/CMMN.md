@@ -187,8 +187,8 @@ stay uncoded, as on every surface that shares them.
 application (pherolang#430): every criterion on-part is a `triggeredBy`
 graph edge (so `graph query affected-by` reaches the plan items listening to
 a plan item, a case-file item, or an event — [GRAPH.md](GRAPH.md)); the
-union integrity pass reads the cases bucket (`X0016` warns on criteria the
-reference lowering rejects, `X0017` on roles bound to actors the
+union integrity pass reads the cases bucket (`X0016` warns on a `when`
+the reference lowering rejects, `X0017` on roles bound to actors the
 application does not declare); and `.intent` files link case work through
 the `case` / `planItem` element kinds ([INTENTS.md](INTENTS.md)).
 
@@ -480,13 +480,39 @@ transition that is its criterion's only on-part, over a single-valued
 item, to the case-file `Update` on-part plus the if-part
 `<item>.<machine> = "<to>"` (and-ed before any `when`). The host wires it
 by reflecting each save of the by-identity aggregate into the case file
-(`CaseFileUpdate` with the aggregate's wire state). Every other lifecycle
-or event on-part — the engine's sentries see plan-item and case-file
-transitions only — is a named generate-time rejection, warned at check
-time by `X0016`; the design-artifact consumer (codegraph, #433) wires
-those from the domain side: it raises the criterion when the emitting
-operation's outbox row, the machine transition, or the subscribed
-`.evt` delivery lands. In the semantic graph a case and its milestones `emits` their
+(`CaseFileUpdate` with the aggregate's wire state).
+
+Every other lifecycle or event on-part lowers through a **host-raised
+listener** (pherolang#452). The engine's sentries see plan-item and
+case-file transitions only, and its one host-raised input is a `User` event
+listener. So the lowering generates one `User` listener on the case plan
+model per distinct external trigger, shared by every criterion watching
+it, and watches it with a plan-item `Occur` on-part. A criterion's `when`
+stays its if-part. Listener ids are deterministic:
+
+| On-part | Listener id |
+|---|---|
+| bare `.evt` event `E` | `on_event_E` |
+| transition `item.trigger` the case file cannot observe | `on_transition_item_trigger` |
+| domain event `item.E` | `on_domain_event_item_E` |
+
+An id that clashes with a plan item, a case-file item, or the plan model
+gets a `_2`, `_3`, … suffix. `phero_backend_cmmn::external_listeners`
+(`external_listeners_owned` for a design's owned cases) is the host's
+**wiring table**: one entry per listener, naming the case, the listener id,
+and the trigger — the event; the item, trigger, machine field, and target
+state; or the item, event, and emitting operations. The design-artifact
+consumer (codegraph, #433) applies `CaseAction::UserEvent` to the
+listener's instance when the subscribed `.evt` delivery, the machine
+transition, or the emitting operation's outbox row lands. A listener is a
+root plan item, armed for the whole case; it occurs **once per case
+instance**, so a trigger that lands again is not observed again, and one
+that lands before the watching plan item is available is missed, as with
+any on-part. `examples/support/support.cmmn` watches both forms:
+`TicketSettled` (a `soleEntry` transition, through the case file) and
+`RefundRaised` (the `RefundRequested` domain event, through its listener).
+
+In the semantic graph a case and its milestones `emits` their
 events, the case `subscribes` to its subscriptions, and lifecycle on-parts
 add `triggeredBy` edges.
 
