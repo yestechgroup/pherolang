@@ -104,6 +104,8 @@ const PERSPECTIVES = [
       'search',
       'dto',
       'error',
+      'stateMachine',
+      'transition',
     ],
   },
   {
@@ -167,6 +169,8 @@ const KIND_NOUN = {
   search: 'a search',
   dto: 'a data-transfer object',
   error: 'a declared error',
+  stateMachine: 'a state machine',
+  transition: 'a state-machine transition',
   actor: 'an actor',
   capability: 'a capability',
   intent: 'a requirement',

@@ -908,6 +908,13 @@
       "application": "SupportDesk"
     },
     {
+      "id": "planItem:support/support.cmmn#RefundDesk.RefundRaised",
+      "kind": "planItem",
+      "name": "RefundDesk.RefundRaised",
+      "file": "support/support.cmmn",
+      "application": "SupportDesk"
+    },
+    {
       "id": "planItem:support/support.cmmn#RefundDesk.RefundSettled",
       "kind": "planItem",
       "name": "RefundDesk.RefundSettled",
@@ -918,6 +925,13 @@
       "id": "planItem:support/support.cmmn#RefundDesk.ReviewTicket",
       "kind": "planItem",
       "name": "RefundDesk.ReviewTicket",
+      "file": "support/support.cmmn",
+      "application": "SupportDesk"
+    },
+    {
+      "id": "planItem:support/support.cmmn#RefundDesk.TicketSettled",
+      "kind": "planItem",
+      "name": "RefundDesk.TicketSettled",
       "file": "support/support.cmmn",
       "application": "SupportDesk"
     },
@@ -1149,6 +1163,37 @@
       "id": "serviceOperation:support/support.ddd#SupportDesk.desk.TicketService.updateTicket",
       "kind": "serviceOperation",
       "name": "SupportDesk.desk.TicketService.updateTicket",
+      "file": "support/support.ddd",
+      "application": "SupportDesk"
+    },
+    {
+      "id": "stateMachine:support/support.ddd#SupportDesk.desk.Ticket",
+      "kind": "stateMachine",
+      "name": "SupportDesk.desk.Ticket",
+      "file": "support/support.ddd",
+      "application": "SupportDesk",
+      "attributes": {
+        "field": "state"
+      }
+    },
+    {
+      "id": "transition:support/support.ddd#SupportDesk.desk.Ticket.InProgress->Resolved",
+      "kind": "transition",
+      "name": "SupportDesk.desk.Ticket.InProgress->Resolved",
+      "file": "support/support.ddd",
+      "application": "SupportDesk"
+    },
+    {
+      "id": "transition:support/support.ddd#SupportDesk.desk.Ticket.Open->InProgress",
+      "kind": "transition",
+      "name": "SupportDesk.desk.Ticket.Open->InProgress",
+      "file": "support/support.ddd",
+      "application": "SupportDesk"
+    },
+    {
+      "id": "transition:support/support.ddd#SupportDesk.desk.Ticket.Open->Resolved",
+      "kind": "transition",
+      "name": "SupportDesk.desk.Ticket.Open->Resolved",
       "file": "support/support.ddd",
       "application": "SupportDesk"
     },
@@ -2672,6 +2717,25 @@
       "kind": "on"
     },
     {
+      "from": "case:support/support.cmmn#RefundDesk",
+      "to": "capability:support/support.actor#Support.RaiseRefund",
+      "kind": "carries"
+    },
+    {
+      "from": "case:support/support.cmmn#RefundDesk",
+      "to": "event:support/support.evt#support.TicketResolved",
+      "kind": "emits"
+    },
+    {
+      "from": "case:support/support.cmmn#RefundDesk",
+      "to": "caseFileItem:support/support.cmmn#RefundDesk.ticket",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "start",
+        "transition": "create"
+      }
+    },
+    {
       "from": "caseFileItem:support/support.cmmn#RefundDesk.assessment",
       "to": "case:support/support.cmmn#RefundDesk",
       "kind": "memberOf"
@@ -3307,6 +3371,38 @@
       "from": "deployComponent:support/support.deploy#SupportDesk.web",
       "to": "deployApplication:support/support.deploy#SupportDesk",
       "kind": "memberOf"
+    },
+    {
+      "from": "deployProfile:support/support.deploy#edge",
+      "to": "channel:support/support.evt#support.refunds",
+      "kind": "transports",
+      "attributes": {
+        "transport": "cloudflare.queues"
+      }
+    },
+    {
+      "from": "deployProfile:support/support.deploy#edge",
+      "to": "channel:support/support.evt#support.tickets",
+      "kind": "transports",
+      "attributes": {
+        "transport": "cloudflare.queues"
+      }
+    },
+    {
+      "from": "deployProfile:support/support.deploy#production_k8s",
+      "to": "channel:support/support.evt#support.refunds",
+      "kind": "transports",
+      "attributes": {
+        "transport": "kafka"
+      }
+    },
+    {
+      "from": "deployProfile:support/support.deploy#production_k8s",
+      "to": "channel:support/support.evt#support.tickets",
+      "kind": "transports",
+      "attributes": {
+        "transport": "kafka"
+      }
     },
     {
       "from": "deployment:support/support.deploy#SupportDesk.edgeLive",
@@ -4166,6 +4262,11 @@
     },
     {
       "from": "file:support/support.deploy#support/support.deploy",
+      "to": "file:support/support.evt#support/support.evt",
+      "kind": "imports"
+    },
+    {
+      "from": "file:support/support.deploy#support/support.deploy",
       "to": "file:support/support.ifml#support/support.ifml",
       "kind": "imports"
     },
@@ -4401,6 +4502,11 @@
       "kind": "memberOf"
     },
     {
+      "from": "module:support/support.ddd#SupportDesk.desk",
+      "to": "case:support/support.cmmn#RefundDesk",
+      "kind": "owns"
+    },
+    {
       "from": "module:support/support.ddd#SupportDesk.people",
       "to": "designApplication:support/support.ddd#SupportDesk",
       "kind": "memberOf"
@@ -4447,6 +4553,11 @@
       "from": "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
       "to": "caseRole:support/support.cmmn#RefundDesk.finance",
       "kind": "assignedTo"
+    },
+    {
+      "from": "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
+      "to": "capability:support/support.actor#Support.ApproveRefund",
+      "kind": "carries"
     },
     {
       "from": "planItem:support/support.cmmn#RefundDesk.ApproveRefund",
@@ -4556,6 +4667,24 @@
       "kind": "memberOf"
     },
     {
+      "from": "planItem:support/support.cmmn#RefundDesk.RefundRaised",
+      "to": "case:support/support.cmmn#RefundDesk",
+      "kind": "memberOf"
+    },
+    {
+      "from": "planItem:support/support.cmmn#RefundDesk.RefundRaised",
+      "to": "event:support/support.evt#support.RefundRequested",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry"
+      }
+    },
+    {
+      "from": "planItem:support/support.cmmn#RefundDesk.RefundSettled",
+      "to": "event:support/support.evt#support.RefundApproved",
+      "kind": "emits"
+    },
+    {
       "from": "planItem:support/support.cmmn#RefundDesk.RefundSettled",
       "to": "case:support/support.cmmn#RefundDesk",
       "kind": "memberOf"
@@ -4578,6 +4707,20 @@
       "from": "planItem:support/support.cmmn#RefundDesk.ReviewTicket",
       "to": "case:support/support.cmmn#RefundDesk",
       "kind": "memberOf"
+    },
+    {
+      "from": "planItem:support/support.cmmn#RefundDesk.TicketSettled",
+      "to": "case:support/support.cmmn#RefundDesk",
+      "kind": "memberOf"
+    },
+    {
+      "from": "planItem:support/support.cmmn#RefundDesk.TicketSettled",
+      "to": "caseFileItem:support/support.cmmn#RefundDesk.ticket",
+      "kind": "triggeredBy",
+      "attributes": {
+        "criterion": "entry",
+        "transition": "resolve"
+      }
     },
     {
       "from": "repository:shop/orders.ddd#Orders.customers.CustomerRepository",
@@ -5290,6 +5433,11 @@
       "kind": "throws"
     },
     {
+      "from": "stateMachine:support/support.ddd#SupportDesk.desk.Ticket",
+      "to": "module:support/support.ddd#SupportDesk.desk",
+      "kind": "memberOf"
+    },
+    {
       "from": "subscription:shop/ecommerce.evt#ecommerce.billing",
       "to": "event:shop/ecommerce.evt#ecommerce.OrderCancelled",
       "kind": "subscribes"
@@ -5338,6 +5486,45 @@
       "from": "subscription:support/support.evt#support.refundDesk",
       "to": "event:support/support.evt#support.RefundRequested",
       "kind": "subscribes"
+    },
+    {
+      "from": "transition:support/support.ddd#SupportDesk.desk.Ticket.InProgress->Resolved",
+      "to": "stateMachine:support/support.ddd#SupportDesk.desk.Ticket",
+      "kind": "memberOf"
+    },
+    {
+      "from": "transition:support/support.ddd#SupportDesk.desk.Ticket.InProgress->Resolved",
+      "to": "enum:support/support.mox#nz.example.support.TicketState",
+      "kind": "typeOf",
+      "attributes": {
+        "field": "state"
+      }
+    },
+    {
+      "from": "transition:support/support.ddd#SupportDesk.desk.Ticket.Open->InProgress",
+      "to": "stateMachine:support/support.ddd#SupportDesk.desk.Ticket",
+      "kind": "memberOf"
+    },
+    {
+      "from": "transition:support/support.ddd#SupportDesk.desk.Ticket.Open->InProgress",
+      "to": "enum:support/support.mox#nz.example.support.TicketState",
+      "kind": "typeOf",
+      "attributes": {
+        "field": "state"
+      }
+    },
+    {
+      "from": "transition:support/support.ddd#SupportDesk.desk.Ticket.Open->Resolved",
+      "to": "stateMachine:support/support.ddd#SupportDesk.desk.Ticket",
+      "kind": "memberOf"
+    },
+    {
+      "from": "transition:support/support.ddd#SupportDesk.desk.Ticket.Open->Resolved",
+      "to": "enum:support/support.mox#nz.example.support.TicketState",
+      "kind": "typeOf",
+      "attributes": {
+        "field": "state"
+      }
     },
     {
       "from": "useCase:support/support.uc#ApproveRefund",

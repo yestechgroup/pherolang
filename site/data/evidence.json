@@ -2,15 +2,15 @@
   "formatVersion": 1,
   "generator": {
     "binary": "pherolang",
-    "version": "0.4.0",
-    "reported": "pherolang 0.4.0 (x86_64-unknown-linux-gnu)"
+    "version": "0.5.0",
+    "reported": "pherolang 0.5.0 (x86_64-unknown-linux-gnu)"
   },
   "counts": {
     "surfaces": 11,
-    "nodes": 330,
-    "edges": 509,
+    "nodes": 336,
+    "edges": 531,
     "applications": 8,
-    "crates": 26
+    "crates": 27
   },
   "applications": [
     {
@@ -110,7 +110,7 @@
       "knowledgeSource": 4,
       "module": 4,
       "operation": 6,
-      "planItem": 8,
+      "planItem": 10,
       "repository": 4,
       "repositoryOperation": 24,
       "runeAttribute": 1,
@@ -120,7 +120,9 @@
       "search": 2,
       "service": 3,
       "serviceOperation": 29,
+      "stateMachine": 1,
       "subscription": 4,
+      "transition": 3,
       "useCase": 6,
       "view": 11
     },
@@ -129,30 +131,31 @@
       "binds": 14,
       "bindsDesign": 1,
       "bindsFlow": 1,
-      "carries": 9,
+      "carries": 11,
       "connects": 2,
       "contains": 6,
       "data": 6,
       "delivers": 2,
       "deploys": 2,
       "designs": 7,
-      "emits": 8,
+      "emits": 10,
       "excludes": 2,
       "executes": 1,
       "expresses": 10,
       "extends": 4,
       "forbids": 1,
       "forwardsTo": 4,
-      "imports": 24,
+      "imports": 25,
       "injects": 3,
       "invokesAction": 6,
       "invokesDecision": 1,
       "lowersFrom": 1,
-      "memberOf": 219,
+      "memberOf": 225,
       "navigates": 4,
       "on": 5,
       "opaqueGrant": 1,
       "opposite": 22,
+      "owns": 1,
       "permits": 8,
       "provides": 3,
       "publishes": 8,
@@ -162,8 +165,9 @@
       "requires": 6,
       "subscribes": 8,
       "throws": 1,
-      "triggeredBy": 7,
-      "typeOf": 61,
+      "transports": 4,
+      "triggeredBy": 10,
+      "typeOf": 64,
       "usesProfile": 2,
       "verifiedBy": 5
     }
@@ -186,6 +190,7 @@
     "phero-ifml",
     "phero-ir",
     "phero-lsp",
+    "phero-lsp-wasm",
     "phero-parser",
     "phero-rune-model",
     "phero-rune-resolve",
@@ -204,7 +209,7 @@
       "docs": {
         "path": "docs/LANGUAGE.md",
         "exists": true,
-        "bytes": 46179
+        "bytes": 46558
       },
       "example": {
         "path": "examples/support/support.mox",
@@ -240,22 +245,22 @@
       "docs": {
         "path": "docs/DDD.md",
         "exists": true,
-        "bytes": 143967
+        "bytes": 149439
       },
       "example": {
         "path": "examples/support/support.ddd",
         "exists": true,
-        "bytes": 4279
+        "bytes": 5428
       },
       "conformance": {
         "path": "tests/conformance/ddd",
         "exists": true,
-        "files": 28
+        "files": 29
       },
       "golden": {
         "path": "examples/artifacts/support.ddd.json",
         "exists": true,
-        "bytes": 24697
+        "bytes": 41897
       },
       "backends": [],
       "status": "validated"
@@ -267,7 +272,7 @@
       "docs": {
         "path": "docs/LANGUAGE.md",
         "exists": true,
-        "bytes": 46179
+        "bytes": 46558
       },
       "example": {
         "path": "examples/support/support.actor",
@@ -298,7 +303,7 @@
       "docs": {
         "path": "docs/DMN.md",
         "exists": true,
-        "bytes": 33222
+        "bytes": 33210
       },
       "example": {
         "path": "examples/support/support.dmn",
@@ -330,7 +335,7 @@
       "docs": {
         "path": "docs/EVENTS.md",
         "exists": true,
-        "bytes": 28104
+        "bytes": 33528
       },
       "example": {
         "path": "examples/support/support.evt",
@@ -357,7 +362,7 @@
       "docs": {
         "path": "docs/USECASES.md",
         "exists": true,
-        "bytes": 25710
+        "bytes": 25742
       },
       "example": {
         "path": "examples/support/support.uc",
@@ -384,12 +389,12 @@
       "docs": {
         "path": "docs/CMMN.md",
         "exists": true,
-        "bytes": 17069
+        "bytes": 36047
       },
       "example": {
         "path": "examples/support/support.cmmn",
         "exists": true,
-        "bytes": 3471
+        "bytes": 4911
       },
       "conformance": {
         "path": "tests/conformance/cmmn",
@@ -399,7 +404,7 @@
       "golden": {
         "path": "examples/artifacts/support.cmmn.json",
         "exists": true,
-        "bytes": 7890
+        "bytes": 12862
       },
       "backends": [
         {
@@ -416,7 +421,7 @@
       "docs": {
         "path": "docs/IFML.md",
         "exists": true,
-        "bytes": 43977
+        "bytes": 43976
       },
       "example": {
         "path": "examples/support/support.ifml",
@@ -443,22 +448,22 @@
       "docs": {
         "path": "docs/DEPLOY.md",
         "exists": true,
-        "bytes": 16503
+        "bytes": 21231
       },
       "example": {
         "path": "examples/support/support.deploy",
         "exists": true,
-        "bytes": 1735
+        "bytes": 2320
       },
       "conformance": {
         "path": "tests/conformance/deploy",
         "exists": true,
-        "files": 1
+        "files": 4
       },
       "golden": {
         "path": "examples/artifacts/support.deploy.json",
         "exists": true,
-        "bytes": 4133
+        "bytes": 4797
       },
       "backends": [],
       "status": "validated"
@@ -470,7 +475,7 @@
       "docs": {
         "path": "docs/INTENTS.md",
         "exists": true,
-        "bytes": 4738
+        "bytes": 5354
       },
       "example": {
         "path": "examples/support/support.intent",
@@ -480,7 +485,7 @@
       "conformance": {
         "path": "tests/conformance/intents",
         "exists": true,
-        "files": 1
+        "files": 2
       },
       "golden": {
         "path": "examples/artifacts/support.intent.json",
@@ -497,7 +502,7 @@
       "docs": {
         "path": "docs/LANGUAGE.md",
         "exists": true,
-        "bytes": 46179
+        "bytes": 46558
       },
       "example": {
         "path": "examples/pricing/pricing.rosetta",

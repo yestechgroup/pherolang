@@ -7,8 +7,8 @@
       "slug": "backends",
       "title": "Writing a backend for Phero Lang",
       "description": "Phero Lang is a DSL for **modelling**. Backends are consumers of the Core IR —",
-      "bytes": 23814,
-      "lines": 368
+      "bytes": 24133,
+      "lines": 373
     },
     {
       "path": "docs/CEDAR.md",
@@ -107,7 +107,7 @@
       "title": "The unified semantic graph",
       "description": "`pherolang graph build` compiles a tree of model files into **one queryable,",
       "bytes": 73710,
-      "lines": 1140
+      "lines": 1141
     },
     {
       "path": "docs/HIGHLIGHTING.md",
@@ -115,7 +115,7 @@
       "slug": "highlighting",
       "title": "Compiler-backed syntax highlighting",
       "description": "Phero Lang source is highlighted by the compiler, not by a hand-written",
-      "bytes": 66808,
+      "bytes": 66968,
       "lines": 1297
     },
     {
@@ -169,8 +169,8 @@
       "slug": "index",
       "title": "Phero Lang documentation",
       "description": "Phero Lang is a multi-surface modeling language: every surface follows the same",
-      "bytes": 7858,
-      "lines": 86
+      "bytes": 8021,
+      "lines": 87
     },
     {
       "path": "docs/REBRAND.md",
@@ -207,6 +207,15 @@
       "description": "The operator sequence for cutting **v0.4.0**, the first release whose binary",
       "bytes": 5438,
       "lines": 139
+    },
+    {
+      "path": "docs/RELEASE-0.5.0.md",
+      "name": "RELEASE-0.5.0.md",
+      "slug": "release-0.5.0",
+      "title": "Release runbook: v0.5.0 (Phero Lang)",
+      "description": "The operator sequence for cutting **v0.5.0**. It is the first release that",
+      "bytes": 4981,
+      "lines": 138
     },
     {
       "path": "docs/RUNE-BODIES.md",
@@ -259,8 +268,8 @@
       "slug": "versioning",
       "title": "Versioning and release policy",
       "description": "How Phero Lang versions, what compatibility each version line promises, and",
-      "bytes": 6380,
-      "lines": 130
+      "bytes": 7471,
+      "lines": 152
     }
   ]
 }

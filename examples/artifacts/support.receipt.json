@@ -16,7 +16,7 @@
       "formatVersion": 3,
       "kind": "dddDesign",
       "path": "support.ddd.json",
-      "sha256": "f58034a436090ee772f43c7dcd0d223c20749416ca82b8a6c2097430e8b89b0c"
+      "sha256": "9baaba71d663dc6c7634bac44dc8fd0eb05d9108db6709d5c89a53f8e70f9e37"
     },
     {
       "formatVersion": 2,
@@ -52,7 +52,7 @@
       "formatVersion": 2,
       "kind": "irModel",
       "path": null,
-      "sha256": "a9f7685deac03191bbd37cd9bc64d00ef6269107330cb3bd53c74a88fc207214"
+      "sha256": "bf7dd24e7bc2f5457a5919c59408bcc116a3354752f8cded208eda14e62c9e7d"
     },
     {
       "formatVersion": 2,
@@ -64,7 +64,7 @@
   "formatVersion": 1,
   "generator": {
     "name": "pherolang",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "inputs": [
     "examples/support/support.actor",
