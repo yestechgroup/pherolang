@@ -1,0 +1,63 @@
+{
+  "formatVersion": 1,
+  "example": "examples/support",
+  "scenarios": [
+    {
+      "id": "operation-return-type",
+      "title": "Change what a domain operation returns",
+      "file": "support.mox",
+      "edits": [
+        { "find": "op boolean raiseRefund(int cents)", "replace": "op int raiseRefund(int cents)" }
+      ],
+      "narration": "The design's `raiseRefund` body returns the domain operation's answer, so a domain that now answers with an int no longer fits the boolean the service promises.",
+      "expect": { "support.cmmn": [], "support.ddd": ["E0360"], "support.deploy": [], "support.uc": [] }
+    },
+    {
+      "id": "capability-removed",
+      "title": "Remove a capability the design requires",
+      "file": "support.actor",
+      "edits": [
+        { "find": "    capability ResolveTicket on Ticket\n", "replace": "" },
+        { "find": "        permit ResolveTicket\n", "replace": "" },
+        { "find": "        forbid ResolveTicket\n", "replace": "" }
+      ],
+      "narration": "The policy still compiles without `ResolveTicket`, but two of the design's operations are guarded by it, and a guard nobody declares is an error.",
+      "expect": { "support.ddd": ["E0419"] }
+    },
+    {
+      "id": "event-renamed",
+      "title": "Rename an event the case emits",
+      "file": "support.evt",
+      "edits": [
+        { "find": "event RefundApproved ", "replace": "event RefundGranted " },
+        { "find": "publishes RefundApproved;", "replace": "publishes RefundGranted;" },
+        { "find": "RefundRequested RefundApproved ]", "replace": "RefundRequested RefundGranted ]" }
+      ],
+      "narration": "The contract is consistent with itself, but the decision model still emits `RefundApproved`; it fails first, and the case, design, deployment and use cases built on it stop with it.",
+      "expect": { "support.cmmn": [], "support.ddd": [], "support.deploy": [], "support.dmn": ["E0215"], "support.ifml": [], "support.uc": [] }
+    },
+    {
+      "id": "decision-output-type",
+      "title": "Change a decision output the case binds",
+      "file": "support.dmn",
+      "edits": [
+        { "find": "reason: string;", "replace": "reason: int;" }
+      ],
+      "narration": "The case's decision task keeps the assessment in an `Assessment` case-file item, whose `reason` is a String; the decision service's output no longer has that shape.",
+      "expect": { "support.cmmn": ["E0622"], "support.ddd": [], "support.deploy": [], "support.uc": [] }
+    },
+    {
+      "id": "guard-not-boolean",
+      "title": "Write a guard that is not a condition",
+      "file": "support.cmmn",
+      "edits": [
+        {
+          "find": "entry on ReviewTicket.complete when (decision == null);",
+          "replace": "entry on ReviewTicket.complete when (requested_cents);"
+        }
+      ],
+      "narration": "A `when` guard must be a boolean; `requested_cents` is an int, so the case rejects it, and the design that owns the case rejects it with it.",
+      "expect": { "support.cmmn": ["E0620"], "support.ddd": [], "support.deploy": [], "support.uc": [] }
+    }
+  ]
+}

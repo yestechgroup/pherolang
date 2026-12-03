@@ -1,8 +1,11 @@
 # `site/data` — the interface between the toolchain and the site
 
-Everything in this directory is **generated** and committed. Nothing here is
-written by hand, and nothing here may be edited by hand: change the source
-(`examples/`, `docs/`, `crates/`, `tests/`) and rerun the owning script.
+Everything in this directory is **generated** and committed, with one
+exception: the Studio scenarios' edits and narration
+(`studio/scenarios.json`), whose `expect` is still generated. Nothing else
+here is written by hand, and nothing generated may be edited by hand:
+change the source (`examples/`, `docs/`, `crates/`, `tests/`) and rerun the
+owning script or test.
 
 `node scripts/sync-model.mjs` owns the model data; `node
 scripts/sync-highlight.mjs` owns `highlighting/`. The CI `Site` workflow runs
@@ -69,6 +72,7 @@ zero-JS.
 | `docs-inventory.json` | `{ formatVersion, docs[] }` — title, slug, size, lines | sync-model | `ingest-docs.mjs` |
 | `docs-manifest.json` | `{ formatVersion, generated[] }` — `{ source, slug, collection, target, url, title, type, language, section, order }` per page; ADRs, `docs/guide/**`, and `docs/documentation/*.md` included (the content-model fields are `null` for pages that predate the model) | `ingest-docs.mjs` | gate (docs coverage), the Guide sidebar, lane 3 (doc URLs) |
 | `highlighting/spans.json` | `{ formatVersion, generator, entries }` — one `{ surface, sourceHash, degraded, spans[] }` per `sha256(surface + "\0" + exact source bytes)` key | `scripts/sync-highlight.mjs` | both apps' renderer, `gate/highlighting.mjs` |
+| `studio/scenarios.json` | `{ formatVersion, example, scenarios[] }` — `{ id, title, file, edits[{ find, replace }], narration, expect{ file: [code] } }` per scenario. The **one authored file here**: the edits and narration are written by hand; `expect` is generated and byte-checked by `crates/phero-cli/tests/cli/studio.rs` (`PHERO_UPDATE_FIXTURES=1`) | hand + the CLI test | `/studio` (the Break it sidebar), `gate/studio.mjs`, phero-lsp's scenario test |
 | `support-model.json` | **lane 5's contract**, below | `scripts/render-graph.mjs` | lane 6 (island) |
 
 ### `support-model.json` — the demo projection (lane 5 → lane 6)

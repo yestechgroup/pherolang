@@ -13,7 +13,7 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `driver.integrity` | X0001–X0099 | phero-driver integrity pass | error | X0019 |
 | `dmn.check` | E0200–E0299 | phero-driver .dmn surface and .ddd decision/event links | error | E0256 |
 | `driver.domain` | E0300–E0349 | phero-driver .mox domain-surface checks | error | E0302 |
-| `driver.ddd` | E0350–E0449 | phero-driver `.ddd` lifecycle checks | error | E0419 |
+| `driver.ddd` | E0350–E0449 | phero-driver `.ddd` lifecycle checks | error | E0420 |
 | `driver.intent` | E0450–E0499 | phero-driver `.intent` surface checks | error | E0455 |
 | `rune.syntax` | E0500–E0519 | the Rune (`.rosetta`) parser (`phero_syntax::rune`) | error | E0501 |
 | `rune.resolve` | E0520–E0579 | Rune name resolution (`phero-rune-resolve`) | error | E0527 |
@@ -200,6 +200,7 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `E0416` | error | Duplicate emission | `operation '<op>' of service '<service>' emits '<event>' twice` — an event appears at most once in one `emits` clause; its arm and payload are a single declaration. | Merge the entries into one. |
 | `E0417` | error | Owned case not provided | `owned case file "<path>" was not provided` — a module's `case "<path>";` member names a `.cmmn` file the host did not supply. The path resolves relative to the file that declares the member, like an import. | Correct the path, or create the case file next to the declaring `.ddd` file. |
 | `E0418` | error | Case file imported | `case file "<path>" cannot be imported` — a `.ddd` application owns its cases; it never imports them. An import would make the design depend on the case while the case's `execute` bindings depend on the design (ADR 0014). | Replace the import with a `case "<path>";` member inside the module that owns the case. |
+| `E0419` | error | Unknown capability | `unknown capability '<capability>' on operation '<op>' of service '<service>'` (or `of repository '<repository>'`, or `on search '<search>'`) — the design guards an operation or a search with a capability that none of the provided actor models declares: a typo (a did-you-mean names the closest declared capability when one is plausible), or a capability the policy removed or renamed. A design compiled without actor models skips the check. | Name a capability the actor model declares, or declare it there (with the grants that use it). |
 
 ## Band `driver.intent` (E0450–E0499)
 

@@ -623,7 +623,7 @@ thread_local! {
 
 /// The `case "<path>";` members one `.ddd` source declares, in source order
 /// (root application modules first, then top-level fragment modules).
-fn ddd_case_members(source: &str) -> Vec<String> {
+pub fn ddd_case_members(source: &str) -> Vec<String> {
     let Some(ast) = phero_syntax::parse_ddd(source).ast else {
         return Vec::new();
     };

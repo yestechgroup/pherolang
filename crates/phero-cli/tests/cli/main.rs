@@ -33,6 +33,7 @@ mod manifest;
 mod multi;
 mod project;
 mod rune;
+mod studio;
 mod uc;
 mod verify;
 mod vocab;

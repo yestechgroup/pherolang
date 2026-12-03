@@ -418,7 +418,7 @@ fn ddd_unknown_capability_help_lists_declared() {
     let diagnostic = one_diagnostic(&compilation.diagnostics, "unknown capability 'Zzz'");
     assert_eq!(
         diagnostic.message,
-        "unknown capability 'Zzz' on operation 'handle' of service 'Alpha'"
+        "E0419 unknown capability 'Zzz' on operation 'handle' of service 'Alpha'"
     );
     assert_help(diagnostic, Some("the actor model declares: ApproveThing"));
     // Silence the unused binding when the actor path is only needed for

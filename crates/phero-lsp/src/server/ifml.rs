@@ -781,7 +781,7 @@ pub(super) fn focused_snapshot<'a>(
             .first()
             .is_some_and(|file| {
                 file.path == uri.as_str()
-                    || Uri::from_file_path(&file.path)
+                    || super::file_uri(std::path::Path::new(&file.path))
                         .map(|parsed| parsed == *uri)
                         .unwrap_or(false)
             })

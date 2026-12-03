@@ -34,6 +34,7 @@ import Callout from '@ui/Callout.astro';
 import CodeBlock from '@ui/CodeBlock.astro';
 import { findRepoRoot, loadArtifact, lookupEntry } from '../../../packages/highlighting/src/artifact.mjs';
 import surfaces from '@data/surfaces.json';
+import scenarioData from '@data/studio/scenarios.json';
 
 const repo = findRepoRoot(process.cwd());
 if (!repo) throw new Error('studio: the repository root (examples/support) was not found');
@@ -77,11 +78,23 @@ const support = Object.fromEntries(
     .map((name) => [`/patterns/ifml/${name}`, readFileSync(join(patterns, name), 'utf8')]),
 );
 
+// The guided "break it" scenarios (ST5): authored edits whose `expect` the
+// CLI test pins (`crates/phero-cli/tests/cli/studio.rs`) and the language
+// server test mirrors. A scenario naming a file the explorer does not have
+// is a build error, not a dead button.
+const scenarios = scenarioData.scenarios;
+for (const scenario of scenarios) {
+  if (!files.some((file) => file.name === scenario.file)) {
+    throw new Error(`studio: scenario '${scenario.id}' edits ${scenario.file}, which is not in examples/support`);
+  }
+}
+
 const payload = {
   base: '/studio/support',
   workerBase: '/studio',
   files: files.map(({ name, text, language }) => ({ name, text, language })),
   support,
+  scenarios,
 };
 // Inert data, not a script: `<` is escaped so no file can close the element.
 const payloadJson = JSON.stringify(payload).replace(/</g, '\\u003c');
@@ -113,8 +126,9 @@ const surfaceCount = files.filter((file) => file.language !== null).length;
     </p>
     <p class="mt-4 max-w-[62ch] text-lg leading-[1.6] text-[var(--text-muted)] text-pretty">
       Rename a feature in <code>support.mox</code> and the Problems panel shows what it breaks in{' '}
-      <code>support.actor</code> and <code>support.ddd</code>. Hover a name, go to its definition
-      across files, find its references, rename it, or ask for completions.
+      <code>support.actor</code> and <code>support.ddd</code>, or pick one of the {scenarios.length}{' '}
+      guided edits under <em>Break it</em>. Hover a name, go to its definition across files, find its
+      references, rename it, or ask for completions.
     </p>
   </section>
 
@@ -128,20 +142,43 @@ const surfaceCount = files.filter((file) => file.language !== null).length;
     </div>
 
     <div class="studio-grid">
-      <nav class="studio-explorer" aria-label="Files" data-studio-explorer>
-        <h2 class="studio-heading">Files</h2>
-        <ul>
-          {
-            files.map((file) => (
-              <li>
-                <a href={`#${anchor(file.name)}`} data-file={file.name}>
-                  {file.name}
-                </a>
-              </li>
-            ))
-          }
-        </ul>
-      </nav>
+      <div class="studio-side">
+        <nav class="studio-explorer" aria-label="Files" data-studio-explorer>
+          <h2 class="studio-heading">Files</h2>
+          <ul>
+            {
+              files.map((file) => (
+                <li>
+                  <a href={`#${anchor(file.name)}`} data-file={file.name}>
+                    {file.name}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+
+        <section class="studio-scenarios" aria-labelledby="studio-scenarios-title" data-studio-scenarios hidden>
+          <h2 id="studio-scenarios-title" class="studio-heading">Break it</h2>
+          <ul>
+            {
+              scenarios.map((scenario) => (
+                <li>
+                  <button type="button" class="studio-scenario" data-scenario={scenario.id} aria-pressed="false">
+                    {scenario.title}
+                  </button>
+                </li>
+              ))
+            }
+          </ul>
+          <div class="studio-scenario-note" data-studio-scenario-note hidden>
+            <p aria-live="polite" data-studio-scenario-narration></p>
+            <button type="button" class="studio-scenario-reset" data-studio-scenario-reset>
+              Reset the example
+            </button>
+          </div>
+        </section>
+      </div>
 
       <div class="studio-main">
         <div class="studio-tabs" role="tablist" aria-label="Open files" data-studio-tabs hidden></div>
@@ -265,6 +302,53 @@ const surfaceCount = files.filter((file) => file.language !== null).length;
     display: block;
     padding: 0.25rem 0.5rem;
     text-decoration: none;
+  }
+  .studio-scenarios {
+    margin-block-start: 1.25rem;
+  }
+  .studio-scenarios ul {
+    margin-block-start: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .studio-scenario,
+  .studio-scenario-reset {
+    display: block;
+    width: 100%;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: var(--text);
+    font-size: 0.8125rem;
+    text-align: start;
+    cursor: pointer;
+  }
+  .studio-scenario:hover,
+  .studio-scenario[aria-pressed='true'] {
+    background: var(--code-bg);
+  }
+  .studio-scenario[aria-pressed='true'] {
+    border-color: var(--border);
+    font-weight: 600;
+  }
+  .studio-scenario-reset {
+    margin-block-start: 0.5rem;
+    border-color: var(--border);
+    width: auto;
+  }
+  .studio-scenario:focus-visible,
+  .studio-scenario-reset:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .studio-scenario-note {
+    margin-block-start: 0.75rem;
+    border-inline-start: 3px solid var(--accent);
+    padding-inline-start: 0.75rem;
+    font-size: 0.875rem;
+    color: var(--text-muted);
   }
   .studio-explorer a:hover,
   .studio-explorer a[aria-current='true'] {

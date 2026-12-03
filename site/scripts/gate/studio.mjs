@@ -12,7 +12,8 @@
  *     design, which the Problems panel reports **without either file being
  *     opened**; a problem opens its file; and axe finds no serious or critical
  *     violation in the chrome around the editor. This is issue #490's done
- *     criterion, executed.
+ *     criterion, executed. Then every guided scenario (ST5) is clicked in
+ *     the sidebar and must light up exactly its pinned files and codes.
  *   * **Without the worker** (the site's own CI build, which never builds
  *     it): the page must fall back — banner shown, read-only highlighted
  *     files visible, editor hidden — and the fallback passes axe.
@@ -36,6 +37,7 @@ const INSTALL = 'cd site && pnpm exec playwright install chromium';
 const ROUTE = '/studio/';
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const STATE_TIMEOUT_MS = 90_000;
+const SCENARIOS = join(APPS.web.packageDir, '..', 'data', 'studio', 'scenarios.json');
 
 /**
  * The production CSP for every marketing response: the `/*` rule's
@@ -135,6 +137,63 @@ async function smokeReady(page, lines, problems) {
   }
 }
 
+/**
+ * The guided scenarios (ST5), clicked in the sidebar: each must leave the
+ * Problems panel listing exactly the files `site/data/studio/scenarios.json`
+ * pins — the CLI's `expect`, mirrored by the language server's own test —
+ * with each pinned code in that file's rows; Reset must clear the panel.
+ */
+async function smokeScenarios(page, lines, problems) {
+  const { scenarios } = JSON.parse(readFileSync(SCENARIOS, 'utf8'));
+  if (!(await page.locator('[data-studio-scenarios]').isVisible())) {
+    problems.push('scenarios: the Break it section is not visible once the editor runs');
+    return;
+  }
+  for (const scenario of scenarios) {
+    await page.locator(`[data-scenario="${scenario.id}"]`).click();
+    try {
+      await page.waitForFunction(
+        (expect) => {
+          const rows = [...document.querySelectorAll('.studio-problem')];
+          const files = [...new Set(rows.map((row) => row.dataset.file))].sort();
+          const wanted = Object.keys(expect).sort();
+          if (JSON.stringify(files) !== JSON.stringify(wanted)) return false;
+          return wanted.every((file) =>
+            expect[file].every((code) =>
+              rows.some((row) => row.dataset.file === file && row.textContent.includes(code)),
+            ),
+          );
+        },
+        scenario.expect,
+        { timeout: 30_000 },
+      );
+      const pressed = await page.locator(`[data-scenario="${scenario.id}"]`).getAttribute('aria-pressed');
+      if (pressed !== 'true') problems.push(`scenario ${scenario.id}: its button is not marked pressed`);
+      const told = await page.locator('[data-studio-scenario-narration]').textContent();
+      if (told?.trim() !== scenario.narration) problems.push(`scenario ${scenario.id}: the narration is not shown`);
+      lines.push(`ok   scenario ${scenario.id}: ${Object.keys(scenario.expect).join(', ')}`);
+    } catch {
+      const seen = await page.locator('.studio-problem').evaluateAll((rows) =>
+        rows.map((row) => row.textContent.trim().slice(0, 120)),
+      );
+      problems.push(
+        `scenario ${scenario.id}: the Problems panel never matched ${JSON.stringify(scenario.expect)} — it shows ${JSON.stringify(seen)}`,
+      );
+    }
+  }
+  await page.locator('[data-studio-scenario-reset]').click();
+  try {
+    await page.waitForFunction(
+      () => document.querySelector('[data-studio-problems-count]')?.textContent?.trim() === '0',
+      null,
+      { timeout: 30_000 },
+    );
+    lines.push('ok   Reset restores a clean example');
+  } catch {
+    problems.push('scenarios: Reset did not bring the Problems panel back to 0');
+  }
+}
+
 export const check = {
   name: NAME,
   title: '/studio: worker smoke test (open, hover, break, see the problem) or its fallback, under the production CSP, with axe',
@@ -203,6 +262,7 @@ export const check = {
         } else {
           problems.push(...(await axeProblems(tab, 'ready')));
           await smokeReady(tab, lines, problems);
+          await smokeScenarios(tab, lines, problems);
         }
       } else {
         if (state !== 'failed') problems.push(`without a worker the Studio must fall back, state is ${state}`);

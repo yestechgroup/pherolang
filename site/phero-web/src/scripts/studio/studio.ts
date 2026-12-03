@@ -272,6 +272,67 @@ export async function mountStudio(root: HTMLElement, payload: StudioPayload): Pr
     });
   }
 
+  // --- guided "break it" scenarios (ST5) -------------------------------------
+  // Each scenario starts from the pristine example: every edited model is
+  // put back first, then the scenario's edits land as one undoable edit in
+  // its file. Each `find` occurs exactly once where it applies (CI-pinned),
+  // so its offset is the edit's range.
+  const pristine = new Map(payload.files.map((file) => [file.name, file.text]));
+  const section = root.querySelector<HTMLElement>('[data-studio-scenarios]');
+  const note = root.querySelector<HTMLElement>('[data-studio-scenario-note]');
+  const narration = root.querySelector<HTMLElement>('[data-studio-scenario-narration]');
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-scenario]')];
+
+  function restore() {
+    for (const [name, text] of pristine) {
+      const model = models.get(name);
+      if (model && model.getValue() !== text) model.setValue(text);
+    }
+  }
+
+  function markScenario(id: string | undefined) {
+    for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.scenario === id));
+    if (id) root.dataset.studioScenario = id;
+    else delete root.dataset.studioScenario;
+  }
+
+  function applyScenario(id: string) {
+    const scenario = payload.scenarios.find((candidate) => candidate.id === id);
+    const model = scenario && models.get(scenario.file);
+    if (!scenario || !model) return;
+    restore();
+    let first: { startLineNumber: number; startColumn: number } | undefined;
+    for (const edit of scenario.edits) {
+      // Each edit is located in the text the previous one left — the order
+      // the CI test applies them in.
+      const start = model.getValue().indexOf(edit.find);
+      if (start < 0) return;
+      const from = model.getPositionAt(start);
+      const to = model.getPositionAt(start + edit.find.length);
+      model.pushEditOperations(
+        [],
+        [{ range: new monaco.Range(from.lineNumber, from.column, to.lineNumber, to.column), text: edit.replace }],
+        () => null,
+      );
+      first ??= { startLineNumber: from.lineNumber, startColumn: from.column };
+    }
+    open(scenario.file, first);
+    markScenario(id);
+    if (narration) narration.textContent = scenario.narration;
+    if (note) note.hidden = false;
+  }
+
+  for (const button of buttons) {
+    button.addEventListener('click', () => applyScenario(button.dataset.scenario!));
+  }
+  root.querySelector('[data-studio-scenario-reset]')?.addEventListener('click', () => {
+    restore();
+    markScenario(undefined);
+    if (note) note.hidden = true;
+    buttons[0]?.focus();
+  });
+  if (section) section.hidden = buttons.length === 0;
+
   const first = payload.files.find((file) => file.name.endsWith('.mox')) ?? payload.files[0];
   if (first) open(first.name);
   renderProblems();

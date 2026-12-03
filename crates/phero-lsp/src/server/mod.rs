@@ -66,6 +66,29 @@ fn uri_path(uri: &Uri) -> PathBuf {
     PathBuf::from(uri.path().decode().to_string_lossy().into_owned())
 }
 
+/// `file:` URI for a host path — [`Uri::from_file_path`], made total for the
+/// Studio worker. On `wasm32-unknown-unknown` (neither unix nor wasi)
+/// `Path::is_absolute` demands a drive prefix, so a rooted
+/// `/studio/support/x.ddd` counts as relative and `from_file_path` tries to
+/// canonicalize it, fails, and returns `None` — every lookup keyed through it
+/// then silently misses (an open buffer read from the seeded copy instead).
+/// A rooted path is encoded directly there; native hosts are unchanged.
+pub(crate) fn file_uri(path: &Path) -> Option<Uri> {
+    #[cfg(target_arch = "wasm32")]
+    if path.has_root() {
+        let mut encoded = String::from("file://");
+        for byte in path.to_str()?.bytes() {
+            if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+                encoded.push(char::from(byte));
+            } else {
+                encoded.push_str(&format!("%{byte:02X}"));
+            }
+        }
+        return encoded.parse().ok();
+    }
+    Uri::from_file_path(path)
+}
+
 /// The one path → surface decode in the server: [`SurfaceKind::of_path`]'s
 /// exact extension rule. The document classifier and the semantic-token layer
 /// both go through it, so an extension names the same surface everywhere in

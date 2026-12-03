@@ -9,6 +9,19 @@ export interface StudioPayload {
   files: Array<{ name: string; text: string; language: string | null }>;
   /** Read-only files the example imports from outside it: worker path → text. */
   support: Record<string, string>;
+  /** The guided "break it" edits (`site/data/studio/scenarios.json`, ST5). */
+  scenarios: StudioScenario[];
+}
+
+/** One guided edit: every `find` occurs exactly once in `file` (CI-pinned). */
+export interface StudioScenario {
+  id: string;
+  title: string;
+  file: string;
+  edits: Array<{ find: string; replace: string }>;
+  narration: string;
+  /** Every file the edit breaks, with the codes it reports there. */
+  expect: Record<string, string[]>;
 }
 
 /**
