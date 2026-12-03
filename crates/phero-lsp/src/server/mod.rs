@@ -15,14 +15,15 @@ use tower_lsp_server::{Client, ClientSocket, LanguageServer, LspService};
 
 use crate::position::{PositionEncoding, PositionMap};
 
+pub(crate) mod explain;
 mod graph;
 mod ifml;
+mod inlay;
 mod mox;
 mod pipeline;
 mod rosetta;
 mod rune;
 mod semantic_tokens;
-pub(crate) mod explain;
 pub mod studio;
 #[cfg(test)]
 mod tests;
@@ -178,6 +179,9 @@ pub struct PheroBackend {
     /// explains the coded diagnostic under the cursor from exactly what
     /// the editor shows, never a second compile.
     published: Mutex<HashMap<Uri, Vec<Diagnostic>>>,
+    /// Whether the client opted into type inlay hints at `initialize` (ST7;
+    /// off by default).
+    inlay_hints: std::sync::OnceLock<bool>,
     /// Every file the server reads that is not an open document — imports,
     /// sibling candidates, decision tables, machine files, vocabulary
     /// snapshots — comes through this (ADR 0015, ST2): the disk for
@@ -226,6 +230,7 @@ impl PheroBackend {
             rosetta_diagnostics: Mutex::new(rosetta::RosettaDiagnostics::default()),
             encoding: std::sync::OnceLock::new(),
             published: Mutex::new(HashMap::new()),
+            inlay_hints: std::sync::OnceLock::new(),
             fs,
         }
     }
@@ -302,8 +307,17 @@ impl LanguageServer for PheroBackend {
         let encoding = *self
             .encoding
             .get_or_init(|| PositionEncoding::negotiate(&params.capabilities));
+        // Type inlay hints are opt-in (ST7): the capability is advertised
+        // only to a client that asked for it.
+        let inlay_hints = *self
+            .inlay_hints
+            .get_or_init(|| inlay::opted_in(params.initialization_options.as_ref()));
+        let mut capabilities = capabilities(encoding);
+        if inlay_hints {
+            capabilities.inlay_hint_provider = Some(OneOf::Left(true));
+        }
         Ok(InitializeResult {
-            capabilities: capabilities(encoding),
+            capabilities,
             // The standard `positionEncoding` capability carries the
             // choice; the clangd `offsetEncoding` extension stays off.
             offset_encoding: None,
@@ -546,6 +560,14 @@ impl LanguageServer for PheroBackend {
             .get(&uri)
             .and_then(|diagnostics| explain::explanations(diagnostics, position));
         Ok(explain::with_explanations(hover, explanations))
+    }
+
+    async fn inlay_hint(
+        &self,
+        params: InlayHintParams,
+    ) -> tower_lsp_server::jsonrpc::Result<Option<Vec<InlayHint>>> {
+        let hints = self.type_hints(&params.text_document.uri, params.range);
+        Ok((!hints.is_empty()).then_some(hints))
     }
 
     async fn symbol(

@@ -71,6 +71,19 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Added
 
+- **Richer hover and type inlay hints in the language server** (ST7,
+  [#493](https://github.com/yestechgroup/pherolang/issues/493)). These
+  reach every editor, Studio included:
+  - A `.mox` operation or derived feature shows its `expr` body.
+  - Classes and features show the invariants their designs declare.
+  - A `.ddd` operation shows its `when` guard and its resolved `throws` set,
+    prelude errors included.
+  - Hovering a coded diagnostic shows its `pherolang explain` entry.
+  - Inlay hints show the resolved types of `when`, invariant and `expr`
+    subexpressions. They are off by default; enable them with the
+    initialization option `{"inlayHints": true}`.
+  - New public API: `phero_expr::TypeChecker::subexpression_types`,
+    `phero_driver::expression_types` and `phero_driver::graph::facts`.
 - **Inspector panels in Studio**
   ([#492](https://github.com/yestechgroup/pherolang/issues/492)). Under the
   Problems panel, *Impact* lists what may be affected if the name under the

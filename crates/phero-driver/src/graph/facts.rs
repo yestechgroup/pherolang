@@ -86,9 +86,10 @@ pub fn design_facts(model: &DddModel, display: &str) -> DesignFacts {
                     {
                         let name =
                             ids::repository_operation_name(&repository_name, &operation.name);
-                        facts
-                            .operations
-                            .insert(ids::node(kinds::REPOSITORY_OPERATION, display, &name), entry);
+                        facts.operations.insert(
+                            ids::node(kinds::REPOSITORY_OPERATION, display, &name),
+                            entry,
+                        );
                     }
                 }
             }

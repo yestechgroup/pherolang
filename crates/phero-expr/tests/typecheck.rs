@@ -1648,3 +1648,46 @@ fn l3_guard_lint_defers_without_a_type_context() {
     let parsed = parse("book.nope == \"Dune\"").ast.expect("ast");
     assert!(checker().guard_string_lints(&parsed).is_empty());
 }
+
+// --- subexpression types (ST7, pherolang#493: inlay hints) ----------------
+
+#[test]
+fn subexpression_types_report_every_typed_node_outer_first() {
+    let source = "book.title == \"x\" && 1 + 2 > 0";
+    let expr = parse(source).ast.expect("parses");
+    let (result, types) = checker().subexpression_types(&expr);
+    assert_eq!(result.expect("types"), Ty::boolean());
+    let rendered: Vec<(&str, String)> = types
+        .iter()
+        .map(|(span, ty)| (&source[span.start..span.end], ty.to_string()))
+        .collect();
+    assert_eq!(
+        rendered[0],
+        (source, "boolean".to_string()),
+        "outermost first"
+    );
+    assert_eq!(rendered[1], ("book.title == \"x\"", "boolean".to_string()));
+    assert_eq!(rendered[2], ("book.title", "string".to_string()));
+    assert!(
+        rendered.contains(&("book.title", "string".to_string())),
+        "{rendered:?}"
+    );
+    assert!(
+        rendered.contains(&("1 + 2", "int".to_string())),
+        "{rendered:?}"
+    );
+    assert!(
+        rendered.contains(&("book", Ty::class(PKG, "Book").to_string())),
+        "{rendered:?}"
+    );
+    // An ordinary check records nothing and is unchanged.
+    assert_eq!(checker().type_of(&expr).unwrap(), Ty::boolean());
+}
+
+#[test]
+fn subexpression_types_omit_what_fails_to_type() {
+    let expr = parse("book.nope == 1").ast.expect("parses");
+    let (result, types) = checker().subexpression_types(&expr);
+    assert!(result.is_err());
+    assert_eq!(types.len(), 2, "only `book` and `1` type: {types:?}");
+}

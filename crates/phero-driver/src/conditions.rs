@@ -305,7 +305,12 @@ pub(crate) fn check_condition(
             lints: Vec::new(),
         };
     };
-    match checker.type_of(&ast) {
+    // ST7: while a host records expression types (inlay hints), the one
+    // typing call also lists every typed subexpression; the result is the
+    // same either way.
+    let typed =
+        crate::expression_types::type_of(&checker, &ast, text, |span| spanning.error_span(span));
+    match typed {
         Err(errors) => {
             for error in errors {
                 if suppressed.contains(&error.span) {

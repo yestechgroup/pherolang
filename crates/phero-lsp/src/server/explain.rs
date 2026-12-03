@@ -13,10 +13,9 @@ use tower_lsp_server::ls_types::{
 /// Whether `position` lies in `range`: start-inclusive, end-exclusive, and
 /// a zero-width range covers its own position.
 fn covers(range: &Range, position: Position) -> bool {
-    let at_or_after_start = (position.line, position.character)
-        >= (range.start.line, range.start.character);
-    let before_end =
-        (position.line, position.character) < (range.end.line, range.end.character);
+    let at_or_after_start =
+        (position.line, position.character) >= (range.start.line, range.start.character);
+    let before_end = (position.line, position.character) < (range.end.line, range.end.character);
     at_or_after_start && (before_end || range.start == range.end && range.start == position)
 }
 
@@ -59,7 +58,10 @@ pub(super) fn explanations(diagnostics: &[Diagnostic], position: Position) -> Op
 
 /// `hover` with the explanations appended after a rule, or a hover of the
 /// explanations alone when the position had none.
-pub(super) fn with_explanations(hover: Option<Hover>, explanations: Option<String>) -> Option<Hover> {
+pub(super) fn with_explanations(
+    hover: Option<Hover>,
+    explanations: Option<String>,
+) -> Option<Hover> {
     let Some(explanations) = explanations else {
         return hover;
     };

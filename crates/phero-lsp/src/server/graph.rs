@@ -1747,7 +1747,11 @@ pub(super) fn graph_hover(
         SurfaceLookup::Reference(reference) => resolve(&index, file, reference)?,
         SurfaceLookup::None => return None,
     };
-    Some(node_hover(&index, node, &node_facts(snapshot, &index, node)))
+    Some(node_hover(
+        &index,
+        node,
+        &node_facts(snapshot, &index, node),
+    ))
 }
 
 /// Every hover fact of a node beyond its edges: the Rune entry's facts,
@@ -1814,7 +1818,9 @@ fn mentions(expression: &str, identifier: &str) -> bool {
     let word = |c: char| c.is_alphanumeric() || c == '_';
     // `prefix` ends with a whole word `name`.
     let ends_with_word = |prefix: &str, name: &str| {
-        prefix.strip_suffix(name).is_some_and(|rest| !rest.chars().next_back().is_some_and(word))
+        prefix
+            .strip_suffix(name)
+            .is_some_and(|rest| !rest.chars().next_back().is_some_and(word))
     };
     expression.match_indices(identifier).any(|(at, _)| {
         let before = &expression[..at];

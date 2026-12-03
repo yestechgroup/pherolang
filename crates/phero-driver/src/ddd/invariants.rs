@@ -97,7 +97,11 @@ pub(crate) fn check_design_invariants(
                 checker = checker.with_binding(state.clone(), binding.clone());
             }
         }
-        match checker.type_of(&ast) {
+        // ST7: recorded for inlay hints while a host asks.
+        let typed = crate::expression_types::type_of(&checker, &ast, text, |expression| {
+            rebase(span.start, *expression)
+        });
+        match typed {
             Err(errors) => {
                 for error in errors {
                     local.push(

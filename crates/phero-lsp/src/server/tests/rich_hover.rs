@@ -35,10 +35,8 @@ fn copy_tree(from: &Path, to: &Path) {
 
 impl Support {
     fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "phero-lsp-rich-hover-{tag}-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("phero-lsp-rich-hover-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         copy_tree(&repo.join("examples/support"), &dir);
@@ -47,7 +45,10 @@ impl Support {
             "emits TicketResolved { state = TicketState.Resolved; };",
             &format!("emits TicketResolved {{ state = TicketState.Resolved; }} when ({GUARD});"),
         );
-        assert!(text.contains(GUARD), "the example still has the guarded operation");
+        assert!(
+            text.contains(GUARD),
+            "the example still has the guarded operation"
+        );
         std::fs::write(ddd, text).unwrap();
         Support { dir }
     }
@@ -172,7 +173,10 @@ async fn ddd_operation_hover_shows_its_guard_capability_events_and_errors() {
     let markdown = hover(&mut service, &uri, at(&text, "raiseRefund(", 1))
         .await
         .expect("the throwing operation hovers");
-    assert!(markdown.contains("\nthrows `NotFound` (prelude)"), "{markdown}");
+    assert!(
+        markdown.contains("\nthrows `NotFound` (prelude)"),
+        "{markdown}"
+    );
     let markdown = hover(&mut service, &uri, at(&text, "updateTicket(", 1))
         .await
         .expect("the throwing operation hovers");
@@ -185,5 +189,66 @@ async fn ddd_operation_hover_shows_its_guard_capability_events_and_errors() {
     let markdown = hover(&mut service, &uri, at(&text, "value RefundDecision", 7))
         .await
         .expect("the value design's class hovers");
-    assert!(markdown.contains("invariant `cents >= 0` · `support.ddd`"), "{markdown}");
+    assert!(
+        markdown.contains("invariant `cents >= 0` · `support.ddd`"),
+        "{markdown}"
+    );
+}
+
+#[tokio::test]
+async fn ddd_guards_and_invariants_hint_their_subexpression_types() {
+    let support = Support::new("inlay");
+    let (mut service, mut socket, _) =
+        initialized_service_with_options(json!({"inlayHints": true})).await;
+    let uri = support.uri("support.ddd");
+    let text = support.text("support.ddd");
+    open_file(&mut service, &mut socket, &uri, &text).await;
+    let response = service
+        .call(
+            jsonrpc::Request::build("textDocument/inlayHint")
+                .params(json!({
+                    "textDocument": {"uri": uri.as_str()},
+                    "range": {"start": {"line": 0, "character": 0},
+                              "end": {"line": 9999, "character": 0}},
+                }))
+                .id(78)
+                .finish(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let (_, body) = response.into_parts();
+    let hints: Vec<InlayHint> = serde_json::from_value(body.expect("no error")).unwrap();
+    let map = PositionMap::new(&text);
+    let labelled: Vec<(String, String)> = hints
+        .iter()
+        .map(|hint| {
+            let end = map.offset_for(hint.position);
+            let line_start = text[..end].rfind('\n').map_or(0, |at| at + 1);
+            let label = match &hint.label {
+                InlayHintLabel::String(label) => label.clone(),
+                other => panic!("{other:?}"),
+            };
+            (text[line_start..end].trim().to_string(), label)
+        })
+        .collect();
+    // The guard the fixture adds, and the example's invariants.
+    assert!(
+        labelled
+            .iter()
+            .any(|(before, label)| before.ends_with("when (internal") && label == ": boolean"),
+        "{labelled:#?}"
+    );
+    assert!(
+        labelled
+            .iter()
+            .any(|(before, label)| before == "invariant refundCents" && label == ": int"),
+        "{labelled:#?}"
+    );
+    assert!(
+        labelled
+            .iter()
+            .any(|(before, label)| before == "invariant cents" && label == ": int"),
+        "{labelled:#?}"
+    );
 }

@@ -162,56 +162,7 @@ impl PheroBackend {
                 // for documents that have none (and remains the publish
                 // filter). Before pherolang#128 this compiled under the URI
                 // string, which silently broke import resolution.
-                let driver_path = uri
-                    .to_file_path()
-                    .map(|path| path.display().to_string())
-                    .unwrap_or_else(|| uri.as_str().to_string());
-                // pherolang#128 (J3 at compile time): the capability clauses
-                // resolve against every `.actor` artifact of the open
-                // design's directory — the empty slice is the exact
-                // `compile_ddd_str` behavior. pherolang#78 (rule 17): the
-                // `invokes`/`inject decision` clauses resolve the same way
-                // against every `.dmn` artifact of the directory, and
-                // pherolang#382 (rule 23) the `emits` clauses against every
-                // `.evt` contract of it.
-                let actors = self.sibling_actor_models(uri);
-                let decisions = self.sibling_decision_models(uri);
-                let events = self.sibling_event_models(uri);
-                // DD8 (issue pherolang#305): a fragment compiles through
-                // its root; a root gathers its fragment closure. The import
-                // closure spans the root **and** every fragment, each
-                // resolved relative to its declaring file.
-                let app = self.ddd_app_sources(uri, &text);
-                let (root_path, root_text, _) =
-                    app.unwrap_or((driver_path.clone(), text.clone(), Vec::new()));
-                let mut fetch =
-                    |resolved: &str| -> Option<String> { self.fetch_open_or_disk(resolved) };
-                let gathered = phero_driver::project::gather_ddd_app_imports(
-                    &root_path, &root_text, &mut fetch,
-                );
-                let fragments: Vec<phero_driver::DddFragment> = gathered
-                    .fragments
-                    .iter()
-                    .map(|(path, source)| phero_driver::DddFragment {
-                        path: path.clone(),
-                        source: source.clone(),
-                    })
-                    .collect();
-                let inputs = domain_inputs(self.fs(), &gathered.domains)
-                    .with_actors(actors)
-                    .with_decisions(decisions)
-                    .with_events(events);
-                // Every companion through the one helper (pherolang#460):
-                // the machine references (pherolang#388) read from disk —
-                // a `.ts` file is not a phero surface, so it never joins
-                // the open documents (the dmn-table posture) — and the
-                // owned cases (CM1), whose import failures degrade to the
-                // driver's own diagnostics.
-                let inputs = gathered.with_companions(inputs, &mut |resolved: &str| {
-                    read_machine_file(self.fs(), resolved)
-                });
-                let compilation =
-                    phero_driver::compile_ddd_app_str(&root_path, &root_text, &fragments, &inputs);
+                let (driver_path, compilation) = self.compile_ddd_document(uri, &text);
                 let mut diagnostics: Vec<Diagnostic> = compilation
                     .diagnostics
                     .iter()
@@ -229,18 +180,8 @@ impl PheroBackend {
                 diagnostics
             }
             DocumentSurface::Known(SurfaceKind::Actor) => {
-                let driver_path = uri
-                    .to_file_path()
-                    .map(|path| path.display().to_string())
-                    .unwrap_or_else(|| uri.as_str().to_string());
-                let inputs = self.actor_sources_for(uri, &text);
-                // pherolang#128 (J4 at compile time): grant coverage resolves
-                // against every `.ddd` artifact of the open policy's
-                // directory — the empty slice is the exact
-                // `compile_actors_str` behavior.
-                let designs = self.sibling_design_models(uri);
-                let inputs = inputs.with_designs(designs);
-                phero_driver::compile_actors_str(&driver_path, &text, &inputs)
+                let (driver_path, compilation) = self.compile_actor_document(uri, &text);
+                compilation
                     .diagnostics
                     .iter()
                     .filter(|(file, _)| file == &driver_path)
@@ -286,6 +227,89 @@ impl PheroBackend {
         };
         self.send_diagnostics(uri.clone(), lsp_diagnostics, version)
             .await;
+    }
+
+    /// Compiles an open `.ddd` document the way the CLI does: through its
+    /// root with the fragment closure, sibling actor/decision/event
+    /// artifacts, and every companion. Returns the document's driver key
+    /// and the compilation (publishing and the ST7 inlay hints share it).
+    pub(super) fn compile_ddd_document(
+        &self,
+        uri: &Uri,
+        text: &str,
+    ) -> (String, phero_driver::DddCompilation) {
+        let text = text.to_string();
+        let driver_path = uri
+            .to_file_path()
+            .map(|path| path.display().to_string())
+            .unwrap_or_else(|| uri.as_str().to_string());
+        // pherolang#128 (J3 at compile time): the capability clauses
+        // resolve against every `.actor` artifact of the open
+        // design's directory — the empty slice is the exact
+        // `compile_ddd_str` behavior. pherolang#78 (rule 17): the
+        // `invokes`/`inject decision` clauses resolve the same way
+        // against every `.dmn` artifact of the directory, and
+        // pherolang#382 (rule 23) the `emits` clauses against every
+        // `.evt` contract of it.
+        let actors = self.sibling_actor_models(uri);
+        let decisions = self.sibling_decision_models(uri);
+        let events = self.sibling_event_models(uri);
+        // DD8 (issue pherolang#305): a fragment compiles through
+        // its root; a root gathers its fragment closure. The import
+        // closure spans the root **and** every fragment, each
+        // resolved relative to its declaring file.
+        let app = self.ddd_app_sources(uri, &text);
+        let (root_path, root_text, _) =
+            app.unwrap_or((driver_path.clone(), text.clone(), Vec::new()));
+        let mut fetch = |resolved: &str| -> Option<String> { self.fetch_open_or_disk(resolved) };
+        let gathered =
+            phero_driver::project::gather_ddd_app_imports(&root_path, &root_text, &mut fetch);
+        let fragments: Vec<phero_driver::DddFragment> = gathered
+            .fragments
+            .iter()
+            .map(|(path, source)| phero_driver::DddFragment {
+                path: path.clone(),
+                source: source.clone(),
+            })
+            .collect();
+        let inputs = domain_inputs(self.fs(), &gathered.domains)
+            .with_actors(actors)
+            .with_decisions(decisions)
+            .with_events(events);
+        // Every companion through the one helper (pherolang#460):
+        // the machine references (pherolang#388) read from disk —
+        // a `.ts` file is not a phero surface, so it never joins
+        // the open documents (the dmn-table posture) — and the
+        // owned cases (CM1), whose import failures degrade to the
+        // driver's own diagnostics.
+        let inputs = gathered.with_companions(inputs, &mut |resolved: &str| {
+            read_machine_file(self.fs(), resolved)
+        });
+        let compilation =
+            phero_driver::compile_ddd_app_str(&root_path, &root_text, &fragments, &inputs);
+        (driver_path, compilation)
+    }
+
+    /// Compiles an open `.actor` document against its imported domains and
+    /// the directory's sibling designs. Returns the document's driver key
+    /// and the compilation.
+    pub(super) fn compile_actor_document(
+        &self,
+        uri: &Uri,
+        text: &str,
+    ) -> (String, phero_driver::ActorCompilation) {
+        let driver_path = uri
+            .to_file_path()
+            .map(|path| path.display().to_string())
+            .unwrap_or_else(|| uri.as_str().to_string());
+        let inputs = self.actor_sources_for(uri, text);
+        // pherolang#128 (J4 at compile time): grant coverage resolves
+        // against every `.ddd` artifact of the open policy's directory —
+        // the empty slice is the exact `compile_actors_str` behavior.
+        let designs = self.sibling_design_models(uri);
+        let inputs = inputs.with_designs(designs);
+        let compilation = phero_driver::compile_actors_str(&driver_path, text, &inputs);
+        (driver_path, compilation)
     }
 
     /// Publishes `diagnostics` for `uri` and records them as the set hover

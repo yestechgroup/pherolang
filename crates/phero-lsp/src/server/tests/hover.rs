@@ -200,8 +200,7 @@ async fn hover_on_a_coded_diagnostic_appends_its_explain_entry() {
         .await
         .expect("a hover at the diagnostic");
     assert!(
-        markdown.ends_with(&format!("\n\n---\n\n{explanation}"))
-            || markdown == explanation,
+        markdown.ends_with(&format!("\n\n---\n\n{explanation}")) || markdown == explanation,
         "{markdown}"
     );
     assert!(markdown.contains("**Fix:**"), "{markdown}");

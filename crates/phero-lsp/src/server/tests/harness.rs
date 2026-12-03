@@ -54,7 +54,8 @@ pub(crate) async fn initialized_service_with(
     let backend_count = compile_count.clone();
     let (service, socket) =
         crate::service(move |client| PheroBackend::new_counted(client, backend_count));
-    let (service, socket) = initialize(service, socket, capabilities).await;
+    let (service, socket) =
+        initialize(service, socket, json!({"capabilities": capabilities})).await;
     (service, socket, compile_count)
 }
 
@@ -64,14 +65,57 @@ pub(crate) async fn initialized_service_on(
     fs: std::sync::Arc<dyn phero_driver::host_fs::HostFs>,
 ) -> (LspService<PheroBackend>, tower_lsp_server::ClientSocket) {
     let (service, socket) = crate::service(move |client| PheroBackend::with_fs(client, fs));
-    initialize(service, socket, json!({})).await
+    initialize(service, socket, json!({"capabilities": {}})).await
+}
+
+/// Builds an initialized pair over the disk whose client sends
+/// `initialization_options` (ST7: the inlay-hint opt-in), plus the
+/// capabilities the server answered with.
+pub(crate) async fn initialized_service_with_options(
+    initialization_options: serde_json::Value,
+) -> (
+    LspService<PheroBackend>,
+    tower_lsp_server::ClientSocket,
+    serde_json::Value,
+) {
+    let (mut service, socket) = crate::service(|client| {
+        PheroBackend::with_fs(client, std::sync::Arc::new(phero_driver::host_fs::DiskFs))
+    });
+    let response = service
+        .ready()
+        .await
+        .unwrap()
+        .call(
+            jsonrpc::Request::build("initialize")
+                .params(json!({
+                    "capabilities": {},
+                    "initializationOptions": initialization_options,
+                }))
+                .id(1)
+                .finish(),
+        )
+        .await
+        .unwrap();
+    let (_, body) = response.unwrap().into_parts();
+    let capabilities = body.expect("initialize succeeds")["capabilities"].clone();
+    let mut socket = socket;
+    service
+        .call(
+            jsonrpc::Request::build("initialized")
+                .params(json!({}))
+                .finish(),
+        )
+        .await
+        .unwrap();
+    drain_socket(&mut socket).await;
+    (service, socket, capabilities)
 }
 
 /// Runs the `initialize`/`initialized` handshake and drains its output.
 async fn initialize(
     mut service: LspService<PheroBackend>,
     mut socket: tower_lsp_server::ClientSocket,
-    capabilities: serde_json::Value,
+    params: serde_json::Value,
 ) -> (LspService<PheroBackend>, tower_lsp_server::ClientSocket) {
     let response = service
         .ready()
@@ -79,7 +123,7 @@ async fn initialize(
         .unwrap()
         .call(
             jsonrpc::Request::build("initialize")
-                .params(json!({"capabilities": capabilities}))
+                .params(params)
                 .id(1)
                 .finish(),
         )

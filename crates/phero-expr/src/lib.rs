@@ -56,8 +56,8 @@ pub use body::{
     BodyStep, GuardPhase, RuneBody,
 };
 pub use checker::{
-    is_int_literal, is_string_operand, ClassInfo, DomainTypes, FunctionSignature, TypeChecker,
-    TypeContext,
+    is_int_literal, is_string_operand, ClassInfo, DomainTypes, FunctionSignature,
+    SubexpressionTypes, TypeChecker, TypeContext, TypedSubexpressions,
 };
 pub use error::{ExprError, ParseResult};
 pub use parser::parse;
