@@ -1,6 +1,7 @@
 //! The language-server backend: document state, compilation, and LSP
 //! plumbing on top of the phero-driver session.
 
+use phero_driver::host_fs::HostFs;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
@@ -136,22 +137,43 @@ pub struct PheroBackend {
     /// The position encoding `initialize` negotiated (RN15): UTF-8 when the
     /// client offers it, UTF-16 otherwise, and UTF-16 before `initialize`.
     encoding: std::sync::OnceLock<PositionEncoding>,
+    /// Every file the server reads that is not an open document — imports,
+    /// sibling candidates, decision tables, machine files, vocabulary
+    /// snapshots — comes through this (ADR 0015, ST2): the disk for
+    /// `pherolang lsp`, an in-memory tree for the browser worker.
+    fs: Arc<dyn HostFs>,
 }
 
 impl PheroBackend {
-    /// Creates a backend that talks to `client`.
+    /// Creates a backend that talks to `client` and reads the disk.
+    #[cfg(feature = "fs")]
     pub fn new(client: Client) -> Self {
-        Self::with_compile_count(client, Arc::new(AtomicUsize::new(0)))
+        Self::with_fs(client, Arc::new(phero_driver::host_fs::DiskFs))
+    }
+
+    /// Creates a backend that talks to `client` and reads every file that is
+    /// not an open document through `fs` (a host without a disk passes a
+    /// [`phero_driver::host_fs::MemoryFs`]).
+    pub fn with_fs(client: Client, fs: Arc<dyn HostFs>) -> Self {
+        Self::with_compile_count(client, fs, Arc::new(AtomicUsize::new(0)))
     }
 
     /// Creates a backend with an externally observable compile counter
     /// (the incremental-snapshot tests, pherolang#254).
     #[cfg(test)]
     fn new_counted(client: Client, compile_count: Arc<AtomicUsize>) -> Self {
-        Self::with_compile_count(client, compile_count)
+        Self::with_compile_count(
+            client,
+            Arc::new(phero_driver::host_fs::DiskFs),
+            compile_count,
+        )
     }
 
-    fn with_compile_count(client: Client, compile_count: Arc<AtomicUsize>) -> Self {
+    fn with_compile_count(
+        client: Client,
+        fs: Arc<dyn HostFs>,
+        compile_count: Arc<AtomicUsize>,
+    ) -> Self {
         PheroBackend {
             client,
             documents: Mutex::new(HashMap::new()),
@@ -162,7 +184,13 @@ impl PheroBackend {
             semantic_cache: Mutex::new(HashMap::new()),
             rosetta_diagnostics: Mutex::new(rosetta::RosettaDiagnostics::default()),
             encoding: std::sync::OnceLock::new(),
+            fs,
         }
+    }
+
+    /// The filesystem every non-document read goes through.
+    pub(super) fn fs(&self) -> &dyn HostFs {
+        &*self.fs
     }
 
     /// The negotiated position encoding (UTF-16 until `initialize`).

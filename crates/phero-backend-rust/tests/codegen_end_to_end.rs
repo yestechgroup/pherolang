@@ -551,6 +551,7 @@ fn rune_funcs_model() -> Model {
                 "funcs.rosetta",
                 rosetta,
             ),
+            vocab: Default::default(),
         },
     );
     assert!(

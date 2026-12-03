@@ -77,6 +77,7 @@ fn compile_example(stem: &str) -> phero_ir::Model {
         &phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
             rune: sigil.imports,
+            vocab: Default::default(),
         },
     );
     assert!(

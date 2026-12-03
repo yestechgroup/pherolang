@@ -483,7 +483,13 @@ impl Lockfile {
     /// Reads a lockfile from disk.
     pub fn read(path: &Path) -> anyhow::Result<Self> {
         let bytes = fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
-        serde_json::from_slice(&bytes)
+        Self::parse(&bytes, path)
+    }
+
+    /// Parses lockfile bytes a host already read; `path` only names the
+    /// file in the error, exactly as [`Lockfile::read`] does.
+    pub fn parse(bytes: &[u8], path: &Path) -> anyhow::Result<Self> {
+        serde_json::from_slice(bytes)
             .with_context(|| format!("invalid lockfile {}", path.display()))
     }
 

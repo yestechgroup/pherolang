@@ -6,3 +6,6 @@
 [toolchain]
 channel = "1.100.0"
 components = ["rustfmt", "clippy"]
+# The browser language service (ADR 0015) keeps the compile path and the
+# LSP core building for wasm32; `scripts/ci-local.sh build` checks both.
+targets = ["wasm32-unknown-unknown"]

@@ -52,8 +52,27 @@ pub(crate) async fn initialized_service_with(
 ) {
     let compile_count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let backend_count = compile_count.clone();
-    let (mut service, mut socket) =
+    let (service, socket) =
         LspService::new(move |client| PheroBackend::new_counted(client, backend_count));
+    let (service, socket) = initialize(service, socket, capabilities).await;
+    (service, socket, compile_count)
+}
+
+/// Builds an initialized pair whose backend reads every non-document file
+/// through `fs` (ADR 0015, ST2: the browser worker's posture).
+pub(crate) async fn initialized_service_on(
+    fs: std::sync::Arc<dyn phero_driver::host_fs::HostFs>,
+) -> (LspService<PheroBackend>, tower_lsp_server::ClientSocket) {
+    let (service, socket) = LspService::new(move |client| PheroBackend::with_fs(client, fs));
+    initialize(service, socket, json!({})).await
+}
+
+/// Runs the `initialize`/`initialized` handshake and drains its output.
+async fn initialize(
+    mut service: LspService<PheroBackend>,
+    mut socket: tower_lsp_server::ClientSocket,
+    capabilities: serde_json::Value,
+) -> (LspService<PheroBackend>, tower_lsp_server::ClientSocket) {
     let response = service
         .ready()
         .await
@@ -78,7 +97,7 @@ pub(crate) async fn initialized_service_with(
         .unwrap();
     // Drain any notification produced during initialization.
     drain_socket(&mut socket).await;
-    (service, socket, compile_count)
+    (service, socket)
 }
 
 /// Reads and discards everything currently queued on the socket.

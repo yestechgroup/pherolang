@@ -149,6 +149,7 @@ fn compile_to_json(
         &DomainImports {
             schemas: SchemaImports::new(),
             rune,
+            vocab: Default::default(),
         },
     );
     let mut diagnostics = compilation.diagnostics.clone();

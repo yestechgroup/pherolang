@@ -1,6 +1,7 @@
-//! Vocabulary lowering: the vendored `vocab/` snapshots and `model.lock`
-//! reads — the only disk I/O in the driver — and the facet vocabulary's
-//! primitive mapping.
+//! Vocabulary lowering: resolving a declaration against the vendored
+//! `vocab/` snapshots and `model.lock` pins of its model directory, and the
+//! facet vocabulary's primitive mapping. The files arrive through
+//! [`crate::VocabImports`]; only its `fs`-gated fallback reads the disk.
 
 use std::path::Path;
 
@@ -9,6 +10,7 @@ use phero_syntax::ast as mox;
 use phero_syntax::Span;
 
 use crate::diagnostic::Diagnostic;
+use crate::imports::{LockfileState, VocabDir};
 
 use super::*;
 /// Lowers a `vocabulary` declaration: checks its shape, resolves the
@@ -19,6 +21,7 @@ use super::*;
 pub(crate) fn lower_vocabulary(
     decl: &mox::VocabularyDecl,
     base_dir: &Path,
+    files: &VocabDir,
     diags: &mut Vec<Diagnostic>,
 ) -> Option<ir::VocabularyDef> {
     let name = &decl.name.text;
@@ -86,7 +89,7 @@ pub(crate) fn lower_vocabulary(
     // else a unique vendored snapshot.
     let sanitized = phero_vocab::sanitize_source(&decl.source);
     let vocab_dir = base_dir.join("vocab");
-    let lockfile = read_lockfile(base_dir, diags);
+    let lockfile = read_lockfile(base_dir, files, diags);
     let version = match &decl.version {
         Some(version) => version.clone(),
         None => match lockfile
@@ -95,7 +98,7 @@ pub(crate) fn lower_vocabulary(
             .map(|entry| entry.version.clone())
         {
             Some(version) => version,
-            None => match glob_snapshot_version(&vocab_dir, &sanitized) {
+            None => match glob_snapshot_version(files, &sanitized) {
                 GlobVersion::Unique(version) => version,
                 GlobVersion::Missing => {
                     diags.push(
@@ -129,12 +132,12 @@ pub(crate) fn lower_vocabulary(
     };
 
     // Read the vendored snapshot. Builds stay hermetic: never fetched at
-    // compile time, only read from disk.
+    // compile time, only read from the vendored files.
     let file_name = format!("{sanitized}@{version}.json");
     let snapshot_path = vocab_dir.join(&file_name);
-    let bytes = match std::fs::read(&snapshot_path) {
-        Ok(bytes) => bytes,
-        Err(_) => {
+    let bytes = match files.snapshots.get(&file_name) {
+        Some(Some(bytes)) => bytes.clone(),
+        _ => {
             diags.push(
                 Diagnostic::error(
                     format!(
@@ -230,30 +233,29 @@ fn push_unpinned_warning(name: &str, span: Span, diags: &mut Vec<Diagnostic>) {
     ));
 }
 
-/// Reads `model.lock` next to the model. A missing lockfile is not an error
-/// (an "unpinned" warning is emitted later); an unreadable one is.
+/// Parses the model directory's `model.lock`. A missing lockfile is not an
+/// error (an "unpinned" warning is emitted later); an unreadable or invalid
+/// one is. The messages match `phero_vocab::Lockfile::read` on the same
+/// path.
 pub(crate) fn read_lockfile(
     base_dir: &Path,
+    files: &VocabDir,
     diags: &mut Vec<Diagnostic>,
 ) -> Option<phero_vocab::Lockfile> {
     let path = base_dir.join("model.lock");
-    match phero_vocab::Lockfile::read(&path) {
-        Ok(lockfile) => Some(lockfile),
-        Err(error) => {
-            let not_found = error.chain().any(|cause| {
-                cause
-                    .downcast_ref::<std::io::Error>()
-                    .is_some_and(|io| io.kind() == std::io::ErrorKind::NotFound)
-            });
-            if !not_found {
-                diags.push(Diagnostic::error(
-                    format!("cannot read model.lock: {error}"),
-                    None,
-                ));
-            }
-            None
-        }
-    }
+    let error = match &files.lockfile {
+        LockfileState::Absent => return None,
+        LockfileState::Unreadable => format!("cannot read {}", path.display()),
+        LockfileState::Bytes(bytes) => match phero_vocab::Lockfile::parse(bytes, &path) {
+            Ok(lockfile) => return Some(lockfile),
+            Err(error) => error.to_string(),
+        },
+    };
+    diags.push(Diagnostic::error(
+        format!("cannot read model.lock: {error}"),
+        None,
+    ));
+    None
 }
 
 /// The outcome of scanning `vocab/` for `<sanitized>@<version>.json` files.
@@ -266,14 +268,11 @@ pub(crate) enum GlobVersion {
     Ambiguous(Vec<String>),
 }
 
-pub(crate) fn glob_snapshot_version(vocab_dir: &Path, sanitized: &str) -> GlobVersion {
-    let Ok(read_dir) = std::fs::read_dir(vocab_dir) else {
-        return GlobVersion::Missing;
-    };
+pub(crate) fn glob_snapshot_version(files: &VocabDir, sanitized: &str) -> GlobVersion {
     let prefix = format!("{sanitized}@");
-    let mut versions: Vec<String> = read_dir
-        .flatten()
-        .filter_map(|entry| entry.file_name().into_string().ok())
+    let mut versions: Vec<String> = files
+        .snapshots
+        .keys()
         .filter_map(|file_name| {
             file_name
                 .strip_prefix(&prefix)

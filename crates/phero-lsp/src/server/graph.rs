@@ -29,6 +29,7 @@
 //! capability is not renamed from the `.ddd` document — the refusal names
 //! the owning file. See [`rename_target`].
 
+use phero_driver::host_fs::HostFs;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -438,10 +439,9 @@ impl PheroBackend {
         // Candidates: the directory's supported files, plus every open
         // document that lives there (which need not exist on disk).
         let mut candidates: BTreeMap<PathBuf, DocumentSurface> = BTreeMap::new();
-        if let Ok(entries) = std::fs::read_dir(directory) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if !path.is_file() || is_formatter_golden(&path) {
+        if let Ok(entries) = self.fs().read_dir(directory) {
+            for path in entries {
+                if !self.fs().is_file(&path) || is_formatter_golden(&path) {
                     continue;
                 }
                 if let Some(surface) = surface_of_path(&path) {
@@ -473,7 +473,7 @@ impl PheroBackend {
                     let Some(uri) = Uri::from_file_path(&path) else {
                         continue;
                     };
-                    let Ok(text) = std::fs::read_to_string(&path) else {
+                    let Ok(text) = self.fs().read_to_string(&path) else {
                         continue;
                     };
                     (uri, text)
@@ -483,7 +483,7 @@ impl PheroBackend {
             // The application edges the graph clusters on stay exactly
             // `resolved_imports`; the compile key hashes the same imports'
             // text (plus `.mox`'s own schema/rune imports).
-            let imports = resolved_imports(surface, &text, &path);
+            let imports = resolved_imports(self.fs(), surface, &text, &path);
             let key = self.compile_key(surface, &path, &text, &imports);
             // DD8: a `.ddd` fragment's declarations key by its root's
             // authored application name, which only the snapshot can resolve.
@@ -606,6 +606,7 @@ impl PheroBackend {
                 let path = Path::new(&fragment.path);
                 let display = display_path(path)?;
                 let imports = resolved_imports(
+                    self.fs(),
                     DocumentSurface::Known(SurfaceKind::Ddd),
                     &fragment.source,
                     path,
@@ -652,9 +653,12 @@ impl PheroBackend {
             hash_text(&mut hasher, self.fetch_open_or_disk(import));
         }
         if surface == DocumentSurface::Known(SurfaceKind::Mox) {
-            for import in mox_schema_imports(text, path) {
+            for import in mox_schema_imports(self.fs(), text, path) {
                 import.hash(&mut hasher);
-                hash_text(&mut hasher, std::fs::read_to_string(&import).ok());
+                hash_text(
+                    &mut hasher,
+                    self.fs().read_to_string(Path::new(&import)).ok(),
+                );
             }
             // pherolang#398: sigil resolution also reads every rosetta
             // file discovered next to a named import (the transitive
@@ -662,7 +666,7 @@ impl PheroBackend {
             // invalidate too. The pool is gathered exactly as the compile
             // gathers it; a pool that cannot be read hashes as absent.
             let source = [(path.display().to_string(), text.to_string())];
-            match phero_driver::workspace_imports::collect_rune_imports(&source) {
+            match phero_driver::workspace_imports::collect_rune_imports_with(self.fs(), &source) {
                 Ok(pool) => {
                     1u8.hash(&mut hasher);
                     for (tag, rosetta) in &pool.sources {
@@ -699,7 +703,7 @@ impl PheroBackend {
                         fragment.source.hash(&mut hasher);
                     }
                     let machine_fetch = |resolved: &str| -> Option<String> {
-                        std::fs::read_to_string(resolved).ok()
+                        super::pipeline::read_machine_file(self.fs(), resolved)
                     };
                     for (design_path, design_text) in
                         std::iter::once((root_path.as_str(), root_text.as_str())).chain(
@@ -738,15 +742,19 @@ impl PheroBackend {
     ) -> (Option<SnapshotArtifact>, Vec<Diagnostic>) {
         let key = path.display().to_string();
         let map = self.positions(text);
-        let domain_inputs = |domains: &[(String, String)]| super::pipeline::domain_inputs(domains);
+        let domain_inputs =
+            |domains: &[(String, String)]| super::pipeline::domain_inputs(self.fs(), domains);
         let mut fetch = |resolved: &str| -> Option<String> { self.fetch_open_or_disk(resolved) };
         match surface {
             DocumentSurface::Known(SurfaceKind::Mox) => {
                 // A schema/rune import that cannot be read is not a compile
                 // diagnostic (the import content never reached the driver).
-                let Ok(imports) =
-                    phero_driver::workspace_imports::collect_for_source(&key, path, text)
-                else {
+                let Ok(imports) = phero_driver::workspace_imports::collect_for_source_with(
+                    self.fs(),
+                    &key,
+                    path,
+                    text,
+                ) else {
                     return (None, Vec::new());
                 };
                 let compilation = phero_driver::compile_str(&key, text, &imports);
@@ -811,8 +819,8 @@ impl PheroBackend {
                 // cases (CM1), so the graph snapshot's design is the
                 // artifact `ir` writes.
                 let inputs = gathered.with_companions(
-                    super::pipeline::domain_inputs(&gathered.domains),
-                    &mut super::pipeline::read_machine_file,
+                    super::pipeline::domain_inputs(self.fs(), &gathered.domains),
+                    &mut |resolved: &str| super::pipeline::read_machine_file(self.fs(), resolved),
                 );
                 let compilation =
                     phero_driver::compile_ddd_app_str(&root_path, &root_text, &fragments, &inputs);
@@ -970,7 +978,10 @@ impl PheroBackend {
                 );
                 let artifact = Some(SnapshotArtifact::Rune {
                     entry,
-                    imports: imports.iter().map(|import| canonical_key(import)).collect(),
+                    imports: imports
+                        .iter()
+                        .map(|import| canonical_key(self.fs(), import))
+                        .collect(),
                     compilation: Arc::new(compilation),
                 });
                 (artifact, diagnostics)
@@ -985,7 +996,7 @@ impl PheroBackend {
     ///
     /// [`rosetta_candidates`]: phero_driver::workspace_imports::rosetta_candidates
     pub(super) fn rune_pool(&self, path: &Path, text: &str) -> Vec<(String, String)> {
-        phero_driver::workspace_imports::rosetta_pool(path, |candidate| {
+        phero_driver::workspace_imports::rosetta_pool_with(self.fs(), path, |candidate| {
             if candidate == path {
                 Some(text.to_string())
             } else {
@@ -1007,13 +1018,14 @@ impl PheroBackend {
         match artifact {
             Some(SnapshotArtifact::Domain(model)) => {
                 let sources = [(path.display().to_string(), text.to_string())];
-                phero_driver::workspace_imports::rune_graph_imports(
+                phero_driver::workspace_imports::rune_graph_imports_with(
+                    self.fs(),
                     &sources,
                     model.packages.iter().map(|package| package.name.as_str()),
                     |candidate| self.fetch_open_or_disk(&candidate.display().to_string()),
                 )
                 .iter()
-                .map(|import| canonical_key(import))
+                .map(|import| canonical_key(self.fs(), import))
                 .collect()
             }
             Some(SnapshotArtifact::Rune { imports, .. }) => imports.clone(),
@@ -1074,7 +1086,7 @@ fn hash_text(hasher: &mut DefaultHasher, text: Option<String>) {
 /// resolved relative to it and canonicalized where they exist — hashed by
 /// [`PheroBackend::compile_key`] because [`resolved_imports`] deliberately
 /// leaves them out (they are not application edges).
-fn mox_schema_imports(text: &str, path: &Path) -> Vec<String> {
+fn mox_schema_imports(fs: &dyn HostFs, text: &str, path: &Path) -> Vec<String> {
     let directory = path.parent().unwrap_or_else(|| Path::new("."));
     let mut imports: Vec<String> = phero_syntax::parse(text)
         .ast
@@ -1091,7 +1103,7 @@ fn mox_schema_imports(text: &str, path: &Path) -> Vec<String> {
         .into_iter()
         .map(|import| {
             let resolved = directory.join(import);
-            std::fs::canonicalize(&resolved)
+            fs.canonicalize(&resolved)
                 .map(|canonical| canonical.display().to_string())
                 .unwrap_or_else(|_| resolved.display().to_string())
         })
@@ -1164,8 +1176,8 @@ pub(super) struct RuneState {
 
 /// A path key canonicalized where the file exists, the form
 /// [`resolved_imports`] and the graph's file keys use.
-fn canonical_key(path: &str) -> String {
-    std::fs::canonicalize(path)
+fn canonical_key(fs: &dyn HostFs, path: &str) -> String {
+    fs.canonicalize(Path::new(path))
         .map(|canonical| canonical.display().to_string())
         .unwrap_or_else(|_| path.to_string())
 }
@@ -1301,13 +1313,18 @@ fn surface_index(
 /// host-normalized keys the graph clusters applications on. The publish
 /// pipeline's compile-time joins reuse this (pherolang#249), so graph
 /// clustering and capability pooling can never see different edges.
-pub(super) fn resolved_imports(surface: DocumentSurface, text: &str, path: &Path) -> Vec<String> {
+pub(super) fn resolved_imports(
+    fs: &dyn HostFs,
+    surface: DocumentSurface,
+    text: &str,
+    path: &Path,
+) -> Vec<String> {
     let directory = path.parent().unwrap_or_else(|| Path::new("."));
     let mut keys: Vec<String> = written_imports(surface, text)
         .into_iter()
         .map(|import| {
             let resolved = directory.join(import);
-            std::fs::canonicalize(&resolved)
+            fs.canonicalize(&resolved)
                 .map(|canonical| canonical.display().to_string())
                 .unwrap_or_else(|_| resolved.display().to_string())
         })

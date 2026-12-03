@@ -117,6 +117,7 @@ fn re_provided_schema_content_replaces_the_first() {
     // one, so the compilation is clean. First-wins would error on the
     // invalid JSON.
     let imports = DomainImports {
+        vocab: Default::default(),
         schemas: SchemaImports::new()
             .provide("demo.mox", "x.json", "{ not json")
             .provide("demo.mox", "x.json", "{}"),
@@ -145,6 +146,7 @@ fn re_provided_rune_content_replaces_the_first() {
     // provided rosetta text declares that namespace. First-wins would
     // lower `oracle.one` and leave the reference unresolved.
     let imports = DomainImports {
+        vocab: Default::default(),
         schemas: SchemaImports::new(),
         rune: RuneImports::new()
             .provide(
@@ -186,6 +188,7 @@ fn schema_and_rune_buckets_are_independent() {
     // Schema content parked in the sigil bucket (and vice versa) never
     // satisfies the other surface's import.
     let imports = DomainImports {
+        vocab: Default::default(),
         schemas: SchemaImports::new(),
         rune: RuneImports::new().provide("demo.mox", "x.json", "{}"),
     };
@@ -208,6 +211,7 @@ fn schema_and_rune_buckets_are_independent() {
     );
 
     let imports = DomainImports {
+        vocab: Default::default(),
         schemas: SchemaImports::new().provide(
             "demo.mox",
             "trade.rosetta",

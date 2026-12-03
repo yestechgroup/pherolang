@@ -16,6 +16,7 @@ mod dmn;
 mod graph;
 mod graph_cache;
 mod harness;
+mod host_fs;
 mod hover;
 mod ifml;
 mod machine_refs;

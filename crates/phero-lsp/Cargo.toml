@@ -10,7 +10,9 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-phero-driver = { workspace = true }
+# A path dependency (not `workspace = true`) so `default-features = false`
+# takes effect: the driver's disk access is this crate's `fs` feature.
+phero-driver = { path = "../phero-driver", default-features = false }
 phero-expr = { workspace = true }
 phero-highlight = { workspace = true }
 phero-ifml = { workspace = true }
@@ -19,10 +21,23 @@ phero-rune-model = { workspace = true }
 phero-rune-resolve = { workspace = true }
 phero-syntax = { workspace = true }
 tower-lsp-server = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, optional = true }
 serde_json = { workspace = true }
 serde = { workspace = true }
 salsa = { workspace = true }
+
+[features]
+# Exactly one tower-lsp-server runtime must be on (the two conflict):
+# `stdio`: the `pherolang lsp` transport (tokio, stdin/stdout framing).
+# `runtime-agnostic`: no runtime — the browser worker (ADR 0015) drives the
+# `LspService` itself, building with
+# `--no-default-features --features runtime-agnostic`.
+# `fs`: the disk — `PheroBackend::new` reads through `DiskFs`; without it a
+# host hands the backend its own `HostFs` (`PheroBackend::with_fs`).
+default = ["stdio"]
+fs = ["phero-driver/fs"]
+stdio = ["fs", "dep:tokio", "tower-lsp-server/runtime-tokio"]
+runtime-agnostic = ["tower-lsp-server/runtime-agnostic"]
 
 [dev-dependencies]
 phero-testkit = { workspace = true }

@@ -291,7 +291,11 @@ fn compile_fence(fence: &Fence, workspace: &Path) -> String {
                 .clone()
                 .provide(&virtual_path, path.clone(), content.clone());
         }
-        phero_driver::DomainImports { schemas, rune }
+        phero_driver::DomainImports {
+            schemas,
+            rune,
+            vocab: Default::default(),
+        }
     };
     let label = fence_label(fence);
     let problems = |messages: Vec<String>| -> String {

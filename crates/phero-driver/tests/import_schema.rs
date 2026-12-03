@@ -23,6 +23,7 @@ fn compile_with_schemas(
         &phero_driver::DomainImports {
             schemas: schemas.clone(),
             rune: RuneImports::new(),
+            vocab: Default::default(),
         },
     )
 }
@@ -396,6 +397,7 @@ fn actor_file_capabilities_resolve_imported_schema_names() {
             .with_imports(phero_driver::DomainImports {
                 schemas: imports,
                 rune: RuneImports::new(),
+                vocab: Default::default(),
             }),
     );
     assert!(

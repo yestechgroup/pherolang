@@ -37,6 +37,7 @@ pub(crate) mod engine_common;
 pub mod event_compat;
 pub(crate) mod events;
 pub mod graph;
+pub mod host_fs;
 pub(crate) mod integrity;
 pub(crate) mod lower;
 pub mod machines;
@@ -86,7 +87,9 @@ pub use entry::{
     compile_evt, compile_evt_str, compile_files, compile_intent, compile_intent_str, compile_str,
     compile_usecase, compile_usecase_str, compile_with_imports,
 };
-pub use imports::{DomainImports, MachineSources, RuneImports, SchemaImports};
+pub use imports::{
+    DomainImports, MachineSources, RuneImports, SchemaImports, VocabDir, VocabImports,
+};
 pub use intents::IntentLinkSite;
 pub use session::{
     parse_actors_query, parse_cmmn_query, parse_ddd_query, parse_deploy_query, parse_dmn_query,

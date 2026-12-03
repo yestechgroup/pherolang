@@ -71,6 +71,7 @@ impl ImportEntries {
 ///     schemas: SchemaImports::new()
 ///         .provide("demo.mox", "schemas/todo_item.json", r#"{"title": "Todo item"}"#),
 ///     rune: RuneImports::new(),
+///     vocab: Default::default(),
 /// };
 /// let compilation = compile_files(
 ///     &[("demo.mox".to_string(),
@@ -162,6 +163,7 @@ impl SchemaImports {
 ///     &DomainImports {
 ///         schemas: phero_driver::SchemaImports::new(),
 ///         rune,
+///         vocab: Default::default(),
 ///     },
 /// );
 /// assert!(compilation.diagnostics.is_empty());
@@ -234,6 +236,156 @@ pub struct DomainImports {
     pub schemas: SchemaImports,
     /// The `import rune` content of the compilation's files.
     pub rune: RuneImports,
+    /// The vendored vocabulary snapshots and `model.lock` pins of the
+    /// compilation's files (ADR 0015).
+    pub vocab: VocabImports,
+}
+
+/// What a host found at a model's `model.lock`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) enum LockfileState {
+    /// No lockfile: the vocabularies are unpinned (a warning, not an error).
+    #[default]
+    Absent,
+    /// A lockfile exists but could not be read (an error).
+    Unreadable,
+    /// The lockfile's bytes, parsed at lowering time.
+    Bytes(Vec<u8>),
+}
+
+/// The vocabulary files of one model directory: its `model.lock` and the
+/// entries of its `vocab/` directory.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VocabDir {
+    pub(crate) lockfile: LockfileState,
+    /// `vocab/` entry name → its bytes, or `None` when the entry is listed
+    /// but cannot be read (it then reports as a missing snapshot).
+    pub(crate) snapshots: std::collections::BTreeMap<String, Option<Vec<u8>>>,
+}
+
+impl VocabDir {
+    /// An empty directory: no lockfile, no snapshots.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Provides the `model.lock` bytes.
+    #[must_use]
+    pub fn with_lockfile(mut self, bytes: impl Into<Vec<u8>>) -> Self {
+        self.lockfile = LockfileState::Bytes(bytes.into());
+        self
+    }
+
+    /// Provides one `vocab/<file name>` snapshot, e.g.
+    /// `iso-4217@2024-01-01.json`.
+    #[must_use]
+    pub fn with_snapshot(
+        mut self,
+        file_name: impl Into<String>,
+        bytes: impl Into<Vec<u8>>,
+    ) -> Self {
+        self.snapshots.insert(file_name.into(), Some(bytes.into()));
+        self
+    }
+
+    /// Reads one directory through `fs`: `model.lock` (a missing file is
+    /// absent, any other failure unreadable) and
+    /// every entry of `vocab/`.
+    pub fn read(fs: &dyn crate::host_fs::HostFs, dir: &std::path::Path) -> Self {
+        let lockfile = match fs.read(&dir.join("model.lock")) {
+            Ok(bytes) => LockfileState::Bytes(bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => LockfileState::Absent,
+            Err(_) => LockfileState::Unreadable,
+        };
+        let mut snapshots = std::collections::BTreeMap::new();
+        if let Ok(entries) = fs.read_dir(&dir.join("vocab")) {
+            for path in entries {
+                let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+                    continue;
+                };
+                let bytes = fs.is_file(&path).then(|| fs.read(&path).ok()).flatten();
+                snapshots.insert(name.to_string(), bytes);
+            }
+        }
+        Self {
+            lockfile,
+            snapshots,
+        }
+    }
+}
+
+/// The vocabulary files of a compilation, keyed by model directory.
+///
+/// A `vocabulary` declaration resolves its snapshot against the directory
+/// of the `.mox` file that declares it: `<dir>/model.lock` pins the version
+/// and digest, and `<dir>/vocab/<source>@<version>.json` is the snapshot.
+/// The key is that directory exactly as the driver derives it from the
+/// compiled path: the path's parent, or `.` for a bare file name (so a file
+/// compiled as `models/currency.mox` keys `models`).
+///
+/// A host provides the directories it read
+/// ([`crate::workspace_imports::collect_vocab_imports_with`] does it for a
+/// compile set). For a directory the bundle does not provide, a driver built
+/// with the default `fs` feature reads the disk instead, which keeps hosts
+/// that predate this bundle working unchanged; without `fs` (the wasm build)
+/// the directory is empty and a declaration reports its missing snapshot.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VocabImports {
+    dirs: std::collections::BTreeMap<String, VocabDir>,
+}
+
+impl VocabImports {
+    /// An empty bundle.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Provides one model directory under its driver key, replacing any
+    /// earlier entry.
+    #[must_use]
+    pub fn provide(mut self, dir_key: impl Into<String>, dir: VocabDir) -> Self {
+        self.insert(dir_key, dir);
+        self
+    }
+
+    /// Inserts one model directory under its driver key, replacing any
+    /// earlier entry.
+    pub fn insert(&mut self, dir_key: impl Into<String>, dir: VocabDir) {
+        self.dirs.insert(dir_key.into(), dir);
+    }
+
+    /// Reads `disk_dir` through `fs` and provides it under `dir_key` (the
+    /// LSP re-keys a URI-named document onto its disk directory).
+    pub fn gather(
+        &mut self,
+        fs: &dyn crate::host_fs::HostFs,
+        dir_key: &str,
+        disk_dir: &std::path::Path,
+    ) {
+        self.insert(dir_key, VocabDir::read(fs, disk_dir));
+    }
+
+    /// The provided directory for `dir_key`, if any.
+    pub fn get(&self, dir_key: &str) -> Option<&VocabDir> {
+        self.dirs.get(dir_key)
+    }
+
+    /// `true` when no directory is provided.
+    pub fn is_empty(&self) -> bool {
+        self.dirs.is_empty()
+    }
+
+    /// The directory a declaration in `base_dir` resolves against: the
+    /// provided one, else (with `fs`) the disk, else nothing.
+    pub(crate) fn resolve(&self, base_dir: &std::path::Path) -> std::borrow::Cow<'_, VocabDir> {
+        match self.get(&base_dir.display().to_string()) {
+            Some(dir) => std::borrow::Cow::Borrowed(dir),
+            #[cfg(feature = "fs")]
+            None => std::borrow::Cow::Owned(VocabDir::read(&crate::host_fs::DiskFs, base_dir)),
+            #[cfg(not(feature = "fs"))]
+            None => std::borrow::Cow::Owned(VocabDir::default()),
+        }
+    }
 }
 
 /// The TypeScript/XState source texts of the `.ddd` machine *references* of
