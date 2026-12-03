@@ -1,6 +1,6 @@
 {
   "formatVersion": 3,
-  "pheroVersion": "0.4.0",
+  "pheroVersion": "0.5.0",
   "domainFingerprint": {
     "algorithm": "sha256",
     "value": "4811bfdbdd2947c59512f6f1322eebe8de607c0ac631b9de6582d39eb608b44c",

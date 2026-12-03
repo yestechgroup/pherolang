@@ -41,6 +41,7 @@ artifact. This index routes to the right document.
 | [REBRAND.md](REBRAND.md) | you are migrating a 0.2 consumer — the old → new command, env-var, crate, path and wire tables, and the operator checklist that is not a repository diff |
 | [RELEASE-0.3.0.md](RELEASE-0.3.0.md) | you are cutting the 0.3.0 release: the gate, the repository rename, the tag, and the install smoke test |
 | [RELEASE-0.4.0.md](RELEASE-0.4.0.md) | you are cutting the 0.4.0 release: the highlight/grammar contract, the tag, and the post-publish site regeneration |
+| [RELEASE-0.5.0.md](RELEASE-0.5.0.md) | you are cutting the 0.5.0 release: the tag, the Studio worker asset, and the post-publish site regeneration and rebuild |
 | [adr/](adr/README.md) | you are asking *why* — the architecture decision records, starting with the rename itself |
 
 ## Reading paths

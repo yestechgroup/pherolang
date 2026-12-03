@@ -19,8 +19,8 @@
     "source": "site/data/graph.json",
     "generator": "site/scripts/render-graph.mjs",
     "graph": {
-      "nodes": 330,
-      "edges": 509,
+      "nodes": 336,
+      "edges": 531,
       "applications": 8
     },
     "excludedKinds": [
@@ -54,9 +54,9 @@
         "groups": 1
       },
       "workflows": {
-        "nodes": 32,
-        "edges": 36,
-        "groups": 4
+        "nodes": 36,
+        "edges": 40,
+        "groups": 5
       },
       "authorisation": {
         "nodes": 9,
@@ -74,8 +74,8 @@
         "groups": 1
       },
       "cases": {
-        "nodes": 23,
-        "edges": 27,
+        "nodes": 25,
+        "edges": 31,
         "groups": 2
       },
       "intent": {
@@ -911,7 +911,7 @@
       "label": "Workflows",
       "surface": "ddd",
       "viewport": {
-        "width": 1616,
+        "width": 2020,
         "height": 526
       },
       "groups": [
@@ -931,12 +931,21 @@
           "y": 20,
           "w": 364,
           "h": 196,
-          "count": 5
+          "count": 6
+        },
+        {
+          "key": "SupportDesk.desk.Ticket",
+          "label": "SupportDesk.desk.Ticket",
+          "x": 828,
+          "y": 20,
+          "w": 364,
+          "h": 138,
+          "count": 3
         },
         {
           "key": "SupportDesk.desk.TicketRepository",
           "label": "SupportDesk.desk.TicketRepository",
-          "x": 828,
+          "x": 1232,
           "y": 20,
           "w": 364,
           "h": 254,
@@ -945,7 +954,7 @@
         {
           "key": "SupportDesk.desk.TicketService",
           "label": "SupportDesk.desk.TicketService",
-          "x": 1232,
+          "x": 1636,
           "y": 20,
           "w": 364,
           "h": 486,
@@ -962,7 +971,7 @@
           "y": 54,
           "w": 176,
           "h": 46,
-          "detail": "desk is a module declared in support/support.ddd, with 6 connections shown in this view.",
+          "detail": "desk is a module declared in support/support.ddd, with 7 connections shown in this view.",
           "provenance": "support/support.ddd"
         },
         {
@@ -1062,11 +1071,59 @@
           "provenance": "support/support.ddd"
         },
         {
+          "id": "stateMachine:support/support.ddd#SupportDesk.desk.Ticket",
+          "kind": "stateMachine",
+          "label": "Ticket",
+          "group": "SupportDesk.desk",
+          "x": 612,
+          "y": 170,
+          "w": 176,
+          "h": 46,
+          "detail": "Ticket is a state machine declared in support/support.ddd, with 4 connections shown in this view.",
+          "provenance": "support/support.ddd"
+        },
+        {
+          "id": "transition:support/support.ddd#SupportDesk.desk.Ticket.InProgress->Resolved",
+          "kind": "transition",
+          "label": "InProgress->Resolved",
+          "group": "SupportDesk.desk.Ticket",
+          "x": 828,
+          "y": 54,
+          "w": 176,
+          "h": 46,
+          "detail": "InProgress->Resolved is a state-machine transition declared in support/support.ddd, with one connection shown in this view.",
+          "provenance": "support/support.ddd"
+        },
+        {
+          "id": "transition:support/support.ddd#SupportDesk.desk.Ticket.Open->InProgress",
+          "kind": "transition",
+          "label": "Open->InProgress",
+          "group": "SupportDesk.desk.Ticket",
+          "x": 1016,
+          "y": 54,
+          "w": 176,
+          "h": 46,
+          "detail": "Open->InProgress is a state-machine transition declared in support/support.ddd, with one connection shown in this view.",
+          "provenance": "support/support.ddd"
+        },
+        {
+          "id": "transition:support/support.ddd#SupportDesk.desk.Ticket.Open->Resolved",
+          "kind": "transition",
+          "label": "Open->Resolved",
+          "group": "SupportDesk.desk.Ticket",
+          "x": 828,
+          "y": 112,
+          "w": 176,
+          "h": 46,
+          "detail": "Open->Resolved is a state-machine transition declared in support/support.ddd, with one connection shown in this view.",
+          "provenance": "support/support.ddd"
+        },
+        {
           "id": "repositoryOperation:support/support.ddd#SupportDesk.desk.TicketRepository.delete",
           "kind": "repositoryOperation",
           "label": "delete",
           "group": "SupportDesk.desk.TicketRepository",
-          "x": 828,
+          "x": 1232,
           "y": 54,
           "w": 176,
           "h": 46,
@@ -1078,7 +1135,7 @@
           "kind": "repositoryOperation",
           "label": "findAll",
           "group": "SupportDesk.desk.TicketRepository",
-          "x": 1016,
+          "x": 1420,
           "y": 54,
           "w": 176,
           "h": 46,
@@ -1090,7 +1147,7 @@
           "kind": "repositoryOperation",
           "label": "findByExample",
           "group": "SupportDesk.desk.TicketRepository",
-          "x": 828,
+          "x": 1232,
           "y": 112,
           "w": 176,
           "h": 46,
@@ -1102,7 +1159,7 @@
           "kind": "repositoryOperation",
           "label": "findById",
           "group": "SupportDesk.desk.TicketRepository",
-          "x": 1016,
+          "x": 1420,
           "y": 112,
           "w": 176,
           "h": 46,
@@ -1114,7 +1171,7 @@
           "kind": "repositoryOperation",
           "label": "findByKeys",
           "group": "SupportDesk.desk.TicketRepository",
-          "x": 828,
+          "x": 1232,
           "y": 170,
           "w": 176,
           "h": 46,
@@ -1126,7 +1183,7 @@
           "kind": "repositoryOperation",
           "label": "findByTitle",
           "group": "SupportDesk.desk.TicketRepository",
-          "x": 1016,
+          "x": 1420,
           "y": 170,
           "w": 176,
           "h": 46,
@@ -1138,7 +1195,7 @@
           "kind": "repositoryOperation",
           "label": "save",
           "group": "SupportDesk.desk.TicketRepository",
-          "x": 828,
+          "x": 1232,
           "y": 228,
           "w": 176,
           "h": 46,
@@ -1150,7 +1207,7 @@
           "kind": "serviceOperation",
           "label": "approve",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1232,
+          "x": 1636,
           "y": 54,
           "w": 176,
           "h": 46,
@@ -1162,7 +1219,7 @@
           "kind": "serviceOperation",
           "label": "approveRefund",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1420,
+          "x": 1824,
           "y": 54,
           "w": 176,
           "h": 46,
@@ -1174,7 +1231,7 @@
           "kind": "serviceOperation",
           "label": "assign",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1232,
+          "x": 1636,
           "y": 112,
           "w": 176,
           "h": 46,
@@ -1186,7 +1243,7 @@
           "kind": "serviceOperation",
           "label": "claimTicket",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1420,
+          "x": 1824,
           "y": 112,
           "w": 176,
           "h": 46,
@@ -1198,7 +1255,7 @@
           "kind": "serviceOperation",
           "label": "close",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1232,
+          "x": 1636,
           "y": 170,
           "w": 176,
           "h": 46,
@@ -1210,7 +1267,7 @@
           "kind": "serviceOperation",
           "label": "findTickets",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1420,
+          "x": 1824,
           "y": 170,
           "w": 176,
           "h": 46,
@@ -1222,7 +1279,7 @@
           "kind": "serviceOperation",
           "label": "getTicket",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1232,
+          "x": 1636,
           "y": 228,
           "w": 176,
           "h": 46,
@@ -1234,7 +1291,7 @@
           "kind": "serviceOperation",
           "label": "listTickets",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1420,
+          "x": 1824,
           "y": 228,
           "w": 176,
           "h": 46,
@@ -1246,7 +1303,7 @@
           "kind": "serviceOperation",
           "label": "markRead",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1232,
+          "x": 1636,
           "y": 286,
           "w": 176,
           "h": 46,
@@ -1258,7 +1315,7 @@
           "kind": "serviceOperation",
           "label": "raise",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1420,
+          "x": 1824,
           "y": 286,
           "w": 176,
           "h": 46,
@@ -1270,7 +1327,7 @@
           "kind": "serviceOperation",
           "label": "raiseRefund",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1232,
+          "x": 1636,
           "y": 344,
           "w": 176,
           "h": 46,
@@ -1282,7 +1339,7 @@
           "kind": "serviceOperation",
           "label": "refundTicket",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1420,
+          "x": 1824,
           "y": 344,
           "w": 176,
           "h": 46,
@@ -1294,7 +1351,7 @@
           "kind": "serviceOperation",
           "label": "reject",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1232,
+          "x": 1636,
           "y": 402,
           "w": 176,
           "h": 46,
@@ -1306,7 +1363,7 @@
           "kind": "serviceOperation",
           "label": "resolveTicket",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1420,
+          "x": 1824,
           "y": 402,
           "w": 176,
           "h": 46,
@@ -1318,7 +1375,7 @@
           "kind": "serviceOperation",
           "label": "summarizeTicket",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1232,
+          "x": 1636,
           "y": 460,
           "w": 176,
           "h": 46,
@@ -1330,7 +1387,7 @@
           "kind": "serviceOperation",
           "label": "updateTicket",
           "group": "SupportDesk.desk.TicketService",
-          "x": 1420,
+          "x": 1824,
           "y": 460,
           "w": 176,
           "h": 46,
@@ -1517,6 +1574,26 @@
         {
           "from": "serviceOperation:support/support.ddd#SupportDesk.desk.TicketService.updateTicket",
           "to": "service:support/support.ddd#SupportDesk.desk.TicketService",
+          "kind": "memberOf"
+        },
+        {
+          "from": "stateMachine:support/support.ddd#SupportDesk.desk.Ticket",
+          "to": "module:support/support.ddd#SupportDesk.desk",
+          "kind": "memberOf"
+        },
+        {
+          "from": "transition:support/support.ddd#SupportDesk.desk.Ticket.InProgress->Resolved",
+          "to": "stateMachine:support/support.ddd#SupportDesk.desk.Ticket",
+          "kind": "memberOf"
+        },
+        {
+          "from": "transition:support/support.ddd#SupportDesk.desk.Ticket.Open->InProgress",
+          "to": "stateMachine:support/support.ddd#SupportDesk.desk.Ticket",
+          "kind": "memberOf"
+        },
+        {
+          "from": "transition:support/support.ddd#SupportDesk.desk.Ticket.Open->Resolved",
+          "to": "stateMachine:support/support.ddd#SupportDesk.desk.Ticket",
           "kind": "memberOf"
         }
       ]
@@ -2398,7 +2475,7 @@
       "surface": "cmmn",
       "viewport": {
         "width": 808,
-        "height": 584
+        "height": 642
       },
       "groups": [
         {
@@ -2407,8 +2484,8 @@
           "x": 20,
           "y": 20,
           "w": 364,
-          "h": 544,
-          "count": 17
+          "h": 602,
+          "count": 19
         },
         {
           "key": "support",
@@ -2430,7 +2507,7 @@
           "y": 54,
           "w": 176,
           "h": 46,
-          "detail": "RefundDesk is a case declared in support/support.cmmn, with 16 connections shown in this view.",
+          "detail": "RefundDesk is a case declared in support/support.cmmn, with 19 connections shown in this view.",
           "provenance": "support/support.cmmn"
         },
         {
@@ -2506,12 +2583,24 @@
           "provenance": "support/support.cmmn"
         },
         {
+          "id": "planItem:support/support.cmmn#RefundDesk.RefundRaised",
+          "kind": "planItem",
+          "label": "RefundRaised",
+          "group": "RefundDesk",
+          "x": 208,
+          "y": 228,
+          "w": 176,
+          "h": 46,
+          "detail": "RefundRaised is a plan item declared in support/support.cmmn, with one connection shown in this view.",
+          "provenance": "support/support.cmmn"
+        },
+        {
           "id": "planItem:support/support.cmmn#RefundDesk.RefundSettled",
           "kind": "planItem",
           "label": "RefundSettled",
           "group": "RefundDesk",
-          "x": 208,
-          "y": 228,
+          "x": 20,
+          "y": 286,
           "w": 176,
           "h": 46,
           "detail": "RefundSettled is a plan item declared in support/support.cmmn, with 3 connections shown in this view.",
@@ -2522,11 +2611,23 @@
           "kind": "planItem",
           "label": "ReviewTicket",
           "group": "RefundDesk",
-          "x": 20,
+          "x": 208,
           "y": 286,
           "w": 176,
           "h": 46,
           "detail": "ReviewTicket is a plan item declared in support/support.cmmn, with 3 connections shown in this view.",
+          "provenance": "support/support.cmmn"
+        },
+        {
+          "id": "planItem:support/support.cmmn#RefundDesk.TicketSettled",
+          "kind": "planItem",
+          "label": "TicketSettled",
+          "group": "RefundDesk",
+          "x": 20,
+          "y": 344,
+          "w": 176,
+          "h": 46,
+          "detail": "TicketSettled is a plan item declared in support/support.cmmn, with 2 connections shown in this view.",
           "provenance": "support/support.cmmn"
         },
         {
@@ -2535,7 +2636,7 @@
           "label": "assessment",
           "group": "RefundDesk",
           "x": 208,
-          "y": 286,
+          "y": 344,
           "w": 176,
           "h": 46,
           "detail": "assessment is a case-file item declared in support/support.cmmn, with one connection shown in this view.",
@@ -2547,7 +2648,7 @@
           "label": "decision",
           "group": "RefundDesk",
           "x": 20,
-          "y": 344,
+          "y": 402,
           "w": 176,
           "h": 46,
           "detail": "decision is a case-file item declared in support/support.cmmn, with 2 connections shown in this view.",
@@ -2559,7 +2660,7 @@
           "label": "helper",
           "group": "RefundDesk",
           "x": 208,
-          "y": 344,
+          "y": 402,
           "w": 176,
           "h": 46,
           "detail": "helper is a case-file item declared in support/support.cmmn, with one connection shown in this view.",
@@ -2571,7 +2672,7 @@
           "label": "requested_cents",
           "group": "RefundDesk",
           "x": 20,
-          "y": 402,
+          "y": 460,
           "w": 176,
           "h": 46,
           "detail": "requested_cents is a case-file item declared in support/support.cmmn, with one connection shown in this view.",
@@ -2583,10 +2684,10 @@
           "label": "ticket",
           "group": "RefundDesk",
           "x": 208,
-          "y": 402,
+          "y": 460,
           "w": 176,
           "h": 46,
-          "detail": "ticket is a case-file item declared in support/support.cmmn, with 2 connections shown in this view.",
+          "detail": "ticket is a case-file item declared in support/support.cmmn, with 4 connections shown in this view.",
           "provenance": "support/support.cmmn"
         },
         {
@@ -2595,7 +2696,7 @@
           "label": "escalation",
           "group": "RefundDesk",
           "x": 20,
-          "y": 460,
+          "y": 518,
           "w": 176,
           "h": 46,
           "detail": "escalation is a case role declared in support/support.cmmn, with 2 connections shown in this view.",
@@ -2607,7 +2708,7 @@
           "label": "finance",
           "group": "RefundDesk",
           "x": 208,
-          "y": 460,
+          "y": 518,
           "w": 176,
           "h": 46,
           "detail": "finance is a case role declared in support/support.cmmn, with 2 connections shown in this view.",
@@ -2619,7 +2720,7 @@
           "label": "triage",
           "group": "RefundDesk",
           "x": 20,
-          "y": 518,
+          "y": 576,
           "w": 176,
           "h": 46,
           "detail": "triage is a case role declared in support/support.cmmn, with 3 connections shown in this view.",
@@ -2699,6 +2800,11 @@
         }
       ],
       "edges": [
+        {
+          "from": "case:support/support.cmmn#RefundDesk",
+          "to": "caseFileItem:support/support.cmmn#RefundDesk.ticket",
+          "kind": "triggeredBy"
+        },
         {
           "from": "caseFileItem:support/support.cmmn#RefundDesk.assessment",
           "to": "case:support/support.cmmn#RefundDesk",
@@ -2815,6 +2921,11 @@
           "kind": "assignedTo"
         },
         {
+          "from": "planItem:support/support.cmmn#RefundDesk.RefundRaised",
+          "to": "case:support/support.cmmn#RefundDesk",
+          "kind": "memberOf"
+        },
+        {
           "from": "planItem:support/support.cmmn#RefundDesk.RefundSettled",
           "to": "case:support/support.cmmn#RefundDesk",
           "kind": "memberOf"
@@ -2833,6 +2944,16 @@
           "from": "planItem:support/support.cmmn#RefundDesk.ReviewTicket",
           "to": "caseRole:support/support.cmmn#RefundDesk.triage",
           "kind": "assignedTo"
+        },
+        {
+          "from": "planItem:support/support.cmmn#RefundDesk.TicketSettled",
+          "to": "case:support/support.cmmn#RefundDesk",
+          "kind": "memberOf"
+        },
+        {
+          "from": "planItem:support/support.cmmn#RefundDesk.TicketSettled",
+          "to": "caseFileItem:support/support.cmmn#RefundDesk.ticket",
+          "kind": "triggeredBy"
         }
       ]
     },

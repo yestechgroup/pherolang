@@ -179,11 +179,12 @@ build time and never fetch a grammar or a tokenizer at request time.
   yields the **named skip** (tag + failing file) and nothing is regenerated.
   The workflow's `freshness`/`drift` run the same decision as a probe step
   (`site/scripts/probe-release.mjs`, unit-tested) before regenerating.
-- `site/scripts/fetch-pherolang.mjs` pins `0.4.0`, which is published; an
-  explicit pin never falls back to another release.
+- `site/scripts/fetch-pherolang.mjs` pins `0.5.0`, the version the tree is
+  prepared for; until it is tagged an unset pin falls back to the latest
+  release with a warning, and an explicit pin never falls back.
 - **The release gate**: `site.yml` `detect` reports the workspace version (from
   `Cargo.toml`) and the latest release version (from the asset name). `deploy`
-  requires them to be equal. A 0.4.0 bump PR merges before its tag, so
+  requires them to be equal. A version bump PR merges before its tag, so
   production keeps serving the previous release instead of advertising a
   download that 404s. Preview deploys still run on the PR.
 - **The named skip and the deploy gate (#343)**: before regenerating,
@@ -205,8 +206,10 @@ contain no inline executable script. The island stays under 12 KB gzip. The
 docs origin's Starlight/Pagefind scripts are the documented other-origin
 exception.
 
-The 0.4.0 operator sequence — tag, publish, regenerate with the released
-binary, confirm production — is [`docs/RELEASE-0.4.0.md`](../docs/RELEASE-0.4.0.md).
+The current operator sequence — tag, publish, regenerate with the released
+binary, rebuild, confirm production — is [`docs/RELEASE-0.5.0.md`](../docs/RELEASE-0.5.0.md).
+Workers Builds deploys every `main` push regardless of the release gate, so
+the tag follows the bump's merge immediately.
 
 ---
 
@@ -288,6 +291,29 @@ To audit them without the dashboard (needs a token with Workers CI Read): `GET
 `settings`. A failed build's log is `GET
 /accounts/{account_id}/builds/builds/{build_uuid}/logs`; the build ID is in the
 check run's summary.
+
+### The Studio worker
+
+`/studio` runs the language server compiled to wasm
+([ADR 0015](../docs/adr/0015-phero-lang-studio-wasm-language-service.md)).
+The site never compiles it: `phero-web`'s `build` first runs
+`sync-studio --allow-missing --when-deploying`, which on a deploy build
+downloads the workspace version's `pherolang-studio-<version>.tar.gz` from
+the GitHub release, verifies it against `SHA256SUMS` and its own
+`studio.json`, and installs it into the gitignored `public/studio/`. A build
+deploys when Workers Builds runs it (`WORKERS_CI`) or a job sets
+`PHERO_STUDIO_SYNC=1` (the `preview` and `deploy` jobs do). Every other
+build is offline and leaves `public/studio/` alone.
+
+| Release state | Build result |
+|---|---|
+| Publishes a verified worker | `/studio` runs the language service |
+| Unpublished, or published without the worker (v0.4.0 and earlier) | `sync-studio: skipped — …; /studio ships its read-only fallback` in the build log; the build succeeds |
+| Publishes a worker that fails verification | The build fails |
+
+A version bump merges before its tag exists, so the build of that merge ships
+the fallback. After the release is published, rebuild `main` in Workers Builds
+(or push any commit) to serve the worker.
 
 ### The two secrets
 

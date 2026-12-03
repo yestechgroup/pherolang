@@ -13,7 +13,7 @@ states is the release's own —
 > but that is not a support claim.
 
 Everything below was executed against the
-[v0.4.0 release](https://github.com/yestechgroup/pherolang/releases/tag/v0.4.0).
+[v0.5.0 release](https://github.com/yestechgroup/pherolang/releases/tag/v0.5.0).
 Substitute the tag you want in the URLs and archive names; the shapes do not
 change between releases.
 
@@ -24,15 +24,15 @@ onto your `PATH`:
 
 ```sh
 cd "$(mktemp -d)"
-curl -LO https://github.com/yestechgroup/pherolang/releases/download/v0.4.0/pherolang-0.4.0-x86_64-unknown-linux-gnu.tar.gz
-curl -LO https://github.com/yestechgroup/pherolang/releases/download/v0.4.0/SHA256SUMS
+curl -LO https://github.com/yestechgroup/pherolang/releases/download/v0.5.0/pherolang-0.5.0-x86_64-unknown-linux-gnu.tar.gz
+curl -LO https://github.com/yestechgroup/pherolang/releases/download/v0.5.0/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS
-tar -xzf pherolang-0.4.0-x86_64-unknown-linux-gnu.tar.gz
+tar -xzf pherolang-0.5.0-x86_64-unknown-linux-gnu.tar.gz
 sudo install -m 0755 pherolang /usr/local/bin/pherolang
 ```
 
 `sha256sum -c` prints one line per archive it finds —
-`pherolang-0.4.0-x86_64-unknown-linux-gnu.tar.gz: OK` — and exits `1`, naming
+`pherolang-0.5.0-x86_64-unknown-linux-gnu.tar.gz: OK` — and exits `1`, naming
 the file, if a single byte differs.
 
 `/usr/local/bin` is on most `PATH`s already. To install without `sudo`
@@ -56,7 +56,7 @@ provenance you quote in a bug report:
 
 ```console
 $ pherolang --version
-pherolang 0.4.0 (x86_64-unknown-linux-gnu)
+pherolang 0.5.0 (x86_64-unknown-linux-gnu)
 ```
 
 A second smoke: the diagnostic registry lists its bands without touching a
@@ -98,7 +98,7 @@ If you have a Rust toolchain (via [rustup](https://rustup.rs)), cargo can
 build and install the compiler straight from the release tag:
 
 ```sh
-cargo install --git https://github.com/yestechgroup/pherolang --tag v0.4.0 --locked phero-cli
+cargo install --git https://github.com/yestechgroup/pherolang --tag v0.5.0 --locked phero-cli
 ```
 
 This compiles the workspace's release profile — minutes, not seconds — and

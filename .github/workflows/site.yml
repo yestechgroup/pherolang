@@ -37,7 +37,7 @@
 # `freshness`/`drift` regenerate the committed data from the release.
 #
 # The `deploy` job additionally requires the latest release version to equal
-# the workspace version. The 0.4.0 release PR bumps `Cargo.toml` and the
+# the workspace version. A release PR bumps `Cargo.toml` and the
 # install pages before the tag exists; without this gate production could
 # advertise downloads that 404. Previews still run on the PR.
 
@@ -431,8 +431,13 @@ jobs:
       - name: Install site dependencies
         run: pnpm install --frozen-lockfile
         working-directory: site
+      # A deploy build: `phero-web`'s build installs the *released* /studio
+      # worker first (ADR 0015; `sync-studio --when-deploying`), or ships
+      # the read-only fallback when the release has none.
       - name: Build site/phero-web
         run: pnpm -C site/phero-web build
+        env:
+          PHERO_STUDIO_SYNC: '1'
       - name: Build site/phero-docs
         run: pnpm -C site/phero-docs build
       # `versions upload` publishes an immutable preview version without
@@ -501,7 +506,7 @@ jobs:
     # job simply reads the same output. (A skipped freshness — no released
     # binary — is `skipped`, not `success`, so the site never deploys
     # unverified model data.) The version clause is the release window guard:
-    # a 0.4.0 bump PR merges before its tag, so production waits rather than
+    # a version bump PR merges before its tag, so production waits rather than
     # advertising a download that 404s. The `skipped` clause is the named-skip
     # contract (#343): when the release predates the DSL on main, freshness
     # succeeds without regenerating and sets `skipped=true`; without this
@@ -545,8 +550,13 @@ jobs:
       - name: Install site dependencies
         run: pnpm install --frozen-lockfile
         working-directory: site
+      # A deploy build: `phero-web`'s build installs the *released* /studio
+      # worker first (ADR 0015; `sync-studio --when-deploying`), or ships
+      # the read-only fallback when the release has none.
       - name: Build site/phero-web
         run: pnpm -C site/phero-web build
+        env:
+          PHERO_STUDIO_SYNC: '1'
       - name: Build site/phero-docs
         run: pnpm -C site/phero-docs build
       - name: Deploy site/phero-web

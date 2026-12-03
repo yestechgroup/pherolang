@@ -198,10 +198,14 @@ Milestone ids (ST1, ST2, ...) refer to the delivery plan tracked on [#379](https
 | `phero-lsp` | **Blocked:** the workspace `tokio` features `rt-multi-thread` and `io-std` (used only by `run_stdio`) are rejected on wasm. `tower-lsp-server` 0.23 has a `runtime-agnostic` feature, so the fix is feature gating (ST2), not a rewrite. The direct `std::fs` calls compile but fail at runtime; the `Vfs` seam (S3) replaces them. |
 | JavaScript imports | chrono's default `wasmbind` feature, through dsntk, adds wasm-bindgen imports. The probe stubs them to throw and they are never called, so the compile path needs no JavaScript. The real worker runs wasm-bindgen anyway. |
 
+Every blocker above is resolved: ST1 made the compile path wasm-clean behind
+the `HostFs` seam and a CI `wasm32` check, and ST2 moved the stdio runtime
+behind a feature. The table records the state the decision was made in.
+
 The driver's one runtime filesystem leak, the vocabulary snapshot read in
-`lower/vocabulary.rs`, compiles but returns "not found" in a worker. Models
-with a `vocabulary` declaration need it moved to host input (ST1). The
-`support` application has none.
+`lower/vocabulary.rs`, compiled but returned "not found" in a worker. ST1
+made vocabulary snapshots host input (`DomainImports.vocab`); only the
+`fs`-gated fallback reads the disk.
 
 ## Accessibility
 
@@ -210,8 +214,10 @@ rendering, and keyboard model are not equivalent to ordinary document
 content. Studio therefore makes no accessibility claim beyond Monaco's own,
 and every page that links to Studio links to `/demo/hover` too. The Problems
 panel and the inspector panels are ordinary DOM outside the editor, so
-diagnostics are always readable without the editor's hover. Studio needs its
-own axe pass in the site gate before it ships.
+diagnostics are always readable without the editor's hover. The site gate's
+Studio check (`site/scripts/gate/studio.mjs`) runs axe on the ready page,
+on the inspector panels, and on the fallback, and fails on any serious or
+critical violation.
 
 ## Failure behaviour
 
@@ -220,6 +226,38 @@ files read-only with the precomputed SH4 highlighting and a visible
 "language service unavailable" banner. It never shows an empty Problems panel
 as if the model were valid: an absent service and a clean model look
 different.
+
+## Delivery
+
+Every milestone of the delivery plan on
+[#379](https://github.com/yestechgroup/pherolang/issues/379) is merged.
+
+| Milestone | Pull request | Done when, as checked |
+|---|---|---|
+| ST0 wasm32 spike | [#494](https://github.com/yestechgroup/pherolang/pull/494) (this ADR) | `tools/wasm-probe` reproduces the [spike numbers](#reproducing-the-spike) |
+| ST1 wasm-clean compile path, ST2 `HostFs` seam | [#495](https://github.com/yestechgroup/pherolang/pull/495) | The `wasm32` check runs in `scripts/ci-local.sh build`; the LSP suites pass unchanged |
+| ST3 `phero-lsp-wasm` worker | [#496](https://github.com/yestechgroup/pherolang/pull/496) | `scripts/ci-local.sh studio` drives the worker from Node and enforces the payload budget |
+| ST4 `/studio` | [#497](https://github.com/yestechgroup/pherolang/pull/497) | The site gate's Studio check breaks `support.mox` in Chromium under the production CSP and sees the dependent files light up |
+| ST5 guided scenarios | [#499](https://github.com/yestechgroup/pherolang/pull/499) | The CLI, `phero-lsp` and the browser gate pin the same files and codes |
+| ST6 inspector panels | [#500](https://github.com/yestechgroup/pherolang/pull/500) | Each panel reads an artifact: the graph, the pure backends, the receipt |
+| ST7 richer hover | [#502](https://github.com/yestechgroup/pherolang/pull/502) | Lives in `phero-lsp`, so every editor gets it |
+
+The adapter stayed thin: `adapter.ts` and `lsp-client.ts` together are about
+400 lines, well under the 1,000-line threshold of S4. With the backends and
+the ST7 hover linked, the shipped worker measured 1,335,845 bytes brotli
+(5,000,782 raw, 1,861,290 gzip) on 2026-12-03: 85% of its budget.
+
+**Production availability.** The site serves the *released* worker.
+`phero-web`'s `build` runs `sync-studio --allow-missing --when-deploying`,
+which, on a deploy build only (Cloudflare Workers Builds, or a job that sets
+`PHERO_STUDIO_SYNC=1`), installs `pherolang-studio-<version>.tar.gz` for the
+workspace version. Until this was wired, no deploy installed the worker,
+and production always showed the fallback. The release workflow publishes
+the asset from v0.5.0 on; v0.4.0 predates it. Until v0.5.0 is published,
+`/studio` ships its read-only fallback, as
+[Failure behaviour](#failure-behaviour) specifies, and the build log says
+so. The production build that follows the release's publication is the
+first to serve the worker ([RELEASE-0.5.0.md](../RELEASE-0.5.0.md)).
 
 ## What is deferred
 

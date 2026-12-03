@@ -1094,6 +1094,18 @@
       "order": 30
     },
     {
+      "source": "docs/RELEASE-0.5.0.md",
+      "slug": "release-0.5.0",
+      "collection": "migration",
+      "target": "migration/release-050.md",
+      "url": "/migration/release-050/",
+      "title": "Release runbook: v0.5.0 (Phero Lang)",
+      "type": null,
+      "language": null,
+      "section": null,
+      "order": 40
+    },
+    {
       "source": "docs/adr/README.md",
       "slug": "adr",
       "collection": "adr",

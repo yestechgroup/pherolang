@@ -45,6 +45,28 @@ Semver-flavored: `MAJOR.MINOR.PATCH`.
   `site/data/highlighting/` has its own v1 gate. Contract:
   [HIGHLIGHTING.md](HIGHLIGHTING.md#versioning-and-compatibility).
 
+## The 0.5 release
+
+**0.5.0 changes one wire marker and removes one spelling.** The domain, actor
+and instance artifacts keep `formatVersion` 2, and the highlight artifact keeps
+v1. The changes:
+
+- **The DDD design artifact moves to `formatVersion` 3.** Entity designs can
+  name machines authored in TypeScript/XState, which changes the artifact's
+  shape. A 0.4 design artifact fails the `formatVersion` gate. Regenerate it with
+  `pherolang ir` (or `pherolang build`) on 0.5.0.
+- **New standalone artifacts start at `formatVersion` 1:** the intent
+  specification (`IntentModel`) and the Rune model (`RuneModel`).
+- **The `.ddd` `extend` alias is removed.** A source that still writes
+  `extend <Class> { … }` fails to parse; `pherolang fmt` rewrites it to
+  `children <Class> { … }`.
+- **The release publishes the Phero Lang Studio worker**
+  (`pherolang-studio-0.5.0.tar.gz`) beside the binary for the first time.
+
+Every other provenance-stamped artifact changes only in its `pheroVersion`
+string (`0.4.0` → `0.5.0`). The release runbook is
+[RELEASE-0.5.0.md](RELEASE-0.5.0.md).
+
 ## The 0.4 release (highlighting)
 
 **0.4.0 does not break the wire.** It ships `pherolang highlight`, the

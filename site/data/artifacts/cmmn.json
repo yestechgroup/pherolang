@@ -4,18 +4,57 @@
     {
       "name": "RefundDesk",
       "description": "A refund-desk case: the work coordinated around one support ticket\nthat needs money back.",
+      "version": "1.0.0",
+      "start": {
+        "item": "ticket",
+        "on": {
+          "type": "caseFile",
+          "value": {
+            "item": "ticket",
+            "transition": "create"
+          }
+        }
+      },
+      "requires": "RaiseRefund",
+      "requiresRef": {
+        "name": "RaiseRefund",
+        "declaredIn": "Support"
+      },
+      "emits": [
+        {
+          "name": "TicketResolved",
+          "contract": "support.evt"
+        }
+      ],
+      "emission": {
+        "publication": "transactionalOutbox",
+        "delivery": "atLeastOnce",
+        "firing": "afterCommitOnOwningArm"
+      },
       "roles": [
         {
           "name": "triage",
-          "actor": "Agent"
+          "actor": "Agent",
+          "actorRef": {
+            "name": "Agent",
+            "declaredIn": "Support"
+          }
         },
         {
           "name": "finance",
-          "actor": "Finance"
+          "actor": "Finance",
+          "actorRef": {
+            "name": "Finance",
+            "declaredIn": "Support"
+          }
         },
         {
           "name": "escalation",
-          "actor": "Manager"
+          "actor": "Manager",
+          "actorRef": {
+            "name": "Manager",
+            "declaredIn": "Support"
+          }
         }
       ],
       "caseFile": [
@@ -34,6 +73,12 @@
             "upper": {
               "finite": 1
             }
+          },
+          "design": {
+            "module": "desk",
+            "stereotype": "entity",
+            "aggregateRoot": true,
+            "byIdentity": true
           }
         },
         {
@@ -51,6 +96,10 @@
             "upper": {
               "finite": 1
             }
+          },
+          "design": {
+            "module": "desk",
+            "stereotype": "value"
           }
         },
         {
@@ -149,7 +198,23 @@
           "kind": {
             "type": "service",
             "value": {
-              "execute": "support.TicketService.raiseRefund"
+              "execute": "support.TicketService.raiseRefund",
+              "executeRef": {
+                "service": "SupportDesk.desk.TicketService",
+                "module": "desk",
+                "operation": "raiseRefund"
+              },
+              "parameters": [
+                {
+                  "parameter": "ticketNo",
+                  "item": "ticket",
+                  "path": "ticketNo"
+                },
+                {
+                  "parameter": "cents",
+                  "item": "requested_cents"
+                }
+              ]
             }
           },
           "entry": [
@@ -203,6 +268,30 @@
             ],
             "outputs": [
               "assessment"
+            ],
+            "invokesRef": {
+              "service": "AssessRefund",
+              "contract": "support.dmn"
+            },
+            "inputSources": [
+              {
+                "parameter": "ticket",
+                "item": "ticket"
+              },
+              {
+                "parameter": "helper",
+                "item": "helper"
+              },
+              {
+                "parameter": "requested_cents",
+                "item": "requested_cents"
+              }
+            ],
+            "outputTargets": [
+              {
+                "parameter": "RefundAssessment",
+                "item": "assessment"
+              }
             ]
           }
         },
@@ -228,7 +317,12 @@
               ]
             }
           ],
-          "planning": "manual"
+          "planning": "manual",
+          "requires": "ApproveRefund",
+          "requiresRef": {
+            "name": "ApproveRefund",
+            "declaredIn": "Support"
+          }
         },
         {
           "name": "Escalate",
@@ -243,6 +337,7 @@
         },
         {
           "name": "RefundSettled",
+          "description": "Settling publishes the approval downstream services subscribe to.",
           "kind": {
             "type": "milestone"
           },
@@ -257,6 +352,12 @@
                   }
                 }
               ]
+            }
+          ],
+          "emits": [
+            {
+              "name": "RefundApproved",
+              "contract": "support.evt"
             }
           ]
         },
@@ -298,6 +399,70 @@
           "control": {
             "required": true
           }
+        },
+        {
+          "name": "TicketSettled",
+          "description": "The ticket's own resolution, watched through its machine: `resolve`\nis the only way into `Resolved`, so the reference lowering observes\nit as a case-file update whose state is `Resolved` (pherolang#452).",
+          "kind": {
+            "type": "milestone"
+          },
+          "entry": [
+            {
+              "onParts": [
+                {
+                  "type": "transition",
+                  "value": {
+                    "item": "ticket",
+                    "trigger": "resolve",
+                    "machine": "state",
+                    "from": [
+                      "InProgress",
+                      "Open"
+                    ],
+                    "to": "Resolved",
+                    "soleEntry": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "RefundRaised",
+          "description": "The refund request the ticket's aggregate emits (`raiseRefund`'s\n`RefundRequested`), watched as a domain event: the reference\nlowering bridges it through a host-raised listener the host fires\nwhen the outbox row lands (pherolang#452).",
+          "kind": {
+            "type": "milestone"
+          },
+          "entry": [
+            {
+              "onParts": [
+                {
+                  "type": "domainEvent",
+                  "value": {
+                    "item": "ticket",
+                    "event": {
+                      "name": "RefundRequested",
+                      "payload": [
+                        {
+                          "field": "ticketNo",
+                          "expr": "ticketNo",
+                          "source": "explicit"
+                        },
+                        {
+                          "field": "refundCents",
+                          "expr": "cents",
+                          "source": "explicit"
+                        }
+                      ]
+                    },
+                    "operations": [
+                      "TicketService.raiseRefund"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
         }
       ]
     }

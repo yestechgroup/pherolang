@@ -138,6 +138,18 @@
           "kind": "database",
           "resource": "external.postgres"
         }
+      ],
+      "transports": [
+        {
+          "channel": "tickets",
+          "contract": "support.evt",
+          "transport": "kafka"
+        },
+        {
+          "channel": "refunds",
+          "contract": "support.evt",
+          "transport": "kafka"
+        }
       ]
     },
     {
@@ -172,12 +184,28 @@
           "resource": "cloudflare.workers"
         },
         {
+          "kind": "api",
+          "resource": "cloudflare.durableObjects"
+        },
+        {
           "kind": "frontend",
           "resource": "cloudflare.assets"
         },
         {
           "kind": "database",
           "resource": "cloudflare.d1"
+        }
+      ],
+      "transports": [
+        {
+          "channel": "tickets",
+          "contract": "support.evt",
+          "transport": "cloudflare.queues"
+        },
+        {
+          "channel": "refunds",
+          "contract": "support.evt",
+          "transport": "cloudflare.queues"
         }
       ]
     }

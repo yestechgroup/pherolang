@@ -14,10 +14,21 @@
  * The version is the workspace version (production deploys only when the
  * released version matches it). There is no fallback to an older release:
  * the worker must speak the language this tree documents. An unpublished
- * release (or one without the asset) is the named skip: printed, exit 1.
+ * release (or one without the asset) is the named skip: printed, exit 1 —
+ * or, with `--allow-missing` (the site deploy and preview jobs), exit 0 with
+ * any stale install removed, so the page ships its read-only fallback. A
+ * worker that is published but fails verification is never allowed.
+ *
+ * `phero-web`'s `build` runs it with `--when-deploying`: a no-op unless the
+ * build is a deploy — Cloudflare Workers Builds (`WORKERS_CI`, which builds
+ * production and branch previews) or a job that sets `PHERO_STUDIO_SYNC=1`.
+ * Local and fork-safe CI builds stay offline and keep a locally built
+ * worker.
  *
  * Usage:
  *   node scripts/sync-studio.mjs            # install
+ *   node scripts/sync-studio.mjs --allow-missing   # install, or ship the fallback when the release has no worker
+ *   node scripts/sync-studio.mjs --allow-missing --when-deploying   # phero-web's build: only on a deploy
  *   node scripts/sync-studio.mjs --check    # verify the installed files against the release, exit 1 on drift
  *   STUDIO_VERSION=0.5.0 node scripts/...   # pin another release
  *   STUDIO_RELEASE_BASE=<dir|url>           # read the release from elsewhere (tests)
@@ -125,10 +136,23 @@ export async function fetchRelease(version, base) {
 }
 
 /** Installs (or, with `check`, compares) the worker. Returns an exit code. */
-export async function syncStudio({ version, base, output = OUTPUT, check = false, log = console.log }) {
+export async function syncStudio({
+  version,
+  base,
+  output = OUTPUT,
+  check = false,
+  allowMissing = false,
+  log = console.log,
+}) {
   const say = (message) => log(`sync-studio: ${message}`);
   const fetched = await fetchRelease(version, base);
   if (fetched.skip) {
+    if (allowMissing && !check) {
+      // Never ship a worker from another version beside this tree's pages.
+      await rm(output, { recursive: true, force: true });
+      say(`skipped — ${fetched.skip}; /studio ships its read-only fallback`);
+      return 0;
+    }
     say(`skipped — ${fetched.skip}; build a local worker with scripts/build-studio-wasm.sh`);
     return 1;
   }
@@ -158,11 +182,25 @@ export async function syncStudio({ version, base, output = OUTPUT, check = false
   }
 }
 
+/** Whether this build deploys, so the worker must be the released one. */
+export function deploying(env = process.env) {
+  const on = (value) => value !== undefined && value !== '' && value !== '0' && value !== 'false';
+  return on(env.WORKERS_CI) || on(env.PHERO_STUDIO_SYNC);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--when-deploying') && !deploying()) process.exit(0);
   const version = process.env.STUDIO_VERSION ?? workspaceVersion();
   const base = process.env.STUDIO_RELEASE_BASE ?? `https://github.com/${REPO}/releases/download/v${version}`;
   try {
-    process.exit(await syncStudio({ version, base, check: process.argv.includes('--check') }));
+    process.exit(
+      await syncStudio({
+        version,
+        base,
+        check: process.argv.includes('--check'),
+        allowMissing: process.argv.includes('--allow-missing'),
+      }),
+    );
   } catch (error) {
     console.error(`sync-studio: ${error.message}`);
     process.exit(1);

@@ -4,7 +4,7 @@
   "sourceHash": "sha256:07a52cfedb5ce4d35a39360ce35fd83caf6f0149e20a7c5857e40a1fd3128890",
   "generator": {
     "name": "pherolang",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "degraded": false,
   "spans": [

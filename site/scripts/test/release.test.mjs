@@ -36,6 +36,20 @@ test('the release workflow checks the highlight and grammar contract', () => {
   assert.match(workflow, /grammar --check/, 'the release workflow must byte-check the generated package');
 });
 
+test('the 0.5.0 runbook names the tag, the Studio worker and the post-publish rebuild', () => {
+  const runbook = read('docs/RELEASE-0.5.0.md');
+  for (const phrase of [
+    'v0.5.0',
+    'git tag',
+    'pherolang-studio-0.5.0.tar.gz',
+    'sync-studio.mjs',
+    'Workers Builds',
+    'PHEROLANG_VERSION',
+  ]) {
+    assert.ok(runbook.includes(phrase), `docs/RELEASE-0.5.0.md is missing ${JSON.stringify(phrase)}`);
+  }
+});
+
 test('the 0.4.0 runbook names the tag, the highlight contract and the source fallback', () => {
   const runbook = read('docs/RELEASE-0.4.0.md');
   for (const phrase of [

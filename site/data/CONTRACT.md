@@ -14,23 +14,25 @@ mechanism: if the site says something the toolchain does not do, the build
 breaks.
 
 Both scripts resolve one site binary through
-`site/scripts/highlighting/runner.mjs`: a release that can check the current
-examples **and** provides `pherolang highlight`, otherwise a source build of
-this checkout. The v0.3.0 release predates both, so the source build is a
-documented temporary exception (`docs/HIGHLIGHTING.md`), never a claim of
-released-binary freshness. The gate reports which binary produced the data.
+`site/scripts/highlighting/runner.mjs`: `PHEROLANG_BIN` when set, otherwise a
+release that can check the current examples **and** provides `pherolang
+highlight`, otherwise the named skip; there is no source build. Before a
+release is tagged, its candidate binary is passed as `PHEROLANG_BIN`, and the
+released asset must then reproduce the data byte for byte
+(`docs/HIGHLIGHTING.md`). The gate reports which binary produced the data.
 
 ```
-PHEROLANG_VERSION=0.4.0 node scripts/fetch-pherolang.mjs  # pinned, sha256-verified; falls back to the latest published release while 0.4.0 is untagged
+PHEROLANG_VERSION=0.5.0 node scripts/fetch-pherolang.mjs  # pinned, sha256-verified; an explicit pin never falls back
 node scripts/sync-model.mjs          # graph, artifacts, evidence, docs inventory
 node scripts/sync-highlight.mjs      # highlighting/spans.json
 node scripts/sync-highlight.mjs --check  # fresh? no write
 ```
 
-The pinned `0.4.0` is the first release with `pherolang highlight`. Until it is
+The pinned `0.5.0` is the version the tree is prepared for. Until it is
 tagged, `deploy` in `site.yml` refuses to run because the latest release
-version does not equal the workspace version; previews still run. The operator
-sequence is `docs/RELEASE-0.4.0.md`.
+version does not equal the workspace version; previews still run. Workers
+Builds deploys `main` regardless, so the tag follows the bump's merge
+immediately. The operator sequence is `docs/RELEASE-0.5.0.md`.
 
 ### `highlighting/spans.json` — the compiler-backed span artifact
 

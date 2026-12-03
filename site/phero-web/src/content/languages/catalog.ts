@@ -814,7 +814,7 @@ const entries: LanguageEntry[] = [
       'rosetta',
       'A Rune function: its inputs and output with cardinalities, a condition on the inputs, and the operation that sets the output.',
     ),
-    artifactLines: 12,
+    artifactLines: 40,
     artifactSummary:
       'One versioned `RuneModel` artifact (`formatVersion` 1): the builtin `com.rosetta.model` files it references, every resolved Rune file with its namespace and elements, and the resolution diagnostics.',
   },
