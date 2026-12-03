@@ -14,6 +14,13 @@ phero-ir = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
-ureq = { workspace = true }
+ureq = { workspace = true, optional = true }
 thiserror = { workspace = true }
 anyhow = { workspace = true }
+
+[features]
+# The `pherolang vocab fetch` HTTP provider. Off for the compiler core so
+# `phero-driver` stays buildable for wasm32 (ADR 0015): builds only ever read
+# vendored snapshots, and `ureq`'s TLS stack (`ring`) does not target wasm32.
+default = ["http"]
+http = ["dep:ureq"]

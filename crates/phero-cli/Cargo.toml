@@ -29,7 +29,7 @@ phero-backend-common = { workspace = true }
 phero-backend-ddd = { workspace = true }
 phero-backend-cmmn = { workspace = true }
 phero-runtime = { workspace = true }
-phero-vocab = { workspace = true }
+phero-vocab = { workspace = true, features = ["http"] }
 clap = { workspace = true }
 clap_complete = { workspace = true }
 clap_mangen = { workspace = true }
@@ -39,4 +39,4 @@ serde_json = { workspace = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
-phero-vocab = { workspace = true }
+phero-vocab = { workspace = true, features = ["http"] }

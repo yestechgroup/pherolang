@@ -1,0 +1,170 @@
+# ADR 0015: Phero Lang Studio runs the real language service in the browser
+
+* Issue: [#379](https://github.com/yestechgroup/pherolang/issues/379) (improve the website hover demo)
+* Status: accepted
+* Amends: [0002](0002-static-hover-reference-panels.md) R5 (Option B is adopted, at a new route)
+* Related: [0003](0003-compiler-backed-highlighting-is-the-source-of-truth.md) (compiler-backed highlighting), [docs/GRAPH.md](../GRAPH.md#the-lsp-contract) (the LSP contract)
+
+## Context
+
+ADR 0002 shipped `/demo/hover` as a static reference: two excerpts, six
+authored symbols, zero client JavaScript. It deferred Option B, "a Monaco or
+CodeMirror editor with a browser LSP bridge", until editing, completion, or
+diagnostics became requirements. Issue #379 makes them requirements: the
+public demo has to show how tight Phero Lang's type safety is. A static page
+can show that the compiler documents code. It cannot show the compiler
+rejecting a model, because the reader cannot change the model.
+
+The property worth demonstrating is cross-surface. One edit to
+`support.mox` is diagnosed in `support.ddd`, `support.actor`, and
+`support.cmmn`. The `phero-lsp` server already answers that for every
+surface, so the open questions are where it runs and how the browser
+reaches it.
+
+The tree constrains the answer:
+
+- **The compiler is almost filesystem-free.** Every `phero-driver` compile
+  entry point takes source text plus a `DomainImports` or `CompileInputs`
+  bundle. Disk access lives in `workspace_imports` (a host bridge) and in
+  one leak: the vocabulary snapshot read in `lower/vocabulary.rs`.
+- **The semantic layer already exists.** `NavigationIndex` and
+  `SurfaceIndex` (`crates/phero-driver/src/navigation/`) answer
+  symbol-at-offset, definition, and references from text and byte offsets.
+  `GraphIndex` with `graph::query::affected_by` and `dependencies` answers
+  impact questions from the graph artifact alone. No new semantic crate is
+  needed.
+- **`phero-lsp` is entangled with its host.** `PheroBackend` implements the
+  `tower-lsp-server` trait directly, runs on a multi-threaded tokio runtime
+  over stdio, and calls `std::fs` from `server/pipeline.rs`,
+  `server/graph.rs`, and `server/rosetta.rs` to read imports and scan the
+  document's directory.
+- **The site has no runtime.** Both apps are prerendered Astro on Workers
+  static assets. Introducing a server for one route adds hosting, session
+  isolation, abuse handling, and cold starts to a site that has none.
+
+## Decision
+
+| # | Decision | Rationale |
+|---|---|---|
+| S1 | Build **Phero Lang Studio** at `/studio` on `phero-web`: Monaco, a file explorer over the `examples/support` application, a Problems panel, and cross-file navigation | Editing is the requirement 0002 named as the trigger for Option B. A separate route leaves `/demo/hover` intact. |
+| S2 | The language service runs **in the browser**: `phero-lsp` compiled to `wasm32-unknown-unknown`, hosted in a dedicated Web Worker | The demo project is small and fixed, and the compiler takes text. A worker needs no hosting, has no session to isolate, sends no source anywhere, and works offline. |
+| S3 | **One language service, two transports.** `phero-lsp` stays the only implementation; a `Vfs` trait replaces its direct `std::fs` calls, with a disk implementation for the native server and an in-memory one for the worker | A second implementation in TypeScript, or a browser-only subset, would contradict what the demo is meant to prove. Native behaviour is unchanged and the existing LSP suites guard it. |
+| S4 | The worker speaks **LSP JSON-RPC**; the page adapts it to Monaco providers with a thin hand-written client | It keeps the server's wire contract identical across VS Code, Zed, and the browser. `monaco-languageclient` pulls `@codingame/monaco-vscode-api` and pins Monaco versions; the adapter is reconsidered if it outgrows about 1,000 lines. |
+| S5 | Highlighting comes from LSP semantic tokens plus a Monarch tokenizer that `pherolang grammar` generates from the `phero-highlight` tables | ADR 0003: no hand-written grammar, on any surface. |
+| S6 | Every guided "break it" exercise is a committed edit with pinned expected diagnostic codes, tested in CI | A demo that is not tested rots silently; this one is a golden like `examples_artifacts`. |
+| S7 | `/studio` is the second client-JS island, with its own gzip budget in `site/scripts/gate/budget.mjs`, loaded lazily; `phero-web`'s CSP gains `'wasm-unsafe-eval'` | The zero-JS rule (0002 R4) still governs every other page. `worker-src 'self'` is already present. |
+| S8 | `/demo/hover` stays as the zero-JS, accessible reference | It is the fallback for readers without JavaScript and for assistive technology Monaco serves poorly (see Accessibility). |
+| S9 | Studio-only panels read existing artifacts: impact from `graph::query::affected_by`, generated output from the pure backends, and verification from the `phero-evidence` receipt and register | Each panel states only what the toolchain established. A `tested` row is never shown as `proved`. |
+
+## Costs
+
+Everything in the *Estimate* column is unmeasured. The measured column can
+be reproduced with the commands in
+[Reproducing the spike](#reproducing-the-spike).
+
+Measured 2026-12-03 on Rust 1.100.0 and Node 22, with the probe in
+`tools/wasm-probe`. The probe runs the real compile pipeline on the
+`examples/support` sources held in memory: `.mox`, `.actor`, `.evt`, `.dmn`
+(with its decision table), and `.ddd` with its owned `.cmmn` case. It then
+builds the semantic graph and runs `affected_by` on `Ticket`. It does not
+link the LSP layer, `.ifml`, `.uc`, `.deploy`, `.intent`, `.rosetta`, or any
+backend.
+
+| Cost | Measured (probe) | Estimate (full worker) |
+|---|---|---|
+| wasm, `opt-level = "z"`, LTO, one codegen unit | 4,065,414 bytes raw; 1,200,395 gzip -9; **861,650 brotli -11** | 5–7 MB raw, 1.2–1.8 MB brotli once the LSP layer, `.ifml`, Rune, and the pure backends are linked |
+| `wasm-opt -Oz` (binaryen 123) on top | 3,356,890 raw; 1,229,230 gzip; 914,489 brotli: **larger** compressed | Not worth a build step unless a later measurement says otherwise |
+| Instantiate (Node 22, compiled module) | 16–21 ms | Similar in a browser worker after streaming compilation |
+| Whole-application compile + graph + `affected_by` | First run 68–84 ms; warm 13–25 ms (native release: 11 ms) | Fast enough to recompile everything on each keystroke for an application of this size; salsa incrementality is a later optimisation, not a prerequisite |
+| Cross-surface rejection | Renaming `refundCents` in `support.mox` yields 5 errors: 2 in `support.actor` (`when` conditions), 3 in `support.ddd` (invariant E0388, DTO member E0368, search document) | This is the S6 golden shape |
+| Release build time (cold `target/`) | 3 min 8 s | The site build consumes a committed or cached artifact, not a fresh compile |
+| Per-asset limit, Workers static assets | — | 25 MiB per file: about 4× headroom even at the uncompressed estimate |
+| Monaco editor bundle | — | About 1 MB gzip for a minimal bundle (0002's estimate, still unmeasured) |
+| Hosting | None: two more static assets | — |
+
+## Wasm blockers
+
+Milestone ids (ST1, ST2, ...) refer to the delivery plan tracked on [#379](https://github.com/yestechgroup/pherolang/issues/379).
+
+`cargo check --target wasm32-unknown-unknown`, crate by crate:
+
+| Crate | Result |
+|---|---|
+| `phero-ir`, `phero-parser`, `phero-syntax`, `phero-expr`, `phero-ifml`, `phero-diagnostics`, `phero-highlight` | Clean, unchanged |
+| `phero-vocab` | **Blocked:** `ureq` → `rustls` → `ring` → `getrandom` 0.2, which does not target `wasm32-unknown-unknown`. **Fixed alongside this ADR:** the HTTP fetch moved behind a default `http` feature. The workspace dependency has `default-features = false`, and only `phero-cli` enables `http` (it hosts `pherolang vocab fetch`). |
+| `phero-driver` | Clean once `phero-vocab` is fixed. salsa 0.28 (rayon, parking_lot, crossbeam), dsntk, oxc via `xstate-parser`, and `creusot-std` all compile, and the probe runs single-threaded without touching a thread. |
+| `phero-lsp` | **Blocked:** the workspace `tokio` features `rt-multi-thread` and `io-std` (used only by `run_stdio`) are rejected on wasm. `tower-lsp-server` 0.23 has a `runtime-agnostic` feature, so the fix is feature gating (ST2), not a rewrite. The direct `std::fs` calls compile but fail at runtime; the `Vfs` seam (S3) replaces them. |
+| JavaScript imports | chrono's default `wasmbind` feature, through dsntk, adds wasm-bindgen imports. The probe stubs them to throw and they are never called, so the compile path needs no JavaScript. The real worker runs wasm-bindgen anyway. |
+
+The driver's one runtime filesystem leak, the vocabulary snapshot read in
+`lower/vocabulary.rs`, compiles but returns "not found" in a worker. Models
+with a `vocabulary` declaration need it moved to host input (ST1). The
+`support` application has none.
+
+## Accessibility
+
+Monaco has a screen-reader mode, but its hover widgets, virtualized
+rendering, and keyboard model are not equivalent to ordinary document
+content. Studio therefore makes no accessibility claim beyond Monaco's own,
+and every page that links to Studio links to `/demo/hover` too. The Problems
+panel and the inspector panels are ordinary DOM outside the editor, so
+diagnostics are always readable without the editor's hover. Studio needs its
+own axe pass in the site gate before it ships.
+
+## Failure behaviour
+
+If the wasm module fails to load or the worker crashes, Studio shows the
+files read-only with the precomputed SH4 highlighting and a visible
+"language service unavailable" banner. It never shows an empty Problems panel
+as if the model were valid: an absent service and a clean model look
+different.
+
+## What is deferred
+
+- **Arbitrary projects.** Studio opens the `support` application. Uploading
+  or creating files is out of scope.
+- **Code generation in the editor.** Generated output (S9) is a read-only
+  panel, not a target the reader configures.
+- **Richer hover.** Invariants, `when` guards, operation bodies, `explain`
+  text, and inlay hints belong in `phero-lsp` itself, so every editor gets
+  them. They are tracked as their own milestone, not as Studio work.
+- **A hosted service.** It is not needed for one fixed application; it
+  becomes a question only if Studio ever opens user projects too large for
+  a worker.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| A hosted `pherolang lsp` sidecar over a WebSocket (Containers or Durable Objects) | It gives up the site's static posture for one route: duration billing, cold starts, per-session isolation, and an abuse surface on a public page. Its one advantage, no porting work, is small because the compiler already takes text. |
+| A TypeScript language service, or hover data precomputed for Monaco | It is a second implementation of the compiler. The demo would prove the second implementation, not the compiler. |
+| `monaco-languageclient` with `@codingame/monaco-vscode-api` | It brings a large part of the VS Code workbench and couples the Monaco version to it. Revisit if the hand-written adapter (S4) stops being thin. |
+| CodeMirror 6 with `@codemirror/lsp-client` | It is smaller, but issue #379 asks for a traditional IDE feel, and Monaco is what readers recognise. The worker and transport are editor-independent, so this stays a cheap switch. |
+| Keep extending `/demo/hover` | It cannot accept edits, so it cannot show a rejection. |
+
+## Consequences
+
+- `phero-lsp` gains a `Vfs` seam and loses its hard tokio dependency in the
+  library path. Native editors see no behaviour change.
+- `phero-vocab` splits its pure snapshot code from its HTTP fetch, and the
+  driver stops reading vocabulary snapshots from disk during lowering. Both
+  are improvements to the filesystem-free contract on their own.
+- The site gains a JavaScript and wasm payload on one route, with its own
+  budget and gate.
+- Reversal is cheap: the worker transport and the `Vfs` seam are useful to
+  any future host, and removing `/studio` touches nothing else.
+
+## Reproducing the spike
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo check --target wasm32-unknown-unknown -p phero-driver
+cd tools/wasm-probe
+cargo run --release --example native          # the native baseline
+cargo build --release --target wasm32-unknown-unknown --lib
+node run.mjs target/wasm32-unknown-unknown/release/phero_wasm_probe.wasm ../../examples/support/support.mox ok
+node run.mjs target/wasm32-unknown-unknown/release/phero_wasm_probe.wasm ../../examples/support/support.mox break
+```
+
+The sizes above are `wc -c` of the `.wasm`, of `gzip -9`, and of Node's
+`zlib.brotliCompressSync` at quality 11.

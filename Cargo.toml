@@ -59,7 +59,7 @@ phero-backend-cedar = { path = "crates/phero-backend-cedar" }
 phero-backend-ddd = { path = "crates/phero-backend-ddd" }
 phero-backend-cmmn = { path = "crates/phero-backend-cmmn" }
 phero-backend-common = { path = "crates/phero-backend-common" }
-phero-vocab = { path = "crates/phero-vocab" }
+phero-vocab = { path = "crates/phero-vocab", default-features = false }
 phero-lsp = { path = "crates/phero-lsp" }
 phero-runtime = { path = "crates/phero-runtime" }
 phero-verify = { path = "crates/phero-verify" }

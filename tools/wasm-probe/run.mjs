@@ -1,0 +1,20 @@
+import fs from 'node:fs';
+const [wasmPath, moxPath, mode] = process.argv.slice(2);
+const t0 = performance.now();
+const mod = await WebAssembly.compile(fs.readFileSync(wasmPath));
+console.log('imports:', JSON.stringify(WebAssembly.Module.imports(mod)));
+const stubs = {};
+for (const i of WebAssembly.Module.imports(mod)) { (stubs[i.module] ??= {})[i.name] = () => { throw new Error('unexpected JS import call: ' + i.name); }; }
+const inst = await WebAssembly.instantiate(mod, stubs);
+const t1 = performance.now();
+let mox = fs.readFileSync(moxPath, 'utf8');
+if (mode === 'break') mox = mox.replaceAll('refundCents', 'refundAmount');
+const { alloc, run_mox, out_ptr, memory } = inst.exports;
+const enc = new TextEncoder().encode(mox);
+const run = () => { const p = alloc(enc.length); new Uint8Array(memory.buffer, p, enc.length).set(enc); const n = run_mox(p, enc.length); return new TextDecoder().decode(new Uint8Array(memory.buffer, out_ptr(), n)); };
+const t2 = performance.now(); const out = run(); const t3 = performance.now();
+run(); const t4 = performance.now();
+console.log(`instantiate ${(t1-t0).toFixed(0)}ms, first run ${(t3-t2).toFixed(1)}ms, warm run ${(t4-t3).toFixed(1)}ms`);
+const j = JSON.parse(out);
+console.log(JSON.stringify({graphNodes: j.graphNodes, graphEdges: j.graphEdges, affectedByTicket: j.affectedByTicket, problems: j.problems.length}));
+for (const p of j.problems.slice(0, 12)) console.log('  ', p.slice(0, 220));
