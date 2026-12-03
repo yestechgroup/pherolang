@@ -2957,6 +2957,7 @@ name = "phero-lsp"
 version = "0.4.0"
 dependencies = [
  "futures",
+ "phero-diagnostics",
  "phero-driver",
  "phero-expr",
  "phero-highlight",

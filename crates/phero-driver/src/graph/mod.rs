@@ -61,6 +61,7 @@ mod deploy;
 mod dmn;
 mod domain;
 mod events;
+pub mod facts;
 pub(crate) mod ids;
 mod ifml;
 pub mod index;

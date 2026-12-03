@@ -284,8 +284,28 @@ impl PheroBackend {
             DocumentSurface::Known(SurfaceKind::Rune) => self.rune_publish_set(uri),
             DocumentSurface::Other => Vec::new(),
         };
+        self.send_diagnostics(uri.clone(), lsp_diagnostics, version)
+            .await;
+    }
+
+    /// Publishes `diagnostics` for `uri` and records them as the set hover
+    /// explains (ST7): every publish goes through here.
+    pub(super) async fn send_diagnostics(
+        &self,
+        uri: Uri,
+        diagnostics: Vec<Diagnostic>,
+        version: Option<i32>,
+    ) {
+        {
+            let mut published = self.published.lock().unwrap();
+            if diagnostics.is_empty() {
+                published.remove(&uri);
+            } else {
+                published.insert(uri.clone(), diagnostics.clone());
+            }
+        }
         self.client
-            .publish_diagnostics(uri.clone(), lsp_diagnostics, version)
+            .publish_diagnostics(uri, diagnostics, version)
             .await;
     }
 
@@ -300,9 +320,7 @@ impl PheroBackend {
             .replace_owner(owner, fresh);
         for (file, _) in touched {
             let diagnostics = self.rune_publish_set(&file);
-            self.client
-                .publish_diagnostics(file, diagnostics, None)
-                .await;
+            self.send_diagnostics(file, diagnostics, None).await;
         }
     }
 

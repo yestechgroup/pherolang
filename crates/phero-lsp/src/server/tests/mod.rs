@@ -22,6 +22,7 @@ mod ifml;
 mod machine_refs;
 mod references;
 mod rename;
+mod rich_hover;
 mod republish;
 mod rosetta;
 mod rune;

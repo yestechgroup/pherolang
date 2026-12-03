@@ -13,6 +13,7 @@ workspace = true
 # A path dependency (not `workspace = true`) so `default-features = false`
 # takes effect: the driver's disk access is this crate's `fs` feature.
 phero-driver = { path = "../phero-driver", default-features = false }
+phero-diagnostics = { workspace = true }
 phero-expr = { workspace = true }
 phero-highlight = { workspace = true }
 phero-ifml = { workspace = true }

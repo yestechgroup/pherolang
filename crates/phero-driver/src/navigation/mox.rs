@@ -154,6 +154,10 @@ pub struct Definition {
     /// A datatype's `convert` body target names in source order; empty when
     /// absent or not a datatype.
     pub convert_targets: Vec<String>,
+    /// The span of an operation's or derived feature's `expr { … }` body,
+    /// braces inclusive (ST7: hover shows the expression); `None` when the
+    /// feature carries no `expr` body.
+    pub expr_body_span: Option<Span>,
     /// Span of the whole declaration this definition comes from (e.g. the
     /// full `class Book { … }` source, the full feature line).
     pub full_span: Span,
@@ -609,6 +613,7 @@ impl NavigationIndex {
             body_targets: Vec::new(),
             create_targets: Vec::new(),
             convert_targets: Vec::new(),
+            expr_body_span: None,
             full_span,
         });
         id
@@ -685,6 +690,9 @@ fn index_features(
                 multiplicity,
                 ..
             } => {
+                if let mox::FeatureDecl::Derived { bodies, .. } = feature {
+                    index.definitions[feature_id].expr_body_span = expr_body_span(bodies);
+                }
                 index.definitions[feature_id].type_text = Some(type_ref.name.full_name());
                 index.definitions[feature_id].multiplicity_text =
                     multiplicity.as_ref().map(render_multiplicity);
@@ -759,6 +767,7 @@ fn index_features(
                 );
                 index.definitions[feature_id].body_targets =
                     bodies.iter().map(|body| body.target.text.clone()).collect();
+                index.definitions[feature_id].expr_body_span = expr_body_span(bodies);
                 index.add_type_reference(return_type, package, top_level);
                 for param in params {
                     index.add_type_reference(&param.type_ref, package, top_level);
@@ -766,6 +775,14 @@ fn index_features(
             }
         }
     }
+}
+
+/// The span of the `expr` target body among `bodies`, if any.
+fn expr_body_span(bodies: &[mox::TargetBody]) -> Option<Span> {
+    bodies
+        .iter()
+        .find(|body| body.target.text == "expr")
+        .map(|body| body.span)
 }
 
 /// `true` for the built-in primitive type names, matched case-insensitively

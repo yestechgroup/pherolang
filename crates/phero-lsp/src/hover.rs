@@ -39,7 +39,7 @@ pub struct HoverProvenance<'a> {
 /// No provenance footer: this is the surface-agnostic rendering. See
 /// [`hover_markdown_with`].
 pub fn hover_markdown(index: &NavigationIndex, def_id: DefId) -> String {
-    render_hover(index, def_id, None)
+    render_hover(index, def_id, None, HoverContext::default())
 }
 
 /// Renders [`hover_markdown`]'s markdown plus the provenance footer naming
@@ -51,27 +51,90 @@ pub fn hover_markdown_with(
     def_id: DefId,
     provenance: HoverProvenance<'_>,
 ) -> String {
-    render_hover(index, def_id, Some(provenance))
+    render_hover(index, def_id, Some(provenance), HoverContext::default())
 }
 
-/// The one renderer: the base shape, the doc paragraph when present, and —
-/// only when the caller knows where the definition lives — the provenance
-/// footer.
+/// What the host knows beyond the navigation index (ST7, pherolang#493):
+/// the document text an `expr` body is sliced from, and fact lines read
+/// from other artifacts (a design's invariants on the class).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct HoverContext<'a> {
+    /// The text the index was built from; `None` renders no `expr` body.
+    pub source: Option<&'a str>,
+    /// Lines that follow the kind line, verbatim.
+    pub facts: &'a [String],
+}
+
+/// [`hover_markdown_with`] plus the host context: an operation's or derived
+/// feature's `expr` body as a fenced block, and the context's fact lines
+/// after the kind line:
+///
+/// `**needsRefund**: boolean\nderived\n\n```mox\nrefundCents > 0\n``` `
+pub fn hover_markdown_in(
+    index: &NavigationIndex,
+    def_id: DefId,
+    provenance: HoverProvenance<'_>,
+    context: HoverContext<'_>,
+) -> String {
+    render_hover(index, def_id, Some(provenance), context)
+}
+
+/// The one renderer: the base shape, the context's facts and `expr` body,
+/// the doc paragraph when present, and — only when the caller knows where
+/// the definition lives — the provenance footer.
 fn render_hover(
     index: &NavigationIndex,
     def_id: DefId,
     provenance: Option<HoverProvenance<'_>>,
+    context: HoverContext<'_>,
 ) -> String {
     let definition = index.definition(def_id);
-    let base = hover_base_markdown(index, definition);
-    let mut out = match &definition.doc {
-        Some(doc) => format!("{base}\n\n{doc}"),
-        None => base,
-    };
+    let mut out = hover_base_markdown(index, definition);
+    for fact in context.facts {
+        out.push('\n');
+        out.push_str(fact);
+    }
+    if let (Some(source), Some(span)) = (context.source, definition.expr_body_span) {
+        if let Some(body) = expr_body(source, span) {
+            out.push_str("\n\n```mox\n");
+            out.push_str(&body);
+            out.push_str("\n```");
+        }
+    }
+    if let Some(doc) = &definition.doc {
+        out.push_str("\n\n");
+        out.push_str(doc);
+    }
     if let Some(provenance) = provenance {
         out.push_str(&provenance_footer(provenance.surface, provenance.file));
     }
     out
+}
+
+/// The expression inside an `expr { … }` body's braces: trimmed, and with
+/// the common indentation of its continuation lines removed. `None` when
+/// the span does not slice the source (a stale index) or the body is empty.
+fn expr_body(source: &str, span: phero_syntax::Span) -> Option<String> {
+    let block = source.get(span.start..span.end)?;
+    let inner = block.strip_prefix('{')?.strip_suffix('}')?.trim();
+    if inner.is_empty() {
+        return None;
+    }
+    let mut lines = inner.lines();
+    let first = lines.next()?.to_string();
+    let rest: Vec<&str> = lines.collect();
+    let indent = rest
+        .iter()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.len() - line.trim_start().len())
+        .min()
+        .unwrap_or(0);
+    let mut out = first;
+    for line in rest {
+        out.push('\n');
+        out.push_str(line.get(indent..).unwrap_or(line.trim_start()));
+    }
+    Some(out)
 }
 
 /// The provenance footer appended to a hover: the surface id, the file, and

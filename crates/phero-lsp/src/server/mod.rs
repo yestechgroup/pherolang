@@ -22,6 +22,7 @@ mod pipeline;
 mod rosetta;
 mod rune;
 mod semantic_tokens;
+pub(crate) mod explain;
 #[cfg(test)]
 mod tests;
 
@@ -160,6 +161,10 @@ pub struct PheroBackend {
     /// The position encoding `initialize` negotiated (RN15): UTF-8 when the
     /// client offers it, UTF-16 otherwise, and UTF-16 before `initialize`.
     encoding: std::sync::OnceLock<PositionEncoding>,
+    /// The diagnostics last published per URI (ST7, pherolang#493): hover
+    /// explains the coded diagnostic under the cursor from exactly what
+    /// the editor shows, never a second compile.
+    published: Mutex<HashMap<Uri, Vec<Diagnostic>>>,
     /// Every file the server reads that is not an open document — imports,
     /// sibling candidates, decision tables, machine files, vocabulary
     /// snapshots — comes through this (ADR 0015, ST2): the disk for
@@ -207,6 +212,7 @@ impl PheroBackend {
             semantic_cache: Mutex::new(HashMap::new()),
             rosetta_diagnostics: Mutex::new(rosetta::RosettaDiagnostics::default()),
             encoding: std::sync::OnceLock::new(),
+            published: Mutex::new(HashMap::new()),
             fs,
         }
     }
@@ -370,8 +376,7 @@ impl LanguageServer for PheroBackend {
         // diagnostics (pherolang#398).
         self.publish_rosetta(&params.text_document.uri, Vec::new())
             .await;
-        self.client
-            .publish_diagnostics(params.text_document.uri, vec![], None)
+        self.send_diagnostics(params.text_document.uri, vec![], None)
             .await;
     }
 
@@ -518,89 +523,16 @@ impl LanguageServer for PheroBackend {
     async fn hover(&self, params: HoverParams) -> tower_lsp_server::jsonrpc::Result<Option<Hover>> {
         let uri = params.text_document_position_params.text_document.uri;
         let position = params.text_document_position_params.position;
-        if surface_for(&uri) == DocumentSurface::Known(SurfaceKind::Mox) {
-            let label = file_label(&uri);
-            // An `actors { … }` member is a graph node (`actor`,
-            // `capability`); the navigation index only knows it as a
-            // generic feature, so prefer the graph hover when the snapshot
-            // has one. Every other `.mox` definition keeps its rich
-            // navigation rendering (signature, modifiers, doc comment).
-            let found = self.with_navigation(&uri, |map, index| {
-                let offset = map.offset_for(position);
-                match index.at(offset) {
-                    Lookup::Definition(def_id, definition) => {
-                        let actor_member = definition.owner.is_some_and(|owner| {
-                            index.definition(owner).kind == SymbolKind::Actors
-                        });
-                        Some((
-                            actor_member,
-                            crate::hover::hover_markdown_with(
-                                index,
-                                def_id,
-                                crate::hover::HoverProvenance {
-                                    surface: phero_highlight::Surface::Mox,
-                                    file: &label,
-                                },
-                            ),
-                        ))
-                    }
-                    _ => None,
-                }
-            });
-            let Some((actor_member, markdown)) = found else {
-                return Ok(None);
-            };
-            if actor_member {
-                if let Some(hover) = self
-                    .graph_snapshot(&uri)
-                    .and_then(|snapshot| graph_hover(&snapshot, &uri, position))
-                {
-                    return Ok(Some(hover));
-                }
-            }
-            return Ok(Some(Hover {
-                contents: HoverContents::Markup(MarkupContent {
-                    kind: MarkupKind::Markdown,
-                    value: markdown,
-                }),
-                range: None,
-            }));
-        }
-        // `.ifml`'s own hover (the module signature, the declaration kind)
-        // wins where it has an answer; the graph enriches the rest.
-        if surface_for(&uri) == DocumentSurface::Known(SurfaceKind::Ifml) {
-            if let Some(hover) = self.with_ifml(&uri, |snapshot| ifml_hover(snapshot, position)) {
-                return Ok(Some(hover));
-            }
-        }
-        let snapshot = self.graph_snapshot(&uri);
-        let hover = snapshot
-            .as_ref()
-            .and_then(|snapshot| graph_hover(snapshot, &uri, position));
-        if hover.is_none() && surface_for(&uri) == DocumentSurface::Known(SurfaceKind::Rune) {
-            // A reference into the Rune built-in library has no node, but
-            // still hovers from the resolver (RN15).
-            let builtin = snapshot
-                .as_ref()
-                .and_then(|snapshot| reference_at(snapshot, &uri, position))
-                .and_then(|(written, annotation)| {
-                    let state = self.rune_state(&uri)?;
-                    rune::builtin_hover(
-                        state.compilation.resolution.as_deref()?,
-                        &state.key,
-                        &written,
-                        annotation,
-                    )
-                });
-            return Ok(builtin.map(|value| Hover {
-                contents: HoverContents::Markup(MarkupContent {
-                    kind: MarkupKind::Markdown,
-                    value,
-                }),
-                range: None,
-            }));
-        }
-        Ok(hover)
+        let hover = self.symbol_hover(&uri, position)?;
+        // A coded diagnostic under the cursor adds its `pherolang explain`
+        // entry (ST7) — after the symbol's hover, or on its own.
+        let explanations = self
+            .published
+            .lock()
+            .unwrap()
+            .get(&uri)
+            .and_then(|diagnostics| explain::explanations(diagnostics, position));
+        Ok(explain::with_explanations(hover, explanations))
     }
 
     async fn symbol(
@@ -896,5 +828,121 @@ impl LanguageServer for PheroBackend {
             Some(Err(message)) => Err(tower_lsp_server::jsonrpc::Error::invalid_params(message)),
             None => Ok(None),
         }
+    }
+}
+
+impl PheroBackend {
+    /// The hover of the symbol under `position`: the `.mox` navigation
+    /// rendering, `.ifml`'s own, or the cross-surface graph node's.
+    fn symbol_hover(
+        &self,
+        uri: &Uri,
+        position: Position,
+    ) -> tower_lsp_server::jsonrpc::Result<Option<Hover>> {
+        let uri = uri.clone();
+        if surface_for(&uri) == DocumentSurface::Known(SurfaceKind::Mox) {
+            let label = file_label(&uri);
+            // An `actors { … }` member is a graph node (`actor`,
+            // `capability`); the navigation index only knows it as a
+            // generic feature, so prefer the graph hover when the snapshot
+            // has one. Every other `.mox` definition keeps its rich
+            // navigation rendering (signature, modifiers, doc comment).
+            // ST7: an `expr` body is sliced from the document, and the
+            // invariants the application's designs declare on the class (or
+            // that mention the feature) come from the graph snapshot.
+            let source = self
+                .documents
+                .lock()
+                .unwrap()
+                .get(&uri)
+                .map(|document| document.text.clone());
+            let facts = self
+                .graph_snapshot(&uri)
+                .and_then(|snapshot| {
+                    let index = snapshot.index();
+                    hover_node(&snapshot, &index, &uri, position)
+                        .map(|node| design_fact_lines(&snapshot, &index, node))
+                })
+                .unwrap_or_default();
+            let found = self.with_navigation(&uri, |map, index| {
+                let offset = map.offset_for(position);
+                match index.at(offset) {
+                    Lookup::Definition(def_id, definition) => {
+                        let actor_member = definition.owner.is_some_and(|owner| {
+                            index.definition(owner).kind == SymbolKind::Actors
+                        });
+                        Some((
+                            actor_member,
+                            crate::hover::hover_markdown_in(
+                                index,
+                                def_id,
+                                crate::hover::HoverProvenance {
+                                    surface: phero_highlight::Surface::Mox,
+                                    file: &label,
+                                },
+                                crate::hover::HoverContext {
+                                    source: source.as_deref(),
+                                    facts: &facts,
+                                },
+                            ),
+                        ))
+                    }
+                    _ => None,
+                }
+            });
+            let Some((actor_member, markdown)) = found else {
+                return Ok(None);
+            };
+            if actor_member {
+                if let Some(hover) = self
+                    .graph_snapshot(&uri)
+                    .and_then(|snapshot| graph_hover(&snapshot, &uri, position))
+                {
+                    return Ok(Some(hover));
+                }
+            }
+            return Ok(Some(Hover {
+                contents: HoverContents::Markup(MarkupContent {
+                    kind: MarkupKind::Markdown,
+                    value: markdown,
+                }),
+                range: None,
+            }));
+        }
+        // `.ifml`'s own hover (the module signature, the declaration kind)
+        // wins where it has an answer; the graph enriches the rest.
+        if surface_for(&uri) == DocumentSurface::Known(SurfaceKind::Ifml) {
+            if let Some(hover) = self.with_ifml(&uri, |snapshot| ifml_hover(snapshot, position)) {
+                return Ok(Some(hover));
+            }
+        }
+        let snapshot = self.graph_snapshot(&uri);
+        let hover = snapshot
+            .as_ref()
+            .and_then(|snapshot| graph_hover(snapshot, &uri, position));
+        if hover.is_none() && surface_for(&uri) == DocumentSurface::Known(SurfaceKind::Rune) {
+            // A reference into the Rune built-in library has no node, but
+            // still hovers from the resolver (RN15).
+            let builtin = snapshot
+                .as_ref()
+                .and_then(|snapshot| reference_at(snapshot, &uri, position))
+                .and_then(|(written, annotation)| {
+                    let state = self.rune_state(&uri)?;
+                    rune::builtin_hover(
+                        state.compilation.resolution.as_deref()?,
+                        &state.key,
+                        &written,
+                        annotation,
+                    )
+                });
+            return Ok(builtin.map(|value| Hover {
+                contents: HoverContents::Markup(MarkupContent {
+                    kind: MarkupKind::Markdown,
+                    value,
+                }),
+                range: None,
+            }));
+        }
+        Ok(hover)
     }
 }

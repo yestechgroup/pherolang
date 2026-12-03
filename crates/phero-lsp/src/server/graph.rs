@@ -60,6 +60,38 @@ pub(super) struct GraphSnapshot {
     pub(super) files: Vec<SnapshotFile>,
     /// The session's negotiated position encoding (RN15).
     pub(super) encoding: crate::position::PositionEncoding,
+    /// What the snapshot's design artifacts state beyond the graph (ST7):
+    /// operation `when` guards and class invariants, for hover.
+    pub(super) design_facts: SnapshotDesignFacts,
+}
+
+/// The design facts of every design artifact in one snapshot (ST7,
+/// pherolang#493), merged.
+#[derive(Default)]
+pub(super) struct SnapshotDesignFacts {
+    /// Operation graph node id → its guard and resolved `throws`.
+    pub(super) operations: BTreeMap<String, phero_driver::graph::facts::OperationFacts>,
+    /// Package-qualified class name → `(design display path, invariant)`
+    /// pairs, in design then source order.
+    pub(super) invariants: BTreeMap<String, Vec<(String, String)>>,
+}
+
+impl SnapshotDesignFacts {
+    fn collect(inputs: &GraphInputs) -> Self {
+        let mut merged = Self::default();
+        for design in &inputs.designs {
+            let facts = phero_driver::graph::facts::design_facts(&design.model, &design.display);
+            merged.operations.extend(facts.operations);
+            for (class, invariants) in facts.invariants {
+                merged.invariants.entry(class).or_default().extend(
+                    invariants
+                        .into_iter()
+                        .map(|invariant| (design.display.clone(), invariant)),
+                );
+            }
+        }
+        merged
+    }
 }
 
 /// One participating file: where it is, what it says, and where its
@@ -568,6 +600,7 @@ impl PheroBackend {
             model: build(&inputs),
             files,
             encoding: self.encoding(),
+            design_facts: SnapshotDesignFacts::collect(&inputs),
         })
     }
 
@@ -1707,14 +1740,109 @@ pub(super) fn graph_hover(
             // A declaration the graph does not model as a node still hovers
             // with its kind and name, plus the open file's provenance footer.
             return Some(match snapshot.node_of(&index, file, definition) {
-                Some(node) => node_hover(&index, node, &rune_facts(snapshot, node)),
+                Some(node) => node_hover(&index, node, &node_facts(snapshot, &index, node)),
                 None => with_provenance_footer(simple_hover(definition), &file.display),
             });
         }
         SurfaceLookup::Reference(reference) => resolve(&index, file, reference)?,
         SurfaceLookup::None => return None,
     };
-    Some(node_hover(&index, node, &rune_facts(snapshot, node)))
+    Some(node_hover(&index, node, &node_facts(snapshot, &index, node)))
+}
+
+/// Every hover fact of a node beyond its edges: the Rune entry's facts,
+/// then the design facts (ST7).
+fn node_facts(snapshot: &GraphSnapshot, index: &GraphIndex<'_>, node: &GraphNode) -> Vec<String> {
+    let mut facts = rune_facts(snapshot, node);
+    facts.extend(design_fact_lines(snapshot, index, node));
+    facts
+}
+
+/// The design facts of one node (ST7, pherolang#493): an operation's `when`
+/// guard, and — for a class, or a feature an invariant mentions — the
+/// invariants its designs declare, each with the design file that states
+/// it.
+pub(super) fn design_fact_lines(
+    snapshot: &GraphSnapshot,
+    index: &GraphIndex<'_>,
+    node: &GraphNode,
+) -> Vec<String> {
+    let facts = &snapshot.design_facts;
+    let mut lines = Vec::new();
+    if let Some(operation) = facts.operations.get(&node.id) {
+        if !operation.throws.is_empty() {
+            let throws: Vec<String> = operation
+                .throws
+                .iter()
+                .map(|(name, scope)| format!("`{name}` ({scope})"))
+                .collect();
+            lines.push(format!("throws {}", throws.join(", ")));
+        }
+        if let Some(condition) = &operation.condition {
+            lines.push(format!("when `{condition}`"));
+        }
+    }
+    let (class, feature) = match node.kind.as_str() {
+        kinds::CLASS => (Some(node.name.as_str()), None),
+        kinds::FEATURE => {
+            let class = index
+                .edges_from(&node.id)
+                .iter()
+                .find(|edge| edge.kind == kinds::MEMBER_OF)
+                .and_then(|edge| index.node(&edge.to))
+                .filter(|owner| owner.kind == kinds::CLASS)
+                .map(|owner| owner.name.as_str());
+            let feature = node.name.rsplit('.').next();
+            (class, feature)
+        }
+        _ => (None, None),
+    };
+    if let Some(invariants) = class.and_then(|class| facts.invariants.get(class)) {
+        for (file, invariant) in invariants {
+            if feature.is_none_or(|feature| mentions(invariant, feature)) {
+                lines.push(format!("invariant `{invariant}` · `{file}`"));
+            }
+        }
+    }
+    lines
+}
+
+/// Whether `expression` names `identifier` as a whole word (not as part of
+/// a longer name, and not as a member of something else: `a.cents` does
+/// not mention a feature `cents` of the class, but `self.cents` does).
+fn mentions(expression: &str, identifier: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    // `prefix` ends with a whole word `name`.
+    let ends_with_word = |prefix: &str, name: &str| {
+        prefix.strip_suffix(name).is_some_and(|rest| !rest.chars().next_back().is_some_and(word))
+    };
+    expression.match_indices(identifier).any(|(at, _)| {
+        let before = &expression[..at];
+        let after = &expression[at + identifier.len()..];
+        let starts = match before.strip_suffix('.') {
+            Some(receiver) => ends_with_word(receiver, "self"),
+            None => !before.chars().next_back().is_some_and(word),
+        };
+        starts && !after.chars().next().is_some_and(word)
+    })
+}
+
+/// The graph node a position names, the resolution hover, go-to and
+/// references share (ST7): the node a declaration site denotes, or the node
+/// the graph binds a reference to.
+pub(super) fn hover_node<'a>(
+    snapshot: &GraphSnapshot,
+    index: &GraphIndex<'a>,
+    uri: &Uri,
+    position: Position,
+) -> Option<&'a GraphNode> {
+    let file = snapshot.file_for_uri(uri)?;
+    let offset = snapshot.positions(&file.text).offset_for(position);
+    match file.index.at(offset) {
+        SurfaceLookup::Definition(definition) => snapshot.node_of(index, file, definition),
+        SurfaceLookup::Reference(reference) => resolve(index, file, reference),
+        SurfaceLookup::None => None,
+    }
 }
 
 /// The Rune hover facts of a node (RN15): read from its file's own
@@ -1875,7 +2003,9 @@ fn hover_markdown(index: &GraphIndex<'_>, node: &GraphNode, facts: &[String]) ->
             push_line(&mut lines, "carries", target_names(kinds::CARRIES));
             push_line(&mut lines, "invokes", target_names(kinds::INVOKES_DECISION));
             push_line(&mut lines, "emits", target_names(kinds::EMITS));
-            push_line(&mut lines, "throws", target_names(kinds::THROWS));
+            // `throws` comes from the artifact's resolved set (ST7): the
+            // prelude errors have no node, so the edges alone would drop
+            // them. See `design_fact_lines`.
         }
         kinds::ERROR => {
             push_line(&mut lines, "raised by", holder_names(kinds::THROWS));
