@@ -527,7 +527,7 @@ to a browser vendor's list; add it deliberately, not as a default.
 Marketing (`site/phero-web/public/_headers`):
 
 ```
-Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
 ```
 
 Documentation (`site/phero-docs/public/_headers`):
@@ -548,7 +548,8 @@ app builds 20 pages; the docs app builds 28.
 |---|---|---|
 | `script-src` (docs) | `'unsafe-inline'` | 10 inline scripts on every docs page (6 on `404.html`), 9 distinct script bodies across the 28 pages: Starlight's theme bootstrap, its theme-select sync, the search-shortcut hint, four module scripts that define custom elements (theme select, language select, sidebar pane, sidebar state), and two aria-hidden sidebar scroll-state scripts |
 | `script-src` (docs) | `'wasm-unsafe-eval'` | Pagefind 1.6 ships a wasm-bindgen worker; `pagefind/wasm.en.pagefind` gunzips to a `pagefind_dcd` header followed by a real wasm module. Without the directive the browser refuses to compile it and site search is dead |
-| `script-src` (marketing) | **none** — `'self'` only | 0 inline scripts across the 20 pages. The one client island (`/demo`) is a same-origin module under `/_astro/` — 1,793 bytes gzipped — and the graph's data rides in an inert `<script type="application/json">` block, which CSP does not execute. Keep it that way: a `<script is:inline>` on this origin would be blocked in production |
+| `script-src` (marketing) | no `'unsafe-inline'` — `'self'` for script | 0 inline scripts across the pages. The two client islands (`/demo`, `/studio`) are same-origin modules under `/_astro/`, and their data rides in inert `<script type="application/json">` blocks, which CSP does not execute. Keep it that way: a `<script is:inline>` on this origin would be blocked in production |
+| `script-src` (marketing) | `'wasm-unsafe-eval'` | Phero Lang Studio (`/studio`, ADR 0015) runs the language server as WebAssembly in a same-origin module worker: `public/studio/phero_lsp_wasm_bg.wasm`, compiled by `WebAssembly.instantiateStreaming`. Without the directive the browser refuses to compile it and the page falls back to read-only files. It admits WebAssembly compilation only — not `eval` or `new Function` (`'unsafe-eval'` stays absent) — and every `.wasm` the origin can load is itself served from `'self'` |
 | `style-src` (both) | `'unsafe-inline'` | Docs: 6,050 inline `style` attributes across 28 pages, up to 833 on one page — Starlight/Expressive Code writes per-token colour variables (`--0`, `--1`), tree depth (`--depth`) and icon sizes (`--sl-icon-size`) as attributes. Marketing: 3, on `install`/`getting-started` (callout accents). An inline `style` **attribute** can only be admitted wholesale or by `'unsafe-hashes'` plus a hash of each value, and 6,050 distinct values is not a hash list — so `'unsafe-inline'` is the only practical source |
 | `img-src` (both) | `data:` | The docs stylesheets embed their icons as `data:image/svg+xml` backgrounds; Pagefind does the same. A `data:` image cannot execute script in an `<img>`/CSS context |
 

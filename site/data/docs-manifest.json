@@ -1224,6 +1224,18 @@
       "language": null,
       "section": null,
       "order": 24
+    },
+    {
+      "source": "docs/adr/0015-phero-lang-studio-wasm-language-service.md",
+      "slug": "0015-phero-lang-studio-wasm-language-service",
+      "collection": "adr",
+      "target": "adr/0015-phero-lang-studio-wasm-language-service.md",
+      "url": "/adr/0015-phero-lang-studio-wasm-language-service/",
+      "title": "ADR 0015: Phero Lang Studio runs the real language service in the browser",
+      "type": null,
+      "language": null,
+      "section": null,
+      "order": 25
     }
   ]
 }

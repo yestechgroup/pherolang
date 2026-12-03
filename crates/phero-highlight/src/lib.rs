@@ -57,6 +57,7 @@ pub mod hash;
 pub mod html;
 pub mod json;
 pub mod metadata;
+pub mod monarch;
 pub mod surface;
 pub mod utf16;
 
@@ -80,5 +81,6 @@ pub use metadata::{
     all_metadata, class_scope, is_builtin_type, keyword_class, lsp_modifier, lsp_token_type,
     metadata_for, scope_for, LexerKind, SurfaceMetadata, ALL as SURFACE_METADATA,
 };
+pub use monarch::{monarch_json, monarch_path, monarch_token, MONARCH_DIR, MONARCH_SUFFIX};
 pub use surface::Surface;
 pub use utf16::{to_utf16, Utf16HighlightSpan};

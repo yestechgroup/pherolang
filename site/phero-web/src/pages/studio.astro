@@ -1,0 +1,355 @@
+---
+/**
+ * /studio — Phero Lang Studio (ADR 0015, ST4).
+ *
+ * The real `phero-lsp` language server, compiled to wasm and run in a Web
+ * Worker, behind a Monaco editor over the `examples/support` project. Break
+ * `support.mox` and the policy and the design report it in the Problems panel
+ * without leaving the page.
+ *
+ * Progressive in three layers, each finished on its own:
+ *
+ *   1. **Server-rendered files.** Every file of the example is rendered here
+ *      with the committed compiler-backed highlighting (`CodeBlock`), so the
+ *      page is a complete read-only view with JavaScript off.
+ *   2. **The boot module** (`scripts/studio/boot.ts`) is the page's one
+ *      `<script>`. It reads the inert JSON payload below and imports the rest
+ *      lazily.
+ *   3. **The Studio** (`scripts/studio/studio.ts`) starts the worker first;
+ *      only once the language service runs does it mount Monaco and hide the
+ *      static files. If the worker asset is missing (`pnpm sync-studio` has
+ *      not run, or no release carries it yet) or WebAssembly is refused, the
+ *      static files stay and the banner says why.
+ *
+ * The worker itself is a release asset installed into `public/studio/`; this
+ * page never builds it. Instantiating it needs `'wasm-unsafe-eval'` in the
+ * CSP (`public/_headers`, `site/DEPLOY.md` §6).
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+import Base from '../layouts/Base.astro';
+import Breadcrumb from '@ui/Breadcrumb.astro';
+import Callout from '@ui/Callout.astro';
+import CodeBlock from '@ui/CodeBlock.astro';
+import { findRepoRoot, loadArtifact, lookupEntry } from '../../../packages/highlighting/src/artifact.mjs';
+import surfaces from '@data/surfaces.json';
+
+const repo = findRepoRoot(process.cwd());
+if (!repo) throw new Error('studio: the repository root (examples/support) was not found');
+const example = join(repo, 'examples/support');
+const { artifact } = loadArtifact(repo);
+const surfaceIds = new Set((surfaces as { surfaces: Array<{ id: string }> }).surfaces.map((s) => s.id));
+
+/** Every file of the example, surface files first (by name), then the rest. */
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? walk(path) : [relative(example, path)];
+  });
+}
+const files = walk(example)
+  .map((name) => {
+    const extension = name.slice(name.lastIndexOf('.') + 1);
+    const language = surfaceIds.has(extension) ? extension : null;
+    const text = readFileSync(join(example, name), 'utf8');
+    // The static view uses the committed highlighting when the artifact has
+    // this exact source; otherwise it is plain text (never a `missing` marker).
+    const highlighted = language !== null && Boolean(lookupEntry(artifact, language, text).entry);
+    return { name, text, language, highlighted };
+  })
+  .sort((a, b) => Number(a.language === null) - Number(b.language === null) || a.name.localeCompare(b.name));
+if (!files.some((file) => file.name === 'support.mox')) {
+  throw new Error('studio: examples/support/support.mox is missing');
+}
+
+const anchor = (name: string) => `studio-file-${name.replace(/[^A-Za-z0-9]/g, '-')}`;
+
+// `support.ifml` composes the reference pattern library through
+// `../../patterns/ifml/…`; relative to the worker's `/studio/support` that is
+// `/patterns/ifml/`, so the library rides along read-only, outside the
+// explorer.
+const patterns = join(repo, 'patterns/ifml');
+const support = Object.fromEntries(
+  readdirSync(patterns)
+    .filter((name) => name.endsWith('.ifml'))
+    .sort()
+    .map((name) => [`/patterns/ifml/${name}`, readFileSync(join(patterns, name), 'utf8')]),
+);
+
+const payload = {
+  base: '/studio/support',
+  workerBase: '/studio',
+  files: files.map(({ name, text, language }) => ({ name, text, language })),
+  support,
+};
+// Inert data, not a script: `<` is escaped so no file can close the element.
+const payloadJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+const surfaceCount = files.filter((file) => file.language !== null).length;
+---
+
+<Base
+  title="Studio — Phero Lang"
+  description={`Edit the support-desk example in the browser: ${surfaceCount} Phero Lang files checked by the real language server, compiled to WebAssembly and running on this page.`}
+>
+  <Breadcrumb
+    trail={[
+      { href: '/', label: 'Phero Lang' },
+      { href: '/studio', label: 'Studio' },
+    ]}
+  />
+
+  <section class="pb-8 pt-6">
+    <p class="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)]">
+      Studio / the language server in your browser
+    </p>
+    <h1 class="mt-5 max-w-[22ch] font-display text-display-1 font-semibold text-balance">
+      Break the domain. Watch the policy notice.
+    </h1>
+    <p class="mt-6 max-w-[62ch] text-lg leading-[1.6] text-[var(--text-muted)] text-pretty">
+      These are the {surfaceCount} files of the support-desk example, checked by the same language
+      server editors use, compiled to WebAssembly and running in a worker on this page. Nothing is
+      sent anywhere.
+    </p>
+    <p class="mt-4 max-w-[62ch] text-lg leading-[1.6] text-[var(--text-muted)] text-pretty">
+      Rename a feature in <code>support.mox</code> and the Problems panel shows what it breaks in{' '}
+      <code>support.actor</code> and <code>support.ddd</code>. Hover a name, go to its definition
+      across files, find its references, rename it, or ask for completions.
+    </p>
+  </section>
+
+  <div class="studio" data-studio data-studio-state="static">
+    <div class="studio-banner" data-studio-banner role="status" hidden>
+      <p>
+        <strong>The editor could not start</strong>, so these files are read-only, with the
+        highlighting computed when the site was built.
+      </p>
+      <p class="studio-banner-detail" data-studio-banner-detail></p>
+    </div>
+
+    <div class="studio-grid">
+      <nav class="studio-explorer" aria-label="Files" data-studio-explorer>
+        <h2 class="studio-heading">Files</h2>
+        <ul>
+          {
+            files.map((file) => (
+              <li>
+                <a href={`#${anchor(file.name)}`} data-file={file.name}>
+                  {file.name}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+
+      <div class="studio-main">
+        <div class="studio-tabs" role="tablist" aria-label="Open files" data-studio-tabs hidden></div>
+        <div
+          id="studio-editor"
+          class="studio-editor"
+          role="tabpanel"
+          aria-label="Editor"
+          data-studio-editor
+          hidden
+        >
+        </div>
+        <div class="studio-static" data-studio-static>
+          {
+            files.map((file) => (
+              <section id={anchor(file.name)} class="studio-file" aria-label={file.name}>
+                <CodeBlock
+                  code={file.text}
+                  lang={file.highlighted ? (file.language ?? undefined) : undefined}
+                  filename={file.name}
+                />
+              </section>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+
+    <section class="studio-problems" aria-labelledby="studio-problems-title" data-studio-problems hidden>
+      <h2 id="studio-problems-title" class="studio-heading">
+        Problems <span class="studio-count" data-studio-problems-count>0</span>
+      </h2>
+      <p class="studio-empty" data-studio-problems-empty>No problems in any file.</p>
+      <ul class="studio-problem-list" aria-live="polite" data-studio-problems-list></ul>
+    </section>
+  </div>
+
+  <noscript>
+    <Callout title="Without JavaScript">
+      <p>
+        The files above are the example, read-only, with the compiler's highlighting. Editing needs
+        JavaScript and WebAssembly.
+      </p>
+    </Callout>
+  </noscript>
+
+  <section class="border-t border-[var(--border)] py-12">
+    <Callout title="How it works">
+      <p>
+        The editor is Monaco. Its first colouring comes from tokenizers generated from the compiler's
+        own word tables; the language server then recolours every name it resolves. Hover,
+        definitions, references, renames, completions and diagnostics are the server's answers, read
+        through the same protocol a desktop editor uses. See{' '}
+        <a href="https://github.com/yestechgroup/pherolang/blob/main/docs/adr/0015-phero-lang-studio-wasm-language-service.md">ADR 0015</a>.
+      </p>
+    </Callout>
+  </section>
+
+  <script type="application/json" id="studio-files" set:html={payloadJson} />
+  <script>
+    import '../scripts/studio/boot';
+  </script>
+</Base>
+
+<style is:global>
+  /* Global, not scoped: the tabs and problem rows are created at run time and
+     carry no Astro scope attribute. Every selector is under `.studio`. */
+  .studio {
+    margin-block-end: 3rem;
+  }
+  .studio-banner {
+    margin-block-end: 1rem;
+    border: 1px solid var(--border);
+    border-inline-start: 4px solid var(--accent);
+    border-radius: 0.375rem;
+    padding: 0.75rem 1rem;
+    background: var(--code-bg);
+  }
+  .studio-banner-detail {
+    margin-block-start: 0.25rem;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+  .studio-grid {
+    display: grid;
+    gap: 1rem;
+  }
+  @media (min-width: 64rem) {
+    .studio-grid {
+      grid-template-columns: 13rem minmax(0, 1fr);
+    }
+  }
+  .studio-heading {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.75rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .studio-explorer ul {
+    margin-block-start: 0.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+  @media (min-width: 64rem) {
+    .studio-explorer ul {
+      flex-direction: column;
+    }
+  }
+  .studio-explorer a,
+  .studio-tab,
+  .studio-problem {
+    border-radius: 0.25rem;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.8125rem;
+    color: var(--text);
+  }
+  .studio-explorer a {
+    display: block;
+    padding: 0.25rem 0.5rem;
+    text-decoration: none;
+  }
+  .studio-explorer a:hover,
+  .studio-explorer a[aria-current='true'] {
+    background: var(--code-bg);
+    text-decoration: underline;
+  }
+  .studio-explorer a:focus-visible,
+  .studio-tab:focus-visible,
+  .studio-problem:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .studio-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    border-block-end: 1px solid var(--border);
+  }
+  .studio-tab {
+    padding: 0.375rem 0.75rem;
+    border: 1px solid transparent;
+    border-block-end: none;
+    background: transparent;
+    cursor: pointer;
+  }
+  .studio-tab[aria-selected='true'] {
+    border-color: var(--border);
+    background: var(--code-bg);
+    font-weight: 600;
+  }
+  .studio-badge {
+    display: inline-block;
+    min-width: 1.25rem;
+    border-radius: 999px;
+    padding: 0 0.375rem;
+    background: var(--code-error);
+    color: var(--code-bg);
+    font-size: 0.6875rem;
+    text-align: center;
+  }
+  .studio-editor {
+    height: min(70vh, 40rem);
+    border: 1px solid var(--border);
+    border-block-start: none;
+  }
+  .studio-problems {
+    margin-block-start: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+    padding: 0.75rem 1rem;
+  }
+  .studio-count {
+    margin-inline-start: 0.25rem;
+    color: var(--text);
+  }
+  .studio-empty {
+    margin-block-start: 0.5rem;
+    color: var(--text-muted);
+  }
+  .studio-problem-list {
+    margin-block-start: 0.5rem;
+    max-height: 14rem;
+    overflow-y: auto;
+  }
+  .studio-problem {
+    display: block;
+    width: 100%;
+    padding: 0.25rem 0.5rem;
+    border: none;
+    background: transparent;
+    text-align: start;
+    cursor: pointer;
+  }
+  .studio-problem:hover {
+    background: var(--code-bg);
+  }
+  .studio-problem-where {
+    color: var(--text-muted);
+  }
+  .studio-problem[data-severity='error'] .studio-problem-what::before {
+    content: '● ';
+    color: var(--code-error);
+  }
+  .studio-problem[data-severity='warning'] .studio-problem-what::before {
+    content: '▲ ';
+    color: var(--code-number);
+  }
+</style>

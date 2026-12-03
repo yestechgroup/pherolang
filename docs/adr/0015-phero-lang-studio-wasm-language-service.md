@@ -104,6 +104,24 @@ uses 78% of the budget. In Node 22 it answers `initialize` in about 3 ms,
 opens a support surface in 15–50 ms, and resolves a cross-file definition
 in about 25 ms.
 
+### Page budget (ST4)
+
+The `/studio` page is the site's second client-JS island. The site gate
+(`site/scripts/gate/budget.mjs`) now measures each island as its entry
+scripts plus every `/_astro` chunk reachable from them, lazy chunks and
+workers included:
+
+| Island | Measured (gzip -9) | Budget |
+|---|---|---|
+| `/studio` entry (the boot module, the page's only eager script) | 1.2 KB | 4 KB |
+| `/studio` whole island (Monaco's curated editor build, its editor worker, the adapter, the generated Monarch tokenizers) | 936 KB | 1,200 KB |
+| `/demo` graph explorer (unchanged) | 1.7 KB | 12 KB |
+
+Monaco is about 90% of the island. It is imported as the editor API plus
+only the contributions Studio uses, so none of Monaco's ~80 bundled
+languages or its TypeScript/CSS/HTML/JSON workers ship. The language-service
+`.wasm` is not counted here: it has its own budget above.
+
 ## Wasm blockers
 
 Milestone ids (ST1, ST2, ...) refer to the delivery plan tracked on [#379](https://github.com/yestechgroup/pherolang/issues/379).

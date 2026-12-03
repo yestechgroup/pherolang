@@ -1,4 +1,5 @@
-//! Generated TextMate grammars and editor language configurations.
+//! Generated TextMate grammars, Monarch tokenizers ([`crate::monarch`]) and
+//! editor language configurations.
 //!
 //! The generator derives every rule from [`crate::metadata`] — the real lexer
 //! keywords, contextual words, literals, builtin types, declaration table and
@@ -38,6 +39,7 @@ use serde::Serialize;
 
 use crate::class::{HighlightClass, HighlightModifier};
 use crate::metadata::{class_scope, metadata_for, scope_for, LexerKind, SurfaceMetadata};
+use crate::monarch::{monarch_json, monarch_path, MONARCH_DIR, MONARCH_SUFFIX};
 use crate::surface::Surface;
 
 /// The generated-grammar package format version.
@@ -127,7 +129,7 @@ impl std::error::Error for GrammarProblem {}
 /// The result is deterministic and sorted by package-relative path.
 #[must_use]
 pub fn generate_grammars() -> Vec<GeneratedFile> {
-    let mut files = Vec::with_capacity(1 + Surface::ALL.len() * 2);
+    let mut files = Vec::with_capacity(1 + Surface::ALL.len() * 3);
     files.push(GeneratedFile {
         path: PACKAGE_MANIFEST.to_string(),
         contents: package_manifest(),
@@ -142,6 +144,12 @@ pub fn generate_grammars() -> Vec<GeneratedFile> {
         files.push(GeneratedFile {
             path: configuration_path(surface),
             contents: configuration_json(surface),
+        });
+    }
+    for surface in Surface::ALL {
+        files.push(GeneratedFile {
+            path: monarch_path(surface),
+            contents: monarch_json(surface),
         });
     }
     files.sort_by(|left, right| left.path.cmp(&right.path));
@@ -231,6 +239,7 @@ pub fn check_grammars(dir: &Path) -> Result<(), Vec<GrammarProblem>> {
     for (directory, suffix) in [
         (GRAMMARS_DIR, GRAMMAR_SUFFIX),
         (LANGUAGE_CONFIGURATIONS_DIR, CONFIGURATION_SUFFIX),
+        (MONARCH_DIR, MONARCH_SUFFIX),
     ] {
         let Ok(entries) = std::fs::read_dir(dir.join(directory)) else {
             continue;
@@ -385,7 +394,7 @@ struct PackageManifest {
     private: bool,
     description: &'static str,
     comment: &'static str,
-    files: [&'static str; 2],
+    files: [&'static str; 3],
 }
 
 // --- grammar construction ----------------------------------------------------
@@ -437,10 +446,10 @@ fn package_manifest() -> String {
     let manifest = PackageManifest {
         name: PACKAGE_NAME,
         private: true,
-        description: "Generated TextMate grammars and language configurations \
-                      for the Phero Lang surfaces.",
+        description: "Generated TextMate grammars, Monarch tokenizers and \
+                      language configurations for the Phero Lang surfaces.",
         comment: GENERATED_HEADER,
-        files: [GRAMMARS_DIR, LANGUAGE_CONFIGURATIONS_DIR],
+        files: [GRAMMARS_DIR, LANGUAGE_CONFIGURATIONS_DIR, MONARCH_DIR],
     };
     to_json(&manifest)
 }
@@ -826,7 +835,7 @@ mod tests {
         let first = generate_grammars();
         let second = generate_grammars();
         assert_eq!(first, second);
-        assert_eq!(first.len(), 1 + Surface::ALL.len() * 2);
+        assert_eq!(first.len(), 1 + Surface::ALL.len() * 3);
         for surface in Surface::ALL {
             assert!(first.iter().any(|file| file.path == grammar_path(surface)));
             assert!(first

@@ -1,0 +1,33 @@
+/** The Studio's shared page contract: the payload shape and the fallback. */
+
+export interface StudioPayload {
+  /** The worker's MemoryFs directory (`/studio/support`). */
+  base: string;
+  /** Where `pnpm sync-studio` installs the worker (`/studio`). */
+  workerBase: string;
+  /** The example's files in explorer order; `language` is a surface id. */
+  files: Array<{ name: string; text: string; language: string | null }>;
+  /** Read-only files the example imports from outside it: worker path → text. */
+  support: Record<string, string>;
+}
+
+/**
+ * Shows the banner over the server-rendered read-only files. Safe to call at
+ * any point: before Monaco mounts the static files are still visible, and
+ * after it the editor is hidden and they come back.
+ */
+export function fallBack(reason: string): void {
+  const root = document.querySelector<HTMLElement>('[data-studio]');
+  if (!root || root.dataset.studioState === 'failed') return;
+  root.dataset.studioState = 'failed';
+  const detail = root.querySelector<HTMLElement>('[data-studio-banner-detail]');
+  if (detail) detail.textContent = reason;
+  for (const selector of ['[data-studio-banner]', '[data-studio-static]']) {
+    const element = root.querySelector<HTMLElement>(selector);
+    if (element) element.hidden = false;
+  }
+  for (const selector of ['[data-studio-editor]', '[data-studio-tabs]', '[data-studio-problems]']) {
+    const element = root.querySelector<HTMLElement>(selector);
+    if (element) element.hidden = true;
+  }
+}

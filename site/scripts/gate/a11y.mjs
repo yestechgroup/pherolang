@@ -71,6 +71,7 @@ const ROUTES = [
   { app: 'web', path: '/', label: 'marketing /' },
   { app: 'web', path: '/demo', label: 'marketing /demo' },
   { app: 'web', path: '/demo/hover', label: 'marketing /demo/hover' },
+  { app: 'web', path: '/studio', label: 'marketing /studio' },
   { app: 'web', path: '/getting-started', label: 'marketing /getting-started' },
   { app: 'web', path: '/languages/mox', label: 'marketing /languages/mox' },
   { app: 'web', path: '/architecture', label: 'marketing /architecture' },

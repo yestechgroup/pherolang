@@ -77,6 +77,29 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
   `pherolang-studio-<version>.tar.gz`, listed in `SHA256SUMS`. The archive
   holds the wasm-bindgen glue, the `.wasm`, and a `studio.json` manifest of
   hashes and sizes. `scripts/build-studio-wasm.sh` builds it locally.
+- **Phero Lang Studio at `/studio`**
+  ([#490](https://github.com/yestechgroup/pherolang/issues/490),
+  [ADR 0015](docs/adr/0015-phero-lang-studio-wasm-language-service.md)).
+  The site has a Monaco editor over the `examples/support` project, backed
+  by the language-server worker. Hover, go-to-definition across files,
+  references, rename and completion work, and breaking `support.mox` shows
+  the policy's and the design's problems in a Problems panel straight away.
+  If the worker cannot start, the page shows the files read-only with the
+  compiler-backed highlighting and a banner. The site's CSP gains
+  `'wasm-unsafe-eval'`, and its JS budget is now per island, counting lazy
+  chunks.
+- **`pherolang grammar` writes Monarch tokenizers** for Monaco, in
+  `monarch/<surface>.monarch.json` beside the TextMate grammars, from the
+  same compiler word tables. Their token names are the language server's
+  semantic-token legend.
+
+### Fixed
+
+- **An edit republishes the open documents that depend on it.** The language
+  server used to refresh only the edited document (and `.ifml` files that
+  import it), so an open `.actor` or `.ddd` showed a broken `.mox` only on
+  its own next edit. It now also republishes every other open document in
+  the edited file's application.
 - **Case start triggers, timers and parameter mappings in `.cmmn`**
   (issues [#463](https://github.com/yestechgroup/pherolang/issues/463),
   [#464](https://github.com/yestechgroup/pherolang/issues/464),
