@@ -37,6 +37,12 @@ pub(super) struct IfmlImportClosure {
     /// URL (or identity string) of every fetched import — the transitive
     /// import set.
     pub(super) import_urls: Vec<String>,
+    /// Why an imported `.actor` or `.dmn` dimension was dropped: the
+    /// gatherer's `imported … does not compile` report. The checks still
+    /// degrade (an empty dimension skips its pass), but the flow reports
+    /// the blocked import instead of looking clean — `pherolang check`
+    /// fails it the same way (ST5).
+    pub(super) blocked: Vec<String>,
 }
 
 /// The gathered compile inputs of one open `.dmn` document (see
@@ -204,12 +210,23 @@ impl PheroBackend {
                 let inputs = gathered.with_companions(inputs, &mut |resolved: &str| {
                     read_machine_file(self.fs(), resolved)
                 });
-                phero_driver::compile_ddd_app_str(&root_path, &root_text, &fragments, &inputs)
+                let compilation =
+                    phero_driver::compile_ddd_app_str(&root_path, &root_text, &fragments, &inputs);
+                let mut diagnostics: Vec<Diagnostic> = compilation
                     .diagnostics
                     .iter()
                     .filter(|(file, _)| file == &driver_path)
                     .map(|(_, diagnostic)| to_lsp_diagnostic(diagnostic, &map))
-                    .collect()
+                    .collect();
+                // A rejected owned case discards the design (CM1): say so on
+                // its `case` member; the case document shows the errors.
+                diagnostics.extend(super::graph::owned_case_failures(
+                    &driver_path,
+                    &text,
+                    &compilation.diagnostics,
+                    &map,
+                ));
+                diagnostics
             }
             DocumentSurface::Known(SurfaceKind::Actor) => {
                 let driver_path = uri
@@ -345,6 +362,15 @@ impl PheroBackend {
             &closure.decisions,
         );
         diagnostics.extend(binding);
+        for error in &closure.blocked {
+            diagnostics.push((
+                main_path.clone(),
+                phero_ifml::Diagnostic::error(
+                    error.clone(),
+                    Some(blocked_import_span(text, error)),
+                ),
+            ));
+        }
         // Resolved URI per indexed file (same order as `index.files`), so
         // cross-file navigation can produce `Location`s. Unresolved
         // identities fall back to their as-written path, which `Uri::join`
@@ -354,7 +380,7 @@ impl PheroBackend {
             let url = closure
                 .disk_paths
                 .get(&file.path)
-                .and_then(Uri::from_file_path)
+                .and_then(|path| super::file_uri(path))
                 .map(|url| url.to_string())
                 .unwrap_or_else(|| file.path.clone());
             file_urls.push(url);
@@ -508,14 +534,11 @@ impl PheroBackend {
         let open = {
             let documents = self.documents.lock().unwrap();
             documents.iter().find_map(|(open_uri, document)| {
-                // The surfaces whose text another compile reads by path: a
-                // `.mox` domain, and a `.rosetta` pool file (RN15).
-                if !matches!(
-                    document.surface,
-                    DocumentSurface::Known(SurfaceKind::Mox | SurfaceKind::Rune)
-                ) {
-                    return None;
-                }
+                // Every surface: a compile reads its imports by path — a
+                // `.mox` domain, a `.rosetta` pool file (RN15), a `.dmn`'s
+                // `.evt` contracts, a design's owned `.cmmn` cases and the
+                // cases' own imports — and an edited buffer must reach the
+                // files that import it before it is saved (ST5).
                 let open_path = open_uri.to_file_path()?;
                 (open_path == resolved).then(|| document.text.clone())
             })
@@ -836,14 +859,14 @@ impl PheroBackend {
             let importer_disk = closure.disk_paths.get(importer)?;
             let resolved = dir_of(importer_disk).join(import);
             let fetched = (|| {
-                if let Some(url) = Uri::from_file_path(&resolved) {
+                if let Some(url) = super::file_uri(&resolved) {
                     if let Some(document) = documents.get(&url) {
                         return Some(document.text.clone());
                     }
                 }
                 self.fs().read_to_string(&resolved).ok()
             })()?;
-            let url = Uri::from_file_path(&resolved)
+            let url = super::file_uri(&resolved)
                 .map(|url| url.to_string())
                 .unwrap_or_else(|| resolved.display().to_string());
             closure.import_urls.push(url);
@@ -868,13 +891,19 @@ impl PheroBackend {
         // A policy that fails to compile degrades to no authorization
         // checking rather than errors against a partial dimension,
         // mirroring `domain_union`.
-        closure.actors =
-            phero_driver::project::compile_actor_imports(&project.actors).unwrap_or_default();
+        closure.actors = phero_driver::project::compile_actor_imports(&project.actors)
+            .unwrap_or_else(|error| {
+                closure.blocked.push(error);
+                Vec::new()
+            });
         // The decision dimension degrades the same way: a model that
         // fails to compile contributes nothing (its own open editor
         // shows its diagnostics), and an empty slice skips the pass.
-        closure.decisions =
-            phero_driver::project::compile_decision_imports(&project.decisions).unwrap_or_default();
+        closure.decisions = phero_driver::project::compile_decision_imports(&project.decisions)
+            .unwrap_or_else(|error| {
+                closure.blocked.push(error);
+                Vec::new()
+            });
         closure
     }
 
@@ -1188,3 +1217,21 @@ pub(super) fn domain_union(domains: &[(String, String)]) -> Option<phero_ir::Mod
 }
 
 impl PheroBackend {}
+
+/// Where a blocked-import report sits in an `.ifml` source: on the quoted
+/// import path whose file name the report's first line names, else on the
+/// first character.
+fn blocked_import_span(text: &str, error: &str) -> phero_driver::Span {
+    let headline = error.lines().next().unwrap_or(error);
+    let named = headline
+        .split_whitespace()
+        .find_map(|word| std::path::Path::new(word).file_name()?.to_str())
+        .filter(|name| name.contains('.'));
+    named
+        .and_then(|name| {
+            let end = text.find(&format!("{name}\""))? + name.len() + 1;
+            let start = text[..end - 1].rfind('"')?;
+            Some(phero_driver::Span::from(start..end))
+        })
+        .unwrap_or_else(|| phero_driver::Span::from(0..0))
+}

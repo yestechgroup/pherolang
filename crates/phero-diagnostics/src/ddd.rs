@@ -26,7 +26,9 @@
 //! mismatch, and an inline-plus-named conflict); E0403–E0408 are the
 //! machine-reference checks (issue pherolang#388: an unprovided file, an
 //! unparseable one, a file with no machines or several, an anonymous
-//! machine, and a machine outside the flat single-target subset).
+//! machine, and a machine outside the flat single-target subset);
+//! E0417–E0418 are the owned-case checks (CM1, issue pherolang#425); E0419
+//! is the compile-time unknown-capability check (rule 10).
 //! Claim a new code by adding a documented constant plus an `Entry` to
 //! `ENTRIES`.
 
@@ -326,6 +328,12 @@ pub const E_OWNED_CASE_NOT_PROVIDED: &str = "E0417";
 /// `.cmmn` file; a design owns its cases through a module `case` member
 /// instead (CM1, ADR 0014).
 pub const E_CASE_IMPORT: &str = "E0418";
+/// `unknown capability '<capability>' on operation '<op>' of service
+/// '<service>'` (or `of repository '<repository>'`, or `on search
+/// '<search>'`) — the design names a capability no provided actor model
+/// declares (pherolang#128's J3 at compile time; the integrity pass's
+/// `X0001` is its lint twin).
+pub const E_UNKNOWN_DESIGN_CAPABILITY: &str = "E0419";
 
 pub(crate) const ENTRIES: &[Entry] = &[
     Entry {
@@ -871,5 +879,13 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Case file imported",
         meaning: "`case file \"<path>\" cannot be imported` — a `.ddd` application owns its cases; it never imports them. An import would make the design depend on the case while the case's `execute` bindings depend on the design (ADR 0014).",
         fix: "Replace the import with a `case \"<path>\";` member inside the module that owns the case.",
+    },
+    Entry {
+        code: E_UNKNOWN_DESIGN_CAPABILITY,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Unknown capability",
+        meaning: "`unknown capability '<capability>' on operation '<op>' of service '<service>'` (or `of repository '<repository>'`, or `on search '<search>'`) — the design guards an operation or a search with a capability that none of the provided actor models declares: a typo (a did-you-mean names the closest declared capability when one is plausible), or a capability the policy removed or renamed. A design compiled without actor models skips the check.",
+        fix: "Name a capability the actor model declares, or declare it there (with the grants that use it).",
     },
 ];

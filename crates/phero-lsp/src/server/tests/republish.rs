@@ -8,6 +8,11 @@
 //! publishes to carry the failure; a fix clears them again. A document
 //! outside the application (another directory's file) is never republished.
 //!
+//! The Studio's guided scenarios (ST5, `site/data/studio/scenarios.json`)
+//! run here too: with every file of the example open, each scenario's
+//! edits must light up exactly the files the CLI pins, each carrying its
+//! pinned codes — the editor and `pherolang check` tell one story.
+//!
 //! The in-process harness has a capacity-one client socket: every request is
 //! joined with a reader that collects every publish until the socket is
 //! quiet.
@@ -23,14 +28,16 @@ use tower::{Service, ServiceExt};
 use tower_lsp_server::jsonrpc;
 use tower_lsp_server::LspService;
 
-/// A temp directory holding a copy of `examples/support`; removed on drop.
+/// A temp tree laid out like the repository — `examples/support` plus the
+/// `patterns/ifml` library `support.ifml` composes — removed on drop.
 struct Scratch {
+    root: PathBuf,
     dir: PathBuf,
 }
 
 impl Scratch {
     fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
+        let root = std::env::temp_dir().join(format!(
             "phero-lsp-republish-{tag}-{}-{}",
             std::process::id(),
             SystemTime::now()
@@ -38,10 +45,11 @@ impl Scratch {
                 .expect("a clock")
                 .as_nanos()
         ));
-        std::fs::create_dir_all(&dir).expect("mkdir");
-        let support = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/support");
-        copy_tree(&support, &dir);
-        Scratch { dir }
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let dir = root.join("examples/support");
+        copy_tree(&repo.join("examples/support"), &dir);
+        copy_tree(&repo.join("patterns/ifml"), &root.join("patterns/ifml"));
+        Scratch { root, dir }
     }
 
     fn uri(&self, name: &str) -> Uri {
@@ -72,7 +80,7 @@ fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
+        let _ = std::fs::remove_dir_all(&self.root);
     }
 }
 
@@ -235,4 +243,87 @@ async fn editing_the_policy_never_republishes_the_domain() {
         "a domain compile reads no sibling surface: {publishes:?}"
     );
     assert!(publishes.contains_key(actor.as_str()));
+}
+
+/// The surface files directly under the example, by name.
+fn surface_names(scratch: &Scratch) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(&scratch.dir)
+        .expect("read the example")
+        .filter_map(|entry| {
+            let path = entry.ok()?.path();
+            let name = path.file_name()?.to_str()?.to_string();
+            (path.is_file() && crate::server::surface_of_path(&path).is_some()).then_some(name)
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+#[tokio::test]
+async fn studio_scenarios_light_up_the_files_the_cli_pins() {
+    let data: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../site/data/studio/scenarios.json"),
+        )
+        .expect("read the scenarios"),
+    )
+    .expect("the scenarios parse");
+    for scenario in data["scenarios"].as_array().expect("a scenario list") {
+        let id = scenario["id"].as_str().expect("an id");
+        let scratch = Scratch::new(id);
+        let (mut service, mut socket) = initialized_service().await;
+        let names = surface_names(&scratch);
+        let mut latest: BTreeMap<String, Vec<Diagnostic>> = BTreeMap::new();
+        for name in &names {
+            latest.extend(open_file(&mut service, &mut socket, &scratch, name).await);
+        }
+        let dirty: Vec<&String> = latest
+            .iter()
+            .filter(|(_, diagnostics)| !diagnostics.is_empty())
+            .map(|(uri, _)| uri)
+            .collect();
+        assert!(dirty.is_empty(), "{id}: the example opens clean: {dirty:?}");
+
+        let file = scenario["file"].as_str().expect("a file");
+        let mut text = scratch.text(file);
+        for edit in scenario["edits"].as_array().expect("edits") {
+            let find = edit["find"].as_str().expect("find");
+            assert_eq!(
+                text.matches(find).count(),
+                1,
+                "{id}: `find` is unique: {find:?}"
+            );
+            text = text.replacen(find, edit["replace"].as_str().expect("replace"), 1);
+        }
+        let (publishes, _) =
+            change_file(&mut service, &mut socket, &scratch.uri(file), 2, &text).await;
+        latest.extend(publishes);
+
+        let mut observed: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for name in &names {
+            let diagnostics = &latest[scratch.uri(name).as_str()];
+            if !diagnostics.is_empty() {
+                observed.insert(
+                    name.clone(),
+                    diagnostics.iter().map(|d| d.message.clone()).collect(),
+                );
+            }
+        }
+        let expected = scenario["expect"].as_object().expect("an expect map");
+        assert_eq!(
+            observed.keys().collect::<Vec<_>>(),
+            expected.keys().collect::<Vec<_>>(),
+            "{id}: the files with problems: {observed:#?}"
+        );
+        for (name, codes) in expected {
+            for code in codes.as_array().expect("codes") {
+                let code = code.as_str().expect("a code");
+                assert!(
+                    observed[name].iter().any(|message| message.contains(code)),
+                    "{id}: {name} reports {code}: {:#?}",
+                    observed[name]
+                );
+            }
+        }
+    }
 }

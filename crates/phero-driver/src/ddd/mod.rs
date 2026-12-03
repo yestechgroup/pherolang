@@ -593,8 +593,10 @@ fn rule_10_validate_capabilities(
                 local.push(
                     Diagnostic::error(
                         format!(
-                            "unknown capability '{}' on {}",
-                            check.capability.text, check.context
+                            "{} unknown capability '{}' on {}",
+                            phero_diagnostics::ddd::E_UNKNOWN_DESIGN_CAPABILITY,
+                            check.capability.text,
+                            check.context
                         ),
                         Some(check.capability.span),
                     )

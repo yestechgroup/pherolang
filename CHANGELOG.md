@@ -9,6 +9,10 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Changed
 
+- **`E0419` names an unknown capability in a design.** The `.ddd`
+  compile-time error `unknown capability '<name>' on …` carried no code;
+  it is now `E0419` (`pherolang explain E0419`), the compile-time twin of
+  the integrity pass's `X0001` lint.
 - **The Cedar backend lowers what it used to refuse or comment out**
   (issues [#469](https://github.com/yestechgroup/pherolang/issues/469),
   [#470](https://github.com/yestechgroup/pherolang/issues/470),
@@ -88,6 +92,16 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
   compiler-backed highlighting and a banner. The site's CSP gains
   `'wasm-unsafe-eval'`, and its JS budget is now per island, counting lazy
   chunks.
+- **Guided "break it" scenarios in Studio**
+  ([#491](https://github.com/yestechgroup/pherolang/issues/491)). The
+  `/studio` sidebar lists five edits to the support example: change what a
+  domain operation returns, remove a capability the design needs, rename an
+  event the case emits, change a decision output the case binds, and write
+  a guard that is not boolean. Each one says what broke, and Reset restores
+  the example. `site/data/studio/scenarios.json` holds them. A CLI test
+  pins every file each scenario breaks, with its codes, against
+  `pherolang check`; a language-server test and the browser gate check
+  that the editor shows the same files and codes.
 - **`pherolang grammar` writes Monarch tokenizers** for Monaco, in
   `monarch/<surface>.monarch.json` beside the TextMate grammars, from the
   same compiler word tables. Their token names are the language server's
@@ -95,6 +109,27 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Fixed
 
+- **The editor checks against unsaved edits in every file.** The language
+  server read an open buffer instead of the disk copy only for `.mox` and
+  `.rosetta` files. A `.dmn` therefore checked its `emits` against the
+  saved `.evt`, and a design checked its owned case against the saved
+  `.cmmn`, until the edited file was saved. Every open buffer now wins.
+  The cached compile of a file is also invalidated by changes anywhere in
+  its import closure, including a design's owned cases and their imports,
+  not only its direct imports.
+- **The editor shows why a case, use case or deployment stopped.** When a
+  `.cmmn`, `.uc` or `.deploy` file could not gather an import because that
+  import does not compile, the language server published nothing, so the
+  file looked clean. It now reports the failure on the import, as
+  `pherolang check` does. A case its owning design rejects shows the
+  design's precise errors for it, and the design shows one error on its
+  `case "<path>";` member. An `.ifml` view whose actor policy or decision
+  model does not compile reports that on the import too, instead of
+  silently skipping its authorization and decision checks.
+- **Studio resolves documents that are open in the browser.** In the
+  wasm32 worker, `Uri::from_file_path` refused every rooted path, so owned
+  cases and `.ifml` imports fell back to an empty virtual disk instead of
+  the open buffers. The server now builds `file://` URIs itself on wasm32.
 - **An edit republishes the open documents that depend on it.** The language
   server used to refresh only the edited document (and `.ifml` files that
   import it), so an open `.actor` or `.ddd` showed a broken `.mox` only on

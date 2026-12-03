@@ -122,6 +122,38 @@ only the contributions Studio uses, so none of Monaco's ~80 bundled
 languages or its TypeScript/CSS/HTML/JSON workers ship. The language-service
 `.wasm` is not counted here: it has its own budget above.
 
+### Guided scenarios (ST5)
+
+Decision S6 is `site/data/studio/scenarios.json`. Each scenario is a set of
+edits to one file of `examples/support`, plus one sentence of narration.
+An edit is a `find` text that must occur exactly once where it applies,
+and its replacement. That locates the range in the current sources, so an
+unrelated change to the example does not move it. A scenario's `expect`
+maps every file `pherolang check` (project mode) then fails to the codes
+attributed to it. The CLI test `crates/phero-cli/tests/cli/studio.rs`
+writes `expect` (`PHERO_UPDATE_FIXTURES=1`) and byte-checks it; every
+diagnostic a scenario produces must carry a code.
+
+The same five scenarios run in two more places:
+
+- `phero-lsp`'s `studio_scenarios_light_up_the_files_the_cli_pins` test,
+  with every file open.
+- The `/studio` browser gate, clicked in the sidebar.
+
+Both require exactly the pinned files and codes, so the editor and the CLI
+tell the same story. Making that true needed language-server fixes, listed
+in the changelog:
+
+- Open buffers of every surface win over disk.
+- The compile memo is keyed on the whole import closure.
+- Blocked imports are reported.
+- An owned case's errors are routed from its owning design's compile.
+
+The issue's starting set names the breakages; the scenarios keep the
+edited file valid where they can. A renamed event, for example, is renamed
+in its channels and subscriptions too. A file that breaks itself only
+shows "imported … does not compile" downstream, which teaches nothing.
+
 ## Wasm blockers
 
 Milestone ids (ST1, ST2, ...) refer to the delivery plan tracked on [#379](https://github.com/yestechgroup/pherolang/issues/379).

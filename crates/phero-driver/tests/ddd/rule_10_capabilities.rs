@@ -43,7 +43,7 @@ fn capabilities_must_exist_in_the_actor_model() {
     );
     let diagnostic = single(
         &compilation,
-        "unknown capability 'RenewLoans' on operation 'borrow' of service 'LoanService'",
+        "E0419 unknown capability 'RenewLoans' on operation 'borrow' of service 'LoanService'",
     );
     assert_eq!(diagnostic.span, Some(span_of(source, "RenewLoans", 0)));
     assert!(

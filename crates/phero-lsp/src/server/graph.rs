@@ -470,7 +470,7 @@ impl PheroBackend {
             let (uri, text) = match open_for(&path) {
                 Some((uri, _, text)) => (uri.clone(), text.clone()),
                 None => {
-                    let Some(uri) = Uri::from_file_path(&path) else {
+                    let Some(uri) = super::file_uri(&path) else {
                         continue;
                     };
                     let Ok(text) = self.fs().read_to_string(&path) else {
@@ -648,9 +648,38 @@ impl PheroBackend {
         let mut hasher = DefaultHasher::new();
         path.hash(&mut hasher);
         text.hash(&mut hasher);
-        for import in imports {
+        // The whole import closure, not only the written imports: a
+        // `.deploy` compiles its `.ddd` import against that design's own
+        // `.mox`, so an edit two hops away must invalidate it too (ST5).
+        // Each file joins once, in visit order.
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut pending: Vec<String> = imports.iter().rev().cloned().collect();
+        while let Some(import) = pending.pop() {
+            if !seen.insert(import.clone()) {
+                continue;
+            }
+            let import_text = self.fetch_open_or_disk(&import);
             import.hash(&mut hasher);
-            hash_text(&mut hasher, self.fetch_open_or_disk(import));
+            hash_text(&mut hasher, import_text.clone());
+            let import_path = Path::new(&import);
+            if let (Some(import_surface), Some(import_text)) =
+                (surface_of_path(import_path), import_text.as_deref())
+            {
+                let mut nested =
+                    resolved_imports(self.fs(), import_surface, import_text, import_path);
+                // A design compiles its owned cases (CM1), and the cases
+                // their own imports: both are part of what it depends on.
+                if import_surface == DocumentSurface::Known(SurfaceKind::Ddd) {
+                    let directory = import_path.parent().unwrap_or_else(|| Path::new("."));
+                    nested.extend(
+                        phero_driver::project::ddd_case_members(import_text)
+                            .into_iter()
+                            .map(|member| directory.join(member).display().to_string()),
+                    );
+                }
+                nested.reverse();
+                pending.extend(nested);
+            }
         }
         if surface == DocumentSurface::Known(SurfaceKind::Mox) {
             for import in mox_schema_imports(self.fs(), text, path) {
@@ -694,7 +723,7 @@ impl PheroBackend {
         // file must invalidate the declaring design's key, or the editor
         // keeps serving stale machines.
         if surface == DocumentSurface::Known(SurfaceKind::Ddd) {
-            if let Some(uri) = Uri::from_file_path(path) {
+            if let Some(uri) = super::file_uri(path) {
                 if let Some((root_path, root_text, fragments)) = self.ddd_app_sources(&uri, text) {
                     root_path.hash(&mut hasher);
                     root_text.hash(&mut hasher);
@@ -722,11 +751,109 @@ impl PheroBackend {
                                 machine_fetch(directory.join(&written).to_string_lossy().as_ref()),
                             );
                         }
+                        // CM1: the owned cases compile inside the design,
+                        // against their own imports, so an edit to a case
+                        // (or to a `.dmn`/`.evt`/`.actor` it imports) must
+                        // invalidate the owner too (ST5).
+                        for written in phero_driver::project::ddd_case_members(design_text) {
+                            let case_path = directory.join(&written);
+                            let case_text = self.fetch_open_or_disk(&case_path.to_string_lossy());
+                            written.hash(&mut hasher);
+                            hash_text(&mut hasher, case_text.clone());
+                            let case_directory = case_path
+                                .parent()
+                                .unwrap_or_else(|| Path::new("."))
+                                .to_path_buf();
+                            for import in written_imports(
+                                DocumentSurface::Known(SurfaceKind::Cmmn),
+                                case_text.as_deref().unwrap_or_default(),
+                            ) {
+                                import.hash(&mut hasher);
+                                hash_text(
+                                    &mut hasher,
+                                    self.fetch_open_or_disk(
+                                        &case_directory.join(&import).to_string_lossy(),
+                                    ),
+                                );
+                            }
+                        }
                     }
                 }
             }
         }
         hasher.finish()
+    }
+
+    /// Compiles the `.ddd` application `uri` belongs to (DD8: a fragment
+    /// compiles through its root; the import closure spans the root **and**
+    /// every fragment, each resolved relative to its declaring file).
+    /// Every companion attaches through the one helper (pherolang#460): the
+    /// machine references (pherolang#388, disk reads — a `.ts` file never
+    /// joins the open documents) and the owned cases (CM1), so the
+    /// snapshot's design is the artifact `ir` writes. The diagnostics are
+    /// the whole compile's, keyed by file — an owned case's own errors
+    /// carry the case's key.
+    fn compile_ddd_application(
+        &self,
+        uri: &Uri,
+        key: &str,
+        text: &str,
+    ) -> phero_driver::DddCompilation {
+        let (root_path, root_text, _) = self.ddd_app_sources(uri, text).unwrap_or((
+            key.to_string(),
+            text.to_string(),
+            Vec::new(),
+        ));
+        let mut fetch = |resolved: &str| -> Option<String> { self.fetch_open_or_disk(resolved) };
+        let gathered =
+            phero_driver::project::gather_ddd_app_imports(&root_path, &root_text, &mut fetch);
+        let fragments: Vec<phero_driver::DddFragment> = gathered
+            .fragments
+            .iter()
+            .map(|(path, source)| phero_driver::DddFragment {
+                path: path.clone(),
+                source: source.clone(),
+            })
+            .collect();
+        let inputs = gathered.with_companions(
+            super::pipeline::domain_inputs(self.fs(), &gathered.domains),
+            &mut |resolved: &str| super::pipeline::read_machine_file(self.fs(), resolved),
+        );
+        phero_driver::compile_ddd_app_str(&root_path, &root_text, &fragments, &inputs)
+    }
+
+    /// The diagnostics an owning design's compile attributes to the case at
+    /// `key` (CM1, ADR 0014). A case imports the design that owns it, so
+    /// when the case is broken its own import gather fails — the design
+    /// rejects it — and the precise, spanned errors exist only in the
+    /// owner's compile, tagged with the case's key. `None` when the gather
+    /// `error` is not a design import's, or no imported design reports
+    /// anything for this case.
+    fn owned_case_diagnostics(
+        &self,
+        key: &str,
+        text: &str,
+        error: &str,
+        map: &PositionMap,
+    ) -> Option<Vec<Diagnostic>> {
+        // Only a failed *design* import can be the owner rejecting the
+        // case; any other failed import is an ordinary blocked import.
+        if !error.starts_with("imported design ") {
+            return None;
+        }
+        let directory = Path::new(key).parent().unwrap_or_else(|| Path::new("."));
+        written_imports(DocumentSurface::Known(SurfaceKind::Cmmn), text)
+            .into_iter()
+            .filter(|written| written.ends_with(".ddd"))
+            .find_map(|written| {
+                let path = directory.join(&written);
+                let design = self.fetch_open_or_disk(&path.display().to_string())?;
+                let uri = super::file_uri(&path)?;
+                let compilation =
+                    self.compile_ddd_application(&uri, &path.display().to_string(), &design);
+                let routed = keyed_diagnostics(&compilation.diagnostics, key, map);
+                (!routed.is_empty()).then_some(routed)
+            })
     }
 
     /// Compiles one snapshot file: its artifact (`None` when it does not
@@ -795,40 +922,19 @@ impl PheroBackend {
                 // root **and** every fragment, each resolved relative to its
                 // declaring file — a fragmented application compiles whole
                 // or not at all.
-                let (root_path, root_text, _) = self.ddd_app_sources(uri, text).unwrap_or((
-                    key.clone(),
-                    text.to_string(),
-                    Vec::new(),
+                let compilation = self.compile_ddd_application(uri, &key, text);
+                let mut diagnostics = keyed_diagnostics(&compilation.diagnostics, &key, &map);
+                diagnostics.extend(owned_case_failures(
+                    &key,
+                    text,
+                    &compilation.diagnostics,
+                    &map,
                 ));
-                let mut fetch =
-                    |resolved: &str| -> Option<String> { self.fetch_open_or_disk(resolved) };
-                let gathered = phero_driver::project::gather_ddd_app_imports(
-                    &root_path, &root_text, &mut fetch,
-                );
-                let fragments: Vec<phero_driver::DddFragment> = gathered
-                    .fragments
-                    .iter()
-                    .map(|(path, source)| phero_driver::DddFragment {
-                        path: path.clone(),
-                        source: source.clone(),
-                    })
-                    .collect();
-                // Every companion through the one helper (pherolang#460):
-                // the machine references (pherolang#388, disk reads — a
-                // `.ts` file never joins the open documents) and the owned
-                // cases (CM1), so the graph snapshot's design is the
-                // artifact `ir` writes.
-                let inputs = gathered.with_companions(
-                    super::pipeline::domain_inputs(self.fs(), &gathered.domains),
-                    &mut |resolved: &str| super::pipeline::read_machine_file(self.fs(), resolved),
-                );
-                let compilation =
-                    phero_driver::compile_ddd_app_str(&root_path, &root_text, &fragments, &inputs);
                 (
                     (!fragment)
                         .then(|| compilation.model.map(SnapshotArtifact::Design))
                         .flatten(),
-                    keyed_diagnostics(&compilation.diagnostics, &key, &map),
+                    diagnostics,
                 )
             }
             DocumentSurface::Known(SurfaceKind::Evt) => {
@@ -851,7 +957,7 @@ impl PheroBackend {
                 )
             }
             DocumentSurface::Known(SurfaceKind::Deploy) => {
-                let Ok(pair) = phero_driver::project::gather_deploy_imports(
+                let pair = match phero_driver::project::gather_deploy_imports(
                     &key,
                     text,
                     |source| {
@@ -861,8 +967,19 @@ impl PheroBackend {
                             .unwrap_or_default()
                     },
                     &mut fetch,
-                ) else {
-                    return (None, Vec::new());
+                ) {
+                    Ok(pair) => pair,
+                    Err(error) => {
+                        return (
+                            None,
+                            vec![blocked_import_diagnostic(
+                                DocumentSurface::Known(SurfaceKind::Deploy),
+                                text,
+                                &error,
+                                &map,
+                            )],
+                        )
+                    }
                 };
                 let inputs = phero_driver::CompileInputs::from(pair);
                 let compilation = phero_driver::compile_deploy_str(&key, text, &inputs);
@@ -883,7 +1000,7 @@ impl PheroBackend {
                 )
             }
             DocumentSurface::Known(SurfaceKind::Uc) => {
-                let Ok(buckets) = phero_driver::project::gather_usecase_imports(
+                let buckets = match phero_driver::project::gather_usecase_imports(
                     &key,
                     text,
                     |source| {
@@ -893,8 +1010,19 @@ impl PheroBackend {
                             .unwrap_or_default()
                     },
                     &mut fetch,
-                ) else {
-                    return (None, Vec::new());
+                ) {
+                    Ok(buckets) => buckets,
+                    Err(error) => {
+                        return (
+                            None,
+                            vec![blocked_import_diagnostic(
+                                DocumentSurface::Known(SurfaceKind::Uc),
+                                text,
+                                &error,
+                                &map,
+                            )],
+                        )
+                    }
                 };
                 let inputs = phero_driver::CompileInputs::from(buckets);
                 let compilation = phero_driver::compile_usecase_str(&key, text, &inputs);
@@ -904,7 +1032,7 @@ impl PheroBackend {
                 )
             }
             DocumentSurface::Known(SurfaceKind::Cmmn) => {
-                let Ok(buckets) = phero_driver::project::gather_case_imports(
+                let buckets = match phero_driver::project::gather_case_imports(
                     &key,
                     text,
                     &|source| {
@@ -914,8 +1042,22 @@ impl PheroBackend {
                             .unwrap_or_default()
                     },
                     &mut fetch,
-                ) else {
-                    return (None, Vec::new());
+                ) {
+                    Ok(buckets) => buckets,
+                    Err(error) => {
+                        return (
+                            None,
+                            self.owned_case_diagnostics(&key, text, &error, &map)
+                                .unwrap_or_else(|| {
+                                    vec![blocked_import_diagnostic(
+                                        DocumentSurface::Known(SurfaceKind::Cmmn),
+                                        text,
+                                        &error,
+                                        &map,
+                                    )]
+                                }),
+                        )
+                    }
                 };
                 let inputs = phero_driver::CompileInputs::from(buckets);
                 let compilation = phero_driver::compile_cmmn_str(&key, text, &inputs);
@@ -1111,6 +1253,81 @@ fn mox_schema_imports(fs: &dyn HostFs, text: &str, path: &Path) -> Vec<String> {
     imports.sort();
     imports.dedup();
     imports
+}
+
+/// One diagnostic per owned case member of the design at `key` whose case
+/// the compile rejected (CM1: any case error discards the design's
+/// artifact) — on the `case "<path>";` member, so the design shows why it
+/// stopped while the case shows the errors themselves.
+pub(super) fn owned_case_failures(
+    key: &str,
+    text: &str,
+    diagnostics: &[(String, phero_driver::Diagnostic)],
+    map: &PositionMap,
+) -> Vec<Diagnostic> {
+    let directory = Path::new(key).parent().unwrap_or_else(|| Path::new("."));
+    phero_driver::project::ddd_case_members(text)
+        .into_iter()
+        .filter_map(|member| {
+            let case_key = directory.join(&member).display().to_string();
+            let errors: Vec<&str> = diagnostics
+                .iter()
+                .filter(|(file, diagnostic)| {
+                    file == &case_key && diagnostic.severity == phero_driver::Severity::Error
+                })
+                .map(|(_, diagnostic)| diagnostic.message.as_str())
+                .collect();
+            if errors.is_empty() {
+                return None;
+            }
+            let quoted = format!("\"{member}\"");
+            let span = text
+                .find(&quoted)
+                .map(|start| phero_driver::Span::from(start..start + quoted.len()));
+            let mut message = format!("owned case \"{member}\" does not compile:");
+            for error in errors {
+                message.push_str(&format!("\n  {member}: {error}"));
+            }
+            Some(to_lsp_diagnostic(
+                &phero_driver::Diagnostic::error(message, span),
+                map,
+            ))
+        })
+        .collect()
+}
+
+/// The one diagnostic a file publishes when an import it compiles against
+/// cannot be gathered (an unreadable file, or an imported artifact that
+/// does not compile) — the CLI's `imported … does not compile` report, so
+/// the editor shows the file as blocked instead of clean. It sits on the
+/// written import the error names (matched by file name), else on the
+/// file's first character; the message is the gatherer's, nested causes
+/// included.
+fn blocked_import_diagnostic(
+    surface: DocumentSurface,
+    text: &str,
+    error: &str,
+    map: &PositionMap,
+) -> Diagnostic {
+    let headline = error.lines().next().unwrap_or(error);
+    let span = written_imports(surface, text)
+        .into_iter()
+        .filter(|written| {
+            Path::new(written)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| headline.contains(name))
+        })
+        .find_map(|written| {
+            let quoted = format!("\"{written}\"");
+            text.find(&quoted)
+                .map(|start| phero_driver::Span::from(start..start + quoted.len()))
+        })
+        .unwrap_or_else(|| phero_driver::Span::from(0..0));
+    to_lsp_diagnostic(
+        &phero_driver::Diagnostic::error(error.to_string(), Some(span)),
+        map,
+    )
 }
 
 /// The diagnostics a keyed compile attributes to `key`, in LSP shape — the

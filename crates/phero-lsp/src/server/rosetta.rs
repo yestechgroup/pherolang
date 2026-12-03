@@ -141,7 +141,7 @@ pub(super) fn route_rune_diagnostics(
     let mut rosetta = Vec::new();
     for (tag, content) in by_tag {
         let path = normalize(fs, &directory.join(&tag));
-        let Some(uri) = Uri::from_file_path(&path) else {
+        let Some(uri) = super::file_uri(&path) else {
             continue;
         };
         let source = imports.rune.get(driver_key, &tag).unwrap_or_default();
