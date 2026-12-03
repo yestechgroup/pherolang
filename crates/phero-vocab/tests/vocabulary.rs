@@ -344,6 +344,7 @@ fn http_provider_builds_urls_from_the_template() {
     );
 }
 
+#[cfg(feature = "http")]
 #[test]
 fn http_provider_requires_a_pinned_version_with_clear_message() {
     let provider = HttpProvider {
@@ -357,6 +358,7 @@ fn http_provider_requires_a_pinned_version_with_clear_message() {
     );
 }
 
+#[cfg(feature = "http")]
 #[test]
 fn http_provider_fetch_error_mentions_the_url() {
     // Port 9 (discard) on localhost: connection refused, no real network.

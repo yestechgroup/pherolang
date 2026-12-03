@@ -6,7 +6,9 @@
 //!
 //! * [`VocabularyProvider`] implementations that fetch snapshots —
 //!   [`FileProvider`] (the vendored `vocab/` directory) and [`HttpProvider`]
-//!   (one-off downloads, never used at compile time);
+//!   (one-off downloads, never used at compile time; its fetch exists only
+//!   with the default `http` feature, which the compiler core leaves off so
+//!   `phero-driver` builds for `wasm32-unknown-unknown` — ADR 0015);
 //! * [`parse_snapshot`] / [`validate_entries`], which turn snapshot bytes
 //!   into typed [`phero_ir::VocabularyEntry`] lists;
 //! * [`Lockfile`] (`model.lock`), which pins each vocabulary's version and
@@ -221,6 +223,7 @@ impl HttpProvider {
     }
 }
 
+#[cfg(feature = "http")]
 impl VocabularyProvider for HttpProvider {
     fn fetch(&self, source: &str, version: Option<&str>) -> anyhow::Result<FetchedSnapshot> {
         let url = self.url_for(source, version)?;

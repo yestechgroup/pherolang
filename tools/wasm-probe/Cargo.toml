@@ -1,0 +1,23 @@
+[package]
+name = "phero-wasm-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+phero-driver = { path = "../../crates/phero-driver" }
+serde_json = "1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Kept out of the main workspace on purpose (like the scratch crates):
+# it is a measurement, not a product crate.
+[workspace]
