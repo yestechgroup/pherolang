@@ -13,10 +13,10 @@ pub mod server;
 /// The filesystem seam the backend reads through (re-exported so a host
 /// building [`PheroBackend::with_fs`] needs no direct driver dependency).
 pub use phero_driver::host_fs;
-pub use server::PheroBackend;
+pub use server::{service, studio, PheroBackend};
 
 #[cfg(feature = "stdio")]
-use tower_lsp_server::{LspService, Server};
+use tower_lsp_server::Server;
 
 /// Serves the pherolang language server over stdin/stdout, using the
 /// `Content-Length` framing required by the LSP. Blocks until the client
@@ -33,7 +33,7 @@ pub fn run_stdio() -> std::io::Result<()> {
         .enable_all()
         .build()?;
     runtime.block_on(async {
-        let (service, socket) = LspService::new(PheroBackend::new);
+        let (service, socket) = service(PheroBackend::new);
         Server::new(tokio::io::stdin(), tokio::io::stdout(), socket)
             .serve(service)
             .await;

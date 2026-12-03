@@ -154,6 +154,36 @@ edited file valid where they can. A renamed event, for example, is renamed
 in its channels and subscriptions too. A file that breaks itself only
 shows "imported … does not compile" downstream, which teaches nothing.
 
+### Inspector panels (ST6)
+
+Decision S9's three panels sit under the Problems panel, as one tab list.
+
+- **Impact** sends `phero/impact` with the cursor. `phero-lsp` resolves the
+  node exactly as hover and go-to-definition do, runs
+  `graph::query::affected_by` on the live graph snapshot, and returns the
+  envelope unchanged, plus a location for each node the span tables cover.
+  The panel groups the results by surface and file. A located node opens
+  its file.
+- **Generated** sends `phero/generated` with the cursor or a class name. The
+  server compiles the class's domain from the open buffers and runs the pure
+  Rust, JSON Schema (wire profile) and Cedar backends in the worker. It
+  returns the class's part of each output: its `struct` and `impl` items,
+  its `$defs` entries, and the policies whose resource is the class or is
+  unconstrained. A domain that does not compile returns its first error in
+  place of each output.
+- **Verification** is built with the page from
+  `examples/artifacts/support.receipt.json`. It shows every register row the
+  receipt embeds, with the receipt's status, its evidence kinds and its
+  mutant result, plus the receipt's limits verbatim. The page fails to build
+  on a status outside `proved`, `tested`, `argued` and `assumed`. In the
+  browser, the page hashes each open buffer as the receipt did (SHA-256 of
+  the file's bytes) and marks a file the receipt no longer covers. It needs
+  no language service, so it is also shown in the fallback.
+
+Both requests are ordinary JSON-RPC methods that `phero_lsp::service`
+registers for every host, so any editor may send them. The backends add
+about 75 KB brotli to the worker.
+
 ## Wasm blockers
 
 Milestone ids (ST1, ST2, ...) refer to the delivery plan tracked on [#379](https://github.com/yestechgroup/pherolang/issues/379).

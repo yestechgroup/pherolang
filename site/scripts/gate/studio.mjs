@@ -14,9 +14,16 @@
  *     violation in the chrome around the editor. This is issue #490's done
  *     criterion, executed. Then every guided scenario (ST5) is clicked in
  *     the sidebar and must light up exactly its pinned files and codes.
+ *     The inspector panels (ST6) follow: Impact for `Ticket` lists the
+ *     policy's capability and opens it; Generated shows the three backends'
+ *     output for `Ticket`, then for a class picked by name; Verification
+ *     shows every register row with the receipt's own status and marks an
+ *     edited source as no longer covered.
  *   * **Without the worker** (the site's own CI build, which never builds
  *     it): the page must fall back — banner shown, read-only highlighted
- *     files visible, editor hidden — and the fallback passes axe.
+ *     files visible, editor hidden — and the fallback passes axe. The
+ *     Verification panel is built from the receipt, so it is checked here
+ *     too.
  *
  * `PHERO_STUDIO_REQUIRED=1` turns a missing worker into a failure: the
  * `studio` CI job builds the worker and sets it, so the smoke test cannot be
@@ -38,6 +45,7 @@ const ROUTE = '/studio/';
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const STATE_TIMEOUT_MS = 90_000;
 const SCENARIOS = join(APPS.web.packageDir, '..', 'data', 'studio', 'scenarios.json');
+const RECEIPT = join(APPS.web.packageDir, '..', '..', 'examples', 'artifacts', 'support.receipt.json');
 
 /**
  * The production CSP for every marketing response: the `/*` rule's
@@ -194,6 +202,139 @@ async function smokeScenarios(page, lines, problems) {
   }
 }
 
+/**
+ * The Verification panel against the receipt itself: one row per register
+ * row, in order, each showing exactly the receipt's status (a `tested` row
+ * is never shown as `proved`), and the limits verbatim.
+ */
+async function verificationProblems(page) {
+  const receipt = JSON.parse(readFileSync(RECEIPT, 'utf8'));
+  const found = [];
+  const rows = await page
+    .locator('[data-studio-obligations] tbody tr')
+    .evaluateAll((trs) =>
+      trs.map((tr) => ({ id: tr.dataset.row, status: tr.querySelector('[data-studio-status]')?.textContent?.trim() })),
+    );
+  const wanted = receipt.register.rows.map((row) => ({ id: row.id, status: row.status }));
+  if (JSON.stringify(rows) !== JSON.stringify(wanted)) {
+    found.push(`verification: the rows ${JSON.stringify(rows)} are not the receipt's ${JSON.stringify(wanted)}`);
+  }
+  const limits = (await page.locator('[data-studio-receipt-limits]').textContent())?.trim();
+  const wantedLimits = receipt.limits.length === 0 ? 'none recorded' : receipt.limits.join('');
+  if (limits !== wantedLimits) found.push(`verification: limits read ${JSON.stringify(limits)}, the receipt records ${JSON.stringify(receipt.limits)}`);
+  return found;
+}
+
+/** The source rows' states, by file name. */
+async function sourceStates(page) {
+  return page
+    .locator('[data-studio-source]')
+    .evaluateAll((rows) => Object.fromEntries(rows.map((row) => [row.dataset.studioSource, row.dataset.state])));
+}
+
+/**
+ * The inspector panels (ST6), each against the toolchain's own answer:
+ * Impact is the `affected-by` closure of the node under the cursor,
+ * Generated is the pure backends' output for one class, Verification is
+ * the receipt.
+ */
+async function smokePanels(page, lines, problems) {
+  const explorer = (name) => page.locator(`[data-studio-explorer] [data-file="${name}"]`);
+  const ticket = page
+    .locator('.monaco-editor .view-line', { hasText: 'class Ticket {' })
+    .locator('span span', { hasText: /^Ticket$/ })
+    .first();
+
+  // Impact.
+  await page.locator('#studio-panel-tab-impact').click();
+  await explorer('support.mox').click();
+  await ticket.click();
+  const subject = 'class:support.mox#nz.example.support.Ticket';
+  const capability = 'capability:support.actor#Support.ResolveTicket';
+  try {
+    await page.waitForFunction(
+      ([subject, capability]) => {
+        const panel = document.querySelector('[data-studio-panel="impact"]');
+        return (
+          panel?.dataset.subject === subject &&
+          panel.querySelector(`[data-file="support.actor"] [data-node="${capability}"]`) !== null
+        );
+      },
+      [subject, capability],
+      { timeout: 20_000 },
+    );
+    const files = await page
+      .locator('[data-studio-panel="impact"] .studio-impact-group')
+      .evaluateAll((groups) => groups.map((group) => group.dataset.file));
+    lines.push(`ok   impact of Ticket reaches ${files.join(', ')}`);
+    await page.locator(`[data-studio-panel="impact"] [data-node="${capability}"]`).click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-studio]')?.dataset.studioActive === 'support.actor',
+      null,
+      { timeout: 10_000 },
+    );
+    lines.push('ok   an impact item opens its file');
+  } catch {
+    const shown = await page.locator('[data-studio-impact-subject]').textContent();
+    problems.push(`impact: Ticket's closure never listed ${capability} under support.actor, or did not open it (panel: ${shown?.trim()})`);
+  }
+
+  // Generated.
+  await explorer('support.mox').click();
+  await ticket.click();
+  await page.locator('#studio-panel-tab-generated').click();
+  const generated = async (className, struct) => {
+    await page.waitForFunction(
+      ([className, struct]) => {
+        const panel = document.querySelector('[data-studio-panel="generated"]');
+        if (panel?.dataset.class !== className) return false;
+        const backends = [...panel.querySelectorAll('[data-backend]')].map((section) => section.dataset.backend);
+        const rust = panel.querySelector('[data-backend="rust"] pre')?.textContent ?? '';
+        return (
+          JSON.stringify(backends) === JSON.stringify(['rust', 'jsonSchema', 'cedar']) && rust.includes(struct)
+        );
+      },
+      [className, struct],
+      { timeout: 20_000 },
+    );
+  };
+  try {
+    await generated('nz.example.support.Ticket', 'pub struct Ticket {');
+    lines.push('ok   generated shows Rust, JSON Schema and Cedar for Ticket');
+    await page.locator('[data-studio-generated-class]').selectOption('nz.example.support.User');
+    await generated('nz.example.support.User', 'pub struct User {');
+    lines.push('ok   generated follows the class picker');
+  } catch {
+    const shown = await page.locator('[data-studio-generated-status]').textContent();
+    problems.push(`generated: the panel never showed the three backends for the class (panel: ${shown?.trim()})`);
+  }
+
+  // Verification.
+  await page.locator('#studio-panel-tab-verification').click();
+  problems.push(...(await verificationProblems(page)));
+  const covered = async (edited) => {
+    await page.waitForFunction(
+      (edited) =>
+        [...document.querySelectorAll('[data-studio-source]')].every(
+          (row) => row.dataset.state === (row.dataset.studioSource === edited ? 'edited' : 'covered'),
+        ),
+      edited,
+      { timeout: 15_000 },
+    );
+  };
+  try {
+    await covered(null);
+    await page.locator('[data-scenario="operation-return-type"]').click();
+    await covered('support.mox');
+    await page.locator('[data-studio-scenario-reset]').click();
+    await covered(null);
+    lines.push('ok   verification shows the receipt\'s rows and marks an edited source as not covered');
+  } catch {
+    problems.push(`verification: the source states never matched the edits — ${JSON.stringify(await sourceStates(page))}`);
+  }
+  problems.push(...(await axeProblems(page, 'panels')));
+}
+
 export const check = {
   name: NAME,
   title: '/studio: worker smoke test (open, hover, break, see the problem) or its fallback, under the production CSP, with axe',
@@ -263,6 +404,7 @@ export const check = {
           problems.push(...(await axeProblems(tab, 'ready')));
           await smokeReady(tab, lines, problems);
           await smokeScenarios(tab, lines, problems);
+          await smokePanels(tab, lines, problems);
         }
       } else {
         if (state !== 'failed') problems.push(`without a worker the Studio must fall back, state is ${state}`);
@@ -272,6 +414,10 @@ export const check = {
         const highlighted = await tab.locator('[data-studio-static] code[data-phero-highlight]').count();
         lines.push(`ok   fallback shows ${highlighted} compiler-highlighted read-only file(s)`);
         if (highlighted === 0) problems.push('fallback: no file carries the precomputed highlighting');
+        problems.push(...(await verificationProblems(tab)));
+        if (!(await tab.locator('[data-studio-panel="verification"]').isVisible())) {
+          problems.push('fallback: the Verification panel is not visible');
+        }
         problems.push(...(await axeProblems(tab, 'fallback')));
       }
       for (const violation of violations) problems.push(`console: ${violation}`);

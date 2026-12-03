@@ -71,6 +71,21 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Added
 
+- **Inspector panels in Studio**
+  ([#492](https://github.com/yestechgroup/pherolang/issues/492)). Under the
+  Problems panel, *Impact* lists what may be affected if the name under the
+  cursor changes, grouped by surface and file, from the graph's
+  `affected-by` query. *Generated* shows the Rust, JSON Schema and Cedar the
+  backends produce for one class, from the sources as they are now.
+  *Verification* shows the support example's verification receipt: each
+  register row with its recorded status and mutant result, the receipt's
+  limits, and which sources an edit has taken out of the receipt's cover.
+  The browser gate checks each panel.
+- **`phero/impact` and `phero/generated` in the language server.** Two
+  JSON-RPC requests beyond the LSP: the `affected-by` closure of the node
+  under the cursor, with locations, and the backends' output for a domain
+  class over the open buffers. `phero_lsp::service` builds the service with
+  both registered, for every host.
 - **The language server runs in the browser**
   ([#489](https://github.com/yestechgroup/pherolang/issues/489),
   [ADR 0015](docs/adr/0015-phero-lang-studio-wasm-language-service.md)).

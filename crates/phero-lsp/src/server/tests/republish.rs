@@ -30,13 +30,13 @@ use tower_lsp_server::LspService;
 
 /// A temp tree laid out like the repository — `examples/support` plus the
 /// `patterns/ifml` library `support.ifml` composes — removed on drop.
-struct Scratch {
+pub(super) struct Scratch {
     root: PathBuf,
     dir: PathBuf,
 }
 
 impl Scratch {
-    fn new(tag: &str) -> Self {
+    pub(super) fn new(tag: &str) -> Self {
         let root = std::env::temp_dir().join(format!(
             "phero-lsp-republish-{tag}-{}-{}",
             std::process::id(),
@@ -52,11 +52,11 @@ impl Scratch {
         Scratch { root, dir }
     }
 
-    fn uri(&self, name: &str) -> Uri {
+    pub(super) fn uri(&self, name: &str) -> Uri {
         Uri::from_file_path(self.dir.join(name)).expect("a file uri")
     }
 
-    fn text(&self, name: &str) -> String {
+    pub(super) fn text(&self, name: &str) -> String {
         std::fs::read_to_string(self.dir.join(name))
             .unwrap_or_else(|error| panic!("read {name}: {error}"))
     }
@@ -89,7 +89,7 @@ impl Drop for Scratch {
 /// publish per URI wins), with the total publish count. Reading until the
 /// request completes (not until a quiet gap) keeps a slow compile from
 /// blocking the server's send on the capacity-one socket.
-async fn with_publishes<F: std::future::Future>(
+pub(super) async fn with_publishes<F: std::future::Future>(
     socket: &mut tower_lsp_server::ClientSocket,
     request: F,
 ) -> (F::Output, BTreeMap<String, Vec<Diagnostic>>, usize) {
@@ -119,7 +119,7 @@ async fn with_publishes<F: std::future::Future>(
 }
 
 /// Opens one scratch file and returns every publish it provokes.
-async fn open_file(
+pub(super) async fn open_file(
     service: &mut LspService<PheroBackend>,
     socket: &mut tower_lsp_server::ClientSocket,
     scratch: &Scratch,
@@ -132,7 +132,7 @@ async fn open_file(
 }
 
 /// Replaces one open document's text and returns every publish it provokes.
-async fn change_file(
+pub(super) async fn change_file(
     service: &mut LspService<PheroBackend>,
     socket: &mut tower_lsp_server::ClientSocket,
     uri: &Uri,
@@ -246,7 +246,7 @@ async fn editing_the_policy_never_republishes_the_domain() {
 }
 
 /// The surface files directly under the example, by name.
-fn surface_names(scratch: &Scratch) -> Vec<String> {
+pub(super) fn surface_names(scratch: &Scratch) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(&scratch.dir)
         .expect("read the example")
         .filter_map(|entry| {

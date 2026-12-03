@@ -53,7 +53,7 @@ pub(crate) async fn initialized_service_with(
     let compile_count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let backend_count = compile_count.clone();
     let (service, socket) =
-        LspService::new(move |client| PheroBackend::new_counted(client, backend_count));
+        crate::service(move |client| PheroBackend::new_counted(client, backend_count));
     let (service, socket) = initialize(service, socket, capabilities).await;
     (service, socket, compile_count)
 }
@@ -63,7 +63,7 @@ pub(crate) async fn initialized_service_with(
 pub(crate) async fn initialized_service_on(
     fs: std::sync::Arc<dyn phero_driver::host_fs::HostFs>,
 ) -> (LspService<PheroBackend>, tower_lsp_server::ClientSocket) {
-    let (service, socket) = LspService::new(move |client| PheroBackend::with_fs(client, fs));
+    let (service, socket) = crate::service(move |client| PheroBackend::with_fs(client, fs));
     initialize(service, socket, json!({})).await
 }
 
