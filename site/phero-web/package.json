@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev --port 4321",
-    "build": "astro build",
+    "build": "node ../scripts/sync-studio.mjs --allow-missing --when-deploying && astro build",
     "preview": "astro preview",
     "check": "astro check",
     "deploy": "wrangler deploy"

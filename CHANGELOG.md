@@ -137,6 +137,14 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Fixed
 
+- **The deployed site installs the Studio worker.** No deploy build ran
+  `sync-studio`, so `pherolang.com/studio` always shipped its read-only
+  fallback. `phero-web`'s `build` now installs the released
+  `pherolang-studio-<version>.tar.gz` first when the build deploys
+  (Cloudflare Workers Builds, or a job that sets `PHERO_STUDIO_SYNC=1`);
+  other builds stay offline. A release without the worker ships the
+  fallback, with a printed skip (`sync-studio --allow-missing`); a
+  published worker that fails verification fails the build.
 - **The editor checks against unsaved edits in every file.** The language
   server read an open buffer instead of the disk copy only for `.mox` and
   `.rosetta` files. A `.dmn` therefore checked its `emits` against the

@@ -289,6 +289,29 @@ To audit them without the dashboard (needs a token with Workers CI Read): `GET
 /accounts/{account_id}/builds/builds/{build_uuid}/logs`; the build ID is in the
 check run's summary.
 
+### The Studio worker
+
+`/studio` runs the language server compiled to wasm
+([ADR 0015](../docs/adr/0015-phero-lang-studio-wasm-language-service.md)).
+The site never compiles it: `phero-web`'s `build` first runs
+`sync-studio --allow-missing --when-deploying`, which on a deploy build
+downloads the workspace version's `pherolang-studio-<version>.tar.gz` from
+the GitHub release, verifies it against `SHA256SUMS` and its own
+`studio.json`, and installs it into the gitignored `public/studio/`. A build
+deploys when Workers Builds runs it (`WORKERS_CI`) or a job sets
+`PHERO_STUDIO_SYNC=1` (the `preview` and `deploy` jobs do). Every other
+build is offline and leaves `public/studio/` alone.
+
+| Release state | Build result |
+|---|---|
+| Publishes a verified worker | `/studio` runs the language service |
+| Unpublished, or published without the worker (v0.4.0) | `sync-studio: skipped — …; /studio ships its read-only fallback` in the build log; the build succeeds |
+| Publishes a worker that fails verification | The build fails |
+
+A version bump merges before its tag exists, so the build of that merge ships
+the fallback. After the release is published, rebuild `main` in Workers Builds
+(or push any commit) to serve the worker.
+
 ### The two secrets
 
 | Secret | Read by | Never read by |

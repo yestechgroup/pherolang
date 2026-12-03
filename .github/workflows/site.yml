@@ -431,8 +431,13 @@ jobs:
       - name: Install site dependencies
         run: pnpm install --frozen-lockfile
         working-directory: site
+      # A deploy build: `phero-web`'s build installs the *released* /studio
+      # worker first (ADR 0015; `sync-studio --when-deploying`), or ships
+      # the read-only fallback when the release has none.
       - name: Build site/phero-web
         run: pnpm -C site/phero-web build
+        env:
+          PHERO_STUDIO_SYNC: '1'
       - name: Build site/phero-docs
         run: pnpm -C site/phero-docs build
       # `versions upload` publishes an immutable preview version without
@@ -545,8 +550,13 @@ jobs:
       - name: Install site dependencies
         run: pnpm install --frozen-lockfile
         working-directory: site
+      # A deploy build: `phero-web`'s build installs the *released* /studio
+      # worker first (ADR 0015; `sync-studio --when-deploying`), or ships
+      # the read-only fallback when the release has none.
       - name: Build site/phero-web
         run: pnpm -C site/phero-web build
+        env:
+          PHERO_STUDIO_SYNC: '1'
       - name: Build site/phero-docs
         run: pnpm -C site/phero-docs build
       - name: Deploy site/phero-web
