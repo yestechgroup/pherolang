@@ -106,8 +106,23 @@ FIXTURE_FORMAT_GLOBS=(
 step_build() {
   step "CI 1/8: cargo build --workspace --all-targets"
   disk_budget
-  nice -n 19 cargo build --workspace --all-targets && echo "BUILD-OK" || fail "BUILD-FAIL"
+  nice -n 19 cargo build --workspace --all-targets \
+    && wasm_check \
+    && echo "BUILD-OK" || fail "BUILD-FAIL"
   kill_orphans
+}
+
+# The wasm32 gate (ADR 0015, pherolang#487/#488): the compile path and the
+# language-server core build for the browser worker — the driver without its
+# `fs` feature (every file arrives as host input), the LSP without stdio or
+# the disk (tower-lsp-server's runtime-agnostic mode). Warnings fail it, like
+# every other gate; the extra flag only touches the wasm32 units.
+wasm_check() {
+  RUSTFLAGS="$RUSTFLAGS -D warnings" nice -n 19 cargo check \
+    --target wasm32-unknown-unknown -p phero-driver --no-default-features \
+    && RUSTFLAGS="$RUSTFLAGS -D warnings" nice -n 19 cargo check \
+      --target wasm32-unknown-unknown -p phero-lsp --no-default-features \
+      --features runtime-agnostic
 }
 
 # The platform and rebrand guards (issue pherolang#284, epic pherolang#270):

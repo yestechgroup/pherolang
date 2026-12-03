@@ -30,7 +30,9 @@ use std::collections::BTreeMap;
 
 use crate::engine_common::dir_of;
 use crate::imports::walker::{cannot_read, walk, Fetch, ImportPolicy, Site};
-use crate::workspace_imports::{collect_rune_imports, collect_schema_imports};
+use crate::workspace_imports::{
+    collect_rune_imports_with, collect_schema_imports_with, collect_vocab_imports_with,
+};
 use crate::{
     compile_actors_str, compile_ddd_app_str, compile_dmn_str, compile_evt_str, compile_str, render,
     CompileInputs, Diagnostic, DomainImports,
@@ -1408,15 +1410,35 @@ fn gather_domains_required(
     })
 }
 
-/// The `import schema`/`import rune` content a gathered domain set needs —
-/// one place for the two providers every compile entry point takes.
+/// The `import schema`/`import rune`/vocabulary content a gathered domain
+/// set needs — one place for the providers every compile entry point takes.
+///
+/// The domains' own import files are read through [`project_fs`]: the disk
+/// with the default `fs` feature, and an empty tree without it, where a
+/// domain that declares an `import schema`/`import rune` fails with the
+/// gatherer's "cannot read" error naming the file. (Threading a host
+/// filesystem through this module's public gatherers is ADR 0015's ST3.)
 fn domain_imports(domains: &[(String, String)]) -> Result<DomainImports, String> {
-    let schemas = collect_schema_imports(domains).map_err(|error| error.to_string())?;
-    let sigil = collect_rune_imports(domains).map_err(|error| error.to_string())?;
+    let fs = project_fs();
+    let schemas = collect_schema_imports_with(&fs, domains).map_err(|error| error.to_string())?;
+    let sigil = collect_rune_imports_with(&fs, domains).map_err(|error| error.to_string())?;
     Ok(DomainImports {
         schemas,
         rune: sigil.imports,
+        vocab: collect_vocab_imports_with(&fs, domains),
     })
+}
+
+/// The filesystem the project gatherers read domain import files through.
+#[cfg(feature = "fs")]
+fn project_fs() -> crate::host_fs::DiskFs {
+    crate::host_fs::DiskFs
+}
+
+/// The filesystem the project gatherers read domain import files through.
+#[cfg(not(feature = "fs"))]
+fn project_fs() -> crate::host_fs::MemoryFs {
+    crate::host_fs::MemoryFs::new()
 }
 
 /// The compile-input bundle a gathered domain set needs: the domains

@@ -110,6 +110,7 @@ fn compile_conformance_model(relative_path: &str) -> phero_ir::Model {
         &phero_driver::DomainImports {
             schemas: schema_imports,
             rune: phero_driver::RuneImports::new(),
+            vocab: Default::default(),
         },
     );
     assert!(

@@ -5,6 +5,7 @@
 //! reader, and the snapshot/lock adapters the request handlers run
 //! through.
 
+use phero_driver::host_fs::HostFs;
 use phero_driver::{NavigationIndex, SurfaceKind};
 use tower_lsp_server::ls_types::*;
 
@@ -106,7 +107,8 @@ impl PheroBackend {
                 let imports = disk_path
                     .as_deref()
                     .and_then(|path| {
-                        phero_driver::workspace_imports::collect_for_source(
+                        phero_driver::workspace_imports::collect_for_source_with(
+                            self.fs(),
                             uri.as_str(),
                             path,
                             &text,
@@ -122,6 +124,7 @@ impl PheroBackend {
                 // like the CLI's — import-level ones on this document,
                 // content ones on their rosetta file plus an anchor here.
                 let routed = super::rosetta::route_rune_diagnostics(
+                    self.fs(),
                     uri.as_str(),
                     disk_path.as_deref(),
                     &text,
@@ -188,7 +191,7 @@ impl PheroBackend {
                         source: source.clone(),
                     })
                     .collect();
-                let inputs = domain_inputs(&gathered.domains)
+                let inputs = domain_inputs(self.fs(), &gathered.domains)
                     .with_actors(actors)
                     .with_decisions(decisions)
                     .with_events(events);
@@ -198,7 +201,9 @@ impl PheroBackend {
                 // the open documents (the dmn-table posture) — and the
                 // owned cases (CM1), whose import failures degrade to the
                 // driver's own diagnostics.
-                let inputs = gathered.with_companions(inputs, &mut read_machine_file);
+                let inputs = gathered.with_companions(inputs, &mut |resolved: &str| {
+                    read_machine_file(self.fs(), resolved)
+                });
                 phero_driver::compile_ddd_app_str(&root_path, &root_text, &fragments, &inputs)
                     .diagnostics
                     .iter()
@@ -450,7 +455,7 @@ impl PheroBackend {
                 &mut fetch,
             );
         }
-        domain_inputs(&domains)
+        domain_inputs(self.fs(), &domains)
     }
 
     /// The `.mox` domains one open `.dmn` decision model imports (open
@@ -486,11 +491,11 @@ impl PheroBackend {
             events = phero_driver::project::gather_dmn_events(&path_key, text, &mut fetch)
                 .unwrap_or_default();
             if let Some(dir) = path.parent() {
-                tables = dmn_table_sources(dir, text);
+                tables = dmn_table_sources(self.fs(), dir, text);
             }
         }
         DmnSources {
-            inputs: domain_inputs(&domains)
+            inputs: domain_inputs(self.fs(), &domains)
                 .with_tables(tables)
                 .with_events(events),
         }
@@ -515,7 +520,7 @@ impl PheroBackend {
                 (open_path == resolved).then(|| document.text.clone())
             })
         };
-        open.or_else(|| std::fs::read_to_string(&resolved).ok())
+        open.or_else(|| self.fs().read_to_string(&resolved).ok())
     }
 
     /// The `(path, text)` pairs of one open document's **application**
@@ -545,12 +550,12 @@ impl PheroBackend {
             .iter()
             .map(
                 |(path, surface, text)| phero_driver::applications::ApplicationFile {
-                    path: normalize_path(path),
-                    imports: resolved_imports(*surface, text, path),
+                    path: normalize_path(self.fs(), path),
+                    imports: resolved_imports(self.fs(), *surface, text, path),
                 },
             )
             .collect();
-        let except_key = normalize_path(except);
+        let except_key = normalize_path(self.fs(), except);
         let Some(except_index) = files.iter().position(|file| file.path == except_key) else {
             // The document itself is always a candidate (it is open and
             // lives in this directory); absence means no pool at all.
@@ -599,10 +604,9 @@ impl PheroBackend {
         };
         let mut candidates: std::collections::BTreeMap<std::path::PathBuf, DocumentSurface> =
             Default::default();
-        if let Ok(entries) = std::fs::read_dir(directory) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if !path.is_file() || is_formatter_golden(&path) {
+        if let Ok(entries) = self.fs().read_dir(directory) {
+            for path in entries {
+                if !self.fs().is_file(&path) || is_formatter_golden(&path) {
                     continue;
                 }
                 if let Some(surface) = surface_of_path(&path) {
@@ -620,7 +624,7 @@ impl PheroBackend {
                     .iter()
                     .find(|(open_path, _, _)| *open_path == path)
                     .map(|(_, _, text)| text.clone())
-                    .or_else(|| std::fs::read_to_string(&path).ok())?;
+                    .or_else(|| self.fs().read_to_string(&path).ok())?;
                 Some((path, surface, text))
             })
             .collect();
@@ -700,8 +704,10 @@ impl PheroBackend {
                     source: source.clone(),
                 })
                 .collect();
-            let inputs =
-                gathered.with_companions(domain_inputs(&gathered.domains), &mut read_machine_file);
+            let inputs = gathered.with_companions(
+                domain_inputs(self.fs(), &gathered.domains),
+                &mut |resolved: &str| read_machine_file(self.fs(), resolved),
+            );
             let compilation = phero_driver::compile_ddd_app_str(&key, &text, &fragments, &inputs);
             if let Some(model) = compilation.model {
                 models.push((key, model));
@@ -744,9 +750,9 @@ impl PheroBackend {
                 .unwrap_or_default();
             let tables = sibling
                 .parent()
-                .map(|dir| dmn_table_sources(dir, &text))
+                .map(|dir| dmn_table_sources(self.fs(), dir, &text))
                 .unwrap_or_default();
-            let inputs = domain_inputs(&domains)
+            let inputs = domain_inputs(self.fs(), &domains)
                 .with_tables(tables)
                 .with_events(events);
             let compilation = phero_driver::compile_dmn_str(&key, &text, &inputs);
@@ -777,7 +783,7 @@ impl PheroBackend {
                 |source| phero_driver::project::import_paths(SurfaceKind::Evt, source),
                 &mut fetch,
             );
-            let inputs = domain_inputs(&domains);
+            let inputs = domain_inputs(self.fs(), &domains);
             let compilation = phero_driver::compile_evt_str(&key, &text, &inputs);
             if let Some(model) = compilation.model {
                 models.push((key, model));
@@ -825,7 +831,7 @@ impl PheroBackend {
                         return Some(document.text.clone());
                     }
                 }
-                std::fs::read_to_string(&resolved).ok()
+                self.fs().read_to_string(&resolved).ok()
             })()?;
             let url = Uri::from_file_path(&resolved)
                 .map(|url| url.to_string())
@@ -1006,7 +1012,11 @@ pub(super) fn to_lsp_diagnostic(
 /// filesystem-free). A table file that cannot be read is skipped: the
 /// driver's unprovided-table diagnostic (E0209) names the written path.
 /// Duplicated table references are gathered once.
-fn dmn_table_sources(dir: &std::path::Path, source: &str) -> Vec<(String, String)> {
+fn dmn_table_sources(
+    fs: &dyn HostFs,
+    dir: &std::path::Path,
+    source: &str,
+) -> Vec<(String, String)> {
     let written: Vec<String> = phero_syntax::parse_dmn(source)
         .ast
         .and_then(|ast| ast.model)
@@ -1026,7 +1036,7 @@ fn dmn_table_sources(dir: &std::path::Path, source: &str) -> Vec<(String, String
         if tables.iter().any(|(name, _)| *name == table) {
             continue;
         }
-        if let Ok(content) = std::fs::read_to_string(dir.join(&table)) {
+        if let Ok(content) = fs.read_to_string(&dir.join(&table)) {
             tables.push((table, content));
         }
     }
@@ -1037,8 +1047,8 @@ fn dmn_table_sources(dir: &std::path::Path, source: &str) -> Vec<(String, String
 /// canonical path where it exists, else the path as written — the two sides
 /// (member paths and resolved import targets) go through the same function,
 /// so `phero_driver::applications` sees plain string equality.
-fn normalize_path(path: &std::path::Path) -> String {
-    std::fs::canonicalize(path)
+fn normalize_path(fs: &dyn HostFs, path: &std::path::Path) -> String {
+    fs.canonicalize(path)
         .map(|canonical| canonical.display().to_string())
         .unwrap_or_else(|_| path.display().to_string())
 }
@@ -1047,13 +1057,17 @@ fn normalize_path(path: &std::path::Path) -> String {
 /// themselves plus their own `import schema`/`import rune` content, which
 /// resolves from disk relative to each domain file (the domains' driver
 /// paths are disk paths, so no re-keying is needed).
-pub(super) fn domain_inputs(domains: &[(String, String)]) -> phero_driver::CompileInputs {
-    let schemas =
-        phero_driver::workspace_imports::collect_schema_imports(domains).unwrap_or_default();
-    let sigil = phero_driver::workspace_imports::collect_rune_imports(domains).ok();
+pub(super) fn domain_inputs(
+    fs: &dyn HostFs,
+    domains: &[(String, String)],
+) -> phero_driver::CompileInputs {
+    use phero_driver::workspace_imports as workspace;
+    let schemas = workspace::collect_schema_imports_with(fs, domains).unwrap_or_default();
+    let sigil = workspace::collect_rune_imports_with(fs, domains).ok();
     phero_driver::CompileInputs::from_domains(domains).with_imports(phero_driver::DomainImports {
         schemas,
         rune: sigil.map(|sigil| sigil.imports).unwrap_or_default(),
+        vocab: workspace::collect_vocab_imports_with(fs, domains),
     })
 }
 
@@ -1062,8 +1076,8 @@ pub(super) fn domain_inputs(domains: &[(String, String)]) -> phero_driver::Compi
 /// a `.ts` file is not a phero surface, so it never joins the open documents
 /// (the dmn-table posture). A miss is simply not provided; the driver's
 /// E0403 names the written path.
-pub(super) fn read_machine_file(resolved: &str) -> Option<String> {
-    std::fs::read_to_string(resolved).ok()
+pub(super) fn read_machine_file(fs: &dyn HostFs, resolved: &str) -> Option<String> {
+    fs.read_to_string(std::path::Path::new(resolved)).ok()
 }
 
 /// Converts an `.ifml` diagnostic — the workspace's shared record tagged

@@ -87,6 +87,7 @@ pub fn example_imports(stem: &str) -> phero_driver::DomainImports {
     phero_driver::DomainImports {
         schemas: phero_driver::SchemaImports::new(),
         rune: sigil.imports,
+        vocab: phero_driver::workspace_imports::collect_vocab_imports(&sources),
     }
 }
 

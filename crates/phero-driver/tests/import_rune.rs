@@ -39,6 +39,7 @@ fn compile_with_rune(
         &phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
             rune: rune.clone(),
+            vocab: Default::default(),
         },
     )
 }
@@ -722,6 +723,7 @@ fn compile_files_is_unchanged_without_rune_imports() {
         &phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
             rune: phero_driver::RuneImports::new(),
+            vocab: Default::default(),
         },
     );
     assert_eq!(
@@ -867,6 +869,7 @@ fn the_single_file_pipeline_switches_to_the_union_scope_with_rune_namespaces() {
         &phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
             rune: rune_imports(),
+            vocab: Default::default(),
         },
     );
     assert!(
@@ -950,6 +953,7 @@ fn actor_pipeline_resolves_rune_domain_types() {
             .with_imports(phero_driver::DomainImports {
                 schemas: phero_driver::SchemaImports::new(),
                 rune: rune_imports(),
+                vocab: Default::default(),
             }),
     );
     // Clean except the use-based guard lint (issue #142): `id` is a plain
@@ -1021,6 +1025,7 @@ fn ddd_pipeline_designs_rune_domain_types() {
             .with_imports(phero_driver::DomainImports {
                 schemas: phero_driver::SchemaImports::new(),
                 rune: rune_imports(),
+                vocab: Default::default(),
             }),
     );
     assert!(
@@ -1097,6 +1102,7 @@ fn actor_pipeline_resolves_declared_schema_and_rune_names_from_one_domain() {
                     "{\"title\": \"Todo item\"}",
                 ),
                 rune: rune_imports(),
+                vocab: Default::default(),
             }),
     );
     assert!(
@@ -1153,6 +1159,7 @@ fn rune_content_errors_surface_tagged_with_the_rosetta_path() {
             .with_imports(phero_driver::DomainImports {
                 schemas: phero_driver::SchemaImports::new(),
                 rune: phero_driver::RuneImports::new().provide(MOX, TRADE, broken),
+                vocab: Default::default(),
             }),
     );
     assert!(
@@ -1210,6 +1217,7 @@ fn two_domain_actor(
         .with_imports(phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
             rune: rune.clone(),
+            vocab: Default::default(),
         }),
     )
 }
@@ -1340,6 +1348,7 @@ fn a_domain_without_rune_imports_survives_another_domains_rune_failure() {
         ])
         .with_imports(phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
+            vocab: Default::default(),
             rune: phero_driver::RuneImports::new().provide(
                 "b.mox",
                 "bad.rosetta",
@@ -1385,6 +1394,7 @@ fn references_into_a_failed_namespace_error_on_the_referencing_file() {
         ])
         .with_imports(phero_driver::DomainImports {
             schemas: phero_driver::SchemaImports::new(),
+            vocab: Default::default(),
             rune: phero_driver::RuneImports::new()
                 .provide("a.mox", "good.rosetta", good_rosetta())
                 .provide(

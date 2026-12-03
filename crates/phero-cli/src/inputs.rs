@@ -147,7 +147,8 @@ fn collect_supported_files(dir: &Path, out: &mut Vec<PathBuf>) -> anyhow::Result
 /// single-file pipeline (identical diagnostics and IR); several sources
 /// compile as one multi-package model. Schema imports declared by the sources
 /// are read from disk first (see [`collect_schema_imports`]), then sigil
-/// imports (see [`collect_rune_imports`]).
+/// imports (see [`collect_rune_imports`]), then the vocabulary snapshots
+/// (`collect_vocab_imports`).
 pub(crate) fn compile_sources(
     sources: &[(String, String)],
 ) -> anyhow::Result<(MultiCompilation, RuneSources)> {
@@ -156,6 +157,7 @@ pub(crate) fn compile_sources(
     let imports = DomainImports {
         schemas: schema_imports,
         rune: rune_sources.imports.clone(),
+        vocab: phero_driver::workspace_imports::collect_vocab_imports(sources),
     };
     if let [(path, source)] = sources {
         let compilation = compile_str(path, source, &imports);
@@ -514,6 +516,7 @@ impl SurfaceInput {
         let imports = DomainImports {
             schemas,
             rune: rune.imports.clone(),
+            vocab: phero_driver::workspace_imports::collect_vocab_imports(&domains),
         };
         Ok(DomainPair {
             path: self.path,

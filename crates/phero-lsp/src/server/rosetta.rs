@@ -22,6 +22,7 @@
 //! `.mox` ([`RosettaDiagnostics`]); recompiling or closing an owner
 //! republishes exactly the rosetta URIs whose set it touched.
 
+use phero_driver::host_fs::HostFs;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -106,6 +107,7 @@ pub(super) struct RoutedRuneDiagnostics {
 /// `imports` the bundle the compile was handed (the rosetta texts the
 /// content diagnostics' spans index into).
 pub(super) fn route_rune_diagnostics(
+    fs: &dyn HostFs,
     driver_key: &str,
     disk_path: Option<&Path>,
     text: &str,
@@ -117,7 +119,7 @@ pub(super) fn route_rune_diagnostics(
         .and_then(Path::parent)
         .map(Path::to_path_buf)
         .unwrap_or_default();
-    let declarations = rune_declarations(text, &directory);
+    let declarations = rune_declarations(fs, text, &directory);
 
     let mut own = Vec::new();
     // Every provided rosetta file, so a clean one clears its stale set.
@@ -138,7 +140,7 @@ pub(super) fn route_rune_diagnostics(
 
     let mut rosetta = Vec::new();
     for (tag, content) in by_tag {
-        let path = normalize(&directory.join(&tag));
+        let path = normalize(fs, &directory.join(&tag));
         let Some(uri) = Uri::from_file_path(&path) else {
             continue;
         };
@@ -158,7 +160,7 @@ pub(super) fn route_rune_diagnostics(
             if let Some(span) = anchor_for(&declarations, &tag, &path) {
                 own.push(anchor_diagnostic(
                     map.range_for(span),
-                    &display_tag(&tag, &directory),
+                    &display_tag(fs, &tag, &directory),
                     errors.len(),
                     first,
                     Location {
@@ -181,7 +183,7 @@ struct RuneDeclaration {
     pool: PathBuf,
 }
 
-fn rune_declarations(text: &str, directory: &Path) -> Vec<RuneDeclaration> {
+fn rune_declarations(fs: &dyn HostFs, text: &str, directory: &Path) -> Vec<RuneDeclaration> {
     let Some(ast) = phero_syntax::parse(text).ast else {
         return Vec::new();
     };
@@ -191,7 +193,7 @@ fn rune_declarations(text: &str, directory: &Path) -> Vec<RuneDeclaration> {
             phero_syntax::ast::Decl::ImportSchema(import)
                 if import.kind == phero_syntax::ast::ImportKind::Rune =>
             {
-                let resolved = normalize(&directory.join(&import.path));
+                let resolved = normalize(fs, &directory.join(&import.path));
                 Some(RuneDeclaration {
                     span: import.span,
                     written: import.path.clone(),
@@ -257,13 +259,13 @@ fn anchor_diagnostic(
 /// A rosetta tag as the user wrote it: a named import keeps its written
 /// path; a discovered candidate (a disk path) shows relative to the `.mox`
 /// directory when it lives under it.
-fn display_tag(tag: &str, directory: &Path) -> String {
+fn display_tag(fs: &dyn HostFs, tag: &str, directory: &Path) -> String {
     let path = Path::new(tag);
     if !path.is_absolute() {
         return tag.to_string();
     }
-    let base = normalize(directory);
-    normalize(path)
+    let base = normalize(fs, directory);
+    normalize(fs, path)
         .strip_prefix(&base)
         .map(|relative| relative.display().to_string())
         .unwrap_or_else(|_| tag.to_string())
@@ -271,6 +273,6 @@ fn display_tag(tag: &str, directory: &Path) -> String {
 
 /// The canonical path where it exists (so `a/../b.rosetta` and a
 /// discovered `b.rosetta` name one URI), else the path unchanged.
-fn normalize(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+fn normalize(fs: &dyn HostFs, path: &Path) -> PathBuf {
+    fs.canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }

@@ -33,6 +33,13 @@ dsntk-recognizer = { workspace = true }
 dsntk-feel = { workspace = true }
 dsntk-feel-parser = { workspace = true }
 
+[features]
+# Disk access for hosts (ADR 0015): `host_fs::DiskFs`, the disk-default
+# `workspace_imports` gatherers, and the vocabulary disk fallback. The wasm
+# build turns it off so no code path can reach a filesystem.
+default = ["fs"]
+fs = []
+
 [dev-dependencies]
 phero-testkit = { workspace = true }
 # The Rune conformance harness writes its goldens in the canonical key order

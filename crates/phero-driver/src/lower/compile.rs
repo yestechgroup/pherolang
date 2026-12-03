@@ -275,9 +275,11 @@ pub(crate) fn compile_multi(
         let Some(ast) = file.ast else {
             continue;
         };
+        let mut files = None;
         for decl in &ast.declarations {
             if let mox::Decl::Vocabulary(decl) = decl {
-                if let Some(def) = lower_vocabulary(decl, &base_dir, &mut buckets[index]) {
+                let files = files.get_or_insert_with(|| imports.vocab.resolve(&base_dir));
+                if let Some(def) = lower_vocabulary(decl, &base_dir, files, &mut buckets[index]) {
                     vocab_defs[index].push(def);
                 }
             }
@@ -729,9 +731,11 @@ pub(crate) fn compile_union_per_file(
         let Some(ast) = file.ast else {
             continue;
         };
+        let mut files = None;
         for decl in &ast.declarations {
             if let mox::Decl::Vocabulary(decl) = decl {
-                if let Some(def) = lower_vocabulary(decl, &base_dir, &mut buckets[index]) {
+                let files = files.get_or_insert_with(|| imports.vocab.resolve(&base_dir));
+                if let Some(def) = lower_vocabulary(decl, &base_dir, files, &mut buckets[index]) {
                     vocab_defs[index].push(def);
                 }
             }
@@ -1101,9 +1105,11 @@ pub(crate) fn compile(
     // Lower vocabulary declarations first (in source order): their entry
     // keys are needed while validating class attribute defaults below.
     let mut vocabulary_defs = Vec::new();
+    let mut files = None;
     for decl in &model.declarations {
         if let mox::Decl::Vocabulary(decl) = decl {
-            if let Some(def) = lower_vocabulary(decl, &base_dir, &mut diags) {
+            let files = files.get_or_insert_with(|| imports.vocab.resolve(&base_dir));
+            if let Some(def) = lower_vocabulary(decl, &base_dir, files, &mut diags) {
                 vocabulary_defs.push(def);
             }
         }
