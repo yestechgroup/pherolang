@@ -5,7 +5,7 @@
 //! invariants a design declares on its class.
 //!
 //! The graph stays the wire artifact it was; these are read from the same
-//! typed artifact the builder consumes, and keyed through [`super::ids`],
+//! typed artifact the builder consumes, and keyed through the graph's `ids` module,
 //! the one naming source, so a fact lands on exactly the node the graph
 //! emits for its declaration.
 

@@ -137,10 +137,7 @@ impl TypeChecker {
     /// source order — by start, the enclosing expression before what it
     /// contains (ST7, pherolang#493: the editor's inlay hints). A subexpression that fails to type is absent; the
     /// overall result is [`TypeChecker::type_of`]'s.
-    pub fn subexpression_types(
-        &self,
-        expr: &Expr,
-    ) -> TypedSubexpressions {
+    pub fn subexpression_types(&self, expr: &Expr) -> TypedSubexpressions {
         let recorder = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let recording = TypeChecker {
             recorder: Some(recorder.clone()),
