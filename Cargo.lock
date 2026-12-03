@@ -2960,6 +2960,7 @@ dependencies = [
  "phero-backend-cedar",
  "phero-backend-jsonschema",
  "phero-backend-rust",
+ "phero-diagnostics",
  "phero-driver",
  "phero-expr",
  "phero-highlight",

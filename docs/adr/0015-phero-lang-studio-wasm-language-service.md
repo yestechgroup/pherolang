@@ -229,7 +229,9 @@ different.
   panel, not a target the reader configures.
 - **Richer hover.** Invariants, `when` guards, operation bodies, `explain`
   text, and inlay hints belong in `phero-lsp` itself, so every editor gets
-  them. They are tracked as their own milestone, not as Studio work.
+  them. They were their own milestone (ST7), not Studio work. Studio shows
+  the hover with no change of its own. Inlay hints are opt-in, and Studio
+  does not opt in ([LSP contract](../GRAPH.md#the-lsp-contract)).
 - **A hosted service.** It is not needed for one fixed application; it
   becomes a question only if Studio ever opens user projects too large for
   a worker.

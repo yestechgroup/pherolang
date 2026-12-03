@@ -16,6 +16,7 @@ phero-driver = { path = "../phero-driver", default-features = false }
 phero-backend-cedar = { workspace = true }
 phero-backend-jsonschema = { workspace = true }
 phero-backend-rust = { workspace = true }
+phero-diagnostics = { workspace = true }
 phero-expr = { workspace = true }
 phero-highlight = { workspace = true }
 phero-ifml = { workspace = true }

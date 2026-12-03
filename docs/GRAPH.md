@@ -841,6 +841,36 @@ surface, the file, and the surface's documentation link. An unresolved
 reference still yields no hover and no location: the artifact's
 "unresolved ⇒ no edge" discipline, applied to the editor.
 
+Hover also carries facts the graph's edges do not (ST7). Each fact is read
+from an artifact the snapshot already compiled, never from a second
+inference:
+
+- A `.mox` operation or derived feature shows its `expr` body as a fenced
+  block.
+- A class shows the invariants its designs declare, each with the design
+  file. A feature shows the invariants that name it (bare or as
+  `self.<feature>`).
+- A `.ddd` operation shows its `when` guard and its resolved `throws` set
+  with each error's scope. The prelude errors (`NotFound`, `Conflict`) have
+  no graph node, so this set comes from the artifact's resolved error
+  references, not from `throws` edges. `phero_driver::graph::facts` reads
+  these facts, keyed through `graph::ids`.
+- A coded diagnostic under the cursor appends its `pherolang explain`
+  entry (title, severity, meaning, fix) after a rule. The diagnostic is the
+  one last published for the document. Without a symbol hover, the entry is
+  the whole hover.
+
+Type inlay hints are **off by default**. A client opts in with the
+initialization option `{"inlayHints": true}` (or
+`{"inlayHints": {"types": true}}`); only then is the capability advertised.
+A hint shows the resolved type of a subexpression of a `when` guard, an
+invariant, or a `.mox` `expr` body. The driver records these types while it
+type-checks the document (`phero_driver::expression_types`, a thread-local
+recorder that is off outside the request), and the LSP keeps a hint only
+where the document's text at the span is the recorded text. Each end
+position gets one hint, from the innermost expression there; literals get
+none.
+
 Two requests beyond the LSP serve the Studio's inspector panels (ADR 0015,
 S9). Every host registers them through `phero_lsp::service`.
 

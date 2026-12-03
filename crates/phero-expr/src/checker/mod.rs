@@ -50,11 +50,22 @@ pub(crate) use shared::{
     param_result_ty, parse_date_text, result_ty, return_result_ty,
 };
 
+/// Every typed subexpression's span and type, in source order.
+pub type SubexpressionTypes = Vec<(Span, Ty)>;
+
+/// What [`TypeChecker::subexpression_types`] answers: the overall result
+/// (exactly [`TypeChecker::type_of`]'s) and the typed subexpressions.
+pub type TypedSubexpressions = (Result<Ty, Vec<ExprError>>, SubexpressionTypes);
+
 /// A type-checker over a [`TypeContext`], with an initial variable scope.
 #[derive(Debug, Clone)]
 pub struct TypeChecker {
     context: TypeContext,
     pub(crate) scope: Scope,
+    /// When set, every subexpression that types records its span and type
+    /// (ST7 inlay hints, [`TypeChecker::subexpression_types`]); `None` on
+    /// every ordinary check.
+    recorder: Option<std::sync::Arc<std::sync::Mutex<SubexpressionTypes>>>,
 }
 
 impl TypeChecker {
@@ -63,6 +74,7 @@ impl TypeChecker {
         TypeChecker {
             context,
             scope: Vec::new(),
+            recorder: None,
         }
     }
 
@@ -121,7 +133,42 @@ impl TypeChecker {
         }
     }
 
+    /// Every subexpression of `expr` that types, with its span and type, in
+    /// source order — by start, the enclosing expression before what it
+    /// contains (ST7, pherolang#493: the editor's inlay hints). A subexpression that fails to type is absent; the
+    /// overall result is [`TypeChecker::type_of`]'s.
+    pub fn subexpression_types(&self, expr: &Expr) -> TypedSubexpressions {
+        let recorder = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recording = TypeChecker {
+            recorder: Some(recorder.clone()),
+            ..self.clone()
+        };
+        let result = recording.type_of(expr);
+        drop(recording);
+        let mut types = std::mem::take(&mut *recorder.lock().unwrap_or_else(|e| e.into_inner()));
+        types.sort_by_key(|(span, _)| (span.start, std::cmp::Reverse(span.end)));
+        types.dedup_by_key(|(span, _)| (span.start, span.end));
+        (result, types)
+    }
+
     fn check(
+        &self,
+        scope: &Scope,
+        expr: &Expr,
+        expect: Option<&Ty>,
+        errors: &mut Vec<ExprError>,
+    ) -> Checked {
+        let checked = self.check_kind(scope, expr, expect, errors);
+        if let (Some(recorder), Ok(ty)) = (&self.recorder, &checked) {
+            recorder
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push((expr.span, ty.clone()));
+        }
+        checked
+    }
+
+    fn check_kind(
         &self,
         scope: &Scope,
         expr: &Expr,

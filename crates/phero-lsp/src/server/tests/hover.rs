@@ -173,3 +173,75 @@ async fn hover_on_an_unlisted_extension_is_null() {
         "an unlisted extension has no hover"
     );
 }
+
+// --- diagnostic explanations (ST7) ---------------------------------------
+
+#[tokio::test]
+async fn hover_on_a_coded_diagnostic_appends_its_explain_entry() {
+    let (mut service, mut socket) = initialized_service().await;
+    open(&mut service, BROKEN).await;
+    let published = next_publish(&mut socket, &uri())
+        .await
+        .expect("the broken model publishes");
+    let diagnostic = published
+        .diagnostics
+        .iter()
+        .find(|diagnostic| {
+            diagnostic.code == Some(NumberOrString::String("attributeWithClassType".into()))
+        })
+        .expect("the attribute-with-class-type diagnostic");
+    let entry = phero_diagnostics::lookup("attributeWithClassType").unwrap();
+    let explanation = crate::server::explain::entry_markdown(entry);
+
+    // Inside the diagnostic: whatever the symbol hover is, the registry
+    // entry follows it after a rule.
+    let start = diagnostic.range.start;
+    let markdown = hover_at(&mut service, start.line, start.character)
+        .await
+        .expect("a hover at the diagnostic");
+    assert!(
+        markdown.ends_with(&format!("\n\n---\n\n{explanation}")) || markdown == explanation,
+        "{markdown}"
+    );
+    assert!(markdown.contains("**Fix:**"), "{markdown}");
+    assert!(markdown.contains(entry.meaning), "{markdown}");
+
+    // Outside it, the symbol hover is unchanged.
+    let (line, character) = pos_of(BROKEN, "class Book", 0);
+    let markdown = hover_at(&mut service, line, character + 6)
+        .await
+        .expect("the class hovers");
+    assert_eq!(markdown, format!("**class Book**{MOX_FOOTER}"));
+}
+
+#[tokio::test]
+async fn a_fixed_diagnostic_is_no_longer_explained() {
+    let (mut service, mut socket) = initialized_service().await;
+    open(&mut service, BROKEN).await;
+    let target = uri();
+    let published = next_publish(&mut socket, &target).await.unwrap();
+    let start = published.diagnostics[0].range.start;
+    assert!(hover_at(&mut service, start.line, start.character)
+        .await
+        .is_some_and(|markdown| markdown.contains("**Fix:**")));
+
+    let fixed = BROKEN.replace("Book oops", "String oops");
+    service
+        .call(
+            jsonrpc::Request::build("textDocument/didChange")
+                .params(json!({
+                    "textDocument": {"uri": uri(), "version": 2},
+                    "contentChanges": [{"text": fixed}],
+                }))
+                .finish(),
+        )
+        .await
+        .unwrap();
+    let published = next_publish(&mut socket, &target).await.unwrap();
+    assert!(published.diagnostics.is_empty(), "{published:?}");
+    let markdown = hover_at(&mut service, start.line, start.character).await;
+    assert!(
+        !markdown.is_some_and(|markdown| markdown.contains("**Fix:**")),
+        "a cleared diagnostic is not explained"
+    );
+}
