@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/mox/overview.md]
 related: [docs/guide/mox/reference/enums-datatypes-and-vocabularies.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-02
 ---
 
 # Packages and imports
