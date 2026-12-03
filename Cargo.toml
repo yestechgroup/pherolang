@@ -17,6 +17,8 @@ members = [
     "crates/phero-backend-common",
     "crates/phero-vocab",
     "crates/phero-lsp",
+    # The Phero Lang Studio worker (ADR 0015): wasm32-only dependencies.
+    "crates/phero-lsp-wasm",
     "crates/phero-runtime",
     "crates/phero-cli",
     "crates/phero-verify",
@@ -125,3 +127,14 @@ ureq = "3.4"
 walkdir = "2.5"
 clap_complete = "4.6"
 clap_mangen = "0.3"
+
+# The Phero Lang Studio worker build (ADR 0015 measured these settings):
+# `scripts/build-studio-wasm.sh` builds `phero-lsp-wasm` with
+# `--profile studio`. A named profile, so no other build changes.
+[profile.studio]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

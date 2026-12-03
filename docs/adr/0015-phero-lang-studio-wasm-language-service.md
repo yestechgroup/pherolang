@@ -82,6 +82,28 @@ backend.
 | Monaco editor bundle | — | About 1 MB gzip for a minimal bundle (0002's estimate, still unmeasured) |
 | Hosting | None: two more static assets | — |
 
+### Worker payload budget
+
+The worker's budget is **1,572,864 bytes (1.5 MiB) brotli -11 of the
+`.wasm`**. `scripts/build-studio-wasm.sh` measures it on every build and
+fails over budget, so CI and the release enforce it.
+
+Measured 2026-12-03 on the full worker (ST3: the LSP layer and every surface
+linked, `profile.studio` = `opt-level = "z"`, LTO, one codegen unit, panic
+abort, stripped; wasm-bindgen 0.2.128):
+
+| Build | Raw | gzip -9 | brotli -11 |
+|---|---|---|---|
+| wasm-bindgen output | 5,187,221 | 1,566,708 | 1,125,569 |
+| plus `wasm-opt -Oz` (binaryen 123), as shipped | 4,571,815 | 1,708,621 | 1,225,000 |
+
+`wasm-opt -Oz` again shrinks the raw module and grows the compressed one
+(+99 KB brotli), as the spike found. The build keeps it by decision (ST3);
+the numbers stay here so the trade-off can be revisited. The shipped worker
+uses 78% of the budget. In Node 22 it answers `initialize` in about 3 ms,
+opens a support surface in 15–50 ms, and resolves a cross-file definition
+in about 25 ms.
+
 ## Wasm blockers
 
 Milestone ids (ST1, ST2, ...) refer to the delivery plan tracked on [#379](https://github.com/yestechgroup/pherolang/issues/379).

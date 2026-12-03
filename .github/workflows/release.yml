@@ -160,8 +160,64 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # The Phero Lang Studio worker (ADR 0015, ST3): the language server built
+  # for wasm32, published as `pherolang-studio-<version>.tar.gz` (its root:
+  # the wasm-bindgen glue, the `.wasm`, and the `studio.json` manifest).
+  # `site/scripts/sync-studio.mjs` installs exactly this asset. The build
+  # runs the same `ci-local.sh studio` step CI runs on every PR, so the
+  # published worker passed its Node test and its payload budget.
+  studio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::ref '$GITHUB_REF_NAME' is not a vX.Y.Z tag; dispatch on the tag ref"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: studio
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build and test the worker
+        run: scripts/ci-local.sh studio
+
+      - name: Package archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          version='${{ steps.version.outputs.version }}'
+          built="$(node -p "require('./target/studio/studio.json').pheroVersion")"
+          if [ "$built" != "$version" ]; then
+            echo "::error::the worker was built from $built, not $version"
+            exit 1
+          fi
+          asset="pherolang-studio-${version}.tar.gz"
+          mkdir -p dist
+          tar -czf "dist/${asset}" -C target/studio .
+          (cd dist && sha256sum "$asset" > "$asset.sha256")
+          cat "dist/${asset}.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pherolang-studio
+          path: dist/*
+          if-no-files-found: error
+
   release:
-    needs: build
+    needs: [build, studio]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

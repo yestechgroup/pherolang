@@ -115,14 +115,17 @@ step_build() {
 # The wasm32 gate (ADR 0015, pherolang#487/#488): the compile path and the
 # language-server core build for the browser worker — the driver without its
 # `fs` feature (every file arrives as host input), the LSP without stdio or
-# the disk (tower-lsp-server's runtime-agnostic mode). Warnings fail it, like
+# the disk (tower-lsp-server's runtime-agnostic mode), and the Studio worker
+# crate itself — clippy'd here, since natively it is empty. Warnings fail it, like
 # every other gate; the extra flag only touches the wasm32 units.
 wasm_check() {
   RUSTFLAGS="$RUSTFLAGS -D warnings" nice -n 19 cargo check \
     --target wasm32-unknown-unknown -p phero-driver --no-default-features \
     && RUSTFLAGS="$RUSTFLAGS -D warnings" nice -n 19 cargo check \
       --target wasm32-unknown-unknown -p phero-lsp --no-default-features \
-      --features runtime-agnostic
+      --features runtime-agnostic \
+    && nice -n 19 cargo clippy --target wasm32-unknown-unknown -p phero-lsp-wasm \
+      -- -D warnings
 }
 
 # The platform and rebrand guards (issue pherolang#284, epic pherolang#270):
@@ -244,6 +247,24 @@ fi
 # run — CI invokes it directly (`scripts/ci-local.sh mutants`). It mutates the
 # tree per row and builds test binaries, which is why it is never part of
 # `all` and why it insists on a clean tree.
+# The Phero Lang Studio worker (ADR 0015, ST3): build `phero-lsp-wasm` with
+# the pinned wasm-bindgen + wasm-opt (scripts/studio-tools.sh fetches them),
+# enforce the brotli budget, and drive the built worker from Node through
+# initialize -> didOpen -> publishDiagnostics -> hover -> cross-file
+# definition. Its own CI job (`studio`), never in `all`: it needs Node and
+# the two downloaded tools.
+step_studio() {
+  step "studio: worker build + Node test (scripts/build-studio-wasm.sh)"
+  local out="$PWD/target/studio"
+  if nice -n 19 ./scripts/build-studio-wasm.sh "$out" \
+    && STUDIO_DIR="$out" node --test crates/phero-lsp-wasm/tests/studio.test.mjs; then
+    echo "STUDIO-OK"
+  else
+    echo "STUDIO-FAIL"
+    exit 1
+  fi
+}
+
 step_mutants() {
   step "mutants: #208 anti-vacuity (scripts/mutants.sh)"
   if nice -n 19 ./scripts/mutants.sh; then
@@ -295,6 +316,7 @@ case "${1:-all}" in
   receipt) step_receipt ;;
   docs)   step_docs ;;
   mutants) step_mutants ;;
+  studio) step_studio ;;
   rune-oracle) step_rune_oracle ;;
   all)
     step_build
@@ -309,7 +331,7 @@ case "${1:-all}" in
     echo "ALL EIGHT STEPS MUST END IN *-OK BEFORE PUSHING."
     ;;
   *)
-    echo "usage: scripts/ci-local.sh [all|build|rebrand|site-inputs|docs-lint|test|clippy|fmt|receipt|docs|audit|mutants|rune-oracle]" >&2
+    echo "usage: scripts/ci-local.sh [all|build|rebrand|site-inputs|docs-lint|test|clippy|fmt|receipt|docs|audit|mutants|studio|rune-oracle]" >&2
     exit 2
     ;;
 esac
