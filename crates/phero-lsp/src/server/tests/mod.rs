@@ -26,4 +26,5 @@ mod republish;
 mod rosetta;
 mod rune;
 mod semantic_tokens;
+mod studio;
 mod symbol;

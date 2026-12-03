@@ -45,7 +45,7 @@ impl Studio {
             fs.insert(Path::new(&path), text);
         }
         let (service, socket) =
-            LspService::new(move |client| PheroBackend::with_fs(client, Arc::new(fs)));
+            phero_lsp::service(move |client| PheroBackend::with_fs(client, Arc::new(fs)));
         Ok(Studio { service, socket })
     }
 

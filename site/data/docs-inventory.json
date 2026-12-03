@@ -106,8 +106,8 @@
       "slug": "graph",
       "title": "The unified semantic graph",
       "description": "`pherolang graph build` compiles a tree of model files into **one queryable,",
-      "bytes": 71342,
-      "lines": 1097
+      "bytes": 72097,
+      "lines": 1111
     },
     {
       "path": "docs/HIGHLIGHTING.md",

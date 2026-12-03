@@ -11,6 +11,8 @@ export interface StudioPayload {
   support: Record<string, string>;
   /** The guided "break it" edits (`site/data/studio/scenarios.json`, ST5). */
   scenarios: StudioScenario[];
+  /** The verification receipt's hash of each example file (ST6). */
+  receiptSources: Array<{ name: string; sha256: string }>;
 }
 
 /** One guided edit: every `find` occurs exactly once in `file` (CI-pinned). */
@@ -39,8 +41,19 @@ export function fallBack(reason: string): void {
     const element = root.querySelector<HTMLElement>(selector);
     if (element) element.hidden = false;
   }
-  for (const selector of ['[data-studio-editor]', '[data-studio-tabs]', '[data-studio-problems]']) {
+  for (const selector of [
+    '[data-studio-editor]',
+    '[data-studio-tabs]',
+    '[data-studio-problems]',
+    '[data-studio-inspector-tabs]',
+    '[data-studio-panel="impact"]',
+    '[data-studio-panel="generated"]',
+  ]) {
     const element = root.querySelector<HTMLElement>(selector);
     if (element) element.hidden = true;
   }
+  // The Verification panel is the receipt, rendered at build time: it needs
+  // no language service, so it stays.
+  const verification = root.querySelector<HTMLElement>('[data-studio-panel="verification"]');
+  if (verification) verification.hidden = false;
 }

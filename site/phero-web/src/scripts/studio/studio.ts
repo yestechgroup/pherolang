@@ -17,6 +17,7 @@ import {
   type LspDiagnostic,
   type SemanticLegend,
 } from './adapter';
+import { mountPanels, type Panels } from './panels';
 
 const CHANGE_DELAY_MS = 200;
 
@@ -245,6 +246,7 @@ export async function mountStudio(root: HTMLElement, payload: StudioPayload): Pr
   }
 
   // --- document sync --------------------------------------------------------
+  let panels: Panels | undefined;
   const pending = new Map<string, number>();
   for (const file of payload.files) {
     if (!served(file.name)) continue;
@@ -267,6 +269,7 @@ export async function mountStudio(root: HTMLElement, payload: StudioPayload): Pr
             textDocument: { uri: uriOf(file.name), version: model.getVersionId() },
             contentChanges: [{ text: model.getValue() }],
           });
+          panels?.sourcesChanged();
         }, CHANGE_DELAY_MS),
       );
     });
@@ -336,5 +339,8 @@ export async function mountStudio(root: HTMLElement, payload: StudioPayload): Pr
   const first = payload.files.find((file) => file.name.endsWith('.mox')) ?? payload.files[0];
   if (first) open(first.name);
   renderProblems();
+
+  // --- inspector panels (ST6) -------------------------------------------------
+  panels = mountPanels({ root, client, editor, payload, models, uriOf, nameOf, open });
   root.dataset.studioState = 'ready';
 }
