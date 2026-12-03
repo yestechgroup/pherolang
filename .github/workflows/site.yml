@@ -223,6 +223,11 @@ jobs:
         run: pnpm -C site/phero-web build
       - name: Build site/phero-docs
         run: pnpm -C site/phero-docs build
+      # Browser-free: the zero-JS rule plus each island's budget, the /studio
+      # editor's lazy chunks included (its browser smoke test runs in ci.yml's
+      # studio job, which builds the worker).
+      - name: Client-JS budgets
+        run: node site/scripts/gate.mjs --only=budget
       # The compiler-backed highlighting gate (SH4): it checks the committed
       # data under `site/data/highlighting/` against the built site.
       # `--no-build` reuses the `dist/client` trees the two builds above just

@@ -72,9 +72,9 @@ impl IfmlSnapshot {
 
 impl PheroBackend {
     /// Recompiles the document and publishes its diagnostics, then
-    /// re-publishes every open `.ifml` document that imports it — an edit
-    /// to an imported file must refresh its consumers or their diagnostics
-    /// go stale.
+    /// re-publishes every open document that depends on it
+    /// ([`Self::dependents_of`]) — an edit to an imported file must refresh
+    /// its consumers or their diagnostics go stale.
     pub(super) async fn publish(&self, uri: &Uri, version: Option<i32>) {
         self.publish_document(uri, version).await;
         for dependent in self.dependents_of(uri) {
@@ -542,6 +542,20 @@ impl PheroBackend {
         except: &std::path::Path,
         kind: SurfaceKind,
     ) -> Vec<(std::path::PathBuf, String)> {
+        self.application_of(except)
+            .into_iter()
+            .filter_map(|(path, _, text)| {
+                (path != except && SurfaceKind::of_path(&path) == Some(kind))
+                    .then_some((path, text))
+            })
+            .collect()
+    }
+
+    /// The members of `member`'s application (pherolang#249): the
+    /// import-connected component of its directory snapshot, `member`
+    /// itself included. Empty when `member` is not a snapshot candidate.
+    fn application_of(&self, member: &std::path::Path) -> Vec<DirectoryCandidate> {
+        let except = member;
         let Some(directory) = except.parent() else {
             return Vec::new();
         };
@@ -570,11 +584,7 @@ impl PheroBackend {
         };
         component
             .iter()
-            .filter_map(|&member| {
-                let (path, _, text) = &candidates[member];
-                (path != except && SurfaceKind::of_path(path) == Some(kind))
-                    .then(|| (path.clone(), text.clone()))
-            })
+            .map(|&member| candidates[member].clone())
             .collect()
     }
 
@@ -868,10 +878,60 @@ impl PheroBackend {
         closure
     }
 
-    /// Open `.ifml` documents whose import closure contains `changed` —
-    /// the reverse-dependency set that must be re-published when `changed`
-    /// moves, or their diagnostics go stale.
+    /// The open documents whose diagnostics may move when `changed` does,
+    /// sorted: every other open document of `changed`'s application (the
+    /// same import-connected component the compile-time joins pool from,
+    /// so a design, policy, or contract sees an edit to the domain it
+    /// imports, and a design sees an edit to a sibling policy it joins),
+    /// plus every open `.ifml` document whose import closure contains
+    /// `changed` (which may cross directories). An `.ifml` document is a
+    /// dependent only through that closure — its compile reads nothing else —
+    /// and a `.mox` or `.rosetta` document never is: its compile reads no
+    /// sibling surface (Rune routing republishes through `publish_rosetta`).
     pub(super) fn dependents_of(&self, changed: &Uri) -> Vec<Uri> {
+        let mut dependents = self.ifml_dependents_of(changed);
+        // Only another `.ifml` reads an `.ifml` file: its closure set is whole.
+        let changed_is_ifml = self
+            .documents
+            .lock()
+            .unwrap()
+            .get(changed)
+            .is_some_and(|document| document.surface == DocumentSurface::Known(SurfaceKind::Ifml));
+        if let Some(path) = changed.to_file_path().filter(|_| !changed_is_ifml) {
+            let members: Vec<std::path::PathBuf> = self
+                .application_of(&path)
+                .into_iter()
+                .map(|(member, _, _)| member)
+                .filter(|member| *member != *path)
+                .collect();
+            let documents = self.documents.lock().unwrap();
+            for (uri, document) in documents.iter() {
+                if *uri == *changed
+                    || matches!(
+                        document.surface,
+                        DocumentSurface::Other
+                            | DocumentSurface::Known(
+                                SurfaceKind::Mox | SurfaceKind::Rune | SurfaceKind::Ifml
+                            )
+                    )
+                {
+                    continue;
+                }
+                if uri
+                    .to_file_path()
+                    .is_some_and(|open| members.iter().any(|member| *member == *open))
+                {
+                    dependents.push(uri.clone());
+                }
+            }
+        }
+        dependents.sort_by(|left, right| left.as_str().cmp(right.as_str()));
+        dependents.dedup();
+        dependents
+    }
+
+    /// Open `.ifml` documents whose import closure contains `changed`.
+    fn ifml_dependents_of(&self, changed: &Uri) -> Vec<Uri> {
         let changed_key = changed.to_string();
         // Snapshot the open `.ifml` documents and drop the lock before
         // walking: `import_closure` takes the same lock.

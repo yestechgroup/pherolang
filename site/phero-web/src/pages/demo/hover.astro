@@ -9,8 +9,9 @@
  * build-time duplicate of an entry that is always visible below the code.
  *
  * The page is deliberately additive. The existing language pages and their
- * static code blocks are untouched, and the decision record (ADR 0002) explains
- * why Option B — Monaco/CodeMirror plus an LSP bridge — is deferred.
+ * static code blocks are untouched. The decision record (ADR 0002) deferred
+ * Option B — Monaco plus an LSP bridge — which has since shipped as Phero Lang
+ * Studio at `/studio` (ADR 0015); this page stays the zero-JS reference.
  */
 import Base from '../../layouts/Base.astro';
 import Breadcrumb from '@ui/Breadcrumb.astro';
@@ -154,15 +155,15 @@ const commands = [
           <code>:has()</code> loses the card, not the information.
         </p>
       </Prose>
-      <Callout title="Option B is deferred">
+      <Callout title="Want to edit? Open the Studio">
         <p>
-          Monaco or CodeMirror plus a browser LSP bridge would add a large client bundle and either
-          a multi-megabyte WASM artifact or a hosted sidecar/WebSocket runtime. It is the right
-          product bet only when editing, completion or diagnostics become requirements.
+          This page stays static and ships no script. The editor it deferred — Monaco over the real
+          language server compiled to WebAssembly, with completion and cross-file diagnostics — is{' '}
+          <a href="/studio">Phero Lang Studio</a>, a separate page with its own budget.
         </p>
         <p class="mt-3">
-          <a href={ADR_URL}>Read the decision record</a> for the measured A budget, the estimated B
-          costs, the accessibility trade-offs and the deferred work.
+          <a href={ADR_URL}>Read the decision record</a> for the measured budget of this page and
+          the accessibility trade-offs.
         </p>
       </Callout>
     </div>
@@ -225,9 +226,11 @@ const commands = [
       <Prose>
         <p>Deliberately out of scope for SH7:</p>
         <ul>
-          <li>editing, completion, code actions or diagnostics squiggles;</li>
-          <li>multi-file projects or a hosted language service;</li>
-          <li>Monaco/CodeMirror, WASM or a WebSocket LSP proxy;</li>
+          <li>
+            editing, completion or diagnostics squiggles — those are{' '}
+            <a href="/studio">the Studio's</a>;
+          </li>
+          <li>a hosted language service or a WebSocket LSP proxy;</li>
           <li>symbol coverage beyond these two examples and their six symbols;</li>
           <li>mobile editor UX beyond the responsive card and panel.</li>
         </ul>

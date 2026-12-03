@@ -124,26 +124,30 @@ test('definition crosses files: a capability noun lands in the domain model', ()
   assert.deepEqual(target.range.start, positionOf(mox, 'Ticket {'));
 });
 
-test('a broken domain rejects its dependents on their next compile', () => {
+test('a broken domain republishes its open dependents straight away', () => {
   const broken = files[`${BASE}/support.mox`].replaceAll('refundCents', 'refundAmount');
-  notify('textDocument/didChange', {
+  const out = notify('textDocument/didChange', {
     textDocument: { uri: uri('support.mox'), version: 2 },
     contentChanges: [{ text: broken }],
   });
-  const actor = files[`${BASE}/support.actor`];
-  const published = publishes(
-    notify('textDocument/didChange', {
-      textDocument: { uri: uri('support.actor'), version: 2 },
-      contentChanges: [{ text: actor }],
-    }),
-    'support.actor',
-  );
-  assert.equal(published.length, 1);
+  assert.equal(publishes(out, 'support.mox').length, 1, 'the domain publishes');
+  const published = publishes(out, 'support.actor');
+  assert.equal(published.length, 1, 'the open policy is republished by the same change');
   const messages = published[0].params.diagnostics.map((diagnostic) => diagnostic.message);
   assert.ok(
     messages.some((message) => message.includes('refundCents')),
     `the actor policy names the removed feature: ${JSON.stringify(messages)}`,
   );
+
+  const fixed = notify('textDocument/didChange', {
+    textDocument: { uri: uri('support.mox'), version: 3 },
+    contentChanges: [{ text: files[`${BASE}/support.mox`] }],
+  });
+  for (const name of ['support.actor', 'support.ddd']) {
+    const [publish] = publishes(fixed, name);
+    assert.ok(publish, `${name} is republished by the fix`);
+    assert.deepEqual(publish.params.diagnostics, [], `${name} is clean again`);
+  }
 });
 
 test('a client response is accepted and produces nothing', () => {

@@ -22,6 +22,7 @@ mod ifml;
 mod machine_refs;
 mod references;
 mod rename;
+mod republish;
 mod rosetta;
 mod rune;
 mod semantic_tokens;

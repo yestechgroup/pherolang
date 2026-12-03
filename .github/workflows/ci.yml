@@ -86,10 +86,38 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: studio
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: site/package.json
+          run_install: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+      # Builds the worker into target/studio and drives it from Node.
       - run: scripts/ci-local.sh studio
+      # The /studio page in a real browser (ADR 0015, ST4), under the
+      # production CSP, with axe: first the fallback a build without the
+      # worker must show, then the full smoke test (open, hover, break
+      # support.mox, see the policy's problem) against the worker just built.
+      - name: Install site dependencies and the pinned Chromium
+        working-directory: site
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - name: Studio fallback (no worker in the build)
+        run: |
+          pnpm -C site/phero-web build
+          node site/scripts/gate.mjs --only=studio,budget
+      - name: Studio smoke test (worker installed)
+        env:
+          PHERO_STUDIO_REQUIRED: '1'
+        run: |
+          mkdir -p site/phero-web/public/studio
+          cp target/studio/* site/phero-web/public/studio/
+          pnpm -C site/phero-web build
+          node site/scripts/gate.mjs --only=studio,budget
 
   test:
     runs-on: ubuntu-latest

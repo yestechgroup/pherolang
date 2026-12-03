@@ -7,7 +7,8 @@ import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 
 /**
- * pherolang.com — static-first, zero client JS except the graph island.
+ * pherolang.com — static-first, zero client JS except the graph island and
+ * the /studio editor island.
  *
  * `session: false` matters: without it the Cloudflare adapter injects a
  * `SESSION` KV binding into the deploy config, which would require a KV
@@ -23,6 +24,12 @@ import tailwindcss from '@tailwindcss/vite';
 const ui = fileURLToPath(new URL('../packages/ui/src', import.meta.url));
 const tokens = fileURLToPath(new URL('../packages/tokens/src', import.meta.url));
 const data = fileURLToPath(new URL('../data', import.meta.url));
+/**
+ * Monaco's `exports` map exposes only `.js` subpaths, which hides the
+ * codicon CSS the Studio's curated editor build imports; `@monaco` points at
+ * the package's ESM tree instead (/studio only, ADR 0015 ST4).
+ */
+const monaco = fileURLToPath(new URL('./node_modules/monaco-editor/esm/vs', import.meta.url));
 
 export default defineConfig({
   site: 'https://pherolang.com',
@@ -39,6 +46,7 @@ export default defineConfig({
         '@ui': ui,
         '@tokens': tokens,
         '@data': data,
+        '@monaco': monaco,
       },
     },
   },

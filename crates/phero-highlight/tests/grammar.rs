@@ -158,7 +158,7 @@ fn grammar_and_configuration_files_are_deterministic_paths() {
         sorted
     };
     assert_eq!(paths, sorted, "generated files are path-sorted");
-    assert_eq!(files.len(), 1 + Surface::ALL.len() * 2);
+    assert_eq!(files.len(), 1 + Surface::ALL.len() * 3);
 }
 
 #[test]

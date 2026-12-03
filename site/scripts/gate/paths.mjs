@@ -88,6 +88,21 @@ export const PHEROLANG_BIN = join(
 export const JS_BUDGET_BYTES = 12 * 1024;
 
 /**
+ * The /studio editor island's budgets (ADR 0015, ST4), gzip level 9.
+ *
+ *   * `STUDIO_ENTRY_BUDGET_BYTES` — the page's eager script, the boot module
+ *     alone: everything else is a lazy chunk.
+ *   * `STUDIO_JS_BUDGET_BYTES` — the whole island, every chunk reachable from
+ *     the entry (Monaco, its editor worker, the adapter, the generated
+ *     tokenizers). Measured at about 0.96 MiB when set.
+ *
+ * The language-service `.wasm` is not site JavaScript: it is a release asset
+ * with its own 1.5 MiB brotli budget in `scripts/build-studio-wasm.sh`.
+ */
+export const STUDIO_ENTRY_BUDGET_BYTES = 4 * 1024;
+export const STUDIO_JS_BUDGET_BYTES = 1200 * 1024;
+
+/**
  * Reports go to the OS temp directory, never into the repository: `site/`
  * is the integrator's, and a gate that writes into the tree it is measuring
  * cannot be trusted to report on it.

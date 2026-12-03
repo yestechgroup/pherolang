@@ -620,18 +620,19 @@ printf 'class A { }' | pherolang highlight --surface mox --format json -
 
 The editor-facing compatibility layer is **generated**, never hand-written.
 `phero_highlight::grammar` reads the same nine-surface metadata as the
-highlighter and emits one TextMate grammar plus one language configuration per
-surface. There is exactly one copy, at:
+highlighter and emits one TextMate grammar, one Monarch tokenizer and one
+language configuration per surface. There is exactly one copy, at:
 
 ```text
 site/packages/highlighting/
   package.json
   grammars/<surface>.tmLanguage.json
   language-configurations/<surface>.json
+  monarch/<surface>.monarch.json
 ```
 
-The package is reusable by the site and a future VS Code extension; both
-consume this one copy. Publishing an extension is out of scope.
+The package is reusable by the site, Phero Lang Studio's Monaco editor, and a
+future VS Code extension; all consume this one copy. Publishing an extension is out of scope.
 
 ### Generate and check
 
@@ -642,7 +643,7 @@ pherolang grammar --check site/packages/highlighting
 
 `--out` writes the package (creating directories) and prints the file count.
 `--check` validates the committed package byte for byte and exits `1` on a
-missing, stale, or unexpected grammar/configuration file; a hand edit is a
+missing, stale, or unexpected grammar, configuration, or Monarch file; a hand edit is a
 failure, not a silently accepted copy. The command is offline and works from
 `cargo run -p phero-cli -- …` as well as the released binary.
 
@@ -682,6 +683,30 @@ the Mox family — `.ifml` has line comments only), brackets, auto-closing and
 surrounding pairs (including `"` outside strings/comments), and a lexer-derived
 `wordPattern`. Indentation rules are deliberately omitted: the formatter owns
 layout, and an untested editor heuristic would drift from it.
+
+### Monarch tokenizers (Studio)
+
+Monaco tokenizes with Monarch, not TextMate, so `phero_highlight::monarch`
+emits a Monarch tokenizer per surface from the same metadata. It is the
+editor's **first paint**: the lexical layer, coloured before the language
+server answers. The server's [semantic tokens](#lsp-semantic-tokens) refine
+everything above it.
+
+- **Token names are the LSP legend.** A token is the standard semantic-token
+  type (`keyword`, `type`, `enumMember`, `decorator`, …), refined by a dotted
+  modifier (`type.defaultLibrary`, `comment.documentation`). Punctuation is
+  Monaco's `delimiter` and an escape is `string.escape`. One theme rule
+  therefore colours a token whichever layer produced it. Monaco appends the
+  `tokenPostfix` (`.mox`, …) and matches theme rules by prefix.
+- **Vocabularies are attributes.** `keywords`, `literals` and `builtinTypes`
+  carry the metadata words; the identifier rule's ordered `cases` look them up,
+  then fall back to the capitalized type-name heuristic and a variable. A word
+  that is not identifier-shaped (Rune's hyphenated keywords) gets its own rule
+  ahead of the identifier rule.
+- **No line-start rules.** A Monarch rule matches at the current position, so
+  `^` cannot anchor it to a line start. The TextMate grammar's contextual-word
+  and declaration-name rules have no Monarch counterpart: those words stay
+  identifiers until the semantic tokens arrive.
 
 ### TextMate versus the compiler
 
@@ -1026,11 +1051,13 @@ job runs `pnpm -C site test`, which includes the pure committed-index test in
 
 ### Deferred
 
-The editor shape (Monaco or CodeMirror plus an LSP client and a WASM or
-Worker/WebSocket transport) is deferred, along with editing, completion,
-diagnostics, multi-file projects, and symbol coverage beyond these two
-examples. See [ADR 0002](adr/0002-static-hover-reference-panels.md) for the
-cost comparison and the alternatives considered.
+This page stays static. The editor shape it deferred (Option B) is now Phero
+Lang Studio at `/studio`: Monaco over the real language server compiled to a
+wasm worker, with editing, completion, cross-file diagnostics and the
+`examples/support` project. See
+[ADR 0015](adr/0015-phero-lang-studio-wasm-language-service.md) for Studio and
+[ADR 0002](adr/0002-static-hover-reference-panels.md) for the original cost
+comparison.
 
 ## CSS and themes
 
@@ -1222,15 +1249,14 @@ operator tags it.
 | Issue | Scope |
 |---|---|
 | SH6 (#292) | LSP semantic tokens, hover, definitions, and diagnostics — **implemented** in `phero-lsp` (full semantic tokens and hover provenance); see [LSP semantic tokens](#lsp-semantic-tokens) |
-| SH7 (#293) | Static hover reference panels — **implemented** at `/demo/hover` with no client JavaScript; see [Interactive hover surface](#interactive-hover-surface-sh7) and [ADR 0002](adr/0002-static-hover-reference-panels.md). The browser editor (Option B) is deferred |
+| SH7 (#293) | Static hover reference panels — **implemented** at `/demo/hover` with no client JavaScript; see [Interactive hover surface](#interactive-hover-surface-sh7) and [ADR 0002](adr/0002-static-hover-reference-panels.md). The browser editor (Option B) became Phero Lang Studio, [ADR 0015](adr/0015-phero-lang-studio-wasm-language-service.md) |
 | SH8 (#294) | Corpus, Rust/CLI/site gates, release mechanics, and documentation — **implemented**; see [Quality gates](#quality-gates), [Troubleshooting](#troubleshooting), [Performance](#performance), and [RELEASE-0.4.0.md](RELEASE-0.4.0.md) |
 
 Also out of scope: a second lexer or parser, a watch mode, publishing a
 standalone schema package, publishing a VS Code extension to the marketplace
-(the LSP serves tokens and hover, but no VS Code client ships), a
-Monaco/CodeMirror editor with a browser LSP bridge (Option B, deferred),
+(the LSP serves tokens and hover, but no VS Code client ships),
 `textDocument/semanticTokens/range` and delta tokens, and any client-side
-JavaScript on static pages.
+JavaScript on static pages (`/studio` is the one editor island).
 
 ## References
 

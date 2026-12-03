@@ -57,9 +57,11 @@ const directoryOrNull = (path) => {
  * Start serving `root` and return `{ origin, close }`.
  *
  * `close()` resolves once the listener is gone, so a failed check cannot leave
- * the event loop open and hang CI.
+ * the event loop open and hang CI. `extraHeaders` are sent with every
+ * response — the `studio` check passes the production CSP, so a directive the
+ * editor needs cannot go missing unnoticed.
  */
-export async function startStaticServer(root) {
+export async function startStaticServer(root, extraHeaders = {}) {
   const base = resolve(root);
 
   const resolveRequest = (requestUrl) => {
@@ -100,7 +102,7 @@ export async function startStaticServer(root) {
     }
 
     const type = CONTENT_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
-    const headers = { 'content-type': type, 'cache-control': 'no-store' };
+    const headers = { ...extraHeaders, 'content-type': type, 'cache-control': 'no-store' };
     if (request.method === 'HEAD') {
       response.writeHead(status, headers);
       response.end();

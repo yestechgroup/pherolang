@@ -45,11 +45,12 @@ import { check as html } from './gate/html.mjs';
 import { check as links } from './gate/links.mjs';
 import { REPORT_DIR } from './gate/paths.mjs';
 import { check as rebrand } from './gate/rebrand.mjs';
+import { check as studio } from './gate/studio.mjs';
 
 /** Stable order: build first (it produces what the rest read), then the
  *  static checks from cheapest to most expensive, then the ones that touch the
  *  worktree or another process. */
-const CHECKS = [build, links, html, contrast, a11y, budget, coverage, highlighting, hover, freshness, rebrand];
+const CHECKS = [build, links, html, contrast, a11y, budget, coverage, highlighting, hover, studio, freshness, rebrand];
 
 const USAGE = `usage: node site/scripts/gate.mjs [--only=<name>]... [--no-build] [--list]
 
