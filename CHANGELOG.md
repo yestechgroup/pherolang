@@ -7,8 +7,21 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## [Unreleased]
 
+## [0.5.0] — Phero Lang (2026-12-03)
+
 ### Changed
 
+- **Machines can be authored in TypeScript/XState, and the DDD design
+  artifact is `formatVersion` 3** (issues
+  [#387](https://github.com/yestechgroup/pherolang/issues/387),
+  [#388](https://github.com/yestechgroup/pherolang/issues/388)). An entity
+  design may write `machine <name>: <Enum> from "<file>.machine.ts";`
+  instead of an inline machine. The driver resolves and validates the
+  referenced machine (`E0403`–`E0408`), and the artifact embeds it with a
+  provenance hash. The embed changes the artifact's shape, so the DDD
+  artifact moves from `formatVersion` 2 to 3. A 0.4 design artifact fails
+  the `formatVersion` gate; regenerate it with `pherolang ir` or
+  `pherolang build`.
 - **`E0419` names an unknown capability in a design.** The `.ddd`
   compile-time error `unknown capability '<name>' on …` carried no code;
   it is now `E0419` (`pherolang explain E0419`), the compile-time twin of
@@ -898,5 +911,6 @@ commit log (`git log v0.2.0` ancestry); the per-surface references under
 `docs/` describe each surface as shipped.
 
 [0.2.0]: https://github.com/yestechgroup/rexlang/releases/tag/v0.2.0
+[0.5.0]: https://github.com/yestechgroup/pherolang/releases/tag/v0.5.0
 [0.4.0]: https://github.com/yestechgroup/pherolang/releases/tag/v0.4.0
 [0.3.0]: https://github.com/yestechgroup/pherolang/releases/tag/v0.3.0

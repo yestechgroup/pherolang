@@ -24,7 +24,7 @@ cd site
 fnm use                      # or: nvm use  (respects .nvmrc)
 pnpm install
 
-node scripts/fetch-pherolang.mjs   # pinned v0.4.0, sha256-verified
+node scripts/fetch-pherolang.mjs   # pinned v0.5.0, sha256-verified
 
 pnpm dev                     # both apps: :4321 (web) and :4322 (docs)
 ```
@@ -49,13 +49,15 @@ bytes)` pair, covering every Phero fence in `docs/**/*.md`, every
 through `site/packages/highlighting/src/`; no app runs the compiler at build
 time and nothing is generated per request.
 
-**Release-binary status:** the latest release, **v0.4.0**, provides
-`pherolang highlight` and can check the DD9 examples, so the committed site data
-is released-binary-fresh: it was regenerated with the released asset and
-`git diff --exit-code site/data` was empty. The mechanics:
+**Release-binary status:** the latest release is **v0.4.0**, and the tree is
+prepared for **v0.5.0**. v0.4.0 predates the DSL on main, so until v0.5.0 is
+tagged the committed site data comes from the release-candidate binary built
+from this tree (`PHEROLANG_BIN`); after the tag, regenerating with the
+released asset must leave `git diff --exit-code site/data` empty. The mechanics:
 
-- `scripts/fetch-pherolang.mjs` pins `0.4.0`, which is published; an explicit
-  pin never falls back to another release.
+- `scripts/fetch-pherolang.mjs` pins `0.5.0`; until it is tagged an unset pin
+  falls back to the latest release with a warning, and an explicit pin never
+  falls back.
 - the shared resolver (`scripts/highlighting/runner.mjs`) refuses a binary that
   cannot check `examples/support/support.ddd` or lacks `highlight`
   (`PHEROLANG_BIN` first, then the fetched `.bin`, then `PATH`) and otherwise
@@ -74,8 +76,8 @@ regenerating; on incompatibility it prints the named skip, sets
 `freshness` success *and* the output's absence — cannot publish that ref. Its
 `deploy` job also waits until the latest release version equals the workspace
 version, so production never advertises a download that does not exist. The
-post-publish regeneration is recorded in
-[`docs/RELEASE-0.4.0.md`](../docs/RELEASE-0.4.0.md).
+post-publish regeneration is
+[`docs/RELEASE-0.5.0.md`](../docs/RELEASE-0.5.0.md).
 
 The docs app integration is an Expressive Code plugin
 (`site/phero-docs/ec.config.mjs`) that adds the compiler's `hl-*` classes inside
@@ -147,9 +149,10 @@ classifier, and the release-artifact/version contract. CI's `Site verify` job
 runs it after the build and the highlighting gate.
 
 The release-window guard: `site.yml` `detect` reports the workspace version and
-the latest release version; `deploy` requires them to be equal. A 0.4.0 bump PR
-therefore merges with previews but does not deploy production until v0.4.0 is
-tagged.
+the latest release version; `deploy` requires them to be equal. A version bump PR
+therefore merges with previews, and the GitHub `deploy` job waits for the tag.
+Workers Builds deploys `main` regardless, so the tag follows the merge
+immediately.
 
 `a11y` uses axe over the built output through Playwright. If the browser is
 missing, the gate fails with the install command rather than skipping:

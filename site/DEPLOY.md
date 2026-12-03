@@ -179,11 +179,12 @@ build time and never fetch a grammar or a tokenizer at request time.
   yields the **named skip** (tag + failing file) and nothing is regenerated.
   The workflow's `freshness`/`drift` run the same decision as a probe step
   (`site/scripts/probe-release.mjs`, unit-tested) before regenerating.
-- `site/scripts/fetch-pherolang.mjs` pins `0.4.0`, which is published; an
-  explicit pin never falls back to another release.
+- `site/scripts/fetch-pherolang.mjs` pins `0.5.0`, the version the tree is
+  prepared for; until it is tagged an unset pin falls back to the latest
+  release with a warning, and an explicit pin never falls back.
 - **The release gate**: `site.yml` `detect` reports the workspace version (from
   `Cargo.toml`) and the latest release version (from the asset name). `deploy`
-  requires them to be equal. A 0.4.0 bump PR merges before its tag, so
+  requires them to be equal. A version bump PR merges before its tag, so
   production keeps serving the previous release instead of advertising a
   download that 404s. Preview deploys still run on the PR.
 - **The named skip and the deploy gate (#343)**: before regenerating,
@@ -205,8 +206,10 @@ contain no inline executable script. The island stays under 12 KB gzip. The
 docs origin's Starlight/Pagefind scripts are the documented other-origin
 exception.
 
-The 0.4.0 operator sequence — tag, publish, regenerate with the released
-binary, confirm production — is [`docs/RELEASE-0.4.0.md`](../docs/RELEASE-0.4.0.md).
+The current operator sequence — tag, publish, regenerate with the released
+binary, rebuild, confirm production — is [`docs/RELEASE-0.5.0.md`](../docs/RELEASE-0.5.0.md).
+Workers Builds deploys every `main` push regardless of the release gate, so
+the tag follows the bump's merge immediately.
 
 ---
 
@@ -305,7 +308,7 @@ build is offline and leaves `public/studio/` alone.
 | Release state | Build result |
 |---|---|
 | Publishes a verified worker | `/studio` runs the language service |
-| Unpublished, or published without the worker (v0.4.0) | `sync-studio: skipped — …; /studio ships its read-only fallback` in the build log; the build succeeds |
+| Unpublished, or published without the worker (v0.4.0 and earlier) | `sync-studio: skipped — …; /studio ships its read-only fallback` in the build log; the build succeeds |
 | Publishes a worker that fails verification | The build fails |
 
 A version bump merges before its tag exists, so the build of that merge ships

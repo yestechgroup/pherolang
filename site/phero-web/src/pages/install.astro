@@ -59,8 +59,8 @@ const editorsGuide = `${docs}/reference/editors/`;
     <p class="mt-6">
       <a
         class="text-[var(--link)] underline decoration-[color-mix(in_oklab,var(--link)_45%,transparent)] underline-offset-4 hover:decoration-[var(--link)]"
-        href={`${releases}/tag/v0.4.0`}
-        rel="noopener">Browse the v0.4.0 release on GitHub</a
+        href={`${releases}/tag/v0.5.0`}
+        rel="noopener">Browse the v0.5.0 release on GitHub</a
       >.
     </p>
 
@@ -74,7 +74,7 @@ const editorsGuide = `${docs}/reference/editors/`;
       <Prose class="mt-8 max-w-[68ch]">
         <p>
           <strong>From a release.</strong> Download
-          <code>pherolang-0.4.0-x86_64-unknown-linux-gnu.tar.gz</code> and <code>SHA256SUMS</code>,
+          <code>pherolang-0.5.0-x86_64-unknown-linux-gnu.tar.gz</code> and <code>SHA256SUMS</code>,
           verify with <code>sha256sum -c</code>, and move the single binary onto your <code>PATH</code>
           — <code>/usr/local/bin</code> with <code>sudo</code>, or <code>~/.local/bin</code> without.
           Upgrading is the same commands for the new tag; uninstalling is <code>rm</code>. The full
@@ -82,7 +82,7 @@ const editorsGuide = `${docs}/reference/editors/`;
         </p>
         <p>
           <strong>From source.</strong> With a Rust toolchain:
-          <code>cargo install --git https://github.com/yestechgroup/pherolang --tag v0.4.0 --locked phero-cli</code>
+          <code>cargo install --git https://github.com/yestechgroup/pherolang --tag v0.5.0 --locked phero-cli</code>
           — minutes to compile, no checksum step, same <code>--version</code> banner. The crates are
           deliberately not on crates.io before 1.0 (<a
             href={`${repo}/blob/main/docs/VERSIONING.md`} rel="noopener">VERSIONING.md</a
@@ -116,7 +116,7 @@ const editorsGuide = `${docs}/reference/editors/`;
       <Prose class="mt-4">
         <p>
           It prints <code>{prints('version')}</code> followed by the target triple it was built for —
-          <code>pherolang 0.4.0 (x86_64-unknown-linux-gnu)</code> for the Linux x86_64 archive. The
+          <code>pherolang 0.5.0 (x86_64-unknown-linux-gnu)</code> for the Linux x86_64 archive. The
           triple is part of the banner so a bug report can name the platform.
         </p>
       </Prose>

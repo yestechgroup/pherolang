@@ -8,7 +8,7 @@
  * `Site` workflow's freshness job meaningful: it downloads the same asset and
  * expects the committed data under `site/data/` to be byte-identical.
  *
- * The default pin is the release the tree is prepared for (`0.4.0`, the first
+ * The default pin is the release the tree is prepared for (`0.5.0`, the first
  * release that ships `pherolang highlight`). Until that tag exists, an
  * unset `PHEROLANG_VERSION` falls back to the latest published release with a
  * loud warning; an explicit pin never falls back. The resolver in
@@ -19,7 +19,7 @@
  * Usage:
  *   node scripts/fetch-pherolang.mjs            # pinned release, or latest published while the pin is pending
  *   node scripts/fetch-pherolang.mjs --check    # verify the pinned asset only
- *   PHEROLANG_VERSION=0.3.0 node scripts/...    # pin a release (default 0.4.0)
+ *   PHEROLANG_VERSION=0.3.0 node scripts/...    # pin a release (default 0.5.0)
  */
 
 import { createHash } from 'node:crypto';
@@ -30,7 +30,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-const REQUESTED = process.env.PHEROLANG_VERSION ?? '0.4.0';
+const REQUESTED = process.env.PHEROLANG_VERSION ?? '0.5.0';
 const EXPLICIT = Boolean(process.env.PHEROLANG_VERSION);
 const REPO = 'yestechgroup/pherolang';
 const BIN_DIR = join(dirname(dirname(fileURLToPath(import.meta.url))), '.bin');
@@ -197,7 +197,7 @@ if (checkOnly) {
 }
 
 if (EXPLICIT) {
-  fail(`v${REQUESTED} is not published yet (or has no ${key} asset); see docs/RELEASE-0.4.0.md`);
+  fail(`v${REQUESTED} is not published yet (or has no ${key} asset); see docs/RELEASE-0.5.0.md`);
 }
 
 const fallback = await latestPublished();

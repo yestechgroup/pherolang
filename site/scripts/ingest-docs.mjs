@@ -134,6 +134,7 @@ const PLACEMENT = {
   rebrand: ['migration', 10],
   'release-0.3.0': ['migration', 20],
   'release-0.4.0': ['migration', 30],
+  'release-0.5.0': ['migration', 40],
 };
 
 const FALLBACK_GROUP = 'reference';

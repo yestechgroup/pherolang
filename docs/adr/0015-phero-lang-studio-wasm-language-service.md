@@ -253,11 +253,11 @@ which, on a deploy build only (Cloudflare Workers Builds, or a job that sets
 `PHERO_STUDIO_SYNC=1`), installs `pherolang-studio-<version>.tar.gz` for the
 workspace version. Until this was wired, no deploy installed the worker,
 and production always showed the fallback. The release workflow publishes
-the asset from the first release cut after ST3. v0.4.0 predates it, so
-until the next release `/studio` ships its read-only fallback, as
+the asset from v0.5.0 on; v0.4.0 predates it. Until v0.5.0 is published,
+`/studio` ships its read-only fallback, as
 [Failure behaviour](#failure-behaviour) specifies, and the build log says
 so. The production build that follows the release's publication is the
-first to serve the worker.
+first to serve the worker ([RELEASE-0.5.0.md](../RELEASE-0.5.0.md)).
 
 ## What is deferred
 

@@ -174,7 +174,7 @@ change to the Rune parser, model or resolver** (RN9/RN11/RN12), and whenever
 `pheroVersion` is part of the artifact bytes, so a version bump invalidates
 every artifact golden and the verification receipt. That regeneration is a
 release step, and the exact sequence lives in
-[RELEASE-0.4.0.md](RELEASE-0.4.0.md): bump the workspace version, run
+[RELEASE-0.5.0.md](RELEASE-0.5.0.md): bump the workspace version, run
 `scripts/regen-goldens.sh`, regenerate the receipt with the `pherolang verify`
 command `scripts/ci-local.sh receipt` prints on failure, then run the full
 gate and read every diff.
