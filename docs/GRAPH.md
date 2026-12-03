@@ -841,6 +841,20 @@ surface, the file, and the surface's documentation link. An unresolved
 reference still yields no hover and no location: the artifact's
 "unresolved ⇒ no edge" discipline, applied to the editor.
 
+Two requests beyond the LSP serve the Studio's inspector panels (ADR 0015,
+S9). Every host registers them through `phero_lsp::service`.
+
+- `phero/impact` takes `{ textDocument, position }` and answers `{ envelope,
+  locations }`. `envelope` is the `affected-by` query envelope for the node
+  under the cursor, resolved as hover resolves it. `locations` maps each
+  node id the span tables cover to its landing location.
+- `phero/generated` takes `{ textDocument, position?, class? }`. It answers
+  `{ domain, class, classes, outputs[] }` for a domain class. Each output is
+  `{ backend, file, text, error? }`, the class's part of one backend's file.
+
+Both answer `null` when the cursor names nothing they cover
+(`crates/phero-lsp/src/server/studio.rs`).
+
 Dispatch is by URI extension through the shared surface identity (`surface_for`,
 `crates/phero-lsp/src/server/mod.rs`): `.mox` drives the salsa session and its
 own `NavigationIndex`, `.ifml` the phero-ifml one-shot compile (resolver +

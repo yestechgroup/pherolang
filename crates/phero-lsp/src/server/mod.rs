@@ -11,7 +11,7 @@ use phero_driver::navigation::{Lookup, SymbolKind};
 use phero_driver::{Database, SourceFile, SurfaceKind};
 use salsa::Setter as _;
 use tower_lsp_server::ls_types::*;
-use tower_lsp_server::{Client, LanguageServer};
+use tower_lsp_server::{Client, ClientSocket, LanguageServer, LspService};
 
 use crate::position::{PositionEncoding, PositionMap};
 
@@ -23,6 +23,7 @@ mod rosetta;
 mod rune;
 mod semantic_tokens;
 pub(crate) mod explain;
+pub mod studio;
 #[cfg(test)]
 mod tests;
 
@@ -135,6 +136,18 @@ struct GraphCache {
     directory: PathBuf,
     open: Vec<(String, i32)>,
     snapshot: Arc<graph::GraphSnapshot>,
+}
+
+/// Builds the language service every host runs — `pherolang lsp`, the
+/// Studio worker, and the tests — with the Studio panels' custom requests
+/// ([`studio::IMPACT`], [`studio::GENERATED`]) registered beside the LSP.
+pub fn service(
+    backend: impl FnOnce(Client) -> PheroBackend,
+) -> (LspService<PheroBackend>, ClientSocket) {
+    LspService::build(backend)
+        .custom_method(studio::IMPACT, PheroBackend::impact)
+        .custom_method(studio::GENERATED, PheroBackend::generated)
+        .finish()
 }
 
 /// The pherolang language server backend.
@@ -860,7 +873,7 @@ impl PheroBackend {
                 .graph_snapshot(&uri)
                 .and_then(|snapshot| {
                     let index = snapshot.index();
-                    hover_node(&snapshot, &index, &uri, position)
+                    node_at(&snapshot, &index, &uri, position)
                         .map(|node| design_fact_lines(&snapshot, &index, node))
                 })
                 .unwrap_or_default();

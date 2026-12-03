@@ -1827,24 +1827,6 @@ fn mentions(expression: &str, identifier: &str) -> bool {
     })
 }
 
-/// The graph node a position names, the resolution hover, go-to and
-/// references share (ST7): the node a declaration site denotes, or the node
-/// the graph binds a reference to.
-pub(super) fn hover_node<'a>(
-    snapshot: &GraphSnapshot,
-    index: &GraphIndex<'a>,
-    uri: &Uri,
-    position: Position,
-) -> Option<&'a GraphNode> {
-    let file = snapshot.file_for_uri(uri)?;
-    let offset = snapshot.positions(&file.text).offset_for(position);
-    match file.index.at(offset) {
-        SurfaceLookup::Definition(definition) => snapshot.node_of(index, file, definition),
-        SurfaceLookup::Reference(reference) => resolve(index, file, reference),
-        SurfaceLookup::None => None,
-    }
-}
-
 /// The Rune hover facts of a node (RN15): read from its file's own
 /// `files[]` entry; empty for every other surface's node.
 fn rune_facts(snapshot: &GraphSnapshot, node: &GraphNode) -> Vec<String> {
@@ -2102,6 +2084,35 @@ pub(super) fn lsp_kind(kind: &str) -> SymbolKind {
         kinds::RUNE_FUNCTION | kinds::RUNE_RULE => SymbolKind::FUNCTION,
         kinds::RUNE_ANNOTATION => SymbolKind::INTERFACE,
         _ => SymbolKind::VARIABLE,
+    }
+}
+
+/// The graph node under the cursor: the node a declaration site denotes, or
+/// the node the graph binds a reference to — the resolution hover, go-to
+/// and references share. `None` when the position names nothing the graph
+/// models, never a guess.
+pub(super) fn node_at<'a>(
+    snapshot: &GraphSnapshot,
+    index: &GraphIndex<'a>,
+    uri: &Uri,
+    position: Position,
+) -> Option<&'a GraphNode> {
+    let file = snapshot.file_for_uri(uri)?;
+    let offset = snapshot.positions(&file.text).offset_for(position);
+    match file.index.at(offset) {
+        SurfaceLookup::Definition(definition) => snapshot.node_of(index, file, definition),
+        SurfaceLookup::Reference(reference) => resolve(index, file, reference),
+        SurfaceLookup::None => None,
+    }
+}
+
+/// The landing location of a node: its declaration, or for a closed
+/// deploy-vocabulary word its first `requires` mention.
+pub(super) fn node_location(snapshot: &GraphSnapshot, node: &GraphNode) -> Option<Location> {
+    if node.kind == kinds::PLATFORM_CAPABILITY {
+        snapshot.platform_anchor(node)
+    } else {
+        snapshot.location(node)
     }
 }
 

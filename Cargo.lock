@@ -2957,6 +2957,9 @@ name = "phero-lsp"
 version = "0.4.0"
 dependencies = [
  "futures",
+ "phero-backend-cedar",
+ "phero-backend-jsonschema",
+ "phero-backend-rust",
  "phero-diagnostics",
  "phero-driver",
  "phero-expr",
