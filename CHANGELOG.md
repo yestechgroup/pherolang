@@ -67,6 +67,16 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Added
 
+- **The language server runs in the browser**
+  ([#489](https://github.com/yestechgroup/pherolang/issues/489),
+  [ADR 0015](docs/adr/0015-phero-lang-studio-wasm-language-service.md)).
+  The new `phero-lsp-wasm` crate compiles `phero-lsp` to
+  `wasm32-unknown-unknown` behind a `wasm-bindgen` `Studio` class. You
+  construct it with the workspace files as a JSON object, then call
+  `handle()` once per LSP JSON-RPC message. Each release publishes it as
+  `pherolang-studio-<version>.tar.gz`, listed in `SHA256SUMS`. The archive
+  holds the wasm-bindgen glue, the `.wasm`, and a `studio.json` manifest of
+  hashes and sizes. `scripts/build-studio-wasm.sh` builds it locally.
 - **Case start triggers, timers and parameter mappings in `.cmmn`**
   (issues [#463](https://github.com/yestechgroup/pherolang/issues/463),
   [#464](https://github.com/yestechgroup/pherolang/issues/464),

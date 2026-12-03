@@ -2976,6 +2976,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "phero-lsp-wasm"
+version = "0.4.0"
+dependencies = [
+ "futures",
+ "phero-driver",
+ "phero-lsp",
+ "serde",
+ "serde_json",
+ "tower-lsp-server",
+ "tower-service",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "phero-parser"
 version = "0.4.0"
 dependencies = [

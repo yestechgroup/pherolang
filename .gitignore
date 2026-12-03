@@ -5,3 +5,7 @@
 
 # The Rune oracle dumper builds with Maven (RN5).
 /tools/rune-oracle-dumper/target
+
+# The Phero Lang Studio worker (ADR 0015): built by scripts/build-studio-wasm.sh,
+# fetched from the release by site/scripts/sync-studio.mjs; never committed.
+/site/phero-web/public/studio/

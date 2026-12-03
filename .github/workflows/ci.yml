@@ -74,6 +74,23 @@ jobs:
           key: mutants
       - run: scripts/ci-local.sh mutants
 
+  # ADR 0015, ST3: the Phero Lang Studio worker. Builds `phero-lsp-wasm`
+  # for wasm32 with the pinned wasm-bindgen + wasm-opt, enforces the
+  # payload budget, and drives the built worker from Node. Its own job and
+  # cache key: a wasm32 release build shares no units with the test job.
+  studio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: studio
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: scripts/ci-local.sh studio
+
   test:
     runs-on: ubuntu-latest
     steps:

@@ -13,6 +13,7 @@
     "fetch-pherolang": "node scripts/fetch-pherolang.mjs",
     "sync-model": "node scripts/sync-model.mjs",
     "sync-highlight": "node scripts/sync-highlight.mjs",
+    "sync-studio": "node scripts/sync-studio.mjs",
     "test": "node --test scripts/test/*.test.mjs",
     "gate": "node scripts/gate.mjs",
     "gate:links": "node scripts/gate.mjs --only=links",
