@@ -163,10 +163,10 @@ pub struct GraphInputs {
     /// of its own, but it is a file in the application, so its file node,
     /// import edges, and `applications[].files` membership are emitted.
     pub design_fragments: Vec<GraphFragment>,
-    /// `.rosetta` Rune files (RN14): each file's own entry of its
-    /// `sigil-model/1` artifact (one element of the model's `files`, never
-    /// the closure or the builtins).
-    pub runes: Vec<GraphFile<serde_json::Value>>,
+    /// `.rosetta` Rune files (RN14): each file's own entry of its Rune
+    /// model artifact (one element of the model's `files`, never the
+    /// closure; builtins are never carried).
+    pub runes: Vec<GraphFile<phero_ir::rune::RuneFile>>,
 }
 
 /// One `.ddd` fragment as the graph builder sees it (DD8, issue

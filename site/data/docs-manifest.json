@@ -794,6 +794,18 @@
       "order": 80
     },
     {
+      "source": "docs/RUNE.md",
+      "slug": "rune",
+      "collection": "reference",
+      "target": "reference/rune.md",
+      "url": "/reference/rune/",
+      "title": "Rune DSL (.rosetta)",
+      "type": null,
+      "language": null,
+      "section": null,
+      "order": 85
+    },
+    {
       "source": "docs/IFML.md",
       "slug": "ifml",
       "collection": "reference",
@@ -852,6 +864,18 @@
       "language": null,
       "section": null,
       "order": 120
+    },
+    {
+      "source": "docs/CEDAR.md",
+      "slug": "cedar",
+      "collection": "reference",
+      "target": "reference/cedar.md",
+      "url": "/reference/cedar/",
+      "title": "The Cedar backend",
+      "type": null,
+      "language": null,
+      "section": null,
+      "order": 125
     },
     {
       "source": "docs/VERSIONING.md",
@@ -1188,6 +1212,18 @@
       "language": null,
       "section": null,
       "order": 23
+    },
+    {
+      "source": "docs/adr/0014-ddd-applications-own-their-cases.md",
+      "slug": "0014-ddd-applications-own-their-cases",
+      "collection": "adr",
+      "target": "adr/0014-ddd-applications-own-their-cases.md",
+      "url": "/adr/0014-ddd-applications-own-their-cases/",
+      "title": "ADR 0014: A `.ddd` application owns its `.cmmn` cases",
+      "type": null,
+      "language": null,
+      "section": null,
+      "order": 24
     }
   ]
 }

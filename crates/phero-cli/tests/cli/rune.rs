@@ -29,7 +29,10 @@ fn rune_project() -> PathBuf {
 
 fn model_files(stdout: &[u8]) -> Vec<String> {
     let model: serde_json::Value = serde_json::from_slice(stdout).expect("model JSON");
-    assert_eq!(model["format"], "sigil-model/1");
+    assert_eq!(
+        model["formatVersion"],
+        phero_ir::rune::RUNE_MODEL_FORMAT_VERSION
+    );
     model["files"]
         .as_array()
         .expect("files")
@@ -168,20 +171,35 @@ fn fmt_formats_a_rosetta_file_in_place_and_check_then_passes() {
     );
 }
 
+/// The `ir` artifact of a `.rosetta` file is the versioned `RuneModel`
+/// (RN19), which `artifact check` recognizes by its root shape.
 #[test]
-fn verify_refuses_a_rosetta_input_by_name() {
+fn artifact_check_recognizes_the_rune_model() {
     let dir = rune_project();
     let main = dir.join("main.rosetta");
-    let output = pherolang()
-        .args(["verify", main.to_str().unwrap(), "-o"])
-        .arg(dir.join("receipt.json"))
+    let ir = pherolang()
+        .args(["ir", main.to_str().unwrap()])
         .output()
-        .expect("run verify");
-    assert!(!output.status.success());
+        .expect("run ir");
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains("does not support .rosetta inputs yet"),
+        ir.status.success(),
         "{}",
-        String::from_utf8_lossy(&output.stderr)
+        String::from_utf8_lossy(&ir.stderr)
+    );
+    let artifact = dir.join("main.json");
+    std::fs::write(&artifact, &ir.stdout).expect("write artifact");
+    let check = pherolang()
+        .args(["artifact", "check", artifact.to_str().unwrap()])
+        .output()
+        .expect("run artifact check");
+    assert!(
+        check.status.success(),
+        "{}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&check.stdout),
+        format!("OK {}\n", artifact.display())
     );
 }
 

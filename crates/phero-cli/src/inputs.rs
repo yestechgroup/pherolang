@@ -19,7 +19,7 @@ use phero_driver::{
     DecisionImport, DomainImports, MultiCompilation, SurfaceKind, UcBuckets,
 };
 
-use crate::imports::{collect_schema_imports, collect_sigil_imports, SigilSources};
+use crate::imports::{collect_rune_imports, collect_schema_imports, RuneSources};
 use crate::project::{Artifact, Project};
 
 fn read_source(file: &Path) -> anyhow::Result<(String, String)> {
@@ -147,15 +147,15 @@ fn collect_supported_files(dir: &Path, out: &mut Vec<PathBuf>) -> anyhow::Result
 /// single-file pipeline (identical diagnostics and IR); several sources
 /// compile as one multi-package model. Schema imports declared by the sources
 /// are read from disk first (see [`collect_schema_imports`]), then sigil
-/// imports (see [`collect_sigil_imports`]).
+/// imports (see [`collect_rune_imports`]).
 pub(crate) fn compile_sources(
     sources: &[(String, String)],
-) -> anyhow::Result<(MultiCompilation, SigilSources)> {
+) -> anyhow::Result<(MultiCompilation, RuneSources)> {
     let schema_imports = collect_schema_imports(sources)?;
-    let sigil_sources = collect_sigil_imports(sources)?;
+    let rune_sources = collect_rune_imports(sources)?;
     let imports = DomainImports {
         schemas: schema_imports,
-        sigil: sigil_sources.imports.clone(),
+        rune: rune_sources.imports.clone(),
     };
     if let [(path, source)] = sources {
         let compilation = compile_str(path, source, &imports);
@@ -167,12 +167,12 @@ pub(crate) fn compile_sources(
                     .into_iter()
                     .map(|diagnostic| (path.clone(), diagnostic))
                     .collect(),
-                sigil_diagnostics: compilation.sigil_diagnostics,
+                rune_diagnostics: compilation.rune_diagnostics,
             },
-            sigil_sources,
+            rune_sources,
         ))
     } else {
-        Ok((compile_files(sources, &imports), sigil_sources))
+        Ok((compile_files(sources, &imports), rune_sources))
     }
 }
 
@@ -404,16 +404,16 @@ pub(crate) struct DomainPair {
     pub(crate) source: String,
     /// The compile-input bundle the driver entry point takes: each imported
     /// domain as `(resolved path, source)` plus the domains'
-    /// `import schema`/`import sigil` content, extended by the readers that
+    /// `import schema`/`import rune` content, extended by the readers that
     /// gather pre-compiled artifacts.
     inputs: CompileInputs,
     /// Each imported domain as `(import string as written, source)` — the
     /// driver tags a domain's diagnostics with its `DomainUnit` path (the
     /// import string), so rendering needs both keys.
     import_keys: Vec<(String, String)>,
-    /// The domains' `import sigil` content, plus the rosetta sources for
-    /// rendering sigil diagnostics.
-    sigil: SigilSources,
+    /// The domains' `import rune` content, plus the rosetta sources for
+    /// rendering Rune diagnostics.
+    rune: RuneSources,
 }
 
 impl DomainPair {
@@ -447,7 +447,7 @@ impl DomainPair {
                     .map(|(_, source)| source.as_str())
             })
             .or_else(|| {
-                self.sigil
+                self.rune
                     .sources
                     .iter()
                     .find(|(name, _)| name == path)
@@ -483,7 +483,7 @@ fn read_surface(
 
 impl SurfaceInput {
     /// The domain pair over `domains`: one compile-input bundle (the domain
-    /// sources plus their schema/sigil content) and the written import →
+    /// sources plus their schema/Rune content) and the written import →
     /// gathered text map the reporter resolves domain diagnostics through.
     fn pair(self, domains: Vec<(String, String)>) -> anyhow::Result<DomainPair> {
         self.pair_built(domains, |inputs| inputs)
@@ -510,10 +510,10 @@ impl SurfaceInput {
         extend: impl FnOnce(CompileInputs) -> CompileInputs,
     ) -> anyhow::Result<DomainPair> {
         let schemas = collect_schema_imports(&domains)?;
-        let sigil = collect_sigil_imports(&domains)?;
+        let rune = collect_rune_imports(&domains)?;
         let imports = DomainImports {
             schemas,
-            sigil: sigil.imports.clone(),
+            rune: rune.imports.clone(),
         };
         Ok(DomainPair {
             path: self.path,
@@ -524,7 +524,7 @@ impl SurfaceInput {
                     .with_imports(imports),
             ),
             import_keys,
-            sigil,
+            rune,
         })
     }
 }

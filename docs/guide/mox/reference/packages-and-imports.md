@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/mox/overview.md]
 related: [docs/guide/mox/reference/enums-datatypes-and-vocabularies.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-02
 ---
 
 # Packages and imports
@@ -24,14 +24,14 @@ package may import JSON Schema or Rune types into its namespace.
 package <qualified.name>
 
 import schema "<path>.json" ("as" <Name>)?
-import sigil "<path>.rosetta"
+import rune "<path>.rosetta"
 
 class <Name> { … }
 ```
 
 ```mox,fragment
 import schema "schemas/todo_item.json" as TodoItem
-import sigil "models/pricing.rosetta"
+import rune "models/pricing.rosetta"
 ```
 
 ## Semantics
@@ -49,8 +49,10 @@ import sigil "models/pricing.rosetta"
   is the `as` alias, else the file stem; the path resolves relative to the
   declaring file. The content is validated as JSON, but no features are derived
   from it yet.
-- **A sigil import** lowers Rune (`sigil`) declarations into synthetic packages
-  whose functions and types are usable from the model.
+- **A Rune import** lowers Rune (`.rosetta`) declarations into synthetic
+  packages whose functions and types are usable from the model. `import sigil`
+  is the earlier spelling: it still parses, and `pherolang fmt` rewrites it to
+  `import rune`.
 - **`pherolang fmt` hoists the import declarations** into a section directly
   after `package`.
 
@@ -64,7 +66,7 @@ import sigil "models/pricing.rosetta"
   parse as JSON; a missing import is an error, never an empty class.
 - A stem-derived import name must be a valid identifier; otherwise write an
   explicit alias.
-- A sigil import must be provided by the host, like a schema import.
+- A Rune import must be provided by the host, like a schema import.
 
 ## Examples
 
@@ -116,7 +118,7 @@ package.
   order.
 - Imported schema types are nominal in v1: an empty class in the model, with the
   import itself recorded.
-- Sigil lowering turns Rune namespaces into synthetic packages; their functions
+- Rune lowering turns Rune namespaces into synthetic packages; their functions
   are carried as generated targets.
 - The package name is part of every class's identity for consumers keyed by
   `(package, class, feature)`.

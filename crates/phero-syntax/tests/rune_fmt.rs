@@ -102,7 +102,7 @@ fn every_committed_rosetta_file_keeps_its_tokens_and_is_a_fixpoint() {
 /// the record. Skips when the corpus is absent (`scripts/rune/fetch-cdm.sh`).
 #[test]
 fn cdm_formatting_delta() {
-    let corpus = std::env::var("SIGIL_CDM_CACHE")
+    let corpus = std::env::var("RUNE_CDM_CACHE")
         .map(PathBuf::from)
         .unwrap_or_else(|_| workspace_root().join("target/cdm-corpus"))
         .join("master/rosetta-source/src/main/rosetta");

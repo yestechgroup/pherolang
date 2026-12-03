@@ -37,6 +37,7 @@ use phero_driver::graph::analytics::{
 use phero_driver::graph::query::{affected_by, dependencies, list, node, ClosureDirection};
 use phero_driver::graph::{build, GraphFile, GraphFragment, GraphIndex, GraphInputs};
 use phero_ir::graph::GraphModel;
+use phero_ir::rune::{RuneFile, RuneModel};
 use phero_ir::SessionKind;
 
 use crate::inputs::expand_check_inputs;
@@ -473,11 +474,15 @@ fn build_graph(files: Vec<PathBuf>, out: Option<PathBuf>) -> anyhow::Result<Exit
                 // A Rune artifact covers the file's whole resolved closure:
                 // the graph takes the file's own entry, keyed by the path it
                 // was compiled under.
-                let artifact = match artifact {
-                    Artifact::Rune(model) => Artifact::Rune(rune_entry(&model, file)),
-                    other => other,
-                };
-                push(&mut inputs, display, path, imports, artifact);
+                match artifact {
+                    Artifact::Rune(model) => inputs.runes.push(GraphFile::new(
+                        display,
+                        path,
+                        imports,
+                        rune_entry(&model, file),
+                    )),
+                    other => push(&mut inputs, display, path, imports, other),
+                }
             }
             Ok(None) => failed += 1,
             Err(error) => {
@@ -495,15 +500,16 @@ fn build_graph(files: Vec<PathBuf>, out: Option<PathBuf>) -> anyhow::Result<Exit
     Ok(ExitCode::SUCCESS)
 }
 
-/// The `files[]` entry of a `sigil-model/1` artifact that `file` compiled to
-/// (`Null` when it is absent, which emits only the file node).
-fn rune_entry(model: &serde_json::Value, file: &Path) -> serde_json::Value {
+/// The `files[]` entry of a `RuneModel` artifact that `file` compiled to (an
+/// empty entry when it is absent, which emits only the file node).
+fn rune_entry(model: &RuneModel, file: &Path) -> RuneFile {
     let key = file.display().to_string();
-    model["files"]
-        .as_array()
-        .and_then(|files| files.iter().find(|entry| entry["name"] == key.as_str()))
+    model
+        .files
+        .iter()
+        .find(|entry| entry.name == key)
         .cloned()
-        .unwrap_or(serde_json::Value::Null)
+        .unwrap_or_else(|| RuneFile::new(key, ""))
 }
 
 /// Files the typed artifact into its surface bucket.
@@ -545,9 +551,8 @@ fn push(
         Artifact::Intents(model) => inputs
             .intents
             .push(GraphFile::new(display, path, imports, model)),
-        Artifact::Rune(model) => inputs
-            .runes
-            .push(GraphFile::new(display, path, imports, model)),
+        // Filed by the caller: the graph takes the file's own entry.
+        Artifact::Rune(_) => {}
     }
 }
 

@@ -312,6 +312,35 @@ pub(super) fn check_dmn_model(
     )
 }
 
+/// Validates a Rune model artifact (`phero_ir::rune::RuneModel`, RN19): the
+/// version gate mirrors [`phero_ir::rune::RuneModel::from_json`], `builtins`
+/// and `files` are arrays of named objects, and every file carries a string
+/// `namespace`.
+pub(super) fn check_rune_model(
+    root: &serde_json::Map<String, Value>,
+) -> Result<ArtifactKind, Vec<String>> {
+    check_kind(
+        root,
+        ArtifactKind::RuneModel,
+        phero_ir::rune::RUNE_MODEL_FORMAT_VERSION,
+        "Rune model artifact",
+        &["builtins", "files"],
+        check_rune_files,
+    )
+}
+
+/// Every Rune `files[]` entry declares its namespace.
+fn check_rune_files(root: &serde_json::Map<String, Value>, errors: &mut Vec<String>) {
+    let Some(files) = root.get("files").and_then(Value::as_array) else {
+        return;
+    };
+    for (index, file) in files.iter().enumerate() {
+        if !file.get("namespace").is_some_and(Value::is_string) {
+            errors.push(format!("files[{index}] must carry a string \"namespace\""));
+        }
+    }
+}
+
 /// Validates a semantic graph artifact: the version gate mirrors
 /// [`phero_ir::graph::GraphModel::from_json`], and the three collections carry
 /// their identity fields — applications an `id`, nodes a non-empty `id`

@@ -1,11 +1,11 @@
-// Behavioral assertions for sigil-lowered package functions: a function
+// Behavioral assertions for Rune-lowered package functions: a function
 // with a checked `rune` body (RUNE-BODIES stage 2) compiles to a real
 // straight-line body and executes — guards assert, steps compute; a
 // function without one still compiles with the multiplicity conventions in
 // its signature and panics as `todo!()` when called. The verbatim
 // `rosetta` body text never reaches generated code (wire contract rule 15).
 #[cfg(test)]
-mod sigil_func_assertions {
+mod rune_func_assertions {
     #[test]
     fn signatures_follow_the_multiplicity_conventions() {
         // Compile-time proof of the emitted signatures: a `0..*` parameter

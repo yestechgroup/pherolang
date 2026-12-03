@@ -96,7 +96,7 @@ pub(crate) struct MultiFile<'a> {
 
 /// The multi-file outcome: the model (or `None` when blocked) plus every
 /// file's diagnostics, each tagged with its file path, and the tagged
-/// diagnostics of the compilation's `import sigil` declarations.
+/// diagnostics of the compilation's `import rune` declarations.
 pub(crate) type MultiOutcome = (
     Option<ir::Model>,
     Vec<(String, Diagnostic)>,
@@ -208,11 +208,11 @@ pub(crate) fn compile_multi(
         packages.push(DomainPackage { name, kinds });
     }
 
-    // Lower the compilation's `import sigil` declarations into synthetic
+    // Lower the compilation's `import rune` declarations into synthetic
     // packages (one per rosetta namespace, after every declared package).
     // Their namespaces join the union namespace so every file's declarations
     // can reference the imported types bare or qualified.
-    let sigil_files: Vec<(&str, &mox::Model)> = files
+    let rune_files: Vec<(&str, &mox::Model)> = files
         .iter()
         .enumerate()
         .filter(|(index, _)| file_package[*index].is_some())
@@ -222,7 +222,7 @@ pub(crate) fn compile_multi(
         .iter()
         .map(|(name, path)| (name.as_str(), *path))
         .collect();
-    let sigil = crate::rune::compile_sigil_imports(&sigil_files, &declared_refs, &imports.sigil);
+    let sigil = crate::rune::compile_rune_imports(&rune_files, &declared_refs, &imports.rune);
     packages.extend(sigil.namespaces);
 
     // Qualified constraint prep maps across all files, so enum closure
@@ -466,7 +466,7 @@ pub(crate) fn compile_multi(
         model.packages[package_index].actors.push(record.def);
     }
 
-    // The synthetic sigil packages follow every declared `.mox` package.
+    // The synthetic Rune packages follow every declared `.mox` package.
     model.packages.extend(sigil.packages);
 
     // Feature ids are assigned by `ClassDef::new` in declaration order;
@@ -487,32 +487,32 @@ pub(crate) fn compile_multi(
         diags.extend(buckets[index].drain(..).map(|d| (file.path.to_string(), d)));
     }
     diags.extend(tagged);
-    let sigil_diagnostics: Vec<(String, Diagnostic)> = sigil
+    let rune_diagnostics: Vec<(String, Diagnostic)> = sigil
         .diagnostics
         .into_iter()
         .map(|(origin, diagnostic)| (origin.tag().to_string(), diagnostic))
         .collect();
     let blocked = diags.iter().any(|(_, diagnostic)| diagnostic.is_error())
-        || sigil_diagnostics
+        || rune_diagnostics
             .iter()
             .any(|(_, diagnostic)| diagnostic.is_error());
     let model = (!blocked).then_some(model);
-    (model, diags, sigil_diagnostics)
+    (model, diags, rune_diagnostics)
 }
 
 /// The per-file outcome of [`compile_union_per_file`].
 pub(crate) struct PerFileCompilation {
     /// The file's own package — plus, on the first file declaring an
-    /// `import sigil`, the outcome's synthetic packages — or `None` when
+    /// `import rune`, the outcome's synthetic packages — or `None` when
     /// any error-severity diagnostic was produced for this file or one of
-    /// its sigil dependencies failed.
+    /// its Rune dependencies failed.
     pub model: Option<ir::Model>,
     /// All diagnostics for this file, untagged (the caller knows the file).
     pub diagnostics: Vec<Diagnostic>,
-    /// Sigil content diagnostics, each tagged with its rosetta key path
+    /// Rune content diagnostics, each tagged with its rosetta key path
     /// (rendered against the retained rosetta texts, not the domain's).
-    /// Collected on the first sigil-declaring file.
-    pub sigil_diagnostics: Vec<(String, Diagnostic)>,
+    /// Collected on the first rune-importing file.
+    pub rune_diagnostics: Vec<(String, Diagnostic)>,
 }
 
 /// Compiles several `.mox` domain files against one shared union namespace,
@@ -531,15 +531,15 @@ pub(crate) struct PerFileCompilation {
 /// callers assemble what they need from the per-file results.
 ///
 /// `import schema` declarations resolve through `imports.schemas`; `import
-/// sigil` declarations resolve through `imports.sigil`. A declaration
+/// rune` declarations resolve through `imports.rune`. A declaration
 /// without a provider entry errors on the declaring file (which blocks its
-/// model). Sigil blocking is per namespace: a namespace whose rosetta
+/// model). Rune blocking is per namespace: a namespace whose rosetta
 /// content produced errors drops its synthetic package, and a file loses
 /// its model only when one of its own imports failed outright (the rosetta
 /// file failed to parse) or targets a failed namespace — a file whose
 /// imports all succeeded keeps its model even when other namespaces failed.
 /// Content diagnostics are keyed by rosetta path: they collect in
-/// [`PerFileCompilation::sigil_diagnostics`] on the first sigil-declaring
+/// [`PerFileCompilation::rune_diagnostics`] on the first rune-importing
 /// file, whose model carries the synthetic packages (the same first-declared
 /// ownership the package declarations follow).
 pub(crate) fn compile_union_per_file(
@@ -633,13 +633,13 @@ pub(crate) fn compile_union_per_file(
         packages.push(DomainPackage { name, kinds });
     }
 
-    // Sigil imports lower into a structured outcome that carries everything
+    // Rune imports lower into a structured outcome that carries everything
     // the assembly below needs. Import-level diagnostics route to their
     // declaring file's bucket (where the severity blocks that file's model);
     // content diagnostics stay rosetta-keyed; the successful namespaces join
     // the union resolution namespace; and per-file blocking asks the outcome
     // which files depend on failed content.
-    let union_sigil_files: Vec<(&str, &mox::Model)> = files
+    let union_rune_files: Vec<(&str, &mox::Model)> = files
         .iter()
         .enumerate()
         .filter(|(index, _)| file_package[*index].is_some())
@@ -653,12 +653,9 @@ pub(crate) fn compile_union_per_file(
         .iter()
         .map(|(name, kind)| (name.as_str(), kind.as_str()))
         .collect();
-    let mut outcome = crate::rune::compile_sigil_imports(
-        &union_sigil_files,
-        &union_declared_refs,
-        &imports.sigil,
-    );
-    let mut union_sigil_diagnostics: Vec<(String, Diagnostic)> = Vec::new();
+    let mut outcome =
+        crate::rune::compile_rune_imports(&union_rune_files, &union_declared_refs, &imports.rune);
+    let mut union_rune_diagnostics: Vec<(String, Diagnostic)> = Vec::new();
     for (origin, diagnostic) in std::mem::take(&mut outcome.diagnostics) {
         match origin {
             crate::rune::DiagnosticOrigin::DeclaringFile { path } => {
@@ -667,11 +664,11 @@ pub(crate) fn compile_union_per_file(
                 // future origin ever is not.
                 match files.iter().position(|file| file.path == path) {
                     Some(index) => buckets[index].push(diagnostic),
-                    None => union_sigil_diagnostics.push((path, diagnostic)),
+                    None => union_rune_diagnostics.push((path, diagnostic)),
                 }
             }
             crate::rune::DiagnosticOrigin::Content { path } => {
-                union_sigil_diagnostics.push((path, diagnostic))
+                union_rune_diagnostics.push((path, diagnostic))
             }
         }
     }
@@ -963,11 +960,11 @@ pub(crate) fn compile_union_per_file(
     }
 
     // Assemble one single-package model per file, dropped when that file
-    // produced any error or its own sigil dependencies failed (an import
+    // produced any error or its own Rune dependencies failed (an import
     // whose rosetta file failed to parse, or whose namespace failed). The
-    // first sigil-declaring file additionally carries the synthetic
+    // first rune-importing file additionally carries the synthetic
     // packages the outcome owns.
-    let union_sigil_owner_index = outcome
+    let union_rune_owner_index = outcome
         .owner
         .as_ref()
         .and_then(|owner| files.iter().position(|file| file.path == *owner));
@@ -987,7 +984,7 @@ pub(crate) fn compile_union_per_file(
                     .clone();
                 let mut model = ir::Model::new();
                 model.packages.push(package);
-                if Some(index) == union_sigil_owner_index {
+                if Some(index) == union_rune_owner_index {
                     model.packages.extend(outcome.packages.iter().cloned());
                 }
                 model
@@ -995,8 +992,8 @@ pub(crate) fn compile_union_per_file(
             PerFileCompilation {
                 model,
                 diagnostics: std::mem::take(&mut buckets[index]),
-                sigil_diagnostics: if Some(index) == union_sigil_owner_index {
-                    std::mem::take(&mut union_sigil_diagnostics)
+                rune_diagnostics: if Some(index) == union_rune_owner_index {
+                    std::mem::take(&mut union_rune_diagnostics)
                 } else {
                     Vec::new()
                 },
@@ -1018,7 +1015,7 @@ fn model_package<'a>(packages: &'a mut [ir::Package], name: &str) -> &'a mut ir:
 /// Resolves and validates a parsed model and lowers it into the Core IR.
 ///
 /// Returns the IR (with `Model::phero_version` and `formatVersion` set) plus
-/// the model's diagnostics and the tagged diagnostics of its `import sigil`
+/// the model's diagnostics and the tagged diagnostics of its `import rune`
 /// declarations, or a `None` model when any error-severity diagnostic was
 /// produced. `path` locates the model on disk: vocabulary snapshots are read
 /// from a `vocab/` directory next to the source, and pins from `model.lock`
@@ -1091,14 +1088,14 @@ pub(crate) fn compile(
         kinds.insert(import.name.clone(), TopKind::Class);
     }
 
-    // Lower the file's `import sigil` declarations into synthetic packages
+    // Lower the file's `import rune` declarations into synthetic packages
     // (one per rosetta namespace, after the declared package). Their
     // namespaces join the resolution scope, so the file's own declarations
     // can reference the imported types bare or qualified.
-    let sigil = crate::rune::compile_sigil_imports(
+    let sigil = crate::rune::compile_rune_imports(
         &[(path, model)],
         &[(package.as_str(), path)],
-        &imports.sigil,
+        &imports.rune,
     );
 
     // Lower vocabulary declarations first (in source order): their entry
@@ -1255,7 +1252,7 @@ pub(crate) fn compile(
 
     let mut model = ir::Model::new();
     model.packages.push(out);
-    // The synthetic sigil packages follow every declared `.mox` package.
+    // The synthetic Rune packages follow every declared `.mox` package.
     model.packages.extend(sigil.packages);
     // Feature ids are assigned by `ClassDef::new` in declaration order;
     // keep them in sync with the final feature lists.
@@ -1279,12 +1276,12 @@ pub(crate) fn compile(
             .iter()
             .any(|(_, diagnostic)| diagnostic.is_error());
     let model = (!blocked).then_some(model);
-    let sigil_diagnostics: Vec<(String, Diagnostic)> = sigil
+    let rune_diagnostics: Vec<(String, Diagnostic)> = sigil
         .diagnostics
         .into_iter()
         .map(|(origin, diagnostic)| (origin.tag().to_string(), diagnostic))
         .collect();
-    (model, diags, sigil_diagnostics)
+    (model, diags, rune_diagnostics)
 }
 
 /// Compiles an `.actor` file against its imported domain models:

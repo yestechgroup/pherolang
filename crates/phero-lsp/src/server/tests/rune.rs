@@ -498,11 +498,11 @@ async fn a_rune_type_hovers_with_the_class_it_lowers_to() {
     // A `.mox` importing the file is in its application: the lowered class
     // links back with `lowersFrom`.
     let scratch = RuneScratch::empty("lowers");
-    let rosetta = phero_testkit::fixture("tests/conformance/sigil/basic.rosetta");
+    let rosetta = phero_testkit::fixture("tests/conformance/rune-import/basic.rosetta");
     scratch.write("basic.rosetta", &rosetta);
     scratch.write(
         "basic.mox",
-        &phero_testkit::fixture("tests/conformance/sigil/basic.mox"),
+        &phero_testkit::fixture("tests/conformance/rune-import/basic.mox"),
     );
     let (mut service, mut socket) = initialized_service().await;
     let uri = scratch.uri("basic.rosetta");

@@ -33,7 +33,7 @@ fn all_canonical_examples_compile_with_zero_diagnostics() {
 /// byte-exact against the source rosetta text (ends-trimmed, wire contract
 /// rule 15).
 #[test]
-fn sigil_example_carries_function_signatures_and_verbatim_bodies() {
+fn rune_example_carries_function_signatures_and_verbatim_bodies() {
     let model = examples_flow::compile_example("pricing/pricing");
     let package = model
         .packages

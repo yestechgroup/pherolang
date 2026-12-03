@@ -690,10 +690,10 @@ fn rune_graph(display: &str, source: &str) -> GraphModel {
     let model = compilation
         .model
         .unwrap_or_else(|| panic!("{display} must compile: {:?}", compilation.diagnostics));
-    let entry = model["files"]
-        .as_array()
-        .and_then(|files| files.iter().find(|file| file["name"] == display))
-        .cloned()
+    let entry = model
+        .files
+        .into_iter()
+        .find(|file| file.name == display)
         .unwrap_or_else(|| panic!("{display} has no file entry"));
     let mut inputs = GraphInputs::default();
     inputs.runes.push(graph_file(display, entry));

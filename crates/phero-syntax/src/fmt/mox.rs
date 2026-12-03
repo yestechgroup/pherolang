@@ -200,7 +200,7 @@ impl<'src> Formatter<'src> {
     // --- actors bodies -------------------------------------------------------
 
     /// Rewrites the node stream into canonical order: `package` (when it is
-    /// the first item) stays at the front, `import schema`/`import sigil`
+    /// the first item) stays at the front, `import schema`/`import rune`
     /// declarations are hoisted directly after it (in source order), and
     /// every other top-level item keeps its relative order.
     ///
@@ -254,8 +254,8 @@ impl<'src> Formatter<'src> {
         }
 
         /// Whether the item starting at `start` is an `import schema "…"` or
-        /// `import sigil "…"` declaration: the import keyword, the
-        /// contextual `schema`/`sigil` identifier, then a string literal
+        /// `import rune "…"` declaration: the import keyword, the
+        /// contextual `schema`/`rune`/`sigil` identifier, then a string literal
         /// (comments skipped).
         fn is_import_schema(nodes: &[Node<'_>], start: usize) -> bool {
             let mut tokens = nodes[start..].iter().filter_map(|node| match node {
@@ -266,7 +266,7 @@ impl<'src> Formatter<'src> {
                 (tokens.next(), tokens.next(), tokens.next()),
                 (
                     Some(Token::Import),
-                    Some(Token::Ident("schema") | Token::Ident("sigil")),
+                    Some(Token::Ident("schema") | Token::Ident("rune") | Token::Ident("sigil")),
                     Some(Token::Str(_))
                 )
             )
@@ -434,7 +434,8 @@ impl<'src> Formatter<'src> {
     }
 
     /// Consumes and emits one `import schema "<path>" (as <name>)?` or
-    /// `import sigil "<path>"` declaration of a `.mox` file. The section
+    /// `import rune "<path>"` declaration of a `.mox` file (the `sigil` alias
+    /// is rewritten to `rune`). The section
     /// mirrors the `.actor` import rule: one declaration per line, tight —
     /// the first declaration gets the canonical blank line above it (after
     /// the package), the rest follow with no blank lines in between; the
@@ -449,11 +450,16 @@ impl<'src> Formatter<'src> {
             self.begin_top_decl();
         }
         self.advance(); // `import`
-        if matches!(
-            self.peek_tok(),
-            Some(Token::Ident(text)) if text == "schema" || text == "sigil"
-        ) {
-            self.advance(); // the contextual `schema`/`sigil` word
+        match self.peek_tok() {
+            Some(Token::Ident("schema" | "rune")) => self.advance(), // the contextual word
+            Some(Token::Ident("sigil")) => {
+                // The pre-RN13 `sigil` alias is rewritten to the canonical
+                // `rune` (the `extend` → `children` precedent): `fmt` is the
+                // mechanical migration path before the alias is removed.
+                self.bump_token();
+                self.push_text("rune", false);
+            }
+            _ => {}
         }
         self.take_if(|token| matches!(token, Token::Str(_)));
         if self.take_if(|token| matches!(token, Token::As)) {

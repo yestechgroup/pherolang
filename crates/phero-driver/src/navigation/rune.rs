@@ -298,20 +298,20 @@ impl Walk<'_> {
     }
 }
 
-/// The `sigil-model/1` `kind` spelling of an element, the key of
-/// [`ids::rune_element_kind`].
+/// The wire tag of an element (`phero_ir::rune::RuneElement::tag`), the
+/// key of [`ids::rune_element_kind`].
 fn model_kind(element: &Element) -> Option<&'static str> {
     Some(match element {
-        Element::Data(_) => "Data",
-        Element::Choice(_) => "Choice",
-        Element::Enumeration(_) => "Enumeration",
-        Element::Annotation(_) => "Annotation",
-        Element::TypeAlias(_) => "TypeAlias",
-        Element::BasicType(_) => "BasicType",
-        Element::RecordType(_) => "RecordType",
-        Element::LibraryFunction(_) => "LibraryFunction",
-        Element::Function(_) => "Function",
-        Element::Rule(_) => "Rule",
+        Element::Data(_) => "data",
+        Element::Choice(_) => "choice",
+        Element::Enumeration(_) => "enumeration",
+        Element::Annotation(_) => "annotation",
+        Element::TypeAlias(_) => "typeAlias",
+        Element::BasicType(_) => "basicType",
+        Element::RecordType(_) => "recordType",
+        Element::LibraryFunction(_) => "libraryFunction",
+        Element::Function(_) => "function",
+        Element::Rule(_) => "rule",
         _ => return None,
     })
 }

@@ -76,7 +76,7 @@ other type keeps its descriptive name (`Compilation`, `ActorModel`,
   the `phero_syntax::rune` module plus the `phero-rune-model` and
   `phero-rune-resolve` crates. **sigil** is the toolchain's historical name.
   Git history keeps it, but no new public name uses it, except the
-  `import sigil` alias until that alias is removed.
+  `import sigil` alias of `import rune` until that alias is removed.
 
 ## History
 

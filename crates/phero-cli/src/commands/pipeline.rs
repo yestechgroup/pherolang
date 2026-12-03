@@ -86,18 +86,18 @@ impl CompileContext<'_> {
 
 /// The multi-file `.mox` pipeline: read the sources, compile them as one
 /// multi-package model, and render the diagnostics grouped per file (the
-/// `.mox` diagnostics first, then the `import sigil` diagnostics against
+/// `.mox` diagnostics first, then the `import rune` diagnostics against
 /// their rosetta sources).
 fn compile_reported_sources(
     files: &[PathBuf],
 ) -> anyhow::Result<(Vec<(String, String)>, phero_driver::MultiCompilation)> {
     let sources = read_sources(files)?;
-    let (compilation, sigil_sources) = compile_sources(&sources)?;
+    let (compilation, rune_sources) = compile_sources(&sources)?;
     report_multi_diagnostics(
         &sources,
-        &sigil_sources.sources,
+        &rune_sources.sources,
         &compilation.diagnostics,
-        &compilation.sigil_diagnostics,
+        &compilation.rune_diagnostics,
     );
     Ok((sources, compilation))
 }
@@ -131,7 +131,7 @@ pub(crate) struct SurfaceOutcome {
     pub(crate) artifact: Option<Artifact>,
     /// The surface's resolved import paths, as its reader resolved them
     /// (the host normalizes them for the graph). Empty for a domain model,
-    /// whose `import schema`/`import sigil` targets are not graph surfaces.
+    /// whose `import schema`/`import rune` targets are not graph surfaces.
     pub(crate) imports: Vec<String>,
     /// The `.intent` compile's span table (issue pherolang#196): where each
     /// intent id and link name sits, for the coverage pass's spanned
@@ -228,7 +228,7 @@ fn compile_domains(files: &[PathBuf], ctx: &mut CompileContext<'_>) -> Compiled 
         return Ok(None);
     };
     let ok = sources.iter().map(|(path, _)| path.clone()).collect();
-    let imports = phero_driver::workspace_imports::sigil_graph_imports(
+    let imports = phero_driver::workspace_imports::rune_graph_imports(
         &sources,
         model.packages.iter().map(|package| package.name.as_str()),
         |path| std::fs::read_to_string(path).ok(),
@@ -603,8 +603,8 @@ pub(crate) fn rune_model(files: &[PathBuf], exact: bool) -> anyhow::Result<(Opti
 
 /// The `.rosetta` pipeline (RN10). One file compiles with its pool, the
 /// `.rosetta` files under its directory, resolving the namespaces it imports
-/// (the `import sigil` rule); several files compile exactly as given. The
-/// artifact is the `sigil-model/1` JSON (`phero_driver::rune`). A file fails
+/// (the `import rune` rule); several files compile exactly as given. The
+/// artifact is the versioned `RuneModel` (`phero_ir::rune`). A file fails
 /// on an error-severity diagnostic of its own, or when a resolved file does
 /// not parse; then every diagnostic renders, so the failure is never silent.
 fn compile_rune_files(files: &[PathBuf], ctx: &mut CompileContext<'_>) -> Compiled {
@@ -718,8 +718,8 @@ mod tests {
         let conformance = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/conformance");
         if kind == SurfaceKind::Rune {
             // The graph application has no Rune file (RN14 adds Rune nodes);
-            // the `import sigil` conformance pair's Rune model is the fixture.
-            return conformance.join("sigil/basic.rosetta");
+            // the `import rune` conformance pair's Rune model is the fixture.
+            return conformance.join("rune-import/basic.rosetta");
         }
         conformance
             .join("graph")

@@ -266,6 +266,8 @@ public class ModelDumper {
             json.put("definition", alias.getDefinition());
             json.put("parameters", parametersJson(alias.getParameters()));
             json.put("type", typeCallJson(alias.getTypeCall()));
+            // RosettaTypeAlias is a RosettaTypeWithConditions (RN20).
+            json.put("conditions", conditionsJson(alias.getConditions()));
             // NOTE: the published oracle (9.58.1) predates annotations on
             // type aliases; the compare script normalizes this field away.
             return json;

@@ -1191,7 +1191,7 @@ fn import_schema_without_alias_and_with_comments() {
 fn qualified_and_keyword_names_stay_in_place_around_import_hoisting() {
     // A keyword inside a dotted reference (`nz.package.Thing`) and an
     // identifier sequence that merely looks like an import (`import.schema.X`
-    // or `import.sigil.X` as a name segment) must never be mistaken for
+    // or `import.rune.X` as a name segment) must never be mistaken for
     // import declarations and hoisted to the top.
     let source = "\
 package demo
@@ -1200,13 +1200,13 @@ class A extends nz.package.Thing {}
 
 class B extends nz.import.schema.Thing {}
 
-class C extends nz.import.sigil.Thing {}
+class C extends nz.import.rune.Thing {}
 ";
     assert_eq!(fmt(source), source);
 }
 
 #[test]
-fn import_sigil_hoists_alongside_schema_imports_in_source_order() {
+fn import_rune_hoists_alongside_schema_imports_in_source_order() {
     // Canonical form: the package first, then the import section — both
     // kinds interleaved in source order (tight, one declaration per line) —
     // then every other declaration.
@@ -1216,8 +1216,8 @@ package demo
 class Book { String title }
 
 import schema \"../schemas/todo_item.json\" as TodoItem
-import sigil \"../sigils/cdm.rosetta\"
-import sigil \"../sigils/lex.rosetta\"
+import rune \"../sigils/cdm.rosetta\"
+import rune \"../sigils/lex.rosetta\"
 ";
     let formatted = fmt(source);
     assert_eq!(
@@ -1226,8 +1226,8 @@ import sigil \"../sigils/lex.rosetta\"
 package demo
 
 import schema \"../schemas/todo_item.json\" as TodoItem
-import sigil \"../sigils/cdm.rosetta\"
-import sigil \"../sigils/lex.rosetta\"
+import rune \"../sigils/cdm.rosetta\"
+import rune \"../sigils/lex.rosetta\"
 
 class Book {
     String title
@@ -1239,19 +1239,42 @@ class Book {
 }
 
 #[test]
-fn import_sigil_is_a_fixpoint_when_already_canonical() {
+fn import_rune_is_a_fixpoint_when_already_canonical() {
     let source =
-        "package demo\n\nimport sigil \"s.rosetta\"\nimport schema \"a.json\" as A\n\nclass B {}\n";
+        "package demo\n\nimport rune \"s.rosetta\"\nimport schema \"a.json\" as A\n\nclass B {}\n";
     assert_eq!(fmt(source), source);
 }
 
 #[test]
-fn import_sigil_normalizes_spacing() {
-    let source = "package demo\n\nimport   sigil   \"a.rosetta\"\nimport sigil \"b.rosetta\"\n";
+fn import_rune_normalizes_spacing() {
+    let source = "package demo\n\nimport   rune   \"a.rosetta\"\nimport rune \"b.rosetta\"\n";
     assert_eq!(
         fmt(source),
-        "package demo\n\nimport sigil \"a.rosetta\"\nimport sigil \"b.rosetta\"\n"
+        "package demo\n\nimport rune \"a.rosetta\"\nimport rune \"b.rosetta\"\n"
     );
+}
+
+/// RN13 (pherolang#404): `fmt` is the migration path off the `sigil` alias —
+/// it rewrites `import sigil` to `import rune`, keeps comments, and the
+/// output is a fixpoint.
+#[test]
+fn import_sigil_is_rewritten_to_import_rune() {
+    let source = concat!(
+        "package demo\n\n",
+        "// the CDM types\n",
+        "import   sigil \"cdm.rosetta\"\n",
+        "class B {}\n",
+    );
+    let formatted = fmt(source);
+    assert_eq!(
+        formatted,
+        "package demo\n\n// the CDM types\nimport rune \"cdm.rosetta\"\n\nclass B {}\n"
+    );
+    assert_eq!(fmt(&formatted), formatted, "the rewrite is a fixpoint");
+    // `sigil` outside the import position is an ordinary identifier and
+    // stays as written.
+    let identifier = "package demo\n\nclass sigil {}\n";
+    assert_eq!(fmt(identifier), identifier);
 }
 
 // --- `register` declarations (issue pherolang#181, part A) ---------------------

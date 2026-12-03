@@ -95,7 +95,7 @@
     "contextualWords": {
       "patterns": [
         {
-          "match": "^[\\t ]*((?:maxLength|minLength|readonly|register|convert|maximum|minimum|pattern|create|format|schema|unique|sigil|table|set|id|to))\\b",
+          "match": "^[\\t ]*((?:maxLength|minLength|readonly|register|convert|maximum|minimum|pattern|create|format|schema|unique|sigil|table|rune|set|id|to))\\b",
           "captures": {
             "1": {
               "name": "keyword.control.pherolang"

@@ -77,9 +77,9 @@ pub(super) struct SnapshotFile {
     pub(super) application: Option<String>,
     /// The file's spanned index.
     pub(super) index: SurfaceIndex,
-    /// A `.rosetta` file's own `files[]` entry of its `sigil-model/1`
+    /// A `.rosetta` file's own `files[]` entry of its `RuneModel`
     /// artifact (RN15), read for the Rune hover facts; `None` elsewhere.
-    pub(super) rune: Option<Arc<serde_json::Value>>,
+    pub(super) rune: Option<Arc<phero_ir::rune::RuneFile>>,
 }
 
 /// The per-file compile memo behind the snapshot (pherolang#254).
@@ -121,7 +121,7 @@ struct MemoEntry {
     /// The file's spanned index, or `None` when its source does not parse.
     index: Option<SurfaceIndex>,
     /// Graph imports the compile discovered beyond the written ones: a
-    /// `.mox` file's `import sigil` Rune files and a `.rosetta` file's
+    /// `.mox` file's `import rune` Rune files and a `.rosetta` file's
     /// closure siblings (RN14), so the two land in one application.
     graph_imports: Vec<String>,
     /// A `.rosetta` file's last compilation that resolved (RN15). Kept
@@ -482,7 +482,7 @@ impl PheroBackend {
             seen.insert(path.clone());
             // The application edges the graph clusters on stay exactly
             // `resolved_imports`; the compile key hashes the same imports'
-            // text (plus `.mox`'s own schema/sigil imports).
+            // text (plus `.mox`'s own schema/rune imports).
             let imports = resolved_imports(surface, &text, &path);
             let key = self.compile_key(surface, &path, &text, &imports);
             // DD8: a `.ddd` fragment's declarations key by its root's
@@ -547,7 +547,7 @@ impl PheroBackend {
             }
             if let Some(index) = &entry.index {
                 let rune = match &entry.artifact {
-                    Some(SnapshotArtifact::Rune { entry, .. }) => Some(entry.clone()),
+                    Some(SnapshotArtifact::Rune { entry, .. }) => entry.clone(),
                     _ => None,
                 };
                 files.push(SnapshotFile {
@@ -629,8 +629,8 @@ impl PheroBackend {
     /// and an unsaved `.mox` buffer wins over its disk copy exactly as the
     /// compile's own import fetch does ([`PheroBackend::fetch_open_or_disk`]).
     /// `resolved_imports` deliberately omits `.mox`'s `import
-    /// schema`/`import sigil` declarations (they are not application
-    /// edges), so those are hashed separately here — for `import sigil`,
+    /// schema`/`import rune` declarations (they are not application
+    /// edges), so those are hashed separately here — for `import rune`,
     /// the whole discovered rosetta pool, not only the named file.
     ///
     /// A content key was chosen over `(version, mtime)`: open buffers have
@@ -662,7 +662,7 @@ impl PheroBackend {
             // invalidate too. The pool is gathered exactly as the compile
             // gathers it; a pool that cannot be read hashes as absent.
             let source = [(path.display().to_string(), text.to_string())];
-            match phero_driver::workspace_imports::collect_sigil_imports(&source) {
+            match phero_driver::workspace_imports::collect_rune_imports(&source) {
                 Ok(pool) => {
                     1u8.hash(&mut hasher);
                     for (tag, rosetta) in &pool.sources {
@@ -742,7 +742,7 @@ impl PheroBackend {
         let mut fetch = |resolved: &str| -> Option<String> { self.fetch_open_or_disk(resolved) };
         match surface {
             DocumentSurface::Known(SurfaceKind::Mox) => {
-                // A schema/sigil import that cannot be read is not a compile
+                // A schema/rune import that cannot be read is not a compile
                 // diagnostic (the import content never reached the driver).
                 let Ok(imports) =
                     phero_driver::workspace_imports::collect_for_source(&key, path, text)
@@ -957,18 +957,19 @@ impl PheroBackend {
                 let Some(model) = &compilation.model else {
                     return (None, diagnostics);
                 };
-                let entry = model["files"]
-                    .as_array()
-                    .and_then(|files| files.iter().find(|file| file["name"] == key.as_str()))
+                let entry = model
+                    .files
+                    .iter()
+                    .find(|file| file.name == key.as_str())
                     .cloned()
-                    .unwrap_or(serde_json::Value::Null);
+                    .map(Arc::new);
                 let imports = phero_driver::workspace_imports::rune_closure_imports(
                     model,
                     &pool,
                     std::slice::from_ref(&key),
                 );
                 let artifact = Some(SnapshotArtifact::Rune {
-                    entry: Arc::new(entry),
+                    entry,
                     imports: imports.iter().map(|import| canonical_key(import)).collect(),
                     compilation: Arc::new(compilation),
                 });
@@ -994,7 +995,7 @@ impl PheroBackend {
     }
 
     /// The graph imports a compile discovered beyond the written ones
-    /// (RN14): a `.mox` file's `import sigil` Rune files, a `.rosetta`
+    /// (RN14): a `.mox` file's `import rune` Rune files, a `.rosetta`
     /// file's closure siblings. Canonicalized like [`resolved_imports`], so
     /// they match the other files' graph keys.
     fn discovered_graph_imports(
@@ -1006,7 +1007,7 @@ impl PheroBackend {
         match artifact {
             Some(SnapshotArtifact::Domain(model)) => {
                 let sources = [(path.display().to_string(), text.to_string())];
-                phero_driver::workspace_imports::sigil_graph_imports(
+                phero_driver::workspace_imports::rune_graph_imports(
                     &sources,
                     model.packages.iter().map(|package| package.name.as_str()),
                     |candidate| self.fetch_open_or_disk(&candidate.display().to_string()),
@@ -1069,7 +1070,7 @@ fn hash_text(hasher: &mut DefaultHasher, text: Option<String>) {
     }
 }
 
-/// The `import schema`/`import sigil` files one `.mox` source names,
+/// The `import schema`/`import rune` files one `.mox` source names,
 /// resolved relative to it and canonicalized where they exist — hashed by
 /// [`PheroBackend::compile_key`] because [`resolved_imports`] deliberately
 /// leaves them out (they are not application edges).
@@ -1142,11 +1143,12 @@ enum SnapshotArtifact {
     /// intent bucket (issue pherolang#363).
     Intent(phero_ir::intents::IntentModel),
     /// A `.rosetta` file (RN15): its own `files[]` entry of the
-    /// `sigil-model/1` artifact (the graph's input, RN14), the closure
+    /// `phero_ir::rune::RuneModel` artifact (the graph's input, RN14;
+    /// absent when the compile produced no entry for it), the closure
     /// siblings it imports, and the whole compilation (the editor features
     /// read the resolution from it).
     Rune {
-        entry: Arc<serde_json::Value>,
+        entry: Option<Arc<phero_ir::rune::RuneFile>>,
         imports: Vec<String>,
         compilation: Arc<RuneCompilation>,
     },
@@ -1209,9 +1211,14 @@ fn push_artifact(
             .intents
             .push(GraphFile::new(display, key, imports, model)),
         SnapshotArtifact::Rune { entry, .. } => {
+            // An absent entry emits only the file node, like the CLI's.
+            let entry = entry
+                .as_deref()
+                .cloned()
+                .unwrap_or_else(|| phero_ir::rune::RuneFile::new(key.clone(), ""));
             inputs
                 .runes
-                .push(GraphFile::new(display, key, imports, (*entry).clone()))
+                .push(GraphFile::new(display, key, imports, entry))
         }
     }
 }
@@ -1313,7 +1320,7 @@ pub(super) fn resolved_imports(surface: DocumentSurface, text: &str, path: &Path
 /// The `import "…"` strings one surface's source writes.
 fn written_imports(surface: DocumentSurface, text: &str) -> Vec<String> {
     match surface {
-        // `.mox` imports are schema/sigil content, not application files, and
+        // `.mox` imports are schema/Rune content, not application files, and
         // Rune imports name namespaces, not paths.
         DocumentSurface::Known(SurfaceKind::Mox)
         | DocumentSurface::Known(SurfaceKind::Rune)

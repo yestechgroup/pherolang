@@ -5,9 +5,9 @@ use crate::union::LoweredDomains;
 use crate::Diagnostic;
 
 /// The shared tail of every per-surface `compile_*_with` body: append the
-/// lowered domains' sigil diagnostics after the surface engine's own
+/// lowered domains' Rune diagnostics after the surface engine's own
 /// diagnostics (compilation order: surface file first, then the domain
-/// files in import order, then the sigil content) and assemble the
+/// files in import order, then the Rune content) and assemble the
 /// compilation with the domains' union model.
 pub(crate) fn finish_surface<A, C>(
     lowered: LoweredDomains,
@@ -17,11 +17,11 @@ pub(crate) fn finish_surface<A, C>(
 ) -> C {
     let LoweredDomains {
         domains_model,
-        sigil_diagnostics,
+        rune_diagnostics,
         ..
     } = lowered;
     let mut diagnostics = diagnostics;
-    diagnostics.extend(sigil_diagnostics);
+    diagnostics.extend(rune_diagnostics);
     assemble(model, domains_model, diagnostics)
 }
 

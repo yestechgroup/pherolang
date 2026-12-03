@@ -86,7 +86,7 @@ where
 }
 
 /// The bare free-function call primary (issue #63): `name(args)` with no
-/// receiver, resolving at check time against the sigil-lowered package
+/// receiver, resolving at check time against the Rune-lowered package
 /// functions. Like `date`, the call is contextual on the parentheses — a
 /// bare `name` without them still parses as an ordinary variable reference.
 /// Ordered choice does the dispatch (the `date_literal` precedent): this

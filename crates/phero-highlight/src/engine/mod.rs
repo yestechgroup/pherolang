@@ -352,6 +352,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("role", "as"),
     ("import", "as"),
     ("import", "schema"),
+    ("import", "rune"),
     ("import", "sigil"),
     ("use", "as"),
     ("id", "readonly"),

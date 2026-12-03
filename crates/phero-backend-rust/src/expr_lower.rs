@@ -153,7 +153,7 @@ impl<'a> LowerCtx<'a> {
         }
     }
 
-    /// Builds the lowering context for a free-function body (a sigil-lowered
+    /// Builds the lowering context for a free-function body (a Rune-lowered
     /// Rune function, RUNE-BODIES stage 2): no implicit `self`; `roots` are
     /// the named scope entries (the function's inputs, alias bindings, the
     /// output slot for post guards) with their lifted phero-expr types. Every

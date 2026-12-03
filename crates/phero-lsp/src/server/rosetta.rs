@@ -1,8 +1,8 @@
-//! `import sigil` diagnostics in the editor (pherolang#398, RN7 of epic
+//! `import rune` diagnostics in the editor (pherolang#398, RN7 of epic
 //! pherolang#391).
 //!
-//! A `.mox` compile returns the diagnostics of its `import sigil`
-//! declarations apart from its own ([`phero_driver::Compiled::sigil_diagnostics`]),
+//! A `.mox` compile returns the diagnostics of its `import rune`
+//! declarations apart from its own ([`phero_driver::Compiled::rune_diagnostics`]),
 //! each tagged with where it belongs — the CLI routes them the same way
 //! (`phero-cli/src/report.rs`):
 //!
@@ -13,7 +13,7 @@
 //!   written for a named import, the disk path for a discovered candidate):
 //!   it publishes on that file's URI, against that file's text, **and** the
 //!   `.mox` document gets one anchor diagnostic per broken rosetta file on
-//!   the `import sigil` declaration that brought it in — the model was
+//!   the `import rune` declaration that brought it in — the model was
 //!   dropped because of it, so the `.mox` must say why.
 //!
 //! `.rosetta` is not a phero surface: nothing else publishes on its URI, so
@@ -88,8 +88,8 @@ impl RosettaDiagnostics {
     }
 }
 
-/// The routed `import sigil` diagnostics of one `.mox` compile.
-pub(super) struct RoutedSigilDiagnostics {
+/// The routed `import rune` diagnostics of one `.mox` compile.
+pub(super) struct RoutedRuneDiagnostics {
     /// Diagnostics for the `.mox` document itself: the import-level ones
     /// plus one anchor per broken rosetta file.
     pub(super) own: Vec<Diagnostic>,
@@ -99,30 +99,30 @@ pub(super) struct RoutedSigilDiagnostics {
     pub(super) rosetta: Vec<(Uri, Vec<Diagnostic>)>,
 }
 
-/// Routes one `.mox` compile's `sigil_diagnostics`.
+/// Routes one `.mox` compile's `rune_diagnostics`.
 ///
 /// `driver_key` is the key the `.mox` compiled under, `disk_path` its file
 /// on disk (imports resolve relative to it), `text`/`map` its source, and
 /// `imports` the bundle the compile was handed (the rosetta texts the
 /// content diagnostics' spans index into).
-pub(super) fn route_sigil_diagnostics(
+pub(super) fn route_rune_diagnostics(
     driver_key: &str,
     disk_path: Option<&Path>,
     text: &str,
     map: &PositionMap,
     imports: &phero_driver::DomainImports,
     diagnostics: &[(String, phero_driver::Diagnostic)],
-) -> RoutedSigilDiagnostics {
+) -> RoutedRuneDiagnostics {
     let directory = disk_path
         .and_then(Path::parent)
         .map(Path::to_path_buf)
         .unwrap_or_default();
-    let declarations = sigil_declarations(text, &directory);
+    let declarations = rune_declarations(text, &directory);
 
     let mut own = Vec::new();
     // Every provided rosetta file, so a clean one clears its stale set.
     let mut by_tag: BTreeMap<String, Vec<&phero_driver::Diagnostic>> = imports
-        .sigil
+        .rune
         .entries()
         .iter()
         .filter(|(mox, _, _)| mox == driver_key)
@@ -142,7 +142,7 @@ pub(super) fn route_sigil_diagnostics(
         let Some(uri) = Uri::from_file_path(&path) else {
             continue;
         };
-        let source = imports.sigil.get(driver_key, &tag).unwrap_or_default();
+        let source = imports.rune.get(driver_key, &tag).unwrap_or_default();
         let rosetta_map = PositionMap::with_encoding(source, map.encoding());
         let published: Vec<Diagnostic> = content
             .iter()
@@ -170,18 +170,18 @@ pub(super) fn route_sigil_diagnostics(
         }
         rosetta.push((uri, published));
     }
-    RoutedSigilDiagnostics { own, rosetta }
+    RoutedRuneDiagnostics { own, rosetta }
 }
 
-/// One `import sigil` declaration of the `.mox` source: its span, the path
+/// One `import rune` declaration of the `.mox` source: its span, the path
 /// as written, and the directory the import's candidate pool is drawn from.
-struct SigilDeclaration {
+struct RuneDeclaration {
     span: phero_syntax::Span,
     written: String,
     pool: PathBuf,
 }
 
-fn sigil_declarations(text: &str, directory: &Path) -> Vec<SigilDeclaration> {
+fn rune_declarations(text: &str, directory: &Path) -> Vec<RuneDeclaration> {
     let Some(ast) = phero_syntax::parse(text).ast else {
         return Vec::new();
     };
@@ -189,10 +189,10 @@ fn sigil_declarations(text: &str, directory: &Path) -> Vec<SigilDeclaration> {
         .iter()
         .filter_map(|declaration| match declaration {
             phero_syntax::ast::Decl::ImportSchema(import)
-                if import.kind == phero_syntax::ast::ImportKind::Sigil =>
+                if import.kind == phero_syntax::ast::ImportKind::Rune =>
             {
                 let resolved = normalize(&directory.join(&import.path));
-                Some(SigilDeclaration {
+                Some(RuneDeclaration {
                     span: import.span,
                     written: import.path.clone(),
                     pool: resolved.parent().map(Path::to_path_buf).unwrap_or_default(),
@@ -205,9 +205,9 @@ fn sigil_declarations(text: &str, directory: &Path) -> Vec<SigilDeclaration> {
 
 /// The declaration a broken rosetta file is anchored at: the import that
 /// names it, else the first import whose candidate pool contains it, else
-/// the first `import sigil` of the file.
+/// the first `import rune` of the file.
 fn anchor_for(
-    declarations: &[SigilDeclaration],
+    declarations: &[RuneDeclaration],
     tag: &str,
     path: &Path,
 ) -> Option<phero_syntax::Span> {

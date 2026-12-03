@@ -20,7 +20,7 @@ use crate::union::{domain_files, lower_domains};
 /// The tracked surface carries the **empty bundle**: no tables, no import
 /// content, and no events bucket (the [`compile_evt`](fn.compile_evt) empty-import-bundle
 /// precedent): every referenced markdown table errors as unprovided under
-/// this query, `import schema`/`import sigil` imports of the domains
+/// this query, `import schema`/`import rune` imports of the domains
 /// resolve to nothing, and an `import "<path>.evt"` contract errors as
 /// unprovided. Use it for parse/domain editing feedback, not for full
 /// validation.

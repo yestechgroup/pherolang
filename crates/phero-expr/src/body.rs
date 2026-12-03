@@ -1,7 +1,7 @@
 //! The Rune statement IR ([`RuneBody`]) and its typechecker — RUNE-BODIES
 //! stage 1 (`docs/RUNE-BODIES.md`).
 //!
-//! A sigil-lowered Rune function carries its behavior as *statements*:
+//! A Rune-lowered Rune function carries its behavior as *statements*:
 //! named guards (`condition` / `post-condition`), `alias` bindings, and
 //! `set`/`add` output-accumulation statements, optionally under a
 //! `(attr: Enum->VALUE)` dispatch head. This module gives those statements a
@@ -22,7 +22,7 @@
 //! emits one warning (the documented generation-time deferral contract; the
 //! backend keeps its stub).
 //!
-//! Scope visibility (the sigil AST's contract — non-post conditions cannot
+//! Scope visibility (the Rune AST's contract — non-post conditions cannot
 //! see the output, post-conditions see everything):
 //!
 //! - **pre guards**: the inputs, plus the dispatch head's `VALUE` bound as

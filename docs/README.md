@@ -8,7 +8,7 @@ artifact. This index routes to the right document.
 
 | Document | Surface | What it covers |
 |---|---|---|
-| [LANGUAGE.md](LANGUAGE.md) | `.mox` / `.actor` | The normative reference: the structural domain model (packages, classes, features, operations, enums, datatypes, vocabularies), the `.actor` authorization dimension, `import schema`/`import sigil`, canonical instance JSON, tooling |
+| [LANGUAGE.md](LANGUAGE.md) | `.mox` / `.actor` | The normative reference: the structural domain model (packages, classes, features, operations, enums, datatypes, vocabularies), the `.actor` authorization dimension, `import schema`/`import rune`, canonical instance JSON, tooling |
 | [EXPRESSIONS.md](EXPRESSIONS.md) | all surfaces | The expression language: grammar, type system, and the numbered semantic rules (R1–R9, A1–A6, U1, L1/L2) that diagnostics cite |
 | [DDD.md](DDD.md) | `.ddd` | Sculptor-style designs: applications, modules, services, repositories, searches, entity state machines (lowered to xstate-ir) |
 | [EVENTS.md](EVENTS.md) | `.evt` | Event contracts: versioned events, channels, subscriptions |
@@ -16,6 +16,7 @@ artifact. This index routes to the right document.
 | [USECASES.md](USECASES.md) | `.uc` | SysML v2 use case patterns: subjects, actors, messages, successions, `realizes` |
 | [CMMN.md](CMMN.md) | `.cmmn` | CMMN 1.1 case management: cases, case files, plans, sentry criteria — and the cmmn-rs seam |
 | [DMN.md](DMN.md) | `.dmn` | DMN 1.6-style decision models: the decision-requirements graph, external markdown decision tables, decision services — and the `.ddd` decision link |
+| [RUNE.md](RUNE.md) | `.rosetta` | The FINOS Rune DSL in tree: the toolchain, the versioned `RuneModel` artifact, scoping, diagnostics, the Java oracle and the CDM conformance gates |
 | [IFML.md](IFML.md) | `.ifml` | Interaction flows: views, components, events, the reference pattern library |
 | [VERSIONING.md](VERSIONING.md) | all | The versioning/release policy: what 0.x promises, what 1.0 freezes, what a release consists of, and the one allowed pre-1.0 wire break |
 | [NAMING.md](NAMING.md) | all | The normative spelling contract: product name, wordmark, binary, crate names, env vars, wire keys — every other document links here instead of restating a rule |

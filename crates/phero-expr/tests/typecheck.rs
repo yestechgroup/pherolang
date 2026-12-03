@@ -156,7 +156,7 @@ fn library_model() -> Model {
             .with_opposite("Book", "authors"),
         ],
     ));
-    // Package-level free functions (the sigil-lowered shape, issue #63):
+    // Package-level free functions (the Rune-lowered shape, issue #63):
     // the bare-call resolution surface. `findBook` deliberately collides
     // with the Library op of the same name — the receiver form must keep
     // resolving the class op.
@@ -1187,7 +1187,7 @@ fn insert_function_registers_a_signature_for_model_less_hosts() {
 }
 
 #[test]
-fn from_model_picks_up_package_functions_including_synthetic_sigil_packages() {
+fn from_model_picks_up_package_functions_including_synthetic_rune_packages() {
     // Every package contributes its functions keyed by bare name — a
     // synthetic sigil namespace exactly like a plain domain package.
     let mut model = Model::new();

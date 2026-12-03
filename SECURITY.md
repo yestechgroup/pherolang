@@ -52,8 +52,9 @@ Out of scope:
 
 - code generated into your project, and generated output you have since
   edited — the artifact is the boundary;
-- the external toolchains Phero Lang interoperates with — sigil,
+- the external toolchains Phero Lang interoperates with —
   restingstate/xstate-ir, dsntk, and cmmn-rs — which have their own security
-  channels; report to them directly.
+  channels; report to them directly. (The Rune toolchain, once the external
+  sigil project, is in tree and in scope.)
 
 Ordinary bugs and feature requests belong in the issue tracker, not here.

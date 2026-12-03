@@ -1,6 +1,6 @@
 //! Round-trip property test: print a generated IR expression, re-parse the
 //! text with the real parser, and require the lowered IR to be identical
-//! (compared via the normalized JSON, which ignores spans).
+//! (compared via the wire shape, which ignores spans).
 //!
 //! The generator respects the printer's known context constraints:
 //! * `AsKey` is only produced as constructor values or wrapped around the
@@ -306,9 +306,14 @@ proptest! {
     #[test]
     fn printed_expressions_reparse_to_the_same_ir(expr in arb_expr()) {
         let text = expr.print();
-        let parsed = sigil_syntax::parse_expression_str(&text)
+        let parsed = phero_rune_resolve::syntax::parse_expression_str(&text)
             .unwrap_or_else(|diags| panic!("printed expression did not re-parse: {text}\n{diags:?}"));
-        let lowered = sigil_syntax::lower_expression(&parsed);
-        prop_assert_eq!(expr.to_json(), lowered.to_json(), "round-trip failed for: {}", text);
+        let lowered = phero_rune_resolve::syntax::lower_expression(&parsed);
+        prop_assert_eq!(
+            phero_rune_resolve::wire::expr(&expr),
+            phero_rune_resolve::wire::expr(&lowered),
+            "round-trip failed for: {}",
+            text
+        );
     }
 }

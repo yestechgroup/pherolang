@@ -40,7 +40,7 @@ pub(super) struct IfmlImportClosure {
 
 /// The gathered compile inputs of one open `.dmn` document (see
 /// [`PheroBackend::dmn_sources_for`]): one compile-input bundle carrying the
-/// imported `.mox` domain sources, the `import schema`/`import sigil`
+/// imported `.mox` domain sources, the `import schema`/`import rune`
 /// content they declare, the decision-table contents the `logic table`
 /// clauses name, and the compiled `.evt` contracts the `import
 /// "<path>.evt"` lines name (rule 14's bucket).
@@ -98,7 +98,7 @@ impl PheroBackend {
                 let Some(file) = file else {
                     return;
                 };
-                // Workspace-aware: `import schema`/`import sigil` resolve
+                // Workspace-aware: `import schema`/`import rune` resolve
                 // from disk like the CLI's, so models carrying them stop
                 // showing permanent false "not provided" errors. Documents
                 // key by URI; imports resolve relative to the file on disk.
@@ -118,16 +118,16 @@ impl PheroBackend {
                     let db = self.db.lock().unwrap();
                     phero_driver::compile_with_imports(&*db, file, &imports)
                 };
-                // pherolang#398: the `import sigil` diagnostics are routed
+                // pherolang#398: the `import rune` diagnostics are routed
                 // like the CLI's — import-level ones on this document,
                 // content ones on their rosetta file plus an anchor here.
-                let routed = super::rosetta::route_sigil_diagnostics(
+                let routed = super::rosetta::route_rune_diagnostics(
                     uri.as_str(),
                     disk_path.as_deref(),
                     &text,
                     &map,
                     &imports,
-                    &compiled.sigil_diagnostics,
+                    &compiled.rune_diagnostics,
                 );
                 self.publish_rosetta(uri, routed.rosetta).await;
                 compiled
@@ -286,7 +286,7 @@ impl PheroBackend {
 
     /// The one diagnostics set a `.rosetta` URI publishes (RN15): its own
     /// pool compile from the graph snapshot while the document is open,
-    /// then the `import sigil` diagnostics importing `.mox` documents routed
+    /// then the `import rune` diagnostics importing `.mox` documents routed
     /// to it, without a `(range, message)` repeat. Both publish paths use
     /// this merge. An unopened file publishes the routed set alone, as
     /// before RN15, so closing a `.mox` clears what it owned.
@@ -366,7 +366,7 @@ impl PheroBackend {
     }
 
     /// The imported domain sources of one open `.ddd` document, plus the
-    /// import bundle their `import schema`/`import sigil` declarations
+    /// import bundle their `import schema`/`import rune` declarations
     /// need, gathered through [`phero_driver::project::gather_domain_sources`].
     /// Import paths resolve relative to the design file's directory (the
     /// CLI's `read_ddd_design` semantics), and an open `.mox` document at
@@ -1044,16 +1044,16 @@ fn normalize_path(path: &std::path::Path) -> String {
 }
 
 /// The compile-input bundle for gathered domain sources: the domains
-/// themselves plus their own `import schema`/`import sigil` content, which
+/// themselves plus their own `import schema`/`import rune` content, which
 /// resolves from disk relative to each domain file (the domains' driver
 /// paths are disk paths, so no re-keying is needed).
 pub(super) fn domain_inputs(domains: &[(String, String)]) -> phero_driver::CompileInputs {
     let schemas =
         phero_driver::workspace_imports::collect_schema_imports(domains).unwrap_or_default();
-    let sigil = phero_driver::workspace_imports::collect_sigil_imports(domains).ok();
+    let sigil = phero_driver::workspace_imports::collect_rune_imports(domains).ok();
     phero_driver::CompileInputs::from_domains(domains).with_imports(phero_driver::DomainImports {
         schemas,
-        sigil: sigil.map(|sigil| sigil.imports).unwrap_or_default(),
+        rune: sigil.map(|sigil| sigil.imports).unwrap_or_default(),
     })
 }
 

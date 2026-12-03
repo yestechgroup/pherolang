@@ -1,5 +1,5 @@
 //! The Rune (`.rosetta`) bridge: the standalone `.rosetta` compile unit, and
-//! `import sigil "<path>"` declarations → synthetic pherolang packages.
+//! `import rune "<path>"` declarations → synthetic pherolang packages.
 //!
 //! The module is split by concern (RN12, closing pherolang#62):
 //!
@@ -18,7 +18,7 @@
 //!
 //! A `.mox` package may import a Rune DSL (`.rosetta`) file. The driver is
 //! filesystem-free: the host (CLI, test, language server) provides rosetta
-//! source texts through [`crate::SigilImports`], keyed by the
+//! source texts through [`crate::RuneImports`], keyed by the
 //! **(mox path, import path)** pair exactly like
 //! [`crate::SchemaImports`]. Besides the named file,
 //! the host may provide additional candidate files (the CLI walks the named
@@ -31,10 +31,10 @@
 //! ## File selection
 //!
 //! 1. Every `ImportSchema` declaration with
-//!    [`ImportKind::Sigil`](phero_syntax::ast::ImportKind::Sigil) names a
+//!    [`ImportKind::Rune`](phero_syntax::ast::ImportKind::Rune) names a
 //!    rosetta file. Its text must be provided under
 //!    `(mox path, decl.path)`; a missing entry is the error
-//!    ``imported sigil '<path>' was not provided``.
+//!    ``imported rune '<path>' was not provided``.
 //! 2. All provided entries of the compilation's mox files form the candidate
 //!    pool; each is parsed once. Candidates that end up unselected are never
 //!    diagnosed — an unrelated broken file next to the import must not block
@@ -90,8 +90,9 @@
 //!    enum `super_type` is skipped (`EnumDef` has no extends).
 //! 5. **`TypeAlias` → `DatatypeDef`** (`type X wraps <target>`). When the
 //!    target maps to a pherolang primitive, the datatype wraps it
-//!    (`platform`); otherwise the datatype is opaque. Type parameters are
-//!    skipped in v1.
+//!    (`platform`); otherwise the datatype is opaque. Type parameters and
+//!    alias conditions (resolved since RN20) are skipped in v1, like
+//!    `Data` conditions (rule 2).
 //! 6. **Builtin mapping.** The `com.rosetta.model` builtin namespace lowers
 //!    to primitives: `boolean` → `boolean`, `string` → `String`, `int` →
 //!    `int`, `number` → `double`, `date` → `date`. Every other builtin
@@ -127,7 +128,7 @@
 //!    operation — pherolang operations always return — so it is skipped with
 //!    a **warning** diagnostic naming it. The declaration's complete Rune
 //!    source is embedded **ends-trimmed** verbatim as the body target
-//!    **`"rosetta"`**: sigil element spans consume trailing whitespace, so
+//!    **`"rosetta"`**: Rune element spans consume trailing whitespace, so
 //!    the lowering trims the slice's trailing whitespace (the same
 //!    ends-trimmed convention as `when` conditions and `cedar` policy
 //!    bodies) while interior indentation survives byte-exact. Builtin
@@ -160,10 +161,10 @@
 //!    slot or a binding through the `->` path (`set` unifies exactly with
 //!    the slot type, `add` appends the element type of a list-valued
 //!    slot); **post guards** additionally see the output slot by its
-//!    written name — the sigil AST's rule that non-post conditions cannot
+//!    written name — the Rune AST's rule that non-post conditions cannot
 //!    see the output, post-conditions see everything (outputs carry names,
 //!    and the `set` root in the grammar IS that name). A `LibraryFunction`
-//!    has no statement fields in the sigil AST, so `"rune"` never appears
+//!    has no statement fields in the Rune AST, so `"rune"` never appears
 //!    for one. **Deferral contract:** when a statement fragment has no
 //!    phero-expr form (the deferral set: `docs/RUNE-BODIES.md`) or the body
 //!    fails its typecheck, NO `"rune"` body is attached and ONE warning
@@ -209,7 +210,7 @@ pub(crate) use diagnostics::{DiagnosticOrigin, ImportOutcome};
 
 use crate::diagnostic::Diagnostic;
 use crate::lower::DomainPackage;
-use diagnostics::sigil_diagnostic;
+use diagnostics::rune_diagnostic;
 use lowering::Lowerer;
 use selection::{close, not_provided, parse_candidate, Candidate};
 
@@ -220,18 +221,18 @@ use selection::{close, not_provided, parse_candidate, Candidate};
 /// referenced.
 pub(crate) const BUILTIN_NAMESPACE: &str = "com.rosetta.model";
 
-/// Lowers every `import sigil` declaration of the compilation into an
+/// Lowers every `import rune` declaration of the compilation into an
 /// `ImportOutcome`.
 ///
 /// `files` are the compilation's `(mox path, parsed ast)` pairs in input
 /// order; `declared` names every declared `.mox` package as
 /// `(package name, declaring mox path)` for collision errors; `provided`
-/// carries the rosetta texts (see [`crate::SigilImports`] — an empty map
+/// carries the rosetta texts (see [`crate::RuneImports`] — an empty map
 /// leaves every declaration unsatisfied).
-pub(crate) fn compile_sigil_imports(
+pub(crate) fn compile_rune_imports(
     files: &[(&str, &mox::Model)],
     declared: &[(&str, &str)],
-    provided: &crate::SigilImports,
+    provided: &crate::RuneImports,
 ) -> ImportOutcome {
     // The import declarations in compilation order; the first one anchors
     // import-level errors (namespace collisions) that have no tighter span,
@@ -240,7 +241,7 @@ pub(crate) fn compile_sigil_imports(
     for (path, ast) in files {
         for declaration in &ast.declarations {
             if let mox::Decl::ImportSchema(decl) = declaration {
-                if decl.kind == mox::ImportKind::Sigil {
+                if decl.kind == mox::ImportKind::Rune {
                     decls.push((*path, decl));
                 }
             }
@@ -337,7 +338,7 @@ pub(crate) fn compile_sigil_imports(
         // The model path stays as help, because a resolution error's span
         // is often in another file.
         let span = diagnostic.span.map(|span| Span::from(span.start..span.end));
-        let mapped = sigil_diagnostic(
+        let mapped = rune_diagnostic(
             diagnostic.severity,
             &diagnostic.code,
             &diagnostic.message,

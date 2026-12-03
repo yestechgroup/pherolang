@@ -262,7 +262,7 @@ const BANDS: &[Band] = &[
     Band {
         id: "rune.syntax",
         range: "E0500–E0519",
-        owner: "the Rune (`.rosetta`) parser (`sigil-syntax`)",
+        owner: "the Rune (`.rosetta`) parser (`phero_syntax::rune`)",
         severity_note: "error",
         next_free: "E0501",
     },

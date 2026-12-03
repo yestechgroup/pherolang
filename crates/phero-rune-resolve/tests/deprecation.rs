@@ -3,16 +3,19 @@
 //! succeeds. Covers type refs, annotation refs, `extends` parents, report
 //! named refs, and transform-annotation schema refs.
 
-use phero_rune_resolve::{canonical_json, resolve};
-use sigil_diag::SourceFile;
+use phero_rune_model::SourceFile;
+use phero_rune_resolve::{resolve, to_wire};
 
 fn resolved(src: &str) -> serde_json::Value {
     let source = SourceFile::new("test.rosetta", src.to_string());
-    let (unit, syntax) = sigil_syntax::parse(&source);
+    let (unit, syntax) = phero_rune_resolve::syntax::parse(&source);
     assert!(syntax.is_empty(), "{syntax:?}");
-    let model = sigil_syntax::lower("test.rosetta", &unit.unwrap());
+    let model = phero_rune_resolve::syntax::lower("test.rosetta", &unit.unwrap());
     let resolution = resolve(vec![model]);
-    canonical_json(&resolution, &[("test.rosetta".into(), src.to_string())])
+    wire_json(to_wire(
+        &resolution,
+        &[("test.rosetta".into(), src.to_string())],
+    ))
 }
 
 fn warnings(src: &str) -> Vec<serde_json::Value> {
@@ -200,4 +203,17 @@ type Holder:
         2,
         "both types present in the resolved model"
     );
+}
+
+/// The artifact as JSON, with the sparse `diagnostics`/`files` arrays
+/// present (empty = minimal omits them).
+fn wire_json(model: phero_ir::rune::RuneModel) -> serde_json::Value {
+    let mut json = serde_json::to_value(model).expect("serialize");
+    for key in ["diagnostics", "files"] {
+        json.as_object_mut()
+            .unwrap()
+            .entry(key)
+            .or_insert_with(|| serde_json::json!([]));
+    }
+    json
 }

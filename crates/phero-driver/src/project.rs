@@ -1,6 +1,6 @@
 //! The shared host-side project resolver: cross-surface import gathering in
 //! one filesystem-free home — the `workspace_imports` pattern generalized
-//! from `import schema`/`import sigil` content to **every** surface's import
+//! from `import schema`/`import rune` content to **every** surface's import
 //! closure (Phase B of #117; one walker since SK3, pherolang#331).
 //!
 //! Traversal, path resolution, dedupe bookkeeping and fetch invocation live
@@ -30,7 +30,7 @@ use std::collections::BTreeMap;
 
 use crate::engine_common::dir_of;
 use crate::imports::walker::{cannot_read, walk, Fetch, ImportPolicy, Site};
-use crate::workspace_imports::{collect_schema_imports, collect_sigil_imports};
+use crate::workspace_imports::{collect_rune_imports, collect_schema_imports};
 use crate::{
     compile_actors_str, compile_ddd_app_str, compile_dmn_str, compile_evt_str, compile_str, render,
     CompileInputs, Diagnostic, DomainImports,
@@ -318,7 +318,7 @@ pub fn compile_domain_union(domains: &[(String, String)]) -> Result<phero_ir::Mo
             let tagged = compilation
                 .diagnostics
                 .iter()
-                .chain(&compilation.sigil_diagnostics);
+                .chain(&compilation.rune_diagnostics);
             if let Some((first, _)) = tagged.clone().next() {
                 let mut rendered = String::new();
                 for (path, source) in domains {
@@ -1129,7 +1129,7 @@ fn gather_actor_model(
 /// The raw import strings one surface file declares, in source order (empty
 /// when the file does not parse — the surface's compile reports that). This is
 /// the one place each surface's import syntax is read for gathering; `.mox`
-/// (`import schema`/`import sigil` content) and `.ifml` (the two-key walk)
+/// (`import schema`/`import rune` content) and `.ifml` (the two-key walk)
 /// gather through their own paths.
 pub fn import_paths(surface: crate::SurfaceKind, source: &str) -> Vec<String> {
     macro_rules! declared {
@@ -1408,14 +1408,14 @@ fn gather_domains_required(
     })
 }
 
-/// The `import schema`/`import sigil` content a gathered domain set needs —
+/// The `import schema`/`import rune` content a gathered domain set needs —
 /// one place for the two providers every compile entry point takes.
 fn domain_imports(domains: &[(String, String)]) -> Result<DomainImports, String> {
     let schemas = collect_schema_imports(domains).map_err(|error| error.to_string())?;
-    let sigil = collect_sigil_imports(domains).map_err(|error| error.to_string())?;
+    let sigil = collect_rune_imports(domains).map_err(|error| error.to_string())?;
     Ok(DomainImports {
         schemas,
-        sigil: sigil.imports,
+        rune: sigil.imports,
     })
 }
 

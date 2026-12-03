@@ -77,6 +77,28 @@ fn classification_table_over_all_artifact_kinds() {
             expected: Ok(ArtifactKind::EventModel),
         },
         ClassificationCase {
+            name: "Rune model artifact (serialized RuneModel)",
+            json: serde_json::to_string(&{
+                let mut model = phero_ir::rune::RuneModel::new();
+                model.builtins.push(phero_ir::rune::BuiltinFile {
+                    name: "basictypes.rosetta".to_string(),
+                    namespace: "com.rosetta.model".to_string(),
+                    version: None,
+                });
+                model
+                    .files
+                    .push(phero_ir::rune::RuneFile::new("a.rosetta", "demo.a"));
+                model
+            })
+            .expect("serialize RuneModel"),
+            expected: Ok(ArtifactKind::RuneModel),
+        },
+        ClassificationCase {
+            name: "Rune model artifact with a file lacking its namespace",
+            json: r#"{"formatVersion":1,"files":[{"name":"a.rosetta"}]}"#.to_string(),
+            expected: Err("namespace"),
+        },
+        ClassificationCase {
             name: "deployment artifact (serialized DeployModel)",
             json: serde_json::to_string(
                 &phero_ir::deploy::DeployModel::new()

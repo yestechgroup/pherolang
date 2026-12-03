@@ -1,5 +1,5 @@
-//! The Rune (`.rosetta`) toolchain's syntax layer, now a thin crate over
-//! [`phero_syntax::rune`] (RN9, ADR 0012 D2).
+//! The Rune (`.rosetta`) syntax bridge over [`phero_syntax::rune`] (RN9,
+//! ADR 0012 D2): formerly the staged `sigil-syntax` crate.
 //!
 //! The lexer, spanned AST and parser live in `phero-syntax`, and `.rosetta`
 //! discovery is `phero_driver::workspace_imports::discover_rosetta_files`
@@ -7,14 +7,14 @@
 //! - [`lower`] / [`lower_expression`]: AST → `phero_rune_model` (phero-syntax must
 //!   not depend on the model);
 //! - the historical entry points [`parse`] / [`parse_expression_str`], which
-//!   wrap [`phero_syntax::rune::parse_rune`] and report through
-//!   `sigil_diag` (code `E0500`), so their callers are unchanged.
+//!   wrap [`phero_syntax::rune::parse_rune`] and report through the
+//!   model's [`Diagnostic`] record (code `E0500`).
 
 mod lower;
 
 pub use lower::{lower, lower_expression};
+pub use phero_rune_model::{Diagnostic, SourceFile, Span};
 pub use phero_syntax::rune::ast;
-pub use sigil_diag::{Diagnostic, SourceFile, Span};
 
 use ast::{SourceUnit, SpannedExpr};
 
@@ -22,7 +22,7 @@ use ast::{SourceUnit, SpannedExpr};
 ///
 /// **All or nothing:** the unit is `None` whenever any syntax error occurred,
 /// even though [`phero_syntax::rune::parse_rune`] recovers a partial unit.
-/// Every caller (resolution, the driver's `import sigil` bridge, the CDM
+/// Every caller (resolution, the driver's `.mox` import bridge, the CDM
 /// conformance test) treats `Some` as "parsed, lower it", and lowering a
 /// partial file would change which namespaces fail. Partial units are for the
 /// phero editor tooling only.

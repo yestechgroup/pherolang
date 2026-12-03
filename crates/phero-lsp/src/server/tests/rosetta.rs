@@ -1,9 +1,9 @@
-//! LSP server tests: `import sigil` diagnostics (pherolang#398, RN7 of epic
+//! LSP server tests: `import rune` diagnostics (pherolang#398, RN7 of epic
 //! pherolang#391).
 //!
 //! Before this, the editor dropped a `.mox` model whose imported rosetta
 //! was broken (or missing) without saying why: the compile's
-//! `sigil_diagnostics` were never published, and the graph snapshot's
+//! `rune_diagnostics` were never published, and the graph snapshot's
 //! compile key hashed only the *named* rosetta file, not the discovered
 //! pool sigil resolution also reads.
 //!
@@ -24,7 +24,7 @@ use tower_lsp_server::jsonrpc;
 use tower_lsp_server::LspService;
 
 /// A `.mox` domain importing one rosetta file.
-const DOMAIN: &str = "package rune.demo\n\nimport sigil \"main.rosetta\"\n\nclass Holder {\n    refers rune.main.Order order\n}\n";
+const DOMAIN: &str = "package rune.demo\n\nimport rune \"main.rosetta\"\n\nclass Holder {\n    refers rune.main.Order order\n}\n";
 
 /// A clean rosetta file the domain imports by name.
 const MAIN: &str = "namespace rune.main\nversion \"1.0.0\"\n\ntype Order:\n\tid string (1..1)\n";
@@ -198,7 +198,7 @@ async fn a_broken_rosetta_publishes_on_its_file_and_anchors_on_the_import() {
                 .contains("imported rosetta file 'main.rosetta' has 1 error")
         })
         .unwrap_or_else(|| panic!("the import carries an anchor: {own:?}"));
-    let (line, _) = pos_of(DOMAIN, "import sigil", 0);
+    let (line, _) = pos_of(DOMAIN, "import rune", 0);
     assert_eq!(anchor.range.start.line, line, "anchored at the import");
     let related = anchor
         .related_information
@@ -219,7 +219,7 @@ async fn a_missing_rosetta_publishes_the_not_provided_error_on_the_mox() {
     assert!(
         own.diagnostics.iter().any(|diagnostic| diagnostic
             .message
-            .contains("imported sigil 'main.rosetta' was not provided")),
+            .contains("imported rune 'main.rosetta' was not provided")),
         "the import-level error is on the .mox: {own:?}"
     );
 }

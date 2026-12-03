@@ -906,7 +906,7 @@ classes, nor the DTO member typing, which reads the source class.
     operation's module that the service injects, written as a single
     (unqualified) repository name. The checked body lowers to
     `bodies["stmt"]`; nothing is attached when any diagnostic fired. Unlike
-    the sigil-lowered Rune bodies' generate-time deferral, the `.ddd`
+    the Rune-lowered Rune bodies' generate-time deferral, the `.ddd`
     compiler never attaches an unchecked body. The raise vocabulary is
     **declared**, never hardcoded: rules 21–22 own the declarations, the
     prelude, and the `throws` subset/propagation contract.
@@ -1385,7 +1385,7 @@ in first-appearance order; terminalness is membership in `terminals`.
 every designed machine onto the
 [restingstate](https://github.com/yestechgroup/restingstate) toolchain's
 language-neutral `xstate_ir::Machine` (rev-pinned as `xstate-ir` in the
-workspace `Cargo.toml`; the sigil precedent). The mapping is total and
+workspace `Cargo.toml`, like the dsntk fork). The mapping is total and
 lossless for the v1 surface: `id` is the design class name; `context` is
 one field (the bound feature, typed by the enum's qualified name, default
 the initial state); states follow `StateMachine::states()` with terminals
@@ -2133,7 +2133,7 @@ pherolang artifact check library.ddd.json \
   compiled through the ordinary domain pipeline, `.dmn` imports key the
   decision bucket, and `.ddd` imports gather the fragment closure. A missing
   import file is a clean error naming the resolved path. An imported domain
-  may itself declare `import schema` and `import sigil` — the CLI provides
+  may itself declare `import schema` and `import rune` — the CLI provides
   that content too, so designs target lowered JSON-Schema and Rune types like
   any other class (see
   [Importing Rune models](LANGUAGE.md#importing-rune-models)).

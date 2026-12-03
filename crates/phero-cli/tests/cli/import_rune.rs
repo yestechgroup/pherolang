@@ -1,17 +1,17 @@
-//! `pherolang` CLI tests: import_sigil.
+//! `pherolang` CLI tests: import_rune.
 
 use std::path::PathBuf;
 
 use crate::support::*;
 
-// --- `import sigil` -----------------------------------------------------------
+// --- `import rune` -----------------------------------------------------------
 
 /// Writes a `.mox` file plus the rosetta files it imports: the named file
 /// declares a namespace import satisfied by a sibling in a subdirectory
 /// (discovered by the CLI's directory walk), mirroring sigil's own
 /// multi-file projects.
-fn write_sigil_project() -> PathBuf {
-    let mox = scratch_dir().join("with_sigil.mox");
+fn write_rune_project() -> PathBuf {
+    let mox = scratch_dir().join("with_rune.mox");
     std::fs::create_dir_all(scratch_dir().join("oracle/extra")).expect("create rosetta dirs");
     std::fs::write(
         scratch_dir().join("oracle/trade.rosetta"),
@@ -33,7 +33,7 @@ fn write_sigil_project() -> PathBuf {
         &mox,
         concat!(
             "package demo\n\n",
-            "import sigil \"oracle/trade.rosetta\"\n\n",
+            "import rune \"oracle/trade.rosetta\"\n\n",
             "class Book { refers oracle.basic.Trade about }\n"
         ),
     )
@@ -42,8 +42,8 @@ fn write_sigil_project() -> PathBuf {
 }
 
 #[test]
-fn check_passes_on_a_mox_with_transitively_discovered_sigil_imports() {
-    let mox = write_sigil_project();
+fn check_passes_on_a_mox_with_transitively_discovered_rune_imports() {
+    let mox = write_rune_project();
     let output = pherolang()
         .args(["check", mox.to_str().unwrap()])
         .output()
@@ -60,8 +60,8 @@ fn check_passes_on_a_mox_with_transitively_discovered_sigil_imports() {
 }
 
 #[test]
-fn ir_contains_the_synthetic_sigil_packages() {
-    let mox = write_sigil_project();
+fn ir_contains_the_synthetic_rune_packages() {
+    let mox = write_rune_project();
     let output = pherolang()
         .args(["ir", mox.to_str().unwrap()])
         .output()
@@ -87,11 +87,11 @@ fn ir_contains_the_synthetic_sigil_packages() {
 }
 
 #[test]
-fn check_fails_with_a_clear_error_when_a_sigil_file_is_missing() {
-    let mox = scratch_dir().join("missing_sigil.mox");
+fn check_fails_with_a_clear_error_when_a_rune_file_is_missing() {
+    let mox = scratch_dir().join("missing_rune.mox");
     std::fs::write(
         &mox,
-        "package demo\n\nimport sigil \"oracle/gone.rosetta\"\n\nclass C {}\n",
+        "package demo\n\nimport rune \"oracle/gone.rosetta\"\n\nclass C {}\n",
     )
     .expect("write mox");
     let output = pherolang()
@@ -113,7 +113,7 @@ fn check_fails_with_a_clear_error_when_a_sigil_file_is_missing() {
 
 #[test]
 fn a_rosetta_parse_error_renders_against_the_rosetta_source() {
-    let mox = scratch_dir().join("broken_sigil.mox");
+    let mox = scratch_dir().join("broken_rune.mox");
     std::fs::create_dir_all(scratch_dir().join("oracle")).expect("create rosetta dir");
     std::fs::write(
         scratch_dir().join("oracle/broken.rosetta"),
@@ -122,7 +122,7 @@ fn a_rosetta_parse_error_renders_against_the_rosetta_source() {
     .expect("write broken rosetta");
     std::fs::write(
         &mox,
-        "package demo\n\nimport sigil \"oracle/broken.rosetta\"\n\nclass C {}\n",
+        "package demo\n\nimport rune \"oracle/broken.rosetta\"\n\nclass C {}\n",
     )
     .expect("write mox");
     let output = pherolang()
@@ -141,11 +141,12 @@ fn a_rosetta_parse_error_renders_against_the_rosetta_source() {
     );
 }
 
-const SIGIL_GOLDEN: &str = include_str!("../../../../tests/conformance/sigil/basic.mox.json");
+const RUNE_IMPORT_GOLDEN: &str =
+    include_str!("../../../../tests/conformance/rune-import/basic.mox.json");
 
 #[test]
-fn check_succeeds_on_the_sigil_conformance_fixture() {
-    let path = workspace_root().join("tests/conformance/sigil/basic.mox");
+fn check_succeeds_on_the_rune_conformance_fixture() {
+    let path = workspace_root().join("tests/conformance/rune-import/basic.mox");
     let output = pherolang()
         .args(["check", path.to_str().unwrap()])
         .output()
@@ -163,8 +164,8 @@ fn check_succeeds_on_the_sigil_conformance_fixture() {
 }
 
 #[test]
-fn ir_sigil_file_emits_the_golden_artifact() {
-    let path = workspace_root().join("tests/conformance/sigil/basic.mox");
+fn ir_rune_file_emits_the_golden_artifact() {
+    let path = workspace_root().join("tests/conformance/rune-import/basic.mox");
     let output = pherolang()
         .args(["ir", path.to_str().unwrap()])
         .output()
@@ -178,14 +179,14 @@ fn ir_sigil_file_emits_the_golden_artifact() {
     let emitted = String::from_utf8_lossy(&output.stdout);
     assert_eq!(
         emitted.trim_end_matches('\n'),
-        SIGIL_GOLDEN.trim_end_matches('\n'),
+        RUNE_IMPORT_GOLDEN.trim_end_matches('\n'),
         "the emitted artifact matches the golden"
     );
 }
 
 #[test]
-fn fmt_check_passes_on_the_canonical_sigil_fixture() {
-    let path = workspace_root().join("tests/conformance/sigil/basic.mox");
+fn fmt_check_passes_on_the_canonical_rune_fixture() {
+    let path = workspace_root().join("tests/conformance/rune-import/basic.mox");
     let output = pherolang()
         .args(["fmt", "--check", path.to_str().unwrap()])
         .output()

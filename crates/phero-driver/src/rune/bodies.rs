@@ -4,7 +4,7 @@
 //! # Trees, not text
 //!
 //! Every statement expression lowers **directly** from the resolved Rune
-//! [`SigilExpr`] tree into a phero-expr [`Expr`] tree; nothing is printed and
+//! [`RuneExpr`] tree into a phero-expr [`Expr`] tree; nothing is printed and
 //! re-parsed on the way to the typechecker. The body is typed as trees
 //! ([`phero_expr::body::check_typed_body`]), and only the checked trees are
 //! printed, once, for the wire (the `"rune"` slots are phero-expr source
@@ -24,7 +24,7 @@ use phero_expr::body::{
 };
 use phero_expr::{AlgebraKind, BinOp, DomainTypes, Expr, ExprKind, Spanned, Ty, TypeChecker, UnOp};
 use phero_ir as ir;
-use phero_rune_model::expr::Expr as SigilExpr;
+use phero_rune_model::expr::Expr as RuneExpr;
 use phero_rune_model::ModelFile;
 use phero_syntax::Span;
 
@@ -35,7 +35,7 @@ use crate::diagnostic::Diagnostic;
 impl Lowerer<'_> {
     /// Attaches the declaration's verbatim Rune source — sliced out of the
     /// file's retained text by its span — as the `"rosetta"` body target,
-    /// ends-trimmed (contract rule 8): sigil element spans consume trailing
+    /// ends-trimmed (contract rule 8): Rune element spans consume trailing
     /// whitespace, so the raw slice typically ends with the declaration's
     /// trailing blank line and the artifact does not carry it. Interior
     /// indentation and whitespace are never reformatted, and the IR never
@@ -43,7 +43,7 @@ impl Lowerer<'_> {
     pub(super) fn with_rosetta_body(
         &self,
         file: &ModelFile,
-        span: sigil_diag::Span,
+        span: phero_rune_model::Span,
         operation: &mut ir::Operation,
     ) {
         if let Some(text) = self.texts.get(file.name.as_str()) {
@@ -62,7 +62,7 @@ impl Lowerer<'_> {
     /// `set`/`add` statements become steps — all in deterministic source
     /// order. A function with a dispatch head **or** any non-empty
     /// statement collection qualifies; a `LibraryFunction` carries no
-    /// statements in the sigil AST, so `"rune"` never appears for one.
+    /// statements in the Rune AST, so `"rune"` never appears for one.
     ///
     /// Deferral contract: when a statement fragment has no phero-expr form or
     /// the body fails its typecheck, NO `"rune"` body is attached and ONE
@@ -401,7 +401,7 @@ struct Deferral {
 }
 
 /// A Rune model span as a driver span.
-fn to_span(span: sigil_diag::Span) -> Span {
+fn to_span(span: phero_rune_model::Span) -> Span {
     Span::from(span.start..span.end)
 }
 
@@ -428,7 +428,7 @@ impl Lowering<'_> {
     /// its slot and spanning it at the statement.
     fn slot(
         &self,
-        expr: &SigilExpr,
+        expr: &RuneExpr,
         slot: &str,
         span: Span,
         scope: &Scope,
@@ -460,30 +460,30 @@ impl Lowering<'_> {
     /// ([`Lowering::presence`]). Constructs with no phero-expr form return
     /// their named reason ([`fragment`]).
     #[allow(clippy::too_many_lines)]
-    fn lower(&self, expr: &SigilExpr, span: Span, scope: &Scope) -> Result<Expr, String> {
+    fn lower(&self, expr: &RuneExpr, span: Span, scope: &Scope) -> Result<Expr, String> {
         use phero_rune_model::expr::{
             ArithmeticOperator, CardinalityModifier, ComparisonOperator, EqualityOperator,
             LogicalOperator,
         };
-        let boxed = |inner: &SigilExpr| self.lower(inner, span, scope).map(Box::new);
+        let boxed = |inner: &RuneExpr| self.lower(inner, span, scope).map(Box::new);
         let kind = match expr {
-            SigilExpr::BooleanLiteral { value } => ExprKind::Bool(*value),
-            SigilExpr::StringLiteral { value } => ExprKind::String(value.clone()),
-            SigilExpr::IntLiteral { text } => return int_literal(text, span),
-            SigilExpr::NumberLiteral { text } => return number_literal(text, span),
-            SigilExpr::ListLiteral { elements } => ExprKind::ListLiteral(
+            RuneExpr::BooleanLiteral { value } => ExprKind::Bool(*value),
+            RuneExpr::StringLiteral { value } => ExprKind::String(value.clone()),
+            RuneExpr::IntLiteral { text } => return int_literal(text, span),
+            RuneExpr::NumberLiteral { text } => return number_literal(text, span),
+            RuneExpr::ListLiteral { elements } => ExprKind::ListLiteral(
                 elements
                     .iter()
                     .map(|element| self.lower(element, span, scope))
                     .collect::<Result<_, _>>()?,
             ),
-            SigilExpr::ImplicitVariable => ExprKind::Name(IMPLICIT_PARAMETER.to_string()),
-            SigilExpr::SymbolReference {
+            RuneExpr::ImplicitVariable => ExprKind::Name(IMPLICIT_PARAMETER.to_string()),
+            RuneExpr::SymbolReference {
                 symbol,
                 explicit_arguments: false,
                 ..
             } => ExprKind::Name(symbol.clone()),
-            SigilExpr::SymbolReference {
+            RuneExpr::SymbolReference {
                 symbol,
                 explicit_arguments: true,
                 raw_args,
@@ -494,7 +494,7 @@ impl Lowering<'_> {
                     .map(|arg| self.lower(arg, span, scope))
                     .collect::<Result<_, _>>()?,
             },
-            SigilExpr::FeatureCall {
+            RuneExpr::FeatureCall {
                 receiver,
                 feature: Some(feature),
             } => ExprKind::FeatureAccess {
@@ -502,7 +502,7 @@ impl Lowering<'_> {
                 name: spanned(feature, span),
                 optional_safe: false,
             },
-            SigilExpr::ArithmeticOperation {
+            RuneExpr::ArithmeticOperation {
                 operator,
                 left,
                 right,
@@ -516,7 +516,7 @@ impl Lowering<'_> {
                 lhs: boxed(left)?,
                 rhs: boxed(right)?,
             },
-            SigilExpr::LogicalOperation {
+            RuneExpr::LogicalOperation {
                 operator,
                 left,
                 right,
@@ -528,7 +528,7 @@ impl Lowering<'_> {
                 lhs: boxed(left)?,
                 rhs: boxed(right)?,
             },
-            SigilExpr::EqualityOperation {
+            RuneExpr::EqualityOperation {
                 operator,
                 card_mod: CardinalityModifier::None,
                 left,
@@ -541,7 +541,7 @@ impl Lowering<'_> {
                 lhs: boxed(left)?,
                 rhs: boxed(right)?,
             },
-            SigilExpr::ComparisonOperation {
+            RuneExpr::ComparisonOperation {
                 operator,
                 card_mod: CardinalityModifier::None,
                 left,
@@ -556,7 +556,7 @@ impl Lowering<'_> {
                 lhs: boxed(left)?,
                 rhs: boxed(right)?,
             },
-            SigilExpr::ConditionalExpression {
+            RuneExpr::ConditionalExpression {
                 if_,
                 ifthen,
                 elsethen,
@@ -566,26 +566,26 @@ impl Lowering<'_> {
                 then: boxed(ifthen)?,
                 else_: boxed(elsethen)?,
             },
-            SigilExpr::DefaultOperation { left, right } => ExprKind::Coalesce {
+            RuneExpr::DefaultOperation { left, right } => ExprKind::Coalesce {
                 value: boxed(left)?,
                 default: boxed(right)?,
             },
-            SigilExpr::ExistsExpression { modifier, argument } => {
+            RuneExpr::ExistsExpression { modifier, argument } => {
                 return self.presence(argument, Presence::Exists(*modifier), span, scope);
             }
-            SigilExpr::AbsentExpression { argument } => {
+            RuneExpr::AbsentExpression { argument } => {
                 return self.presence(argument, Presence::Absent, span, scope);
             }
-            SigilExpr::CountOperation { argument } => {
+            RuneExpr::CountOperation { argument } => {
                 self.algebra(argument, AlgebraKind::Size, span, scope)?
             }
-            SigilExpr::SumOperation { argument } => {
+            RuneExpr::SumOperation { argument } => {
                 self.algebra(argument, AlgebraKind::Sum, span, scope)?
             }
-            SigilExpr::FirstOperation { argument } => {
+            RuneExpr::FirstOperation { argument } => {
                 self.algebra(argument, AlgebraKind::First, span, scope)?
             }
-            SigilExpr::FilterOperation {
+            RuneExpr::FilterOperation {
                 argument,
                 function: Some(function),
             } => self.inline(
@@ -596,7 +596,7 @@ impl Lowering<'_> {
                 span,
                 scope,
             )?,
-            SigilExpr::MapOperation {
+            RuneExpr::MapOperation {
                 argument,
                 function: Some(function),
             } => self.inline(argument, function, AlgebraKind::Map, "extract", span, scope)?,
@@ -608,7 +608,7 @@ impl Lowering<'_> {
     /// A lambda-less collection-algebra step (`count`, `sum`, `first`).
     fn algebra(
         &self,
-        argument: &SigilExpr,
+        argument: &RuneExpr,
         kind: AlgebraKind,
         span: Span,
         scope: &Scope,
@@ -629,7 +629,7 @@ impl Lowering<'_> {
     /// cardinality-directed constructs inside the body lower too.
     fn inline(
         &self,
-        argument: &SigilExpr,
+        argument: &RuneExpr,
         function: &phero_rune_model::expr::InlineFunction,
         kind: AlgebraKind,
         name: &str,
@@ -673,7 +673,7 @@ impl Lowering<'_> {
     /// cardinality: both defer, naming why.
     fn presence(
         &self,
-        argument: &SigilExpr,
+        argument: &RuneExpr,
         presence: Presence,
         span: Span,
         scope: &Scope,
@@ -816,7 +816,7 @@ fn signed(negative: bool, literal: Expr, span: Span) -> Expr {
 
 /// A readable name for the statement fragments with no phero-expr form — the
 /// deferral warning names the construct, never just "unsupported".
-fn fragment(expr: &SigilExpr) -> &'static str {
+fn fragment(expr: &RuneExpr) -> &'static str {
     use phero_rune_model::expr::Expr as E;
     match expr {
         E::FeatureCall { feature: None, .. } => "the bare `->` projection",

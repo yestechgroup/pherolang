@@ -1,6 +1,6 @@
 package phero.conformance.funcs
 
-import sigil "funcs.rosetta"
+import rune "funcs.rosetta"
 
 /// A desk referencing the lowered sigil types beside the lowered functions.
 class Desk {

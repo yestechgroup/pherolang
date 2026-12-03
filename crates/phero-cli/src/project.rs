@@ -71,10 +71,9 @@ pub(crate) enum Artifact {
     /// An `.intent` intent specification (the standalone `IntentModel`,
     /// issue pherolang#196).
     Intents(phero_ir::intents::IntentModel),
-    /// A `.rosetta` Rune model: the `sigil-model/1` JSON over the file's
-    /// pool (a documented carve-out from the phero-ir wire rules,
-    /// `phero_driver::rune`).
-    Rune(serde_json::Value),
+    /// A `.rosetta` Rune model: the versioned `RuneModel` over the file's
+    /// pool (`phero_ir::rune`).
+    Rune(phero_ir::rune::RuneModel),
 }
 
 impl Artifact {
@@ -91,9 +90,7 @@ impl Artifact {
             Artifact::Deploy(model) => Ok(model.to_json_pretty()?),
             Artifact::Flow(model) => Ok(model.to_json_pretty()?),
             Artifact::Intents(model) => Ok(model.to_json_pretty()?),
-            Artifact::Rune(model) => Ok(serde_json::to_string_pretty(
-                &phero_backend_common::canonical_key_order(model.clone()),
-            )?),
+            Artifact::Rune(model) => Ok(model.to_json_pretty()?),
         }
     }
 }
@@ -626,7 +623,7 @@ fn application_members(sources: &BTreeMap<String, String>) -> BTreeMap<String, V
 
 /// The `import "…"` strings one snapshot member writes, dispatched on the
 /// one surface table. `.mox` writes none (its `import schema`/`import
-/// sigil` targets are vocabulary content, not application files), and every
+/// rune` targets are vocabulary content, not application files), and every
 /// other surface's written imports are its parse's `imports` list — the same
 /// strings the reader later resolves, so the clustering never invents an
 /// edge the compile would not follow.

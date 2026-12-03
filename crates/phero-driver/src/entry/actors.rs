@@ -34,7 +34,7 @@ pub fn compile_actors(
 }
 /// The body of [`compile_actors`], parameterized over the compile-input
 /// bundle: its `imports` bucket provides the domain files' `import
-/// schema`/`import sigil` content (see [`compile_file`] for the shape) and
+/// schema`/`import rune` content (see [`compile_file`] for the shape) and
 /// its `designs` bucket is the carrier set [`compile_actors_str`] validates
 /// grant coverage and noun classification against.
 fn compile_actors_with(

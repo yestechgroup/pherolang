@@ -45,7 +45,7 @@ fn code_literals(text: &str) -> Vec<String> {
 }
 
 #[test]
-fn no_sigil_source_spells_a_diagnostic_code_as_a_literal() {
+fn no_rune_source_spells_a_diagnostic_code_as_a_literal() {
     let crates = crates_dir();
     let mut offenders = Vec::new();
     for entry in std::fs::read_dir(&crates).expect("readable crates dir") {

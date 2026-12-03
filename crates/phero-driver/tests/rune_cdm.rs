@@ -1,7 +1,7 @@
 //! Golden conformance over the FINOS **Common Domain Model** (CDM): the
 //! full published `.rosetta` corpus (145 files), pinned by SHA, as the
 //! "does sigil digest the real world?" companion to the small curated
-//! `tests/rune/conformance/` corpus. See `docs/rune/cdm-conformance.md`.
+//! `tests/rune/conformance/` corpus. See `docs/RUNE.md#cdm-conformance`.
 //!
 //! The corpus is **not** vendored into this repo (license size) and is
 //! **not** expected to be diagnostic-clean: it references the external
@@ -35,7 +35,7 @@ fn snapshot_path() -> PathBuf {
 /// Mirrors the default/env logic of `scripts/rune/fetch-cdm.sh` (do not add a
 /// dependency on the shell script).
 fn corpus_dir() -> Option<PathBuf> {
-    let cache_root = match std::env::var("SIGIL_CDM_CACHE") {
+    let cache_root = match std::env::var("RUNE_CDM_CACHE") {
         Ok(dir) => PathBuf::from(dir),
         Err(_) => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/cdm-corpus"),
     };
@@ -59,7 +59,7 @@ fn load_files(
     paths: &[PathBuf],
 ) -> (
     Vec<phero_rune_model::ModelFile>,
-    Vec<sigil_syntax::Diagnostic>,
+    Vec<phero_rune_resolve::syntax::Diagnostic>,
 ) {
     let mut models = Vec::new();
     let mut diagnostics = Vec::new();
@@ -67,11 +67,11 @@ fn load_files(
         let Ok(text) = std::fs::read_to_string(path) else {
             continue;
         };
-        let source = sigil_syntax::SourceFile::new(path_to_uri(path), text);
-        let (unit, diags) = sigil_syntax::parse(&source);
+        let source = phero_rune_resolve::syntax::SourceFile::new(path_to_uri(path), text);
+        let (unit, diags) = phero_rune_resolve::syntax::parse(&source);
         diagnostics.extend(diags);
         if let Some(unit) = unit {
-            models.push(sigil_syntax::lower(&source.name, &unit));
+            models.push(phero_rune_resolve::syntax::lower(&source.name, &unit));
         }
     }
     (models, diagnostics)
@@ -253,7 +253,7 @@ fn cdm_corpus_matches_golden_snapshot() {
         expected["masterSha"], actual["masterSha"],
         "snapshot is pinned to a different CDM revision than the fetched corpus — \
          refetch with scripts/rune/fetch-cdm.sh master --force (or re-pin deliberately, \
-         see docs/cdm-conformance.md)"
+         see docs/RUNE.md#cdm-conformance)"
     );
     assert_eq!(
         expected,

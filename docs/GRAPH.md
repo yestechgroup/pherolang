@@ -94,7 +94,7 @@ in the component (so it rides in `applications[].files`), and its module
 members are merged into the root's one design artifact — never a separate
 design application. `applications[].files` and `.packages` are sorted.
 
-A `.mox` that `import sigil`s Rune files is in one application with them
+A `.mox` that `import rune`s Rune files is in one application with them
 (RN14): its outcome's imports are the named `.rosetta` files plus the pool
 files of the namespace closure its lowering read. A `.rosetta` file's
 imports are the other user files of its own resolved closure, so Rune files
@@ -288,10 +288,10 @@ actor.
 ### Rune nodes (RN14)
 
 The Rune nodes are read from the file's own `files[]` entry of its
-`sigil-model/1` artifact, so the graph never re-parses. Reports are
+`phero_ir::rune::RuneModel` artifact, so the graph never re-parses. Reports are
 anonymous and emit no node; rule sources, schemas, bodies, corpora,
 segments, meta types and the `com.rosetta.model` builtins are not nodes
-either. The class, enum or datatype an `import sigil` lowered keeps its
+either. The class, enum or datatype an `import rune` lowered keeps its
 `.mox` node and links to its Rune source with `lowersFrom`, so `affected-by`
 on a Rune type reaches the lowered class and everything that uses it.
 
@@ -307,7 +307,7 @@ on a Rune type reaches the lowered class and everything that uses it.
 | `imports` | importer file → imported file | — |
 | `memberOf` | member → owner symbol (a Rune attribute or enum value → its element) | — |
 | `extends` | class/actor/Rune type or enum → parent | — |
-| `lowersFrom` | `.mox` class/enum/datatype lowered by `import sigil` → its `runeType`/`runeEnum` (same qualified name, same application) | — |
+| `lowersFrom` | `.mox` class/enum/datatype lowered by `import rune` → its `runeType`/`runeEnum` (same qualified name, same application) | — |
 | `contains` / `refers` | class → class | `feature` |
 | `opposite` | feature → opposite feature | `feature` |
 | `typeOf` | feature/op/event/case item/participant/op output/Rune attribute → type node (a Rune builtin has no node, so no edge) | `field`, `role=return\|param` |
@@ -806,7 +806,7 @@ parse.
 `examples/support/support.*` stack (plus
 `tests/conformance/models/actors.mox` for inline actors and the two
 conformance designs), and `.rosetta` through
-`examples/pricing/pricing.rosetta` and `tests/conformance/sigil/basic.rosetta`
+`examples/pricing/pricing.rosetta` and `tests/conformance/rune-import/basic.rosetta`
 (15 rows). Exactly three node kinds are excluded, each naming a
 fact a source-only index cannot know: the `file` node (a display path), the
 `.ifml` `flow` node (the file stem), and the `.deploy` `platformCapability`
@@ -853,9 +853,9 @@ typed checker) *and* its own outline/hover, and **every other surface**
 (the file plus `workspace_imports::rosetta_candidates`, an open buffer
 winning over disk) and the namespace closure it imports; the memo key hashes
 every pool file. Its diagnostics are that compile's own while the document is
-open, merged with the `import sigil` diagnostics importing `.mox` files route
+open, merged with the `import rune` diagnostics importing `.mox` files route
 to it (an unopened file publishes the routed set alone). A `.mox` and the
-Rune files its `import sigil` read are one application, so the lowered class
+Rune files its `import rune` read are one application, so the lowered class
 hovers its Rune source (`lowersFrom`). What the graph does not carry is the
 resolver's: completion (annotation names and attributes inside `[`, attribute
 types, `displayName`, top-level keywords) and the hover of a built-in
@@ -974,7 +974,7 @@ compiled artifact and spanned index are reused from a per-file memo
 (`GraphMemo` in `crates/phero-lsp/src/server/graph.rs`). The key is a hash of
 the file's own text plus the **open-or-disk text of every import it
 resolves** (`resolved_imports`, plus a `.mox` file's `import
-schema` paths and, for `import sigil`, every rosetta file of the discovered
+schema` paths and, for `import rune`, every rosetta file of the discovered
 pool the compile reads — none of them application edges, pherolang#398) — so one
 keystroke recompiles the edited file and the files importing it, never the
 rest of the directory, and a `.ddd` whose imported `.mox` changed

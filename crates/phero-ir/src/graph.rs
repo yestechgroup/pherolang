@@ -492,7 +492,7 @@ pub mod kinds {
     /// item — pherolang#472). The edge kind follows the link's slot, never
     /// its kind: `case`/`planItem` links yield either edge.
     pub const VERIFIED_BY: &str = "verifiedBy";
-    /// Edge: a `.mox` class, enum or datatype that `import sigil` lowered →
+    /// Edge: a `.mox` class, enum or datatype that `import rune` lowered →
     /// the Rune element it was lowered from (RN14). The edge points at the
     /// source, so a change to the Rune element reaches the synthetic class
     /// and everything that uses it.

@@ -158,7 +158,7 @@ export const SURFACES = [
     golden: null,
     backends: [],
     summary:
-      'FINOS Rune DSL models (the Common Domain Model\'s language), parsed, resolved and checked in tree against the Java reference implementation, and importable into a domain model with `import sigil`.',
+      'FINOS Rune DSL models (the Common Domain Model\'s language), parsed, resolved and checked in tree against the Java reference implementation, and importable into a domain model with `import rune`.',
   },
 ];
 

@@ -1,0 +1,116 @@
+{
+  "builtins": [
+    {
+      "name": "basictypes.rosetta",
+      "namespace": "com.rosetta.model",
+      "version": "${project.version}"
+    },
+    {
+      "name": "annotations.rosetta",
+      "namespace": "com.rosetta.model",
+      "version": "${project.version}"
+    }
+  ],
+  "diagnostics": [
+    {
+      "code": "E0520",
+      "file": "case.rosetta",
+      "message": "unknown symbol 'nope'",
+      "path": "typeAlias Code.conditions[Unknown]",
+      "severity": "error"
+    }
+  ],
+  "files": [
+    {
+      "elements": [
+        {
+          "type": "typeAlias",
+          "value": {
+            "conditions": [
+              {
+                "definition": "The scheme is always present.",
+                "expression": {
+                  "type": "exists",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "scheme"
+                      }
+                    },
+                    "modifier": "none"
+                  }
+                },
+                "name": "IsValid"
+              },
+              {
+                "expression": {
+                  "type": "exists",
+                  "value": {
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "nope"
+                      }
+                    },
+                    "modifier": "none"
+                  }
+                },
+                "name": "Unknown"
+              }
+            ],
+            "definition": "A code drawn from a named scheme.",
+            "name": "Code",
+            "parameters": [
+              {
+                "name": "scheme",
+                "type": {
+                  "name": "string",
+                  "resolved": "com.rosetta.model.string"
+                }
+              }
+            ],
+            "type": {
+              "name": "string",
+              "resolved": "com.rosetta.model.string"
+            }
+          }
+        },
+        {
+          "type": "typeAlias",
+          "value": {
+            "conditions": [
+              {
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "cardMod": "none",
+                    "left": {
+                      "type": "implicitVariable"
+                    },
+                    "op": ">=",
+                    "right": {
+                      "type": "int",
+                      "value": "0"
+                    }
+                  }
+                },
+                "name": "NonNegative"
+              }
+            ],
+            "name": "Ratio",
+            "type": {
+              "name": "number",
+              "resolved": "com.rosetta.model.number"
+            }
+          }
+        }
+      ],
+      "name": "case.rosetta",
+      "namespace": "test.aliasconditions",
+      "version": "1.0.0"
+    }
+  ],
+  "formatVersion": 1,
+  "syntaxDiagnostics": []
+}

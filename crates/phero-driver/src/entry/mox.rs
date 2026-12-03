@@ -42,7 +42,7 @@ fn compile_file(db: &dyn Db, file: SourceFile, imports: &DomainImports) -> Compi
         .ast
         .as_ref()
         .map(|ast| lower::compile(&file.path(db), &source, ast, imports));
-    let sigil_diagnostics = lowered
+    let rune_diagnostics = lowered
         .as_ref()
         .map(|(_, _, sigil)| sigil.clone())
         .unwrap_or_default();
@@ -50,7 +50,7 @@ fn compile_file(db: &dyn Db, file: SourceFile, imports: &DomainImports) -> Compi
         diagnostics.extend(semantic.iter().cloned());
     }
     let blocked = diagnostics.iter().any(Diagnostic::is_error)
-        || sigil_diagnostics.iter().any(|(_, d)| d.is_error());
+        || rune_diagnostics.iter().any(|(_, d)| d.is_error());
     let model = if blocked {
         None
     } else {
@@ -59,7 +59,7 @@ fn compile_file(db: &dyn Db, file: SourceFile, imports: &DomainImports) -> Compi
     Compiled {
         model,
         diagnostics,
-        sigil_diagnostics,
+        rune_diagnostics,
     }
 }
 /// Compiles several `.mox` files — one package per file — to a single
@@ -104,17 +104,17 @@ fn compile_multi_files(
             parse_diagnostics: &parse_outputs[index].diagnostics,
         })
         .collect();
-    let (model, diagnostics, sigil_diagnostics) = lower::compile_multi(&units, imports);
+    let (model, diagnostics, rune_diagnostics) = lower::compile_multi(&units, imports);
     MultiCompilation {
         model,
         diagnostics,
-        sigil_diagnostics,
+        rune_diagnostics,
     }
 }
 
 /// Compiles multiple in-memory sources — one package per file — in one call.
 ///
-/// The files' `import schema` and `import sigil` declarations resolve
+/// The files' `import schema` and `import rune` declarations resolve
 /// through `imports`: every declared import must have an entry for its
 /// `(mox path, import path)` pair or the compilation errors. The empty
 /// bundle ([`DomainImports::default`]) is the no-import compilation.
@@ -146,7 +146,7 @@ pub fn compile_files(files: &[(String, String)], imports: &DomainImports) -> Mul
 }
 /// Compiles in-memory source text in one call.
 ///
-/// The source's `import schema` and `import sigil` declarations resolve
+/// The source's `import schema` and `import rune` declarations resolve
 /// through `imports`. The empty bundle ([`DomainImports::default`]) is the
 /// no-import compilation.
 ///
@@ -162,6 +162,6 @@ pub fn compile_str(path: &str, source: &str, imports: &DomainImports) -> Compila
     Compilation {
         model: compiled.model,
         diagnostics: compiled.diagnostics,
-        sigil_diagnostics: compiled.sigil_diagnostics,
+        rune_diagnostics: compiled.rune_diagnostics,
     }
 }

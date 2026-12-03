@@ -109,7 +109,7 @@ fn compile_conformance_model(relative_path: &str) -> phero_ir::Model {
         &source,
         &phero_driver::DomainImports {
             schemas: schema_imports,
-            sigil: phero_driver::SigilImports::new(),
+            rune: phero_driver::RuneImports::new(),
         },
     );
     assert!(

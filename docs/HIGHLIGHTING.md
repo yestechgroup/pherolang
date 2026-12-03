@@ -207,8 +207,8 @@ position. Their authority is the parser module and the per-surface word
 table in `phero-syntax` (`crates/phero-syntax/src/{ddd,deploy,dmn,usecases,
 cmmn}.rs`), exposed through `phero_syntax::words` as the
 `*_CONTEXTUAL` / literal tables. `id` and `readonly` are contextual feature
-modifiers, not keywords; `schema` and `sigil` are contextual only after
-`import`; `to` is contextual on a delegation line.
+modifiers, not keywords; `schema`, `rune` and its `sigil` alias are contextual
+only after `import`; `to` is contextual on a delegation line.
 
 ### `.ifml` curated words
 

@@ -166,6 +166,21 @@ terms:
   - term: integration reference
     definition: A page documenting an artifact or wire contract that external tools consume.
     aliases: [consumer docs]
+  - term: Rune
+    definition: The FINOS modelling language of the Common Domain Model (formerly Rosetta). Phero Lang parses, resolves and checks it in tree.
+    aliases: []
+  - term: Rune source file
+    definition: A .rosetta file. It compiles on its own to a Rune model artifact, or into a domain model through import rune.
+    aliases: []
+  - term: Rune namespace
+    definition: The namespace a Rune source file declares. Several files may share one.
+    aliases: []
+  - term: synthetic package
+    definition: The domain-model package an import rune lowers one Rune namespace into, named after the namespace.
+    aliases: []
+  - term: oracle
+    definition: The FINOS Java implementation of Rune, used only to check that Phero Lang resolves the same sources to the same model.
+    aliases: []
 
 acronyms:
   - acronym: DDD

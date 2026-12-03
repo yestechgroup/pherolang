@@ -1,4 +1,4 @@
-//! Diagnostics routing for `import sigil` (the module contract's rule 4):
+//! Diagnostics routing for `import rune` (the module contract's rule 4):
 //! where each diagnostic belongs, and what a failure blocks.
 
 use std::collections::BTreeSet;
@@ -13,20 +13,20 @@ use crate::lower::DomainPackage;
 /// diagnostic: the registry code leads the message, the driver's
 /// numeric-code convention (`E0450 malformed intent id …`), and the
 /// severity carries over. Callers add their own help.
-pub(crate) fn sigil_diagnostic(
-    severity: sigil_diag::Severity,
+pub(crate) fn rune_diagnostic(
+    severity: phero_rune_model::Severity,
     code: &impl std::fmt::Display,
     message: &str,
     span: Option<Span>,
 ) -> Diagnostic {
     let message = format!("{code} {message}");
     match severity {
-        sigil_diag::Severity::Error => Diagnostic::error(message, span),
-        sigil_diag::Severity::Warning => Diagnostic::warning(message, span),
+        phero_rune_model::Severity::Error => Diagnostic::error(message, span),
+        phero_rune_model::Severity::Warning => Diagnostic::warning(message, span),
     }
 }
 
-/// Where an `import sigil` diagnostic belongs.
+/// Where an `import rune` diagnostic belongs.
 #[derive(Debug, Clone)]
 pub(crate) enum DiagnosticOrigin {
     /// An import-level diagnostic concerning the `.mox` file at `path`
@@ -52,7 +52,7 @@ impl DiagnosticOrigin {
     }
 }
 
-/// The structured outcome of a compilation's `import sigil` declarations:
+/// The structured outcome of a compilation's `import rune` declarations:
 /// what lowered, what failed, and where each diagnostic belongs. Callers
 /// consume this instead of inferring ownership and routing at assembly
 /// time.
@@ -64,7 +64,7 @@ pub(crate) struct ImportOutcome {
     pub(crate) packages: Vec<ir::Package>,
     /// The path of the `.mox` file whose model carries
     /// [`ImportOutcome::packages`]: the first file declaring an `import
-    /// sigil` (the same first-declared ownership the package declarations
+    /// rune` (the same first-declared ownership the package declarations
     /// follow). `None` when no file declares one.
     pub(crate) owner: Option<String>,
     /// The successfully lowered namespaces as resolution packages, so

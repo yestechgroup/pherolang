@@ -2,16 +2,19 @@
 //! resolve to a `Schema` element or a `SerializationFormat` enum literal
 //! (`SchemaOrFormat` scope, Rosetta.xtext:185); `[enrich]` has no reference.
 
-use phero_rune_resolve::{canonical_json, resolve};
-use sigil_diag::SourceFile;
+use phero_rune_model::SourceFile;
+use phero_rune_resolve::{resolve, to_wire};
 
 fn resolved_json(src: &str) -> serde_json::Value {
     let source = SourceFile::new("test.rosetta", src.to_string());
-    let (unit, syntax) = sigil_syntax::parse(&source);
+    let (unit, syntax) = phero_rune_resolve::syntax::parse(&source);
     assert!(syntax.is_empty(), "{syntax:?}");
-    let model = sigil_syntax::lower("test.rosetta", &unit.unwrap());
+    let model = phero_rune_resolve::syntax::lower("test.rosetta", &unit.unwrap());
     let resolution = resolve(vec![model]);
-    canonical_json(&resolution, &[("test.rosetta".into(), src.to_string())])
+    wire_json(to_wire(
+        &resolution,
+        &[("test.rosetta".into(), src.to_string())],
+    ))
 }
 
 fn transforms(src: &str) -> Vec<serde_json::Value> {
@@ -21,8 +24,8 @@ fn transforms(src: &str) -> Vec<serde_json::Value> {
         .unwrap()
         .iter()
         .flat_map(|f| f["elements"].as_array().unwrap())
-        .filter(|e| e["kind"] == "Function")
-        .flat_map(|f| f["transform"].as_array().unwrap().iter().cloned())
+        .filter(|e| e["type"] == "function")
+        .flat_map(|f| f["value"]["transform"].as_array().unwrap().iter().cloned())
         .collect()
 }
 
@@ -50,7 +53,7 @@ fn schema_ref_resolves_to_fqn() {
     let t = transforms(SCHEMA_REF);
     assert_eq!(t.len(), 1);
     assert_eq!(t[0]["kind"], "ingest");
-    assert_eq!(t[0]["ref"]["name"], "test.resolve.transform.FixmlSchema");
+    assert_eq!(t[0]["reference"], "test.resolve.transform.FixmlSchema");
     assert!(resolved_json(SCHEMA_REF)["diagnostics"]
         .as_array()
         .unwrap()
@@ -72,7 +75,7 @@ func Project:
 "#;
     let t = transforms(src);
     assert_eq!(
-        t[0]["ref"]["name"],
+        t[0]["reference"],
         "com.rosetta.model.SerializationFormat.JSON"
     );
 }
@@ -92,7 +95,7 @@ func Project:
 "#;
     let t = transforms(src);
     assert_eq!(
-        t[0]["ref"]["name"],
+        t[0]["reference"],
         "com.rosetta.model.SerializationFormat.RUNE_JSON"
     );
 }
@@ -111,7 +114,7 @@ func Enrich:
 		0.0
 "#;
     let t = transforms(src);
-    assert_eq!(t[0]["ref"], serde_json::Value::Null);
+    assert_eq!(t[0]["reference"], serde_json::Value::Null);
 }
 
 #[test]
@@ -128,7 +131,7 @@ func Ingest:
 		0.0
 "#;
     let json = resolved_json(src);
-    assert_eq!(transforms(src)[0]["ref"]["name"], "NoSuchSchema");
+    assert_eq!(transforms(src)[0]["reference"], "NoSuchSchema");
     let diags = json["diagnostics"].as_array().unwrap();
     assert_eq!(diags.len(), 1, "{diags:?}");
     assert_eq!(diags[0]["code"], phero_diagnostics::E_RUNE_UNKNOWN_SYMBOL);
@@ -261,7 +264,20 @@ func Ingest:
 "#;
     let t = transforms(src);
     assert_eq!(
-        t[0]["ref"]["name"],
+        t[0]["reference"],
         "com.rosetta.model.SerializationFormat.FIX"
     );
+}
+
+/// The artifact as JSON, with the sparse `diagnostics`/`files` arrays
+/// present (empty = minimal omits them).
+fn wire_json(model: phero_ir::rune::RuneModel) -> serde_json::Value {
+    let mut json = serde_json::to_value(model).expect("serialize");
+    for key in ["diagnostics", "files"] {
+        json.as_object_mut()
+            .unwrap()
+            .entry(key)
+            .or_insert_with(|| serde_json::json!([]));
+    }
+    json
 }

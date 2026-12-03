@@ -166,7 +166,7 @@
       "extension": ".rosetta",
       "name": "Rune model",
       "tagline": "FINOS Rune models, in tree",
-      "summary": "FINOS Rune DSL models (the Common Domain Model's language), parsed, resolved and checked in tree against the Java reference implementation, and importable into a domain model with `import sigil`.",
+      "summary": "FINOS Rune DSL models (the Common Domain Model's language), parsed, resolved and checked in tree against the Java reference implementation, and importable into a domain model with `import rune`.",
       "docs": "docs/LANGUAGE.md",
       "example": "examples/pricing/pricing.rosetta",
       "status": "validated",

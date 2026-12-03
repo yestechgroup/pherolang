@@ -19,7 +19,7 @@
 //! binds by its bare dependency name. A repository body binds its own
 //! design's repository as `self`. An unresolved service receiver is `E0359`;
 //! every typing/flow failure is `E0360` (the closed-subset contract — unlike
-//! the sigil Rune bodies, `.ddd` never attaches an unchecked body).
+//! the Rune function bodies, `.ddd` never attaches an unchecked body).
 //!
 //! The checked body lowers to the operation's `bodies["stmt"]` target as the
 //! canonical JSON of [`phero_expr::stmt::StmtBody`], and a service body also

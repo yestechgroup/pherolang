@@ -2,7 +2,7 @@
 //! straight-line Rust — RUNE-BODIES stage 2
 //! (`docs/RUNE-BODIES.md`, per-backend lowering order item 1).
 //!
-//! The driver (sigil mapping rule 8) attaches a `"rune"` body only when the
+//! The driver (Rune mapping rule 8) attaches a `"rune"` body only when the
 //! whole statement body translated to phero-expr text and passed
 //! [`phero_expr::body::check_body`]; a body that could not be checked is
 //! *deferred* (one warning, no target — the backend keeps its stub). This
@@ -743,7 +743,7 @@ fn collect_unbound_names(text: &str, bound: &BTreeSet<&str>, unbound: &mut BTree
 }
 
 /// Reconstructs the dispatch head from its synthetic leading pre guard
-/// (`attr == VALUE`, named after the head's value — sigil mapping rule 8):
+/// (`attr == VALUE`, named after the head's value — Rune mapping rule 8):
 /// the first pre guard of exactly that shape over an enum-typed input,
 /// whose right-hand name binds nowhere else. The literal must exist on the
 /// enum, so a reconstructed literal always lowers to the generated enum

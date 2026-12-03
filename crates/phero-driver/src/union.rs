@@ -46,15 +46,15 @@ pub(crate) struct LoweredDomains {
     /// One unit per imported domain (imports in first-appearance order).
     pub(crate) domain_units: Vec<lower::DomainUnit>,
     /// The union model of all imported domains — only meaningful when every
-    /// domain lowered successfully. The first sigil-declaring domain carries
+    /// domain lowered successfully. The first rune-importing domain carries
     /// the compilation's synthetic packages. Cedar class lookup and `.ddd`
     /// design resolution consume this instead of recompiling the domains
     /// standalone (which cannot resolve cross-package references).
     pub(crate) domains_model: Option<phero_ir::Model>,
-    /// Sigil content diagnostics keyed by rosetta path (rendered against
+    /// Rune content diagnostics keyed by rosetta path (rendered against
     /// the retained rosetta texts); each caller appends them after its own
     /// diagnostics, following the domain ones.
-    pub(crate) sigil_diagnostics: Vec<(String, Diagnostic)>,
+    pub(crate) rune_diagnostics: Vec<(String, Diagnostic)>,
     /// Every `.mox` import string, **as written**, that resolved to a
     /// provided domain (deduplicated). The design prologue's "was not
     /// provided" check reads this instead of the lowered units, so a second
@@ -170,9 +170,9 @@ pub(crate) fn lower_domains_from(
         .collect();
     let compilations = lower::compile_union_per_file(&units, provided);
 
-    let sigil_diagnostics: Vec<(String, Diagnostic)> = compilations
+    let rune_diagnostics: Vec<(String, Diagnostic)> = compilations
         .iter()
-        .flat_map(|compilation| compilation.sigil_diagnostics.iter().cloned())
+        .flat_map(|compilation| compilation.rune_diagnostics.iter().cloned())
         .collect();
 
     let domains_model = if compilations
@@ -209,7 +209,7 @@ pub(crate) fn lower_domains_from(
     LoweredDomains {
         domain_units,
         domains_model,
-        sigil_diagnostics,
+        rune_diagnostics,
         provided_imports,
     }
 }

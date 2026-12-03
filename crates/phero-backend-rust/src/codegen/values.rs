@@ -29,7 +29,7 @@ pub(crate) fn emit_header(e: &mut String, model: &Model, unit: &Unit<'_>) {
         .any(|package| !package.functions.is_empty())
     {
         e.push_str(
-            "//! - sigil-lowered package functions are emitted as free functions; a\n\
+            "//! - Rune-lowered package functions are emitted as free functions; a\n\
              //!   `rust` body emits verbatim, a checked `rune` body emits\n\
              //!   straight-line Rust (docs/RUNE-BODIES.md), and deferred or\n\
              //!   statement-less functions are `todo!()` stubs (which bare\n\

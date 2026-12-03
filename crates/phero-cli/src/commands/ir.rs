@@ -39,7 +39,7 @@ pub(crate) fn run(
 }
 
 /// `ir` over `.rosetta` inputs (RN10). A Rune model carries its own
-/// resolution diagnostics (`diagnostics` in the `sigil-model/1` JSON), so it
+/// resolution diagnostics (`diagnostics` in the `RuneModel` artifact), so it
 /// is emitted whenever it resolves, and the command still exits 1 on an error.
 /// Only a file that does not parse withholds the model. This is the former
 /// `sigil model` contract the oracle comparison depends on.

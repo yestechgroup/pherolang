@@ -1,0 +1,91 @@
+{
+  "formatVersion": 1,
+  "builtins": [
+    {
+      "name": "basictypes.rosetta",
+      "namespace": "com.rosetta.model",
+      "version": "${project.version}"
+    },
+    {
+      "name": "annotations.rosetta",
+      "namespace": "com.rosetta.model",
+      "version": "${project.version}"
+    }
+  ],
+  "files": [
+    {
+      "name": "model-alias-conditions.rosetta",
+      "namespace": "oracle.aliasconditions",
+      "version": "1.0.0",
+      "elements": [
+        {
+          "type": "typeAlias",
+          "value": {
+            "name": "Code",
+            "definition": "A code drawn from a named scheme.",
+            "parameters": [
+              {
+                "name": "scheme",
+                "type": {
+                  "name": "string",
+                  "resolved": "com.rosetta.model.string"
+                }
+              }
+            ],
+            "type": {
+              "name": "string",
+              "resolved": "com.rosetta.model.string"
+            },
+            "conditions": [
+              {
+                "name": "IsValid",
+                "definition": "The scheme is always present.",
+                "expression": {
+                  "type": "exists",
+                  "value": {
+                    "modifier": "none",
+                    "argument": {
+                      "type": "symbolReference",
+                      "value": {
+                        "symbol": "scheme"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "typeAlias",
+          "value": {
+            "name": "Ratio",
+            "type": {
+              "name": "number",
+              "resolved": "com.rosetta.model.number"
+            },
+            "conditions": [
+              {
+                "name": "NonNegative",
+                "expression": {
+                  "type": "binary",
+                  "value": {
+                    "op": ">=",
+                    "cardMod": "none",
+                    "left": {
+                      "type": "implicitVariable"
+                    },
+                    "right": {
+                      "type": "int",
+                      "value": "0"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

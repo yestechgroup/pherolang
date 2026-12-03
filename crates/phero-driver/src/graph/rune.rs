@@ -2,89 +2,85 @@
 //! attributes and enum values, and the `extends` / `typeOf` / `lowersFrom`
 //! edges.
 //!
-//! The input is the file's own entry of its `sigil-model/1` artifact
-//! (`phero_driver::rune`), which carries every reference already resolved
-//! (`type.resolved`, `superType.resolved`). The graph never re-parses.
+//! The input is the file's own entry of its Rune model artifact
+//! ([`phero_ir::rune::RuneFile`], `phero_driver::rune`), which carries every
+//! reference already resolved (`type.resolved`, `superType.resolved`). The
+//! graph never re-parses.
 //!
 //! A `lowersFrom` edge runs from the class, enum or datatype that an
-//! `import sigil` lowered in a `.mox` of the same application to the Rune
+//! `import rune` lowered in a `.mox` of the same application to the Rune
 //! element it came from. The edge points at the source, so `affected-by` on a
 //! Rune type reaches the synthetic class and everything that uses it.
 
 use phero_ir::graph::{kinds, GraphEdge};
-use serde_json::Value;
+use phero_ir::rune::{RuneElement, RuneFile, RuneTypeRef};
 
 use super::{ids, Builder, FileRef};
 
 /// A Rune element as the graph sees it.
 struct Element<'a> {
     kind: &'static str,
-    model_kind: &'a str,
     name: String,
-    value: &'a Value,
+    element: &'a RuneElement,
 }
 
-fn namespace(model: &Value) -> &str {
-    model["namespace"].as_str().unwrap_or_default()
-}
-
-fn elements(model: &Value) -> Vec<Element<'_>> {
-    let namespace = namespace(model);
-    model["elements"]
-        .as_array()
-        .map(|elements| {
-            elements
-                .iter()
-                .filter_map(|value| {
-                    let model_kind = value["kind"].as_str()?;
-                    let kind = ids::rune_element_kind(model_kind)?;
-                    let name = value["name"].as_str()?;
-                    Some(Element {
-                        kind,
-                        model_kind,
-                        name: ids::rune_name(namespace, &[name]),
-                        value,
-                    })
-                })
-                .collect()
+fn elements(file: &RuneFile) -> Vec<Element<'_>> {
+    file.elements
+        .iter()
+        .filter_map(|element| {
+            let kind = ids::rune_element_kind(element.tag())?;
+            let name = element.name()?;
+            Some(Element {
+                kind,
+                name: ids::rune_name(&file.namespace, &[name]),
+                element,
+            })
         })
-        .unwrap_or_default()
+        .collect()
+}
+
+/// The `extends` target of an element (types, choices and enums).
+fn super_type(element: &RuneElement) -> Option<&RuneTypeRef> {
+    match element {
+        RuneElement::Data(data) | RuneElement::Choice(data) => data.super_type.as_ref(),
+        RuneElement::Enumeration(enumeration) => enumeration.super_type.as_ref(),
+        _ => None,
+    }
 }
 
 /// The named members of an element: attributes for a type, choice or
-/// annotation, values for an enum.
-fn members<'a>(element: &Element<'a>) -> Vec<(&'static str, String, &'a Value)> {
-    let (field, kind) = if element.kind == kinds::RUNE_ENUM {
-        ("values", kinds::RUNE_ENUM_VALUE)
-    } else if ids::rune_kind_has_attributes(element.model_kind) {
-        ("attributes", kinds::RUNE_ATTRIBUTE)
-    } else {
-        return Vec::new();
-    };
-    element.value[field]
-        .as_array()
-        .map(|members| {
-            members
-                .iter()
-                .filter_map(|member| {
-                    let name = member["name"].as_str()?;
-                    Some((kind, ids::qualify(&[&element.name, name]), member))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+/// annotation, values for an enum, each with its type when it has one.
+fn members<'a>(element: &Element<'a>) -> Vec<(&'static str, String, Option<&'a RuneTypeRef>)> {
+    let qualify = |name: &str| ids::qualify(&[&element.name, name]);
+    match element.element {
+        RuneElement::Enumeration(enumeration) => enumeration
+            .values
+            .iter()
+            .map(|value| (kinds::RUNE_ENUM_VALUE, qualify(&value.name), None))
+            .collect(),
+        RuneElement::Data(data) | RuneElement::Choice(data) => data
+            .attributes
+            .iter()
+            .map(|a| (kinds::RUNE_ATTRIBUTE, qualify(&a.name), Some(&a.r#type)))
+            .collect(),
+        RuneElement::Annotation(annotation) => annotation
+            .attributes
+            .iter()
+            .map(|a| (kinds::RUNE_ATTRIBUTE, qualify(&a.name), Some(&a.r#type)))
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// Emits the file node, the namespace, and every element and member.
-pub(super) fn nodes(builder: &mut Builder, file: &FileRef, model: &Value) {
+pub(super) fn nodes(builder: &mut Builder, file: &FileRef, model: &RuneFile) {
     builder.add_node(ids::file_node(&file.display, &file.application));
-    let namespace = namespace(model);
-    if !namespace.is_empty() {
+    if !model.namespace.is_empty() {
         builder.add_named(
             kinds::RUNE_NAMESPACE,
             &file.display,
             &file.application,
-            namespace,
+            &model.namespace,
         );
     }
     for element in elements(model) {
@@ -102,7 +98,7 @@ pub(super) fn nodes(builder: &mut Builder, file: &FileRef, model: &Value) {
 
 /// Emits `memberOf`, `extends`, `typeOf` and `lowersFrom`, resolving through
 /// the node table only.
-pub(super) fn edges(builder: &mut Builder, file: &FileRef, model: &Value) {
+pub(super) fn edges(builder: &mut Builder, file: &FileRef, model: &RuneFile) {
     let mut edges: Vec<GraphEdge> = Vec::new();
     {
         let symbols = builder.symbols();
@@ -114,15 +110,16 @@ pub(super) fn edges(builder: &mut Builder, file: &FileRef, model: &Value) {
         };
         for element in elements(model) {
             let id = ids::node(element.kind, &file.display, &element.name);
-            if let Some(resolved) = element.value["superType"]["resolved"].as_str() {
+            if let Some(resolved) = super_type(element.element).and_then(|t| t.resolved.as_deref())
+            {
                 if let Some(target) = rune_type(resolved) {
                     edges.push(GraphEdge::new(&id, &target.id, kinds::EXTENDS));
                 }
             }
-            for (kind, name, member) in members(&element) {
+            for (kind, name, member_type) in members(&element) {
                 let member_id = ids::node(kind, &file.display, &name);
                 edges.push(GraphEdge::new(&member_id, &id, kinds::MEMBER_OF));
-                if let Some(resolved) = member["type"]["resolved"].as_str() {
+                if let Some(resolved) = member_type.and_then(|t| t.resolved.as_deref()) {
                     if let Some(target) = rune_type(resolved) {
                         edges.push(GraphEdge::new(&member_id, &target.id, kinds::TYPE_OF));
                     }
@@ -150,22 +147,20 @@ mod tests {
     use super::*;
     use crate::graph::{build, GraphFile, GraphInputs};
     use crate::rune::{compile_rune, RuneSelection};
-    use crate::{DomainImports, SigilImports};
+    use crate::{DomainImports, RuneImports};
     use phero_ir::graph::GraphModel;
 
     const RUNE: &str = "namespace a\n\ntype Base:\n    x int (1..1)\n\ntype T extends Base:\n    e E (0..1)\n    s string (1..1)\n\nenum E:\n    ONE\n";
 
-    /// The file's own entry of its compiled `sigil-model/1` artifact.
-    fn entry(key: &str, pool: &[(String, String)]) -> Value {
+    /// The file's own entry of its compiled Rune model artifact.
+    fn entry(key: &str, pool: &[(String, String)]) -> RuneFile {
         let model = compile_rune(&[key], pool, RuneSelection::Closure)
             .model
             .expect("the pool compiles");
-        model["files"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|file| file["name"] == key)
-            .cloned()
+        model
+            .files
+            .into_iter()
+            .find(|file| file.name == key)
             .unwrap()
     }
 
@@ -244,9 +239,9 @@ mod tests {
 
     #[test]
     fn a_lowered_class_lowers_from_its_rune_type() {
-        let domain = "package p\n\nimport sigil \"a.rosetta\"\n\nclass P {\n    refers a.T[] t\n    a.E e\n}\n";
+        let domain = "package p\n\nimport rune \"a.rosetta\"\n\nclass P {\n    refers a.T[] t\n    a.E e\n}\n";
         let imports = DomainImports {
-            sigil: SigilImports::new().provide("p.mox", "a.rosetta", RUNE),
+            rune: RuneImports::new().provide("p.mox", "a.rosetta", RUNE),
             ..DomainImports::default()
         };
         let compilation = crate::compile_str("p.mox", domain, &imports);

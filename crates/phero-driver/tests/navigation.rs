@@ -508,7 +508,7 @@ const SURFACES: [(&str, &str); 15] = [
     // `.rosetta` (RN14): pricing covers functions, basic covers choices,
     // enums and an `override` attribute.
     ("examples/pricing/pricing.rosetta", ""),
-    ("tests/conformance/sigil/basic.rosetta", ""),
+    ("tests/conformance/rune-import/basic.rosetta", ""),
 ];
 
 #[test]

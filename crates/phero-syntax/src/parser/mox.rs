@@ -8,7 +8,7 @@ use crate::lexer::{lex_with_comments, Token};
 
 use super::actor::actors_decl;
 use super::docs::attach_docs;
-use super::imports::{import_schema_decl, import_sigil_decl};
+use super::imports::{import_rune_decl, import_schema_decl};
 use super::*;
 pub(crate) fn kw<'src>(
     token: Token<'src>,
@@ -663,7 +663,7 @@ pub(crate) fn model<'src>() -> impl Parser<'src, Tokens<'src>, Model, MoxExtra<'
         vocabulary_decl().map(Item::Decl),
         actors_decl().map(Item::Decl),
         import_schema_decl().map(Item::Decl),
-        import_sigil_decl().map(Item::Decl),
+        import_rune_decl().map(Item::Decl),
     ))
     .or(junk_decl().to(Item::Junk));
 

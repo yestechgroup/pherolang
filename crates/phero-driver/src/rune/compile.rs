@@ -4,30 +4,30 @@
 //! because Rune namespaces import each other by name, not by path. The host
 //! gathers the pool. The CLI uses
 //! [`crate::workspace_imports::rosetta_candidates`], the same pool an
-//! `import sigil` reads. The driver stays filesystem-free and receives texts
+//! `import rune` reads. The driver stays filesystem-free and receives texts
 //! only.
 //!
-//! [`compile_rune`] selects the files it resolves the way `import sigil`
+//! [`compile_rune`] selects the files it resolves the way `import rune`
 //! does: the named files, then every pool file whose namespace the selection
 //! imports, transitively (the [`super`] module contract, rules 1–4). With
 //! [`RuneSelection::Exact`], the given files are resolved as they are, which
 //! is the old `sigil model <files>` behaviour.
 //!
-//! # The artifact is `sigil-model/1`, a documented carve-out
+//! # The artifact
 //!
-//! The model is `phero_rune_resolve::canonical_json`, byte-for-byte the JSON
-//! the Rune conformance goldens, the CDM snapshot and the Java oracle
-//! comparison pin. It does not follow the `phero-ir` wire rules: there is no
-//! `formatVersion` gate, its keys are sigil's, and `pherolang artifact check`
-//! does not classify it. A `phero_ir` Rune wire root is a follow-up decision
-//! (RN10).
+//! The model is a versioned [`phero_ir::rune::RuneModel`]
+//! (`phero_rune_resolve::to_wire`, RN19): the phero-ir wire rules apply
+//! (camelCase, adjacent tagging, a `formatVersion` gate), the built-in
+//! library is referenced rather than carried, and `pherolang artifact check`
+//! classifies it. The Rune conformance goldens and the Java oracle
+//! comparison pin it.
 
 use std::collections::HashSet;
 use std::sync::Arc;
 
 use phero_syntax::Span;
 
-use super::diagnostics::sigil_diagnostic;
+use super::diagnostics::rune_diagnostic;
 use super::selection::{close, exact, parse_candidate, Candidate};
 use crate::diagnostic::Diagnostic;
 
@@ -35,7 +35,7 @@ use crate::diagnostic::Diagnostic;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuneSelection {
     /// The named files plus the namespace closure they import, the
-    /// `import sigil` rule.
+    /// `import rune` rule.
     Closure,
     /// Every pool file, as given.
     Exact,
@@ -44,9 +44,9 @@ pub enum RuneSelection {
 /// The result of one [`compile_rune`] call.
 #[derive(Clone)]
 pub struct RuneCompilation {
-    /// The `sigil-model/1` model JSON, or `None` when a resolved file has a
+    /// The Rune model artifact, or `None` when a resolved file has a
     /// syntax error (a broken file is never lowered, the shim's rule).
-    pub model: Option<serde_json::Value>,
+    pub model: Option<phero_ir::rune::RuneModel>,
     /// The resolution the model was written from, `Some` exactly when
     /// `model` is. Editor features (completion, the built-in hover) read the
     /// resolver's queries from it instead of compiling a second time.
@@ -154,7 +154,7 @@ pub fn compile_rune(
     let resolution = phero_rune_resolve::resolve(files);
     for diagnostic in &resolution.diagnostics {
         let span = diagnostic.span.map(|span| Span::from(span.start..span.end));
-        let mapped = sigil_diagnostic(
+        let mapped = rune_diagnostic(
             diagnostic.severity,
             &diagnostic.code,
             &diagnostic.message,
@@ -172,7 +172,7 @@ pub fn compile_rune(
             )
         })
         .collect();
-    let model = phero_rune_resolve::canonical_json(&resolution, &sources);
+    let model = phero_rune_resolve::to_wire(&resolution, &sources);
     RuneCompilation {
         model: Some(model),
         resolution: Some(Arc::new(resolution)),
@@ -191,13 +191,8 @@ mod tests {
             .collect()
     }
 
-    fn file_names(model: &serde_json::Value) -> Vec<String> {
-        model["files"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|file| file["name"].as_str().unwrap().to_string())
-            .collect()
+    fn file_names(model: &phero_ir::rune::RuneModel) -> Vec<String> {
+        model.files.iter().map(|file| file.name.clone()).collect()
     }
 
     #[test]
@@ -217,8 +212,8 @@ mod tests {
         assert!(names.contains(&"dep.rosetta".to_string()), "{names:?}");
         assert!(!names.contains(&"other.rosetta".to_string()), "{names:?}");
         assert_eq!(
-            compilation.model.as_ref().unwrap()["format"],
-            "sigil-model/1"
+            compilation.model.as_ref().unwrap().format_version,
+            phero_ir::rune::RUNE_MODEL_FORMAT_VERSION
         );
     }
 

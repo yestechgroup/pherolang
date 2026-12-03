@@ -1,12 +1,12 @@
 //! Imports in two halves: [`walker`], the one import-closure walker every
-//! surface's gatherer is a policy over; and the [`SchemaImports`]/[`SigilImports`]
+//! surface's gatherer is a policy over; and the [`SchemaImports`]/[`RuneImports`]
 //! content providers bundled in [`DomainImports`], which every compile entry
 //! point takes.
 
 pub(crate) mod walker;
 
 /// The private `(mox path, import path, content)` entry store behind
-/// [`SchemaImports`] and [`SigilImports`]: entries in first-appearance
+/// [`SchemaImports`] and [`RuneImports`]: entries in first-appearance
 /// order, a re-provided pair replacing its earlier content in place.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct ImportEntries {
@@ -65,12 +65,12 @@ impl ImportEntries {
 /// wins).
 ///
 /// ```
-/// use phero_driver::{DomainImports, SchemaImports, SigilImports, compile_files};
+/// use phero_driver::{DomainImports, SchemaImports, RuneImports, compile_files};
 ///
 /// let imports = DomainImports {
 ///     schemas: SchemaImports::new()
 ///         .provide("demo.mox", "schemas/todo_item.json", r#"{"title": "Todo item"}"#),
-///     sigil: SigilImports::new(),
+///     rune: RuneImports::new(),
 /// };
 /// let compilation = compile_files(
 ///     &[("demo.mox".to_string(),
@@ -123,7 +123,7 @@ impl SchemaImports {
     }
 }
 
-/// The rosetta source texts of the `import sigil` declarations of a
+/// The rosetta source texts of the `import rune` declarations of a
 /// compilation.
 ///
 /// Mirrors [`SchemaImports`]: the driver is filesystem-free, so a host that
@@ -132,10 +132,10 @@ impl SchemaImports {
 /// the **(mox file path, import path)** pair, both exactly as the host names
 /// them — the mox path must match the path the file is compiled under, and
 /// the import path must match the string written in the
-/// `import sigil "<path>"` declaration. Content provided for another mox
+/// `import rune "<path>"` declaration. Content provided for another mox
 /// file does not satisfy an import; a declared import without provided
 /// content is the error diagnostic
-/// ``imported sigil '<path>' was not provided``.
+/// ``imported rune '<path>' was not provided``.
 ///
 /// Additional entries for the same mox path (a different import path each)
 /// are **candidate files**: the CLI provides every `*.rosetta` file next to
@@ -149,19 +149,19 @@ impl SchemaImports {
 /// wins).
 ///
 /// ```
-/// use phero_driver::{DomainImports, SigilImports, compile_str};
+/// use phero_driver::{DomainImports, RuneImports, compile_str};
 ///
-/// let sigil = SigilImports::new().provide(
+/// let rune = RuneImports::new().provide(
 ///     "demo.mox",
 ///     "oracle/trade.rosetta",
 ///     "namespace oracle.basic\n\ntype Trade:\n    id string (1..1)\n",
 /// );
 /// let compilation = compile_str(
 ///     "demo.mox",
-///     "package demo\n\nimport sigil \"oracle/trade.rosetta\"\n\nclass Book { refers oracle.basic.Trade about }\n",
+///     "package demo\n\nimport rune \"oracle/trade.rosetta\"\n\nclass Book { refers oracle.basic.Trade about }\n",
 ///     &DomainImports {
 ///         schemas: phero_driver::SchemaImports::new(),
-///         sigil,
+///         rune,
 ///     },
 /// );
 /// assert!(compilation.diagnostics.is_empty());
@@ -170,11 +170,11 @@ impl SchemaImports {
 /// assert_eq!(model.packages[1].name, "oracle.basic");
 /// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SigilImports {
+pub struct RuneImports {
     entries: ImportEntries,
 }
 
-impl SigilImports {
+impl RuneImports {
     /// Creates an empty provider.
     pub fn new() -> Self {
         Self::default()
@@ -220,7 +220,7 @@ impl SigilImports {
     }
 }
 /// The import content provided to a compilation: the JSON of `import
-/// schema` declarations and the rosetta of `import sigil` declarations,
+/// schema` declarations and the rosetta of `import rune` declarations,
 /// each keyed by (declaring file path, import path as written). The driver
 /// stays filesystem-free — hosts read the files and thread the bundle
 /// through. Every public compile entry point takes one.
@@ -232,8 +232,8 @@ impl SigilImports {
 pub struct DomainImports {
     /// The `import schema` content of the compilation's files.
     pub schemas: SchemaImports,
-    /// The `import sigil` content of the compilation's files.
-    pub sigil: SigilImports,
+    /// The `import rune` content of the compilation's files.
+    pub rune: RuneImports,
 }
 
 /// The TypeScript/XState source texts of the `.ddd` machine *references* of

@@ -102,7 +102,7 @@ pins it).
 | `kind` | `verificationReceipt` | `receipt::check` |
 | obligation `status` | `proved` \| `tested` \| `argued` \| `assumed` (`verified` rejected by name) | `receipt::check` |
 | evidence `kind` | `proof` \| `test` \| `mirror` \| `doc` \| `code` \| `mutant` | `receipt::check` |
-| artifact `kind` | `irModel` \| `actorModel` \| `dddDesign` \| `eventContract` \| `useCaseModel` \| `deployModel` \| `decisionModel` \| `cmmnModel` \| `ifmlManifest` \| `intentModel` | `receipt::check` |
+| artifact `kind` | `irModel` \| `actorModel` \| `dddDesign` \| `eventContract` \| `useCaseModel` \| `deployModel` \| `decisionModel` \| `cmmnModel` \| `ifmlManifest` \| `intentModel` \| `runeModel` | `receipt::check` |
 | `limits` | *(empty)* — the `mutants-unrecorded` slug was retired by #208 | `receipt::check` |
 
 The artifact vocabulary is **receipt-local**, not `pherolang artifact check`'s
@@ -251,7 +251,7 @@ receipt regeneration is CI-red with the command to run above.
 - The register snapshot is validated at generation time with
   `phero_evidence::register::validate`; an invalid register refuses to become
   a receipt.
-- `sources` includes the `import sigil` named file *and* the rosetta
+- `sources` includes the `import rune` named file *and* the rosetta
   candidate pool the collector reads from the same directory tree (dot and
   `target` directories skipped, depth-capped) — a sibling `.rosetta` change
   moves the receipt.

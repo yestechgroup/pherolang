@@ -32,6 +32,28 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
   kind, so a `check case:X` becomes a `verifiedBy` edge rather than an
   `expresses` edge. E0454 now detects duplicates per slot.
 
+- **Rune closes out as an in-tree surface** (epic
+  [#391](https://github.com/yestechgroup/pherolang/issues/391): RN13
+  [#404](https://github.com/yestechgroup/pherolang/issues/404), RN18
+  [#409](https://github.com/yestechgroup/pherolang/issues/409), RN19
+  [#422](https://github.com/yestechgroup/pherolang/issues/422), RN20
+  [#439](https://github.com/yestechgroup/pherolang/issues/439)).
+  `import rune "<path>.rosetta"` is the spelling. `import sigil` still
+  parses as an alias until 1.0, and `pherolang fmt` rewrites it to
+  `import rune`. The public API follows (a pre-1.0 break): `SigilImports`
+  → `RuneImports`, `DomainImports.sigil` → `.rune`, `ImportKind::Sigil` →
+  `ImportKind::Rune`, `sigil_diagnostics` → `rune_diagnostics`, and
+  `collect_sigil_imports` → `collect_rune_imports`. A `.rosetta` compile
+  now emits the versioned `phero_ir::rune::RuneModel` (`formatVersion` 1,
+  camelCase, adjacent tagging), which replaces the `sigil-model/1` JSON.
+  Builtins are referenced in `builtins` and no longer carried in `files`.
+  `pherolang verify` records a `.rosetta` input as a `runeModel` artifact,
+  and `pherolang artifact check` recognizes the artifact. `typeAlias`
+  conditions are no longer dropped: they lower, resolve against the
+  alias's parameters, and appear in the artifact. The `sigil-diag` and
+  `sigil-syntax` crates are removed (the lowering lives in
+  `phero-rune-resolve`), and `docs/RUNE.md` replaces the `docs/rune/`
+  compatibility, CDM-conformance and API-stability pages.
 - **Rune (`.rosetta`) diagnostics are registry codes** (RN8, issue
   [#399](https://github.com/yestechgroup/pherolang/issues/399),
   [ADR 0012](docs/adr/0012-rune-is-an-in-tree-surface.md) D5). Three new

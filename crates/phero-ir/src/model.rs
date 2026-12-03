@@ -71,7 +71,7 @@ pub struct Package {
     /// Class definitions, in declaration order.
     #[serde(default)]
     pub classes: Vec<ClassDef>,
-    /// Free-function definitions, in declaration order. Sigil lowering only:
+    /// Free-function definitions, in declaration order. Rune lowering only:
     /// Rune `func`/`library function` declarations land here as
     /// signature-only [`Operation`]s (a function is not a type — it never
     /// joins the resolvable namespace). Additive (wire contract rule 15);
