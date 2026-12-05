@@ -32,7 +32,7 @@
       "backends": [],
       "artifact": "artifacts/ddd.json",
       "counts": {
-        "conformanceFiles": 29
+        "conformanceFiles": 32
       }
     },
     {
