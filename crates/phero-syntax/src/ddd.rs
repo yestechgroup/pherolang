@@ -176,6 +176,14 @@ pub(crate) const CURSOR: &str = "cursor";
 /// identifier everywhere else (`^where` escapes, and a repository operation
 /// may be named `where`).
 pub(crate) const WHERE: &str = "where";
+/// The `sql "<path>"` clause of a repository query operation (DD10, checked
+/// SQL queries, issue pherolang#505): the read-only query is an external
+/// PostgreSQL `SELECT` file, resolved relative to the declaring `.ddd` file
+/// and read by the host. It takes the place of the DD9 `where`/`sort`/`page`
+/// clauses (ordering and paging belong to the SQL). A contextual word like
+/// the rest — special only directly after a declared repository operation's
+/// signature and `throws` clause when a string literal follows.
+pub(crate) const SQL: &str = "sql";
 /// The `sort <key> ("asc" | "desc")? (, <key> ...)*` clause of a repository
 /// query operation (DD9): the ordered keys of the read-only projection,
 /// written between the `where` predicate and the `page` window. The same

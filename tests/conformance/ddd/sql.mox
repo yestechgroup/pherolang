@@ -1,0 +1,16 @@
+/// The CrewBase-style employment domain for the DD10 checked-SQL fixture
+/// (issue pherolang#505).
+package demo.crew
+
+type WorkerId wraps String
+
+class Worker {
+    id readonly String workerNo
+    String name
+}
+
+class Employment {
+    id readonly String employmentNo
+    refers Worker[1] worker
+    date startDate
+}

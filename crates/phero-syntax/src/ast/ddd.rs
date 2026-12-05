@@ -755,6 +755,11 @@ pub struct DddRepositoryOp {
     /// sequence. `None` for built-ins, delegated/plain declared operations,
     /// and body operations.
     pub query: Option<DddQuery>,
+    /// The checked-SQL form of a declared operation (DD10, issue
+    /// pherolang#505), when written: `sql "<path>"`. Mutually exclusive with
+    /// [`DddRepositoryOp::query`] (the grammar admits one or the other).
+    /// `None` for every other operation.
+    pub sql: Option<DddSqlRef>,
     /// Actor capability names from the `capability` clause, in source order.
     /// Non-empty only for the query form: a query may be guarded by the same
     /// `capability <name> (, <name>)*` list a service operation takes, while
@@ -788,6 +793,19 @@ pub struct DddQuery {
     /// Span of the clause sequence, from the `where` keyword through the
     /// last query clause (the `capability` clause is the operation's, not the
     /// query's).
+    pub span: Span,
+}
+
+/// The `sql "<path>"` clause of a [`DddRepositoryOp`] (DD10, checked SQL
+/// queries, issue pherolang#505): the path is kept exactly as written;
+/// resolving it relative to the declaring file and reading the content is the
+/// host's job (the [`DddMachineSource`] discipline — the driver stays
+/// filesystem-free).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DddSqlRef {
+    /// The referenced `.sql` file path exactly as written.
+    pub path: String,
+    /// Span of the whole clause, `sql` included.
     pub span: Span,
 }
 

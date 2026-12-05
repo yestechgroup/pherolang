@@ -813,6 +813,111 @@ impl QuerySpec {
     }
 }
 
+/// The SQL dialect a [`SqlQuerySpec`] is written in (DD10). PostgreSQL is
+/// the only dialect today; the enum keeps the contract explicit rather than
+/// promising portability.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SqlDialect {
+    /// PostgreSQL.
+    Postgresql,
+}
+
+/// The checked-SQL implementation of a repository query operation (DD10,
+/// issue pherolang#505): an external `.sql` file the compiler has read,
+/// parsed as a single read-only PostgreSQL `SELECT`, and checked without a
+/// schema — its named `:param` placeholders against the operation's
+/// parameters, and its projection against the declared DTO return type.
+/// Table/column and type checks against the physical schema are the
+/// consumer's (the schema is a backend decision; see pherolang#506).
+///
+/// ```json
+/// {"path":"queries/employment/history.sql",
+///  "source":"SELECT ... WHERE w.id = :workerId",
+///  "dialect":"postgresql",
+///  "params":["workerId"],
+///  "columns":["effective_from","hourly_rate"],
+///  "readOnly":true}
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SqlQuerySpec {
+    /// The `.sql` path exactly as written in the design (for messages; the
+    /// consumer never reads the file).
+    pub path: String,
+    /// The SQL text, verbatim. Embedded so the artifact is self-contained.
+    pub source: String,
+    /// The dialect the source is written in.
+    pub dialect: SqlDialect,
+    /// The distinct `:name` placeholders the source binds, sorted. Every one
+    /// names a declared operation parameter.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub params: Vec<String>,
+    /// The output column names in projection order, as written in the SQL.
+    /// Each one maps to a member of the DTO return type.
+    pub columns: Vec<String>,
+    /// Always `true`: a SQL query is a read. An artifact written without the
+    /// key reads as `false`, which the contract refuses.
+    #[serde(default)]
+    pub read_only: bool,
+}
+
+impl SqlQuerySpec {
+    /// Creates a read-only PostgreSQL query spec.
+    pub fn new(
+        path: impl Into<String>,
+        source: impl Into<String>,
+        params: Vec<String>,
+        columns: Vec<String>,
+    ) -> Self {
+        Self {
+            path: path.into(),
+            source: source.into(),
+            dialect: SqlDialect::Postgresql,
+            params,
+            columns,
+            read_only: true,
+        }
+    }
+
+    /// Whether SQL output column `column` binds DTO member `member`: the
+    /// names are equal, or the column is the member's `snake_case` spelling
+    /// (`hourly_rate` binds `hourlyRate`). Postgres folds unquoted names to
+    /// lower case, so the comparison is case-insensitive. This is the one
+    /// column-to-member rule; compiler, contract, and backends all use it.
+    pub fn column_binds_member(column: &str, member: &str) -> bool {
+        column.eq_ignore_ascii_case(member)
+            || column.eq_ignore_ascii_case(&Self::snake_case(member))
+    }
+
+    /// The `snake_case` spelling of a camelCase DTO member name
+    /// (`hourlyRate` → `hourly_rate`, `HTTPCode` → `http_code`).
+    pub fn snake_case(name: &str) -> String {
+        let chars: Vec<char> = name.chars().collect();
+        let mut out = String::with_capacity(name.len() + 4);
+        for (index, &ch) in chars.iter().enumerate() {
+            if ch.is_ascii_uppercase() {
+                let previous = index.checked_sub(1).map(|i| chars[i]);
+                let next = chars.get(index + 1).copied();
+                let boundary = match previous {
+                    Some(p) if p.is_ascii_lowercase() || p.is_ascii_digit() => true,
+                    Some(p) if p.is_ascii_uppercase() => {
+                        next.is_some_and(|n| n.is_ascii_lowercase())
+                    }
+                    _ => false,
+                };
+                if boundary && !out.ends_with('_') {
+                    out.push('_');
+                }
+                out.push(ch.to_ascii_lowercase());
+            } else {
+                out.push(ch);
+            }
+        }
+        out
+    }
+}
+
 /// An operation of a [`Repository`]: either a built-in (whose signature the
 /// consumer knows) or a declared operation with an explicit signature.
 ///
@@ -875,6 +980,12 @@ pub struct RepositoryOperation {
     /// absent on every other operation. Additive; omitted when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<QuerySpec>,
+    /// The checked-SQL implementation (DD10, issue pherolang#505), present
+    /// on a SQL query operation and absent on every other operation.
+    /// Mutually exclusive with [`RepositoryOperation::query`]. Additive;
+    /// omitted when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sql: Option<SqlQuerySpec>,
     /// The resolved actor-capability references guarding the query (DD9),
     /// aligned index-for-index with the authored capability names. Legal
     /// only on a query operation. Additive; omitted when empty.
@@ -896,6 +1007,7 @@ impl RepositoryOperation {
             throws: Vec::new(),
             bodies: BTreeMap::new(),
             query: None,
+            sql: None,
             capabilities: Vec::new(),
         }
     }
@@ -918,6 +1030,7 @@ impl RepositoryOperation {
             throws: Vec::new(),
             bodies: BTreeMap::new(),
             query: None,
+            sql: None,
             capabilities: Vec::new(),
         }
     }
@@ -957,6 +1070,12 @@ impl RepositoryOperation {
     /// Chainable setter for the read-only query shape (DD9).
     pub fn with_query(mut self, query: Option<QuerySpec>) -> Self {
         self.query = query;
+        self
+    }
+
+    /// Chainable setter for the checked-SQL implementation (DD10).
+    pub fn with_sql(mut self, sql: Option<SqlQuerySpec>) -> Self {
+        self.sql = sql;
         self
     }
 

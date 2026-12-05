@@ -39,6 +39,7 @@ mod machines;
 mod queries;
 mod searches;
 mod services;
+mod sql_queries;
 mod values;
 
 pub use fingerprint::domain_fingerprint;
@@ -65,6 +66,8 @@ use machines::{collect_machine_scopes, lower_design_machine, MachineScopes};
 // The entry points resolve machine references per declaring file (issue
 // pherolang#388) before the merged compile.
 pub(crate) use machines::resolve_machine_references;
+// …and the checked-SQL references (DD10, issue pherolang#505) the same way.
+pub(crate) use sql_queries::{resolve_sql_references, SqlText};
 use searches::{lower_module_searches, rule_11_bind_searches};
 use services::{
     lower_module_services, rule_17_validate_decision_links, rule_23_validate_emission_links,
@@ -238,6 +241,12 @@ struct Registries<'a> {
     decision_checks: Vec<DecisionCheck<'a>>,
     emission_checks: Vec<EmissionCheck<'a>>,
     dto_param_checks: Vec<DtoParamCheck>,
+    /// The provided `sql "<path>"` texts (DD10), resolved per declaring file
+    /// by the entry points.
+    sql_texts: &'a [SqlText],
+    /// The deferred SQL projection checks (DD10, E0427): they need every DTO
+    /// shape, so they run after all modules lowered.
+    sql_column_checks: Vec<sql_queries::SqlColumnCheck>,
 }
 /// Lowers and validates one parsed `.ddd` file against its imported domain
 /// models. Returns the design artifact (or `None` when any error-severity
@@ -276,6 +285,7 @@ pub(crate) fn compile_ddd_file(
     decisions: &[(String, phero_ir::dmn::DmnModel)],
     events: &[(String, phero_ir::events::EventModel)],
     externals: &[machines::MachineReference],
+    sql_texts: &[SqlText],
     reference_diagnostics: Vec<Diagnostic>,
 ) -> (Option<DddModel>, Vec<(String, Diagnostic)>) {
     // Stage 1 — the prologue: import-bucket checks feed the shared engine
@@ -330,6 +340,8 @@ pub(crate) fn compile_ddd_file(
         decision_checks: Vec::new(),
         emission_checks: Vec::new(),
         dto_param_checks: Vec::new(),
+        sql_texts,
+        sql_column_checks: Vec::new(),
     };
 
     // The design pre-pass (DD3, pherolang#300): services lower before
@@ -474,6 +486,14 @@ pub(crate) fn compile_ddd_file(
     // slot. Deferred until every design lowered (services lower first, and
     // a DTO may be declared after the operation that uses it).
     local.extend(check_dto_parameters(&registries.dto_param_checks, &model));
+
+    // Stage 6.65 — the SQL projection checks (DD10, E0427): every output
+    // column binds a member of the returned DTO, and every member is bound.
+    // Deferred for the same reason: the DTO may be declared later.
+    local.extend(sql_queries::check_sql_columns(
+        &registries.sql_column_checks,
+        &model,
+    ));
 
     // Stage 6.6 — the error-payload rule (DD7): an error payload is data, so
     // a field may not carry a class designed as an entity. Deferred to here

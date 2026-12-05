@@ -1203,6 +1203,110 @@ relevance ranking, and analyzers belong to `search`; an exact structured
 predicate, an explicit order, and page bounds belong to `query`. A view
 that needs both composes them outside the design layer.
 
+## Checked SQL repository queries (DD10)
+
+DD9 finders select **one aggregate** by a typed predicate. Real read models
+need more: joins across aggregates, effective-dated history, window
+functions, aggregation. A DD10 query writes that read in **PostgreSQL**, in an
+external `.sql` file, and the design keeps the contract: the operation's
+name, typed parameters, DTO return type and capabilities. Phero stays
+responsible for the contract; SQL is the query (issue
+[#505](https://github.com/yestechgroup/pherolang/issues/505)).
+
+```text
+application Crew {
+    base demo.crew
+    module employment {
+        entity Employment repository EmploymentRepository {
+            findById;
+            EmploymentHistory[] historyFor(WorkerId workerId, date periodStart, date periodEnd)
+                sql "queries/employment/history.sql"
+                capability ReadEmployment;
+        }
+
+        dto EmploymentHistory {
+            date effectiveFrom;
+            date effectiveTo;
+            double hourlyRate;
+        }
+    }
+}
+```
+
+```sql
+-- queries/employment/history.sql
+SELECT et.effective_from, et.effective_to, pr.hourly_rate
+FROM employment e
+JOIN employment_terms et ON et.employment_id = e.id
+JOIN pay_rate pr ON pr.employment_id = e.id
+WHERE e.worker_id = :workerId
+  AND et.effective_from < :periodEnd
+  AND (et.effective_to IS NULL OR et.effective_to > :periodStart)
+ORDER BY et.effective_from
+```
+
+The clause is `sql "<path>"` in place of `where sort? page?` (ordering and
+paging belong to the SQL); `capability` follows as for DD9. The path
+resolves relative to the declaring `.ddd` file and the host reads it, the
+same way as a `machine … from "<path>"` reference. (The snippets above are
+untagged because the docs harness supplies no companion files; the compiled
+version is the conformance fixture `tests/conformance/ddd/sql.ddd`.)
+
+### What the compiler checks
+
+Each check runs **without a database schema**:
+
+| Check | Code |
+|---|---|
+| the host provided the file | E0420 |
+| exactly one statement that parses as PostgreSQL | E0421 |
+| read-only: a `SELECT` or set operation; no data-modifying CTE, `SELECT … INTO`, `FOR UPDATE/SHARE`, or side-effecting / session-altering function (`set_config`, `nextval`, advisory locks, server file access, …) | E0422 |
+| no body and no `throws` (the DD9 read-only shape) | E0396 |
+| only named `:param` placeholders, each a declared parameter of a scalar type (primitive, enum, datatype, vocabulary, or a collection of those, bound as an array) | E0423 |
+| every declared parameter is bound (warning) | E0424 |
+| the return type is a DTO: a projection is not an aggregate | E0425 |
+| an explicit projection: no `*`, every column named, no duplicate names | E0426 |
+| each output column binds one DTO member, by the same name or its `snake_case` spelling (`hourly_rate` binds `hourlyRate`, case-insensitive), and every member is bound | E0427 |
+
+**Not checked here:** table and column names, and types. The physical schema
+(table naming, value-object child tables, tenant columns) is decided by the
+backend, so the backend checks them: codegraph validates every query against
+the schema it generates, and the generated application validates it again
+against a live database. Moving that mapping into a shared crate, so the
+editor can check names and types as you type, is
+[#506](https://github.com/yestechgroup/pherolang/issues/506). The SQL engine
+is `polyglot-sql` (pure Rust, so it also runs in the Studio); see
+[ADR 0016](adr/0016-checked-sql-repository-queries.md).
+
+### Artifact
+
+A SQL query lowers to a sparse `sql` block on the repository operation:
+`path` as written, the verbatim `source` (the artifact is self-contained and
+the consumer never reads files), `dialect: "postgresql"`, the sorted
+`params` the SQL binds, the projection's `columns`, and `readOnly: true`.
+`query` and `sql` are mutually exclusive. The field is additive, but an older
+reader would drop it, so `DDD_MODEL_FORMAT_VERSION` is **4**.
+
+### Consumer contract (codegraph)
+
+- Check the SQL against the physical schema before emitting it (unknown
+  tables and columns, type compatibility, each column's type and nullability
+  against the DTO member's), and fail generation with a **named rejection**
+  otherwise.
+- Bind every placeholder as a parameter. **Never** interpolate a value.
+- Run the query on the request's connection under the same role and tenant
+  settings as every other repository read, so row-level security applies.
+  Enforce the operation's capabilities as for any other operation.
+- Return the DTO with the declared multiplicity: `Dto[]` many rows, `Dto` at
+  most one (an optional).
+
+### `query` vs `sql`
+
+| Surface | Use it for |
+|---|---|
+| `where` (DD9) | finding aggregates of this repository by a typed predicate: portable, fully typed in the editor |
+| `sql` (DD10) | read models: joins across aggregates, history, aggregation, window functions; PostgreSQL-specific |
+
 ---
 
 ## The executable-body posture

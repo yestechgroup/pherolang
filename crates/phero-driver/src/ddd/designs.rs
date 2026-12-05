@@ -872,7 +872,24 @@ fn lower_repository_ops<'a>(
                 },
                 local,
             );
-            // A `capability` clause is legal only on the query form (a read
+            // DD10: a checked-SQL query operation's `sql "<path>"` text,
+            // parsed and checked against the parameters; the projection
+            // check against the DTO is deferred (stage 6.65).
+            let sql = super::sql_queries::lower_sql(
+                op,
+                super::sql_queries::SqlCheck {
+                    label: op_context.clone(),
+                    params: &params,
+                    return_type: return_type.as_ref(),
+                    texts: registries.sql_texts,
+                },
+                local,
+            )
+            .map(|(spec, column_check)| {
+                registries.sql_column_checks.extend(column_check);
+                spec
+            });
+            // A `capability` clause is legal only on the query forms (a read
             // authorization); the parser refuses it elsewhere.
             let mut capabilities: Vec<String> = Vec::new();
             for capability in &op.capabilities {
@@ -897,7 +914,8 @@ fn lower_repository_ops<'a>(
                             .map(|name| phero_ir::ddd::CapabilityRef::new(name.clone()))
                             .collect(),
                     )
-                    .with_query(query),
+                    .with_query(query)
+                    .with_sql(sql),
             );
             if let Some(condition) = op.condition {
                 check_condition(
