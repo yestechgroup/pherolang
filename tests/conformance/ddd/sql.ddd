@@ -10,7 +10,6 @@ application Crew {
             save;
             EmploymentHistory[] historyFor(WorkerId workerId, date periodStart, date periodEnd) sql "queries/history.sql" capability ReadEmployment;
         }
-
         dto EmploymentHistory {
             date effectiveFrom;
             date effectiveTo;
