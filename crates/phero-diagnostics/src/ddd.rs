@@ -28,7 +28,10 @@
 //! unparseable one, a file with no machines or several, an anonymous
 //! machine, and a machine outside the flat single-target subset);
 //! E0417–E0418 are the owned-case checks (CM1, issue pherolang#425); E0419
-//! is the compile-time unknown-capability check (rule 10).
+//! is the compile-time unknown-capability check (rule 10); E0420–E0427 are
+//! the checked-SQL repository-query checks (DD10, issue pherolang#505: an
+//! unprovided file, syntax, read-only, placeholders, an unbound parameter,
+//! the DTO return type, the projection, and the column-to-member binding).
 //! Claim a new code by adding a documented constant plus an `Entry` to
 //! `ENTRIES`.
 
@@ -334,6 +337,36 @@ pub const E_CASE_IMPORT: &str = "E0418";
 /// declares (pherolang#128's J3 at compile time; the integrity pass's
 /// `X0001` is its lint twin).
 pub const E_UNKNOWN_DESIGN_CAPABILITY: &str = "E0419";
+
+/// `referenced SQL file '<path>' was not provided` — the host did not supply
+/// the text a repository operation's `sql "<path>"` clause names (DD10,
+/// issue pherolang#505).
+pub const E_SQL_NOT_PROVIDED: &str = "E0420";
+/// `SQL file '<path>' of <op> is not a single PostgreSQL statement: …` — the
+/// file does not parse as PostgreSQL, or holds zero or several statements
+/// (DD10).
+pub const E_SQL_SYNTAX: &str = "E0421";
+/// `SQL file '<path>' of <op> is not read-only: …` — the statement is not a
+/// SELECT, carries a data-modifying CTE, `SELECT … INTO`, a row lock, or a
+/// call to a side-effecting or session-altering function (DD10).
+pub const E_SQL_NOT_READ_ONLY: &str = "E0422";
+/// `SQL file '<path>' of <op> binds ':<name>', which names no parameter …`
+/// — a placeholder names no declared parameter, is positional (`$1`, `?`),
+/// or binds a parameter that is not a scalar type (DD10).
+pub const E_SQL_PARAM: &str = "E0423";
+/// `parameter '<name>' of <op> is never bound by SQL file '<path>'`
+/// (warning) — a declared parameter the SQL never uses (DD10).
+pub const E_SQL_UNUSED_PARAM: &str = "E0424";
+/// `<op> returns a domain type; a SQL query returns a DTO` — a SQL query's
+/// result is a projection, declared as a DTO (DD10).
+pub const E_SQL_RETURN: &str = "E0425";
+/// `SQL file '<path>' of <op> selects '*' …` — the projection must list
+/// named, distinct output columns (DD10).
+pub const E_SQL_PROJECTION: &str = "E0426";
+/// `column '<c>' of SQL file '<path>' (<op>) binds no member of DTO '<dto>'`
+/// / `member '<m>' of DTO '<dto>' is produced by no column …` — the
+/// projection and the returned DTO disagree (DD10).
+pub const E_SQL_COLUMN_MISMATCH: &str = "E0427";
 
 pub(crate) const ENTRIES: &[Entry] = &[
     Entry {
@@ -887,5 +920,69 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Unknown capability",
         meaning: "`unknown capability '<capability>' on operation '<op>' of service '<service>'` (or `of repository '<repository>'`, or `on search '<search>'`) — the design guards an operation or a search with a capability that none of the provided actor models declares: a typo (a did-you-mean names the closest declared capability when one is plausible), or a capability the policy removed or renamed. A design compiled without actor models skips the check.",
         fix: "Name a capability the actor model declares, or declare it there (with the grants that use it).",
+    },
+    Entry {
+        code: E_SQL_NOT_PROVIDED,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Referenced SQL file was not provided",
+        meaning: "`referenced SQL file '<path>' was not provided` — a repository operation's `sql \"<path>\"` clause names a file the host did not supply: it does not exist relative to the declaring `.ddd` file, or the host could not read it (DD10, issue pherolang#505).",
+        fix: "Create the `.sql` file next to the design (the path resolves relative to the declaring file) or fix the spelling.",
+    },
+    Entry {
+        code: E_SQL_SYNTAX,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "SQL query does not parse",
+        meaning: "`SQL file '<path>' of <op> is not a single PostgreSQL statement: <detail>` — the file does not parse as PostgreSQL, or holds no statement or several. A SQL repository query is exactly one statement.",
+        fix: "Fix the syntax at the reported line and column; keep one statement per file (a trailing `;` is fine).",
+    },
+    Entry {
+        code: E_SQL_NOT_READ_ONLY,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "SQL query is not read-only",
+        meaning: "`SQL file '<path>' of <op> is not read-only: <reason>` — the statement is not a SELECT (or set operation), or it carries a data-modifying CTE, `SELECT … INTO`, a `FOR UPDATE/SHARE` row lock, or a call to a function that writes or alters the session (`set_config`, `nextval`, advisory locks, server file access, …). A SQL query must not be a backdoor round row-level security or tenant isolation.",
+        fix: "Write a plain SELECT (CTEs, joins, window functions and aggregation are fine); model writes as repository operations with bodies.",
+    },
+    Entry {
+        code: E_SQL_PARAM,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Invalid SQL placeholder",
+        meaning: "`SQL file '<path>' of <op> binds ':<name>', which names no parameter of the operation` — every placeholder is a named `:param` naming a declared parameter of a scalar type (primitive, enum, datatype, vocabulary, or a collection of those). Positional placeholders (`$1`, `?`) and entity, value-object or DTO parameters are refused.",
+        fix: "Name a declared parameter (a did-you-mean suggests the closest), switch `$1` to `:name`, or pass the id instead of the entity.",
+    },
+    Entry {
+        code: E_SQL_UNUSED_PARAM,
+        band: DDD_BAND,
+        severity: Severity::Warning,
+        title: "Parameter not bound by the SQL query",
+        meaning: "`parameter '<name>' of <op> is never bound by SQL file '<path>'` — the operation declares a parameter the SQL never uses, so callers pass a value that cannot affect the result.",
+        fix: "Bind it (`:name`) in the SQL, or remove it from the signature.",
+    },
+    Entry {
+        code: E_SQL_RETURN,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "SQL query does not return a DTO",
+        meaning: "`<op> returns a domain type; a SQL query returns a DTO` — a SQL query's result is a projection (joins, aggregates, computed columns), not an aggregate, so it never rehydrates an entity or value.",
+        fix: "Declare a `dto` whose members name the query's columns and return it (`Dto[]` for many rows, `Dto` for at most one).",
+    },
+    Entry {
+        code: E_SQL_PROJECTION,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "SQL projection is not explicit",
+        meaning: "`SQL file '<path>' of <op> selects '*'` (or an output column has no name, or a name repeats) — a checked query lists its output columns by name so they can be bound to the DTO.",
+        fix: "List each column, aliasing expressions with `AS <member>`.",
+    },
+    Entry {
+        code: E_SQL_COLUMN_MISMATCH,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "SQL columns and DTO members disagree",
+        meaning: "`column '<c>' … binds no member of DTO '<dto>'` or `member '<m>' of DTO '<dto>' is produced by no column …` — each output column must bind exactly one DTO member, by the same name or its snake_case spelling (`hourly_rate` binds `hourlyRate`), and every member must be produced.",
+        fix: "Alias the column to a member name, add the missing member to the DTO, or select the missing column.",
     },
 ];

@@ -1633,6 +1633,19 @@ pub(crate) fn ddd_query_where<'src>(
     ddd_keyword(ddd::WHERE).ignore_then(raw_parens())
 }
 
+/// The `sql "<path>"` clause of a repository query operation (DD10, checked
+/// SQL queries, issue pherolang#505): the contextual [`ddd::SQL`] word
+/// followed by the external `.sql` file path, kept exactly as written.
+pub(crate) fn ddd_query_sql<'src>(
+) -> impl Parser<'src, Tokens<'src>, DddSqlRef, MoxExtra<'src>> + Clone {
+    ddd_keyword(ddd::SQL)
+        .ignore_then(string_lit())
+        .map_with(|path, e| DddSqlRef {
+            path,
+            span: e.span(),
+        })
+}
+
 /// One `field ("asc" | "desc")?` key of a repository query's `sort` clause
 /// (DD9). Both direction words are contextual; `asc` is recorded faithfully
 /// and dropped by the formatter (the default), `desc` is re-emitted.
@@ -1758,6 +1771,7 @@ pub(crate) fn ddd_repository_op<'src>(
             condition: None,
             body: None,
             query: None,
+            sql: None,
             capabilities: Vec::new(),
             span: e.span(),
         },
@@ -1802,6 +1816,7 @@ pub(crate) fn ddd_repository_op<'src>(
                 condition,
                 body: Some(body),
                 query: None,
+                sql: None,
                 capabilities: Vec::new(),
                 span: e.span(),
             }
@@ -1848,6 +1863,7 @@ pub(crate) fn ddd_repository_op<'src>(
                         condition: None,
                         body: None,
                         query: Some(query),
+                        sql: None,
                         capabilities,
                         span: e.span(),
                     },
@@ -1861,6 +1877,63 @@ pub(crate) fn ddd_repository_op<'src>(
                     guard,
                     "a repository query operation takes a `where` predicate, not a `when` \
                      guard (write `where (<predicate>)` instead)",
+                ));
+            }
+            op
+        });
+    // The checked-SQL form (DD10, issue pherolang#505): `signature throws?
+    // sql "<path>" capability? ;`. It replaces the DD9 query clauses — the
+    // SQL file owns its own filtering, ordering and paging. `throws` and a
+    // `when` guard stay grammatically legal so the driver names the refusal
+    // (a SQL query is read-only, E0396).
+    let sql_trailing = ddd_guard_clause()
+        .map(|span| (None, Some(span)))
+        .or(ddd_capabilities().map(|capabilities| (Some(capabilities), None)))
+        .repeated()
+        .collect::<Vec<_>>();
+    let sql_query = ddd_signature()
+        .then(ddd_throws().or_not())
+        .then(ddd_query_sql())
+        .then(sql_trailing)
+        .then_ignore(kw(Token::Other(';')))
+        .map_with(
+            |((((type_ref, multiplicity, name, params), throws), sql), trailing), e| {
+                let mut capabilities: Vec<Name> = Vec::new();
+                let mut guard: Option<Span> = None;
+                for (clause_capabilities, clause_guard) in trailing {
+                    if let Some(clause_capabilities) = clause_capabilities {
+                        capabilities.extend(clause_capabilities);
+                    }
+                    if guard.is_none() {
+                        guard = clause_guard;
+                    }
+                }
+                (
+                    DddRepositoryOp {
+                        name,
+                        builtin: None,
+                        return_type: Some(type_ref),
+                        multiplicity,
+                        params,
+                        is_protected: false,
+                        throws: throws.unwrap_or_default(),
+                        condition: None,
+                        body: None,
+                        query: None,
+                        sql: Some(sql),
+                        capabilities,
+                        span: e.span(),
+                    },
+                    guard,
+                )
+            },
+        )
+        .validate(|(op, guard), _e, emitter| {
+            if let Some(guard) = guard {
+                emitter.emit(Rich::custom(
+                    guard,
+                    "a SQL repository query takes no `when` guard; filter in the SQL file's \
+                     WHERE clause instead",
                 ));
             }
             op
@@ -1881,6 +1954,7 @@ pub(crate) fn ddd_repository_op<'src>(
                 condition,
                 body: None,
                 query: None,
+                sql: None,
                 capabilities: Vec::new(),
                 span: e.span(),
             },
@@ -1894,6 +1968,7 @@ pub(crate) fn ddd_repository_op<'src>(
                 .or(builtin.map(Some))
                 .or(body.map(Some))
                 .or(query.map(Some))
+                .or(sql_query.map(Some))
                 .or(declared.map(Some))
                 .or(junk_ddd_repository_op().to(None)),
         )

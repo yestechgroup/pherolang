@@ -4140,3 +4140,120 @@ fn emits_entries_format_canonically_and_idempotently() {
     );
     assert_eq!(fmt_ddd(&respaced), EMIT_ENTRIES);
 }
+
+// --- DD10: checked SQL repository queries (pherolang#505) ---------------------
+
+const SQL_QUERY: &str = concat!(
+    "application Crew {\n",
+    "    module employment {\n",
+    "        entity Employment repository EmploymentRepository {\n",
+    "            findById;\n",
+    "            EmploymentHistory[] historyFor(WorkerId workerId, Date periodStart, Date periodEnd) sql \"queries/employment/history.sql\" capability ReadEmployment;\n",
+    "        }\n",
+    "    }\n",
+    "}\n",
+);
+
+#[test]
+fn repository_sql_query_parses() {
+    let result = parse_ddd(SQL_QUERY);
+    assert!(
+        result.errors.is_empty(),
+        "unexpected errors: {:?}",
+        result.errors
+    );
+    let file = result.ast.expect("expected an AST");
+    let op = &expect_module(&file, "employment").designs[0]
+        .repository
+        .as_ref()
+        .expect("repository")
+        .operations[1];
+    assert_eq!(op.name.text, "historyFor");
+    assert!(op.query.is_none(), "a SQL query carries no DD9 clauses");
+    let sql = op.sql.as_ref().expect("the sql clause");
+    assert_eq!(sql.path, "queries/employment/history.sql");
+    assert_eq!(
+        span_text(SQL_QUERY, sql.span),
+        "sql \"queries/employment/history.sql\""
+    );
+    assert_eq!(op.params.len(), 3);
+    assert_eq!(
+        op.capabilities
+            .iter()
+            .map(|name| name.text.as_str())
+            .collect::<Vec<_>>(),
+        vec!["ReadEmployment"]
+    );
+}
+
+#[test]
+fn repository_sql_query_formats_canonically() {
+    let source = concat!(
+        "application Crew {\n",
+        "module employment {\n",
+        "entity Employment repository EmploymentRepository {\n",
+        "EmploymentHistory[] historyFor(WorkerId workerId) capability ReadEmployment sql \"q.sql\";\n",
+        "}\n",
+        "}\n",
+        "}\n",
+    );
+    let expected = concat!(
+        "application Crew {\n",
+        "    module employment {\n",
+        "        entity Employment repository EmploymentRepository {\n",
+        "            EmploymentHistory[] historyFor(WorkerId workerId) sql \"q.sql\" capability ReadEmployment;\n",
+        "        }\n",
+        "    }\n",
+        "}\n",
+    );
+    let formatted = fmt_ddd(source);
+    assert_eq!(formatted, expected);
+    assert_eq!(
+        fmt_ddd(SQL_QUERY),
+        SQL_QUERY,
+        "canonical input is a fixpoint"
+    );
+    let before = parse_ddd(SQL_QUERY).ast.expect("ast");
+    let after = parse_ddd(&fmt_ddd(SQL_QUERY)).ast.expect("ast");
+    assert_eq!(before, after);
+}
+
+#[test]
+fn repository_sql_query_with_when_is_a_named_error() {
+    let source = concat!(
+        "application A { module m {\n",
+        "    entity E repository R {\n",
+        "        D[] open() sql \"q.sql\" when (x == y);\n",
+        "    }\n",
+        "} }\n",
+    );
+    let result = parse_ddd(source);
+    assert!(
+        result.errors.iter().any(|error| error
+            .message
+            .contains("SQL repository query takes no `when` guard")),
+        "got: {:?}",
+        result.errors
+    );
+}
+
+#[test]
+fn sql_is_a_contextual_identifier() {
+    let source = concat!(
+        "application A { module m {\n",
+        "    entity E repository R {\n",
+        "        E sql(String sql);\n",
+        "    }\n",
+        "} }\n",
+    );
+    let result = parse_ddd(source);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let file = result.ast.expect("ast");
+    let op = &expect_module(&file, "m").designs[0]
+        .repository
+        .as_ref()
+        .expect("repository")
+        .operations[0];
+    assert_eq!(op.name.text, "sql");
+    assert!(op.sql.is_none());
+}

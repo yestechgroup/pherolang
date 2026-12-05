@@ -1212,16 +1212,28 @@ fn gather_tables(
     tables
 }
 
-/// The `machine … from "<path>"` paths one `.ddd` source names (issue
-/// pherolang#388), in source order, duplicates included: the root's
-/// application modules and, for a fragment file, its top-level module
-/// blocks.
+/// The raw companion-file paths one `.ddd` source names, in source order,
+/// duplicates included: every `machine … from "<path>"` reference (issue
+/// pherolang#388) and every repository `sql "<path>"` query file (DD10, issue
+/// pherolang#505), across the root's application modules and, for a fragment
+/// file, its top-level module blocks. Both kinds travel through the same
+/// host fetch and the same [`crate::MachineSources`] provider.
 pub fn ddd_machine_ref_paths(source: &str) -> Vec<String> {
     fn push_design_machines(module: &phero_syntax::DddModule, paths: &mut Vec<String>) {
         for design in &module.designs {
             if let Some(machine) = &design.machine {
                 if let Some(reference) = &machine.source {
                     paths.push(reference.path.clone());
+                }
+            }
+            // The checked-SQL query files (DD10, issue pherolang#505) are
+            // companions on the same footing: raw text, resolved relative to
+            // the declaring file, provided through the same sources.
+            if let Some(repository) = &design.repository {
+                for op in &repository.operations {
+                    if let Some(sql) = &op.sql {
+                        paths.push(sql.path.clone());
+                    }
                 }
             }
         }

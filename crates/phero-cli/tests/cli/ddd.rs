@@ -180,6 +180,83 @@ fn ir_ddd_reference_emits_the_embed_and_provenance() {
 }
 
 #[test]
+fn check_succeeds_on_the_checked_sql_fixture() {
+    // DD10 (pherolang#505): the `sql "<path>"` file resolves relative to the
+    // design, reads from disk, and its checks pass.
+    let path = workspace_root().join("tests/conformance/ddd/sql.ddd");
+    let output = pherolang()
+        .args(["check", path.to_str().unwrap()])
+        .output()
+        .expect("run pherolang check");
+    assert!(
+        output.status.success(),
+        "stderr: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn ir_ddd_embeds_the_checked_sql() {
+    let path = workspace_root().join("tests/conformance/ddd/sql.ddd");
+    let output = pherolang()
+        .args(["ir", path.to_str().unwrap()])
+        .output()
+        .expect("run pherolang ir");
+    assert!(
+        output.status.success(),
+        "stderr: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let emitted = phero_ir::ddd::DddModel::from_json(&String::from_utf8_lossy(&output.stdout))
+        .expect("stdout is DDD design JSON");
+    let operation = emitted.modules[0].designs[0]
+        .repository
+        .as_ref()
+        .expect("repository")
+        .operations
+        .iter()
+        .find(|operation| operation.name == "historyFor")
+        .expect("historyFor");
+    let sql = operation
+        .sql
+        .as_ref()
+        .expect("the sql spec rides the artifact");
+    assert_eq!(sql.path, "queries/history.sql");
+    assert!(sql.source.contains("WITH worker_history AS"));
+    assert_eq!(sql.params, vec!["periodEnd", "periodStart", "workerId"]);
+    assert_eq!(
+        sql.columns,
+        vec!["effective_from", "effective_to", "hourly_rate"]
+    );
+}
+
+#[test]
+fn a_missing_sql_file_is_a_clean_error() {
+    let dir = std::env::temp_dir().join(format!(
+        "pherolang-cli-505-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    let root = workspace_root().join("tests/conformance/ddd");
+    std::fs::copy(root.join("sql.mox"), dir.join("sql.mox")).expect("copy domain");
+    std::fs::copy(root.join("sql.ddd"), dir.join("sql.ddd")).expect("copy design");
+    let output = pherolang()
+        .args(["check", dir.join("sql.ddd").to_str().unwrap()])
+        .output()
+        .expect("run pherolang check");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("E0420") && stderr.contains("queries/history.sql"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
 fn a_missing_machine_file_is_a_clean_error() {
     // The reference names a file that does not exist: E0403 on stderr, the
     // written path named, exit 1 — the import-schema posture, no panic.

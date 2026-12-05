@@ -280,6 +280,8 @@
 //!                      statement_body
 //!                    | signature throws_clause? guard_clause? ";"
 //!                    | signature throws_clause? query_clause+
+//!                      capability_clause? ";"
+//!                    | signature throws_clause? "sql" string
 //!                      capability_clause? ";")
 //! query_clause      := "where" raw_parens
 //!                    | "sort" sort_key ("," sort_key)*

@@ -71,12 +71,12 @@ fn compile_ddd_with(
     // pherolang#388) — here the design file is its own declaring file. The
     // diagnostics ride into the compile (the stage-1.5 position) untagged:
     // `compile_ddd_file` tags its own diagnostics with the design path.
-    let (externals, reference_diagnostics) = parsed
+    let (externals, sql_texts, reference_diagnostics) = parsed
         .ast
         .as_ref()
         .and_then(|ast| ast.application.as_ref())
         .map_or_else(
-            || (Vec::new(), Vec::new()),
+            || (Vec::new(), Vec::new(), Vec::new()),
             |application| {
                 let mut diags = Vec::new();
                 let externals = ddd::resolve_machine_references(
@@ -85,7 +85,15 @@ fn compile_ddd_with(
                     inputs.machines(),
                     &mut diags,
                 );
-                (externals, diags)
+                // The checked-SQL texts (DD10) ride the same companion
+                // sources, keyed by the same declaring file.
+                let sql_texts = ddd::resolve_sql_references(
+                    &design_path,
+                    &application.modules,
+                    inputs.machines(),
+                    &mut diags,
+                );
+                (externals, sql_texts, diags)
             },
         );
 
@@ -100,6 +108,7 @@ fn compile_ddd_with(
         inputs.decisions(),
         inputs.events(),
         &externals,
+        &sql_texts,
         reference_diagnostics,
     );
     // The owned cases (CM1, pherolang#425): every `case` member of this
@@ -554,6 +563,12 @@ pub fn compile_ddd_app_str(
         inputs.machines(),
         &mut reference_diagnostics,
     );
+    let mut sql_texts = ddd::resolve_sql_references(
+        path,
+        &application.modules,
+        inputs.machines(),
+        &mut reference_diagnostics,
+    );
 
     // The combined source keeps root spans at their authored offsets and
     // pads each fragment before parsing, so every AST span is already a
@@ -642,6 +657,12 @@ pub fn compile_ddd_app_str(
             inputs.machines(),
             &mut fragment_diags,
         ));
+        sql_texts.extend(ddd::resolve_sql_references(
+            fragment_path,
+            modules,
+            inputs.machines(),
+            &mut fragment_diags,
+        ));
         reference_diagnostics.extend(fragment_diags);
     }
 
@@ -656,6 +677,7 @@ pub fn compile_ddd_app_str(
         inputs.decisions(),
         inputs.events(),
         &externals,
+        &sql_texts,
         reference_diagnostics,
     );
     // The owned cases (CM1, pherolang#425): a `case` member resolves

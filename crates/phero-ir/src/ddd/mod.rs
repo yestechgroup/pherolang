@@ -168,7 +168,7 @@ pub use designs::{
     AggregateMembership, AggregateOrigin, BuiltinRepositoryOp, Design, DesignFlags, DtoDirection,
     DtoMember, DtoMemberKind, DtoShape, EqualityPolicy, IdentityPolicy, Invariant,
     MachineProvenance, QueryPagination, QuerySortKey, QuerySpec, Repository, RepositoryOperation,
-    SortDirection, StateMachine, Stereotype, Transition, ValueSemantics,
+    SortDirection, SqlDialect, SqlQuerySpec, StateMachine, Stereotype, Transition, ValueSemantics,
 };
 pub use errors::{ErrorDecl, ErrorRef, ErrorScope};
 pub use fingerprint::{DomainFingerprint, DOMAIN_FINGERPRINT_ALGORITHM};
@@ -198,7 +198,12 @@ pub use services::{
 /// -machine designs serialize unchanged — but old readers reject the new
 /// artifact by version rather than silently dropping the embed, so the
 /// bump is the loud break.
-pub const DDD_MODEL_FORMAT_VERSION: u32 = 3;
+///
+/// 4 (DD10, issue pherolang#505): a repository query operation may carry a
+/// checked-SQL implementation (`sql`). The field is additive, but an old
+/// reader would drop it and see a plain declared operation with no
+/// implementation, so the bump is the loud break again.
+pub const DDD_MODEL_FORMAT_VERSION: u32 = 4;
 
 /// The root of a DDD design artifact: one application with its modules of
 /// application services, class designs, and search definitions.

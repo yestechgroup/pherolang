@@ -1,0 +1,19 @@
+import "sql.mox";
+
+/// DD10 checked SQL repository queries (issue pherolang#505): a read model
+/// over employment history, written in PostgreSQL and returned as a DTO.
+application Crew {
+    base demo.crew
+    module employment {
+        entity Employment repository EmploymentRepository {
+            findById;
+            save;
+            EmploymentHistory[] historyFor(WorkerId workerId, date periodStart, date periodEnd) sql "queries/history.sql" capability ReadEmployment;
+        }
+        dto EmploymentHistory {
+            date effectiveFrom;
+            date effectiveTo;
+            double hourlyRate;
+        }
+    }
+}

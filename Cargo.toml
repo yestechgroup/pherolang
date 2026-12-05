@@ -88,6 +88,10 @@ phero-rune-resolve = { path = "crates/phero-rune-resolve" }
 # exactly one checkout.
 xstate-ir = { git = "https://github.com/yestechgroup/restingstate.git", rev = "da0c804d3c30a0bcc938562e39a4b7d7505c663b" }
 xstate-parser = { git = "https://github.com/yestechgroup/restingstate.git", rev = "da0c804d3c30a0bcc938562e39a4b7d7505c663b" }
+# The SQL engine behind DD10 checked SQL queries (issue pherolang#505): pure
+# Rust, wasm32-clean. Pinned exactly (pre-1.0) and used only through the
+# adapter in `phero-driver/src/ddd/sql_queries.rs`.
+polyglot-sql = { version = "=0.14.4", default-features = false, features = ["semantic", "generate", "dialect-postgresql"] }
 
 # The dsntk decision-table toolchain (yestechgroup fork of DecisionToolkit/dsntk),
 # pinned by rev — the `.dmn` surface validates external markdown decision tables

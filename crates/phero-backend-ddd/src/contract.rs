@@ -21,8 +21,8 @@ use phero_ir::ddd::{
     BindingSource, DddModel, DddParam, DddTypeRef, DecisionRef, Delegation, Design,
     DomainFingerprint, DtoDirection, DtoMember, DtoMemberKind, DtoShape, EmissionContract,
     EqualityPolicy, ErrorDecl, ErrorRef, ErrorScope, EventRef, IdentityPolicy, Repository,
-    RepositoryOperation, SearchDef, Service, ServiceOperation, Stereotype, TargetKind, TargetRef,
-    DDD_MODEL_FORMAT_VERSION,
+    RepositoryOperation, SearchDef, Service, ServiceOperation, SqlQuerySpec, Stereotype,
+    TargetKind, TargetRef, DDD_MODEL_FORMAT_VERSION,
 };
 use phero_ir::TypeRef;
 
@@ -1436,6 +1436,7 @@ fn validate_repository_operation(
         violations,
     );
     validate_repository_query(operation, path, violations);
+    validate_repository_sql(operation, path, registry, violations);
 }
 
 /// The typed-query contract (DD9), checked from the artifact alone: a
@@ -1458,10 +1459,11 @@ fn validate_repository_query(
     violations: &mut Vec<Violation>,
 ) {
     let Some(query) = &operation.query else {
-        if !operation.capabilities.is_empty() {
+        if !operation.capabilities.is_empty() && operation.sql.is_none() {
             violations.push(Violation::new(
                 format!("{path}.capabilities"),
-                "a repository operation may carry capabilities only when it carries a query",
+                "a repository operation may carry capabilities only when it carries a query \
+                 or a sql implementation",
             ));
         }
         return;
@@ -1526,6 +1528,121 @@ fn validate_repository_query(
                     format!("the pagination limit ({limit}) must not exceed max ({max})"),
                 ));
             }
+        }
+    }
+}
+
+/// The checked-SQL contract (DD10, issue pherolang#505), checked from the
+/// artifact alone:
+///
+/// - `query` and `sql` are mutually exclusive, and a built-in carries
+///   neither;
+/// - a SQL query is `readOnly: true`, non-empty, and carries no body, no
+///   `when` condition and no `throws` clause;
+/// - every bound placeholder names a declared parameter;
+/// - the return type is a DTO boundary of this artifact, every output column
+///   binds one of its members, and every member is bound.
+fn validate_repository_sql(
+    operation: &RepositoryOperation,
+    path: &str,
+    registry: &Registry<'_>,
+    violations: &mut Vec<Violation>,
+) {
+    let Some(sql) = &operation.sql else {
+        return;
+    };
+    let at = |field: &str| format!("{path}.sql.{field}");
+    if operation.query.is_some() {
+        violations.push(Violation::new(
+            format!("{path}.sql"),
+            "a repository operation carries either a query or a sql implementation, not both",
+        ));
+    }
+    if operation.builtin.is_some() {
+        violations.push(Violation::new(
+            format!("{path}.sql"),
+            "a builtin repository operation cannot carry a sql implementation",
+        ));
+    }
+    if !sql.read_only {
+        violations.push(Violation::new(
+            at("readOnly"),
+            "a sql repository query must be read-only (\"readOnly\": true)",
+        ));
+    }
+    if sql.source.trim().is_empty() {
+        violations.push(Violation::new(
+            at("source"),
+            "a sql repository query must carry its SQL text",
+        ));
+    }
+    if !operation.bodies.is_empty() {
+        violations.push(Violation::new(
+            format!("{path}.bodies"),
+            "a sql repository query cannot carry an executable body",
+        ));
+    }
+    if operation.condition.is_some() {
+        violations.push(Violation::new(
+            format!("{path}.condition"),
+            "a sql repository query cannot carry a condition",
+        ));
+    }
+    if !operation.throws.is_empty() {
+        violations.push(Violation::new(
+            format!("{path}.throws"),
+            "a sql repository query cannot carry a `throws` clause",
+        ));
+    }
+    for (index, param) in sql.params.iter().enumerate() {
+        if !operation
+            .params
+            .iter()
+            .any(|declared| &declared.name == param)
+        {
+            violations.push(Violation::new(
+                format!("{path}.sql.params[{index}]"),
+                format!("placeholder ':{param}' names no parameter of the operation"),
+            ));
+        }
+    }
+    let dto = operation
+        .return_type
+        .as_ref()
+        .and_then(|return_type| return_type.dto_name());
+    let Some(dto) = dto else {
+        violations.push(Violation::new(
+            format!("{path}.returnType"),
+            "a sql repository query must return a DTO boundary",
+        ));
+        return;
+    };
+    let Some(shape) = registry.dtos.get(dto) else {
+        // An unknown DTO is already reported by the return-type check.
+        return;
+    };
+    for (index, column) in sql.columns.iter().enumerate() {
+        if !shape
+            .members
+            .iter()
+            .any(|member| SqlQuerySpec::column_binds_member(column, &member.name))
+        {
+            violations.push(Violation::new(
+                format!("{path}.sql.columns[{index}]"),
+                format!("column '{column}' binds no member of DTO '{dto}'"),
+            ));
+        }
+    }
+    for member in &shape.members {
+        if !sql
+            .columns
+            .iter()
+            .any(|column| SqlQuerySpec::column_binds_member(column, &member.name))
+        {
+            violations.push(Violation::new(
+                format!("{path}.sql.columns"),
+                format!("DTO '{dto}' member '{}' is bound by no column", member.name),
+            ));
         }
     }
 }

@@ -158,6 +158,7 @@ pub const DDD_CONTEXTUAL: &[&str] = &[
     "max",
     "cursor",
     "where",
+    "sql",
     "page",
     "asc",
     "desc",

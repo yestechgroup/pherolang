@@ -501,6 +501,14 @@ impl<'src> Formatter<'src> {
     /// The clause order itself is canonicalized ahead of the scan by
     /// [`Formatter::reorder_ddd_repository_clauses`].
     pub(crate) fn scan_ddd_query_clauses(&mut self) {
+        // The checked-SQL clause (DD10): `sql "<path>"`, re-emitted verbatim.
+        if matches!(self.peek_tok(), Some(Token::Ident(ddd::SQL)))
+            && matches!(self.peek_tok_nth(1), Some(Token::Str(_)))
+        {
+            self.advance();
+            self.advance();
+            return;
+        }
         if self.take_if(|token| matches!(token, Token::Ident(ddd::WHERE))) {
             self.scan_raw_parens();
         }
@@ -1415,6 +1423,8 @@ fn repository_clause_rank(nodes: &[Node<'_>], index: usize) -> Option<usize> {
         }
         Token::When => Some(2),
         Token::Ident(ddd::WHERE) => matches!(next, Some(Token::LParen)).then_some(3),
+        // The checked-SQL clause (DD10) takes the `where` slot.
+        Token::Ident(ddd::SQL) => matches!(next, Some(Token::Str(_))).then_some(3),
         Token::Ident(ddd::SORT) => {
             matches!(next, Some(Token::Ident(_) | Token::IdentEscaped(_))).then_some(4)
         }

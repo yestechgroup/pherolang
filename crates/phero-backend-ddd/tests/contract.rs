@@ -13,7 +13,7 @@ use phero_ir::ddd::{
     BuiltinRepositoryOp, CapabilityRef, DddModel, DddTypeRef, Design, DocumentField,
     DomainFingerprint, DtoDirection, DtoMember, DtoMemberKind, DtoShape, EqualityPolicy, ErrorRef,
     EventRef, IdentityPolicy, QueryPagination, QuerySortKey, QuerySpec, RepositoryOperation,
-    SortDirection, StateMachine, Stereotype, TargetKind, TargetRef, ValueSemantics,
+    SortDirection, SqlQuerySpec, StateMachine, Stereotype, TargetKind, TargetRef, ValueSemantics,
     DDD_MODEL_FORMAT_VERSION,
 };
 use phero_ir::{Multiplicity, PrimitiveType, TypeRef};
@@ -2031,4 +2031,170 @@ fn payload_bindings_are_unique_trimmed_and_implicit_only_with_a_contract() {
             BindingSource::Implicit,
         )];
     assert!(has(&check_contract(&shapeless), &at(0)));
+}
+
+// --- checked SQL repository queries (DD10) ----------------------------------
+
+/// Installs a `PopularBook` standalone DTO and a SQL query operation returning it on
+/// the library repository; returns the artifact plus the operation's path.
+fn with_sql_operation(mut model: DddModel) -> (DddModel, String) {
+    let mut shape = DtoShape::new("PopularBook", DtoDirection::Input);
+    shape.members = vec![
+        DtoMember::new(
+            "title",
+            DtoMemberKind::Declared,
+            DddTypeRef::domain(TypeRef::Primitive(PrimitiveType::String)),
+        ),
+        DtoMember::new(
+            "loanCount",
+            DtoMemberKind::Declared,
+            DddTypeRef::domain(TypeRef::Primitive(PrimitiveType::Int)),
+        ),
+    ];
+    model.modules[0]
+        .designs
+        .push(Design::standalone_dto("PopularBook").with_dto_shape(Some(shape)));
+    let repository = model.modules[0].designs[0]
+        .repository
+        .as_mut()
+        .expect("library.ddd designs a Book repository");
+    repository.operations.push(
+        RepositoryOperation::declared(
+            "popular",
+            Some(DddTypeRef::dto("PopularBook")),
+            vec![phero_ir::ddd::DddParam::new(
+                "minimum",
+                DddTypeRef::domain(TypeRef::Primitive(PrimitiveType::Int)),
+            )],
+        )
+        .with_return_multiplicity(Some(Multiplicity::MANY))
+        .with_sql(Some(SqlQuerySpec::new(
+            "queries/popular.sql",
+            "SELECT b.title, count(*) AS loan_count FROM book b JOIN loan l ON l.book_id = b.id \
+             GROUP BY b.title HAVING count(*) >= :minimum",
+            vec!["minimum".to_string()],
+            vec!["title".to_string(), "loan_count".to_string()],
+        )))
+        .with_capabilities(vec![CapabilityRef::new("SearchBooks")]),
+    );
+    let index = repository.operations.len() - 1;
+    (
+        model,
+        format!("modules[0].designs[0].repository.operations[{index}]"),
+    )
+}
+
+fn sql_operation_mut(model: &mut DddModel) -> &mut RepositoryOperation {
+    model.modules[0].designs[0]
+        .repository
+        .as_mut()
+        .expect("library.ddd designs a Book repository")
+        .operations
+        .last_mut()
+        .expect("the sql operation")
+}
+
+fn violated(violations: &[Violation], path: &str, needle: &str) -> bool {
+    violations
+        .iter()
+        .any(|violation| violation.path == path && violation.message.contains(needle))
+}
+
+#[test]
+fn a_clean_sql_operation_is_contract_complete() {
+    let (model, _) = with_sql_operation(compiled());
+    assert_eq!(check_contract(&model), Vec::new());
+}
+
+#[test]
+fn a_sql_operation_with_a_query_too_is_reported() {
+    let (mut model, path) = with_sql_operation(compiled());
+    sql_operation_mut(&mut model).query = Some(sample_query());
+    let violations = check_contract(&model);
+    assert!(
+        violated(&violations, &format!("{path}.sql"), "not both"),
+        "{violations:?}"
+    );
+}
+
+#[test]
+fn a_sql_operation_must_be_read_only() {
+    let (mut model, path) = with_sql_operation(compiled());
+    sql_operation_mut(&mut model)
+        .sql
+        .as_mut()
+        .expect("sql")
+        .read_only = false;
+    let violations = check_contract(&model);
+    assert!(
+        violated(&violations, &format!("{path}.sql.readOnly"), "read-only"),
+        "{violations:?}"
+    );
+}
+
+#[test]
+fn a_sql_placeholder_must_name_a_parameter() {
+    let (mut model, path) = with_sql_operation(compiled());
+    sql_operation_mut(&mut model).params.clear();
+    let violations = check_contract(&model);
+    assert!(
+        violated(&violations, &format!("{path}.sql.params[0]"), "':minimum'"),
+        "{violations:?}"
+    );
+}
+
+#[test]
+fn a_sql_operation_must_return_a_dto() {
+    let (mut model, path) = with_sql_operation(compiled());
+    sql_operation_mut(&mut model).return_type = Some(DddTypeRef::domain(library_class("Book")));
+    let violations = check_contract(&model);
+    assert!(
+        violated(&violations, &format!("{path}.returnType"), "DTO boundary"),
+        "{violations:?}"
+    );
+}
+
+#[test]
+fn sql_columns_and_dto_members_must_agree() {
+    let (mut model, path) = with_sql_operation(compiled());
+    sql_operation_mut(&mut model)
+        .sql
+        .as_mut()
+        .expect("sql")
+        .columns = vec!["title".to_string(), "isbn".to_string()];
+    let violations = check_contract(&model);
+    assert!(
+        violated(&violations, &format!("{path}.sql.columns[1]"), "'isbn'"),
+        "{violations:?}"
+    );
+    assert!(
+        violated(&violations, &format!("{path}.sql.columns"), "'loanCount'"),
+        "{violations:?}"
+    );
+}
+
+#[test]
+fn capabilities_are_legal_on_a_sql_operation_only_among_non_queries() {
+    let (mut model, path) = with_sql_operation(compiled());
+    sql_operation_mut(&mut model).sql = None;
+    let violations = check_contract(&model);
+    assert!(
+        violated(&violations, &format!("{path}.capabilities"), "capabilities"),
+        "{violations:?}"
+    );
+}
+
+#[test]
+fn column_binding_is_snake_case_and_case_insensitive() {
+    assert!(SqlQuerySpec::column_binds_member(
+        "hourly_rate",
+        "hourlyRate"
+    ));
+    assert!(SqlQuerySpec::column_binds_member(
+        "hourlyrate",
+        "hourlyRate"
+    ));
+    assert!(SqlQuerySpec::column_binds_member("http_code", "HTTPCode"));
+    assert!(SqlQuerySpec::column_binds_member("worker_id2", "workerId2"));
+    assert!(!SqlQuerySpec::column_binds_member("hourly", "hourlyRate"));
 }
