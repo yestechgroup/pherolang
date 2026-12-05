@@ -67,12 +67,12 @@ use machines::{collect_machine_scopes, lower_design_machine, MachineScopes};
 // pherolang#388) before the merged compile.
 pub(crate) use machines::resolve_machine_references;
 // …and the checked-SQL references (DD10, issue pherolang#505) the same way.
-pub(crate) use sql_queries::{resolve_sql_references, SqlText};
 use searches::{lower_module_searches, rule_11_bind_searches};
 use services::{
     lower_module_services, rule_17_validate_decision_links, rule_23_validate_emission_links,
     rule_8_resolve_delegations, rule_9_resolve_injects,
 };
+pub(crate) use sql_queries::{resolve_sql_references, SqlText};
 use values::{check_value_semantics, value_semantics};
 
 // The shared decision-service resolver (pherolang#154) and its outcome: the

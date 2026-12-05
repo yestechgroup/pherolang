@@ -32,13 +32,15 @@
 //! the generated application against a live database).
 //!
 //! All parsing goes through the small adapter at the bottom of this module,
-//! the one place that knows the SQL engine (`polyglot-sql`).
+//! the one place that knows the SQL engine (`polyglot-sql`, behind the
+//! default `sql` feature). Built without it (the Studio worker, ADR 0016),
+//! only the engine-free checks run: E0420, E0425 and the E0396 shape.
 
 use phero_diagnostics::ddd::{
     E_QUERY_READ_ONLY, E_SQL_COLUMN_MISMATCH, E_SQL_NOT_PROVIDED, E_SQL_NOT_READ_ONLY, E_SQL_PARAM,
     E_SQL_PROJECTION, E_SQL_RETURN, E_SQL_SYNTAX, E_SQL_UNUSED_PARAM,
 };
-use phero_ir::ddd::{DddParam, DddTypeRef, DddModel, SqlQuerySpec};
+use phero_ir::ddd::{DddModel, DddParam, DddTypeRef, SqlQuerySpec};
 use phero_ir::TypeRef;
 use phero_parser::Span;
 use phero_syntax::ast as dsl;
@@ -193,7 +195,17 @@ pub(crate) fn lower_sql(
 
     // --- syntax (E0421) ------------------------------------------------------
     let analysed = match engine::analyse(&text.text) {
-        Ok(analysed) => analysed,
+        Ok(Some(analysed)) => analysed,
+        // Built without the SQL engine (the Studio worker): the text is
+        // carried but not analysed, so there is nothing more to check here.
+        Ok(None) => {
+            return ok.then(|| {
+                (
+                    SqlQuerySpec::new(sql.path.clone(), text.text.clone(), Vec::new(), Vec::new()),
+                    None,
+                )
+            });
+        }
         Err(message) => {
             local.push(Diagnostic::error(
                 format!(
@@ -244,8 +256,11 @@ pub(crate) fn lower_sql(
     for name in &analysed.params {
         match check.params.iter().find(|param| &param.name == name) {
             None => {
-                let declared: std::collections::BTreeSet<String> =
-                    check.params.iter().map(|param| param.name.clone()).collect();
+                let declared: std::collections::BTreeSet<String> = check
+                    .params
+                    .iter()
+                    .map(|param| param.name.clone())
+                    .collect();
                 let help = match phero_diagnostics::did_you_mean_adaptive(name, &declared) {
                     Some(suggestion) => format!("did you mean ':{suggestion}'?"),
                     None if declared.is_empty() => {
@@ -369,7 +384,12 @@ pub(crate) fn lower_sql(
         columns: columns.clone(),
     });
     Some((
-        SqlQuerySpec::new(sql.path.clone(), text.text.clone(), analysed.params, columns),
+        SqlQuerySpec::new(
+            sql.path.clone(),
+            text.text.clone(),
+            analysed.params,
+            columns,
+        ),
         column_check,
     ))
 }
@@ -395,8 +415,11 @@ pub(crate) fn check_sql_columns(checks: &[SqlColumnCheck], model: &DddModel) -> 
                 .iter()
                 .any(|member| SqlQuerySpec::column_binds_member(column, &member.name))
             {
-                let members: Vec<String> =
-                    shape.members.iter().map(|member| member.name.clone()).collect();
+                let members: Vec<String> = shape
+                    .members
+                    .iter()
+                    .map(|member| member.name.clone())
+                    .collect();
                 local.push(
                     Diagnostic::error(
                         format!(
@@ -457,8 +480,33 @@ fn is_scalar(type_: &DddTypeRef) -> bool {
     )
 }
 
+/// The engine stand-in when the crate is built without the `sql` feature
+/// (the Studio worker): nothing is analysed.
+#[cfg(not(feature = "sql"))]
+mod engine {
+    // The shapes the checks match on; never built without the engine.
+    #[allow(dead_code)]
+    pub(super) enum Column {
+        Named(String),
+        Star(Option<String>),
+        Unnamed(usize),
+    }
+
+    pub(super) struct Analysis {
+        pub(super) params: Vec<String>,
+        pub(super) positional: Vec<String>,
+        pub(super) writes: Vec<String>,
+        pub(super) columns: Vec<Column>,
+    }
+
+    pub(super) fn analyse(_sql: &str) -> Result<Option<Analysis>, String> {
+        Ok(None)
+    }
+}
+
 /// The adapter over the SQL engine: the only code that knows `polyglot-sql`,
 /// so the engine can be swapped (it is pre-1.0) without touching the checks.
+#[cfg(feature = "sql")]
 mod engine {
     use polyglot_sql::expressions::{Expression, ParameterStyle};
     use polyglot_sql::{AnalyzeQueryOptions, DialectType, ExpressionWalk};
@@ -517,7 +565,7 @@ mod engine {
         "pg_notify",
     ];
 
-    pub(super) fn analyse(sql: &str) -> Result<Analysis, String> {
+    pub(super) fn analyse(sql: &str) -> Result<Option<Analysis>, String> {
         let statements =
             polyglot_sql::parse(sql, DialectType::PostgreSQL).map_err(|error| error.to_string())?;
         let statement = match statements.as_slice() {
@@ -562,8 +610,7 @@ mod engine {
                     }
                     if !select.locks.is_empty() {
                         writes.push(
-                            "it takes a row lock (FOR UPDATE/SHARE); a read takes none"
-                                .to_string(),
+                            "it takes a row lock (FOR UPDATE/SHARE); a read takes none".to_string(),
                         );
                     }
                 }
@@ -595,10 +642,9 @@ mod engine {
                             .unwrap_or_default()
                     )),
                     (ParameterStyle::Question, _) => positional.push("?".to_string()),
-                    (style, name) => positional.push(format!(
-                        "{style:?} {}",
-                        name.clone().unwrap_or_default()
-                    )),
+                    (style, name) => {
+                        positional.push(format!("{style:?} {}", name.clone().unwrap_or_default()))
+                    }
                 },
                 Expression::Placeholder(_) => positional.push("?".to_string()),
                 _ => {}
@@ -612,12 +658,12 @@ mod engine {
         } else {
             Vec::new()
         };
-        Ok(Analysis {
+        Ok(Some(Analysis {
             params,
             positional,
             writes,
             columns,
-        })
+        }))
     }
 
     /// The output columns of a read query (no schema: names only).
@@ -639,9 +685,7 @@ mod engine {
                     Column::Star(projection.star_table)
                 } else {
                     match projection.name {
-                        Some(name) if !name.is_empty() && name != "?column?" => {
-                            Column::Named(name)
-                        }
+                        Some(name) if !name.is_empty() && name != "?column?" => Column::Named(name),
                         _ => Column::Unnamed(projection.index),
                     }
                 }

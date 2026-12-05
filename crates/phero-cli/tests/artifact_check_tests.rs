@@ -118,7 +118,7 @@ const GOOD_INSTANCE: &str = r#"{
 "#;
 
 const GOOD_DDD_ARTIFACT: &str = r#"{
-  "formatVersion": 3,
+  "formatVersion": 4,
   "pheroVersion": "0.3.0",
   "domainFingerprint": {
     "algorithm": "sha256",
@@ -242,10 +242,10 @@ fn artifact_check_rejects_unsupported_format_version_and_names_it() {
             "formatVersion 2",
         ),
         (
-            "ddd_v4.ddd.json",
-            GOOD_DDD_ARTIFACT.replace("\"formatVersion\": 3", "\"formatVersion\": 4"),
+            "ddd_v5.ddd.json",
+            GOOD_DDD_ARTIFACT.replace("\"formatVersion\": 4", "\"formatVersion\": 5"),
+            "formatVersion 5",
             "formatVersion 4",
-            "formatVersion 3",
         ),
     ];
     for (name, contents, wrong, supported) in cases {
@@ -618,7 +618,7 @@ fn graph_edges_carry_non_empty_endpoints() {
 /// it and a standalone DTO (which carries no `class`), with a service that
 /// uses both boundaries in its signature.
 const GOOD_DTO_DDD_ARTIFACT: &str = r#"{
-  "formatVersion": 3,
+  "formatVersion": 4,
   "pheroVersion": "0.3.0",
   "domainFingerprint": {
     "algorithm": "sha256",

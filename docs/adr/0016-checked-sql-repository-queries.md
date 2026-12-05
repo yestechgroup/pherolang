@@ -42,9 +42,15 @@ type mapping) lives in codegraph.
    because an older reader would otherwise silently drop the
    implementation.
 6. **The SQL engine is `polyglot-sql`, pinned exactly** (`=0.14.4`, only the
-   PostgreSQL dialect plus the semantic features). It is pure Rust and
-   builds for `wasm32-unknown-unknown`, so the same checks run in the CLI,
-   the LSP and the Studio worker. Unlike sqlparser-rs, it also has
+   PostgreSQL dialect plus the semantic features), behind `phero-driver`'s
+   default-on `sql` feature. It is pure Rust and builds for
+   `wasm32-unknown-unknown`, but it adds about 950 KB brotli to the Studio
+   worker: measured at 2,295,493 bytes against ADR 0015's 1,572,864 budget.
+   So `phero-lsp-wasm`, which already builds the driver without default
+   features, leaves it off (1,341,892 bytes, unchanged). The CLI and the
+   native LSP run every check. In the Studio, a SQL query gets only the
+   checks that need no engine: the file is provided (E0420) and the return
+   is a DTO (E0425). Unlike sqlparser-rs, polyglot-sql also has
    schema-aware validation (`validate_with_schema`) and projection analysis
    with types and nullability (`analyze_query`), which #506 and codegraph
    will use. All calls go through one adapter module
@@ -54,6 +60,9 @@ type mapping) lives in codegraph.
 
 - CrewBase-style read models are written in SQL that developers already
   know, and they keep Phero's contract, capability and tenant guarantees.
+- The Studio demo does not analyse SQL text. Bringing it back means raising
+  ADR 0015's budget, or loading the engine as a separate, lazily fetched
+  module.
 - Until #506 lands, the editor does not catch a misspelled column. Generation
   catches it, and the build catches it again. That gap is a known cost.
 - `polyglot-sql` is young and has a single maintainer. The exact pin and the

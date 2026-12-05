@@ -29,7 +29,7 @@ sha2 = { workspace = true }
 phero-evidence = { workspace = true }
 xstate-ir = { workspace = true }
 xstate-parser = { workspace = true }
-polyglot-sql = { workspace = true }
+polyglot-sql = { workspace = true, optional = true }
 dsntk-recognizer = { workspace = true }
 dsntk-feel = { workspace = true }
 dsntk-feel-parser = { workspace = true }
@@ -38,8 +38,14 @@ dsntk-feel-parser = { workspace = true }
 # Disk access for hosts (ADR 0015): `host_fs::DiskFs`, the disk-default
 # `workspace_imports` gatherers, and the vocabulary disk fallback. The wasm
 # build turns it off so no code path can reach a filesystem.
-default = ["fs"]
+default = ["fs", "sql"]
 fs = []
+# The SQL engine behind DD10 checked SQL queries (issue pherolang#505). Off in
+# the Studio worker (ADR 0016: polyglot-sql would put the worker ~720 KB over
+# its brotli budget); there a `sql "<path>"` operation is still parsed, its
+# file must be provided and its return must be a DTO, but the SQL text itself
+# is not analysed. The CLI and the native LSP keep every check.
+sql = ["dep:polyglot-sql"]
 
 [dev-dependencies]
 phero-testkit = { workspace = true }

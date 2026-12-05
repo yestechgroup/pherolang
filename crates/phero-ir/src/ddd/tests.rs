@@ -11,7 +11,7 @@ const PHERO_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The canonical bytes of an empty design artifact: the version marker
 /// plus the provenance line (the [`crate::Model`] precedent).
 fn empty_model_json() -> String {
-    format!(r#"{{"formatVersion":3,"pheroVersion":"{PHERO_VERSION}"}}"#)
+    format!(r#"{{"formatVersion":4,"pheroVersion":"{PHERO_VERSION}"}}"#)
 }
 
 fn class_ref(name: &str) -> TypeRef {
@@ -217,7 +217,7 @@ fn sample_model() -> DddModel {
 fn new_and_default_stamp_format_version() {
     assert_eq!(sample_model().format_version, DDD_MODEL_FORMAT_VERSION);
     assert_eq!(DddModel::default().format_version, DDD_MODEL_FORMAT_VERSION);
-    assert_eq!(DDD_MODEL_FORMAT_VERSION, 3);
+    assert_eq!(DDD_MODEL_FORMAT_VERSION, 4);
 }
 
 /// The shared wire-contract characterization (see
@@ -234,7 +234,7 @@ fn empty_model_serializes_as_exactly_format_version() {
 #[test]
 fn wire_format_is_camel_case_with_no_snake_case_keys() {
     let json = sample_model().to_json().expect("serialize");
-    assert!(json.contains("\"formatVersion\":3"), "{json}");
+    assert!(json.contains("\"formatVersion\":4"), "{json}");
     assert!(json.contains("\"returnType\""), "{json}");
     assert!(json.contains("\"isAbstract\":true"), "{json}");
     assert!(json.contains("\"optimisticLocking\":true"), "{json}");
@@ -459,13 +459,13 @@ fn resolved_identity_fields_serialize_as_advertised() {
 /// alone).
 #[test]
 fn artifacts_without_phero_version_still_deserialize() {
-    let model = DddModel::from_json(r#"{"formatVersion":3}"#).expect("no provenance needed");
+    let model = DddModel::from_json(r#"{"formatVersion":4}"#).expect("no provenance needed");
     assert_eq!(model.format_version, DDD_MODEL_FORMAT_VERSION);
     assert!(model.phero_version.is_none());
     assert!(model.modules.is_empty());
     assert_eq!(
         model.to_json().expect("serialize"),
-        r#"{"formatVersion":3}"#,
+        r#"{"formatVersion":4}"#,
         "an unprovenanced artifact stays unprovenanced"
     );
 
@@ -680,10 +680,10 @@ fn semantics_round_trips_and_stays_additive() {
 
 #[test]
 fn from_json_rejects_wrong_format_version() {
-    let json = r#"{"formatVersion": 4, "modules": []}"#;
+    let json = r#"{"formatVersion": 5, "modules": []}"#;
     match DddModel::from_json(json) {
         Err(IrError::UnsupportedFormatVersion { found, expected }) => {
-            assert_eq!(found, 4);
+            assert_eq!(found, 5);
             assert_eq!(expected, DDD_MODEL_FORMAT_VERSION);
         }
         other => panic!("expected UnsupportedFormatVersion, got {other:?}"),
@@ -706,7 +706,7 @@ fn from_json_rejects_zero_and_missing_format_version() {
 #[test]
 fn from_json_tolerates_unknown_fields() {
     let json = r#"{
-        "formatVersion": 3,
+        "formatVersion": 4,
         "nobodyKnowsMe": {"nested": [1, 2, 3]},
         "application": {"name": "Library", "base": "nz.example.library"}
     }"#;
@@ -1326,7 +1326,7 @@ fn empty_model_bytes_are_unchanged_by_dd3() {
         DddModel::new().to_json().expect("serialize"),
         empty_model_json()
     );
-    assert_eq!(DDD_MODEL_FORMAT_VERSION, 3);
+    assert_eq!(DDD_MODEL_FORMAT_VERSION, 4);
 }
 
 /// DF1 (issue pherolang#324): the pairing block round-trips, and a hand-built

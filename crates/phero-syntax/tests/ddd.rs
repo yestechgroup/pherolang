@@ -4157,7 +4157,11 @@ const SQL_QUERY: &str = concat!(
 #[test]
 fn repository_sql_query_parses() {
     let result = parse_ddd(SQL_QUERY);
-    assert!(result.errors.is_empty(), "unexpected errors: {:?}", result.errors);
+    assert!(
+        result.errors.is_empty(),
+        "unexpected errors: {:?}",
+        result.errors
+    );
     let file = result.ast.expect("expected an AST");
     let op = &expect_module(&file, "employment").designs[0]
         .repository
@@ -4204,7 +4208,11 @@ fn repository_sql_query_formats_canonically() {
     );
     let formatted = fmt_ddd(source);
     assert_eq!(formatted, expected);
-    assert_eq!(fmt_ddd(SQL_QUERY), SQL_QUERY, "canonical input is a fixpoint");
+    assert_eq!(
+        fmt_ddd(SQL_QUERY),
+        SQL_QUERY,
+        "canonical input is a fixpoint"
+    );
     let before = parse_ddd(SQL_QUERY).ast.expect("ast");
     let after = parse_ddd(&fmt_ddd(SQL_QUERY)).ast.expect("ast");
     assert_eq!(before, after);
@@ -4221,10 +4229,9 @@ fn repository_sql_query_with_when_is_a_named_error() {
     );
     let result = parse_ddd(source);
     assert!(
-        result
-            .errors
-            .iter()
-            .any(|error| error.message.contains("SQL repository query takes no `when` guard")),
+        result.errors.iter().any(|error| error
+            .message
+            .contains("SQL repository query takes no `when` guard")),
         "got: {:?}",
         result.errors
     );

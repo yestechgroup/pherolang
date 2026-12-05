@@ -1275,8 +1275,10 @@ the schema it generates, and the generated application validates it again
 against a live database. Moving that mapping into a shared crate, so the
 editor can check names and types as you type, is
 [#506](https://github.com/yestechgroup/pherolang/issues/506). The SQL engine
-is `polyglot-sql` (pure Rust, so it also runs in the Studio); see
-[ADR 0016](adr/0016-checked-sql-repository-queries.md).
+is `polyglot-sql`, behind `phero-driver`'s default `sql` feature. The Studio
+worker builds without it to stay inside its download budget, so in the
+browser only E0420 and E0425 run on a SQL query. The CLI and the editor LSP
+run every check. See [ADR 0016](adr/0016-checked-sql-repository-queries.md).
 
 ### Artifact
 

@@ -21,8 +21,8 @@ use phero_ir::ddd::{
     BindingSource, DddModel, DddParam, DddTypeRef, DecisionRef, Delegation, Design,
     DomainFingerprint, DtoDirection, DtoMember, DtoMemberKind, DtoShape, EmissionContract,
     EqualityPolicy, ErrorDecl, ErrorRef, ErrorScope, EventRef, IdentityPolicy, Repository,
-    RepositoryOperation, SearchDef, SqlQuerySpec, Service, ServiceOperation, Stereotype, TargetKind, TargetRef,
-    DDD_MODEL_FORMAT_VERSION,
+    RepositoryOperation, SearchDef, Service, ServiceOperation, SqlQuerySpec, Stereotype,
+    TargetKind, TargetRef, DDD_MODEL_FORMAT_VERSION,
 };
 use phero_ir::TypeRef;
 
@@ -1595,7 +1595,11 @@ fn validate_repository_sql(
         ));
     }
     for (index, param) in sql.params.iter().enumerate() {
-        if !operation.params.iter().any(|declared| &declared.name == param) {
+        if !operation
+            .params
+            .iter()
+            .any(|declared| &declared.name == param)
+        {
             violations.push(Violation::new(
                 format!("{path}.sql.params[{index}]"),
                 format!("placeholder ':{param}' names no parameter of the operation"),

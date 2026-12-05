@@ -2111,13 +2111,20 @@ fn a_sql_operation_with_a_query_too_is_reported() {
     let (mut model, path) = with_sql_operation(compiled());
     sql_operation_mut(&mut model).query = Some(sample_query());
     let violations = check_contract(&model);
-    assert!(violated(&violations, &format!("{path}.sql"), "not both"), "{violations:?}");
+    assert!(
+        violated(&violations, &format!("{path}.sql"), "not both"),
+        "{violations:?}"
+    );
 }
 
 #[test]
 fn a_sql_operation_must_be_read_only() {
     let (mut model, path) = with_sql_operation(compiled());
-    sql_operation_mut(&mut model).sql.as_mut().expect("sql").read_only = false;
+    sql_operation_mut(&mut model)
+        .sql
+        .as_mut()
+        .expect("sql")
+        .read_only = false;
     let violations = check_contract(&model);
     assert!(
         violated(&violations, &format!("{path}.sql.readOnly"), "read-only"),
@@ -2150,8 +2157,11 @@ fn a_sql_operation_must_return_a_dto() {
 #[test]
 fn sql_columns_and_dto_members_must_agree() {
     let (mut model, path) = with_sql_operation(compiled());
-    sql_operation_mut(&mut model).sql.as_mut().expect("sql").columns =
-        vec!["title".to_string(), "isbn".to_string()];
+    sql_operation_mut(&mut model)
+        .sql
+        .as_mut()
+        .expect("sql")
+        .columns = vec!["title".to_string(), "isbn".to_string()];
     let violations = check_contract(&model);
     assert!(
         violated(&violations, &format!("{path}.sql.columns[1]"), "'isbn'"),
@@ -2176,8 +2186,14 @@ fn capabilities_are_legal_on_a_sql_operation_only_among_non_queries() {
 
 #[test]
 fn column_binding_is_snake_case_and_case_insensitive() {
-    assert!(SqlQuerySpec::column_binds_member("hourly_rate", "hourlyRate"));
-    assert!(SqlQuerySpec::column_binds_member("hourlyrate", "hourlyRate"));
+    assert!(SqlQuerySpec::column_binds_member(
+        "hourly_rate",
+        "hourlyRate"
+    ));
+    assert!(SqlQuerySpec::column_binds_member(
+        "hourlyrate",
+        "hourlyRate"
+    ));
     assert!(SqlQuerySpec::column_binds_member("http_code", "HTTPCode"));
     assert!(SqlQuerySpec::column_binds_member("worker_id2", "workerId2"));
     assert!(!SqlQuerySpec::column_binds_member("hourly", "hourlyRate"));

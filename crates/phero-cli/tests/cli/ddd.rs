@@ -217,7 +217,10 @@ fn ir_ddd_embeds_the_checked_sql() {
         .iter()
         .find(|operation| operation.name == "historyFor")
         .expect("historyFor");
-    let sql = operation.sql.as_ref().expect("the sql spec rides the artifact");
+    let sql = operation
+        .sql
+        .as_ref()
+        .expect("the sql spec rides the artifact");
     assert_eq!(sql.path, "queries/history.sql");
     assert!(sql.source.contains("WITH worker_history AS"));
     assert_eq!(sql.params, vec!["periodEnd", "periodStart", "workerId"]);
