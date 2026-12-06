@@ -751,21 +751,40 @@ fn check_decision_table(
         .map(|output| output.name.text.as_str())
         .collect();
 
-    // Input clauses: set equality with the required inputs, both directions.
+    // The information-required decisions: a table may read their results
+    // as input columns — `<decision>` for a single-output decision (the
+    // engine scopes the scalar under the decision's name), and
+    // `<decision>.<output>` for a multi-output one (the engine scopes a
+    // context keyed by the output names). Optional columns: a decision may
+    // also read a required decision only in its output cells.
+    let required_decisions: BTreeMap<&str, &dsl::DmnDecision> = model_decl
+        .information_requirements
+        .iter()
+        .filter(|requirement| requirement.requiring.text == decision.name.text)
+        .filter_map(|requirement| {
+            model_decl
+                .decisions
+                .iter()
+                .find(|candidate| candidate.name.text == requirement.required.text)
+        })
+        .map(|required| (required.name.text.as_str(), required))
+        .collect();
+
+    // Input clauses: every required input is a column, and every column is
+    // a required input or a required decision's result.
     let table_inputs: Vec<&str> = table
         .input_clauses
         .iter()
         .map(|clause| clause.input_expression.as_str())
         .collect();
     for clause in &table_inputs {
-        if !required_inputs.contains(clause) {
-            local.push(Diagnostic::error(
-                format!(
-                    "{} decision table \"{}\" input clause '{}' is not a declared input of decision '{}'",
-                    E_TABLE_INPUT_MISMATCH, source, clause, decision.name.text
-                ),
-                Some(span),
-            ));
+        if required_inputs.contains(clause) {
+            continue;
+        }
+        if let Some(diagnostic) =
+            check_decision_column(clause, &required_decisions, source, decision, span)
+        {
+            local.push(diagnostic);
         }
     }
     for required in &required_inputs {
@@ -838,6 +857,82 @@ fn check_decision_table(
         &required_inputs,
         local,
     );
+}
+
+/// Rule 13, required-decision columns: an input clause that is not a
+/// required input must read an information-required decision's result —
+/// `<decision>` when that decision has one output, `<decision>.<output>`
+/// when it has several. Returns the E0211 diagnostic for any other
+/// column, phrased for what the author most likely meant.
+fn check_decision_column(
+    clause: &str,
+    required_decisions: &BTreeMap<&str, &dsl::DmnDecision>,
+    source: &str,
+    decision: &dsl::DmnDecision,
+    span: Span,
+) -> Option<Diagnostic> {
+    let prefix = format!(
+        "{} decision table \"{}\" input clause '{}'",
+        E_TABLE_INPUT_MISMATCH, source, clause
+    );
+    let output_names = |required: &dsl::DmnDecision| -> Vec<String> {
+        required
+            .outputs
+            .iter()
+            .map(|output| format!("'{}.{}'", required.name.text, output.name.text))
+            .collect()
+    };
+    let error = |message: String| Some(Diagnostic::error(message, Some(span)));
+
+    if let Some(required) = required_decisions.get(clause) {
+        if required.outputs.len() <= 1 {
+            return None;
+        }
+        return error(format!(
+            "{prefix} reads decision '{clause}', which has several outputs; name one of {}",
+            output_names(required).join(", ")
+        ));
+    }
+    if let Some((base, output)) = clause.split_once('.') {
+        if let Some(required) = required_decisions.get(base) {
+            if required.outputs.len() <= 1 {
+                return error(format!(
+                    "{prefix} reads an output of decision '{base}', which has one output; read it as '{base}'"
+                ));
+            }
+            if required
+                .outputs
+                .iter()
+                .any(|declared| declared.name.text == output)
+            {
+                return None;
+            }
+            return error(format!(
+                "{prefix} names no output of decision '{base}'; it declares {}",
+                output_names(required).join(", ")
+            ));
+        }
+    }
+    let diagnostic = Diagnostic::error(
+        format!(
+            "{prefix} is not an information-required input or decision of decision '{}'",
+            decision.name.text
+        ),
+        Some(span),
+    );
+    // A bare output name of a required multi-output decision: the engine
+    // scopes outputs under the decision's name, so suggest the path.
+    let suggestions: Vec<String> = required_decisions
+        .values()
+        .filter(|required| required.outputs.len() > 1)
+        .filter(|required| required.outputs.iter().any(|o| o.name.text == clause))
+        .map(|required| format!("'{}.{}'", required.name.text, clause))
+        .collect();
+    Some(if suggestions.is_empty() {
+        diagnostic
+    } else {
+        diagnostic.with_help(format!("did you mean {}?", suggestions.join(" or ")))
+    })
 }
 
 /// Rule 13, cell names (pherolang#508): every FEEL name a rule's input or

@@ -145,9 +145,11 @@ fn compile_dmn_with(
 ///     authored text.
 /// 13. **Decision tables** — every `logic table "<path>"` decision's
 ///     markdown file is provided (E0209), parses (E0210), and its clause
-///     signature matches the declared contract: the table's input clauses
-///     are exactly the inputs the decision information-requires (E0211,
-///     both directions), and its output clauses are exactly the declared
+///     signature matches the declared contract: every input the decision
+///     information-requires is an input clause, and every other input
+///     clause reads an information-required decision's result — the
+///     decision's name when it has one output, `<decision>.<output>` when
+///     it has several (E0211); such columns are optional. Its output clauses are exactly the declared
 ///     outputs — one clause per output; a single anonymous `output <type>`
 ///     pins the count only (the column header is documentation), while
 ///     named outputs match by name (E0212). Annotation columns never

@@ -335,7 +335,9 @@ DMN specification:
   Information requirements are what make the graph a graph — and what the
   acyclicity check (rule 8) runs over. They also fix a table logic's input
   signature (rule 13): a `logic table` decision's information-required
-  inputs are exactly the table's input columns.
+  inputs are all table input columns, and a required decision's result may
+  be a column too — `<decision>` for a single output, `<decision>.<output>`
+  for one of several.
 - **`knowledge`** — `decision invokes model;`: the decision applies a
   business knowledge model. The right side must be a declared `model`
   (rule 6), and the decision's `logic invoke` must exist and bind (rule
@@ -493,10 +495,16 @@ prevent is an annotation column typed as a result.
 
 The division of labor is the contract's point: the **`.dmn` declares the
 signature**, the markdown implements the rules, and the compile-time check
-(rule 13) holds the two together — the table's input columns must be
-exactly the decision's information-required inputs and its output columns
+(rule 13) holds the two together — every information-required input must
+be an input column, every other input column must read an
+information-required decision's result, and the output columns must be
 exactly the declared outputs, each name matching character-for-character
-(column names are FEEL names). A single-output decision names no output,
+(column names are FEEL names). A required decision is read the way the
+engine scopes it: by its name when it has one output (`owp_calculation`),
+as `<decision>.<output>` when it has several (`awe_calculation.amount`).
+These columns are optional — a decision may read a required decision only
+in its output cells — and a bare output name (`amount`) is not one: the
+engine never scopes it. A single-output decision names no output,
 so its one output column's header is a free label. Tables are plain data
 files: `pherolang fmt` formats the `.dmn`, never the markdown.
 
@@ -553,8 +561,10 @@ brief:
     grammar (the fork fix for dsntk-rs#14).
 13. **Decision tables** — every referenced markdown table is provided
     (E0209), parses in the dsntk shape (E0210), and its clause signature
-    matches the decision's declared contract exactly: input columns equal
-    the decision's information-required inputs (E0211), output columns
+    matches the decision's declared contract exactly: input columns are the
+    decision's information-required inputs, plus optional columns reading an
+    information-required decision's result — `<decision>` (single output)
+    or `<decision>.<output>` (multi-output) (E0211), output columns
     equal its declared outputs (E0212), names character-for-character.
     Every rule cell must also parse as FEEL (E0208 — unary tests for input
     entries, expressions for output entries) and read only names in the

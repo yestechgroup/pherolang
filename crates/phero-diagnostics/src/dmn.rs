@@ -187,8 +187,8 @@ pub(crate) const ENTRIES: &[Entry] = &[
         band: DMN_BAND,
         severity: Severity::Error,
         title: "Decision table input mismatch",
-        meaning: "`decision table \"<path>\" input clause '<name>' is not a declared input of decision '<decision>'`, or `decision table \"<path>\" is missing input clause '<name>' required by decision '<decision>'` — the table's input clauses and the decision's declared inputs must match one-for-one; an extra clause reads data no decision provides, a missing one leaves an input unfed.",
-        fix: "Align the table's input clauses with the decision's declared inputs — rename or drop the extra clause, add the missing one.",
+        meaning: "`decision table \"<path>\" input clause '<name>' is not an information-required input or decision of decision '<decision>'` (or a more specific form for a misread required decision), or `decision table \"<path>\" is missing input clause '<name>' required by decision '<decision>'` — every information-required input must be a column, and every other column must read an information-required decision's result: `<decision>` when it has one output, `<decision>.<output>` when it has several. An extra clause reads data no requirement provides, a missing one leaves an input unfed.",
+        fix: "Align the table's input clauses with the decision's information requirements — add the missing input column, rename a required decision's column to `<decision>` or `<decision>.<output>`, or drop the extra clause (or add the requirement it reads).",
     },
     Entry {
         code: E_TABLE_OUTPUT_MISMATCH,

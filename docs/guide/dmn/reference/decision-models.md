@@ -110,7 +110,9 @@ decision_model <Name> {
 - Information requirements must be acyclic (`E0205`).
 - Unknown types are `E0200`; malformed FEEL is `E0208`.
 - A table must be provided (`E0209`), parse as one table (`E0210`), and match the
-  decision's inputs (`E0211`) and outputs (`E0212`). A rule cell may read only
+  decision's inputs (`E0211`) and outputs (`E0212`). An input column may also
+  read a required decision's result: `decision` for a single output,
+  `decision.output` for one of several. A rule cell may read only
   the decision's required inputs, required decisions, required knowledge
   models, and FEEL built-ins (`E0216`).
 - An `invoke` must bind the model's parameters and output (`E0213`).

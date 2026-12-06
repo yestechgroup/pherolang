@@ -60,6 +60,12 @@
 //! produces a single value (an invoked model, an expression), the
 //! decision's value is what its logic produces.
 //!
+//! The engine scopes each information-required decision's value under the
+//! decision's name, so a downstream table's input column reads it as
+//! `<decision>` (single output) or `<decision>.<output>` (multi-output) —
+//! the column text the driver's rule 13 admits passes through unchanged
+//! (`tests/chains.rs`).
+//!
 //! # Rejections
 //!
 //! The backend rejects what it cannot execute, naming the element (the

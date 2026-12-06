@@ -87,7 +87,10 @@ pherolang check refunds.dmn
 ```
 
 A missing table is `E0209`; a column mismatch is `E0211` (input) or `E0212`
-(output). A cell that reads a name the decision does not require — an input
+(output). An input column may read a required decision's result instead of an
+input: write `awe_calculation` for a single-output decision, or
+`awe_calculation.amount` for one output of several, and the engine passes the
+value along the requirement. A cell that reads a name the decision does not require — an input
 or decision without an information requirement, a model without a knowledge
 requirement, or a misspelling — is `E0216`; without the check it would
 evaluate to null. Annotation columns are supporting prose and are never treated as
