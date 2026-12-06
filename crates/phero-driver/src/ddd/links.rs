@@ -24,7 +24,9 @@
 
 use std::collections::BTreeMap;
 
-use phero_ir::ddd::{CapabilityRef, DecisionRef, EventRef, TargetKind, TargetRef};
+use phero_ir::ddd::{
+    CapabilityRef, DecisionRef, EffectiveCandidate, EventRef, TargetKind, TargetRef,
+};
 use phero_ir::dmn::VersionPin;
 use phero_syntax::ast as dsl;
 
@@ -118,8 +120,51 @@ fn fill_operation(
         reference.arm = lowered.arm;
         reference.payload = lowered.payload;
     }
+    // The authored per-call clauses (pherolang#512) were lowered with the
+    // operation and ride along; an effective selection gains its candidate
+    // versions, and the latest of them is the companion's contract/version.
+    let lowered = std::mem::take(&mut operation.decision_refs);
     operation.decision_refs =
         decision_refs(&operation.invokes, &operation.decision_pins, decisions);
+    for (reference, lowered) in operation.decision_refs.iter_mut().zip(lowered) {
+        reference.mappings = lowered.mappings;
+        reference.refuse_when = lowered.refuse_when;
+        reference.effective = lowered.effective.map(|mut selection| {
+            selection.candidates = effective_candidates(&reference.service, decisions);
+            if let Some(latest) = selection.candidates.last() {
+                reference.contract = Some(latest.contract.clone());
+                reference.version = latest.version.clone();
+            }
+            selection
+        });
+    }
+}
+
+/// The candidate versions of a service selected by date (pherolang#512):
+/// every provided model declaring it with an ISO `effective` date,
+/// ascending by date. Undated or duplicate-dated models are errors
+/// (E0260/E0261), so a published artifact's list is complete and distinct.
+fn effective_candidates(
+    service: &str,
+    decisions: &[(String, phero_ir::dmn::DmnModel)],
+) -> Vec<EffectiveCandidate> {
+    let mut dated: Vec<((u32, u32, u32), EffectiveCandidate)> =
+        super::invocations::effective_versions(service, decisions)
+            .into_iter()
+            .filter_map(|(path, model, date)| {
+                let date = date?;
+                Some((
+                    date,
+                    EffectiveCandidate {
+                        effective: super::invocations::effective_metadata(model)?.to_string(),
+                        contract: path.to_string(),
+                        version: declared_version(model).map(str::to_string),
+                    },
+                ))
+            })
+            .collect();
+    dated.sort_by_key(|(date, _)| *date);
+    dated.into_iter().map(|(_, candidate)| candidate).collect()
 }
 
 /// The `{kind, qualifiedName, module}` table the delegation and dependency

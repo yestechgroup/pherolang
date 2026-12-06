@@ -173,7 +173,8 @@ pub use designs::{
 pub use errors::{ErrorDecl, ErrorRef, ErrorScope};
 pub use fingerprint::{DomainFingerprint, DOMAIN_FINGERPRINT_ALGORITHM};
 pub use references::{
-    BindingSource, CapabilityRef, DecisionRef, EventRef, PayloadBinding, TargetKind, TargetRef,
+    BindingSource, CapabilityRef, DecisionMapping, DecisionRef, EffectiveCandidate,
+    EffectiveSelection, EventRef, MappingDirection, PayloadBinding, TargetKind, TargetRef,
 };
 pub use searches::{
     Boost, DocumentField, Pagination, RankingStrategy, SearchDef, SearchField, SearchFilter,

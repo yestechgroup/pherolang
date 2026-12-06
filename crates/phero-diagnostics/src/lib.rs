@@ -236,7 +236,7 @@ const BANDS: &[Band] = &[
         range: "E0200–E0299",
         owner: "phero-driver .dmn surface and .ddd decision/event links",
         severity_note: "error",
-        next_free: "E0256",
+        next_free: "E0262",
     },
     Band {
         id: "driver.domain",

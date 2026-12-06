@@ -297,6 +297,44 @@ pub struct DddDecisionRef {
     pub name: QualifiedName,
     /// The `version compatible` / `version "<X.Y.Z>"` pin, when written.
     pub pin: Option<DddVersionPin>,
+    /// The per-call `{ output as feature, input <- feature }` mapping block
+    /// of an `invokes` entry (pherolang#512), in source order. Empty when
+    /// the entry carries no block (every name binds by name) — and always
+    /// empty on an `inject decision` line, whose grammar takes no block.
+    pub mappings: Vec<DddDecisionMapping>,
+    /// The `effective <field>` selector of an `invokes` entry
+    /// (pherolang#512): the record's date feature that picks, per record,
+    /// the latest provided model version whose `effective` date is on or
+    /// before it. Mutually exclusive with [`Self::pin`].
+    pub effective: Option<Name>,
+    /// The span of the parenthesized `refuse when (<expr>)` condition of an
+    /// `invokes` entry (pherolang#512), parentheses included — the `when`
+    /// guard's shape.
+    pub refuse: Option<Span>,
+}
+
+/// One entry of an `invokes` mapping block (pherolang#512):
+/// `<output> as <feature>` or `<input> <- <feature>`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DddDecisionMapping {
+    /// Which side of the service the mapped name belongs to.
+    pub direction: DddMappingDirection,
+    /// The decision service's input or output name, as written.
+    pub name: Name,
+    /// The operation class's feature the name maps to, as written.
+    pub feature: Name,
+    /// Span covering the whole mapping.
+    pub span: Span,
+}
+
+/// The direction of a [`DddDecisionMapping`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DddMappingDirection {
+    /// `<output> as <feature>`: the service output is written to the
+    /// feature.
+    Output,
+    /// `<input> <- <feature>`: the service input is read from the feature.
+    Input,
 }
 
 /// The `version <pin>` clause of a [`DddDecisionRef`] (pherolang#154).

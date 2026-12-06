@@ -401,6 +401,52 @@ fn resolved_identity_refs_serialize_camel_case_and_round_trip() {
     );
 }
 
+/// pherolang#512: the per-call mappings, the refusal, and the effective
+/// selection are sparse — absent on a bare reference — and round-trip.
+#[test]
+fn decision_ref_per_call_fields_round_trip() {
+    let mut decision = DecisionRef::new("HolidaysAct")
+        .with_contract(Some("holidays-act@2026-04-01.dmn".to_string()))
+        .with_version(Some("2.0.0".to_string()));
+    decision.mappings = vec![
+        DecisionMapping::new(MappingDirection::Output, "compliance_status", "paye_status"),
+        DecisionMapping::new(MappingDirection::Input, "worked", "workedOnPublicHoliday"),
+    ];
+    decision.refuse_when = Some("compliance_status == \"Non-Compliant\"".to_string());
+    decision.effective = Some(EffectiveSelection {
+        field: "asOf".to_string(),
+        candidates: vec![
+            EffectiveCandidate {
+                effective: "2025-04-01".to_string(),
+                contract: "holidays-act@2025-04-01.dmn".to_string(),
+                version: Some("1.0.0".to_string()),
+            },
+            EffectiveCandidate {
+                effective: "2026-04-01".to_string(),
+                contract: "holidays-act@2026-04-01.dmn".to_string(),
+                version: None,
+            },
+        ],
+    });
+    let json = serde_json::to_string(&decision).expect("serialize");
+    assert_eq!(
+        json,
+        concat!(
+            r#"{"service":"HolidaysAct","contract":"holidays-act@2026-04-01.dmn","version":"2.0.0","#,
+            r#""mappings":[{"direction":"output","name":"compliance_status","feature":"paye_status"},"#,
+            r#"{"direction":"input","name":"worked","feature":"workedOnPublicHoliday"}],"#,
+            r#""refuseWhen":"compliance_status == \"Non-Compliant\"","#,
+            r#""effective":{"field":"asOf","candidates":["#,
+            r#"{"effective":"2025-04-01","contract":"holidays-act@2025-04-01.dmn","version":"1.0.0"},"#,
+            r#"{"effective":"2026-04-01","contract":"holidays-act@2026-04-01.dmn"}]}}"#
+        )
+    );
+    assert_eq!(
+        serde_json::from_str::<DecisionRef>(&json).expect("deserialize"),
+        decision
+    );
+}
+
 /// The resolved-identity fields land in the artifact under their
 /// documented camelCase keys, on every carrier: the design's `typeRef`,
 /// the delegation's `targetRef`, the service's aligned

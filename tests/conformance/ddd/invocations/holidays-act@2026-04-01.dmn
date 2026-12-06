@@ -1,0 +1,29 @@
+// The Holidays Act leave rules in force from 2026-04-01: one of two versions of
+// the same model, selected per leave request by its `asOf` date.
+decision_model HolidaysAct {
+    namespace nz.example.payroll.holidays;
+    version "2.0.0";
+    effective "2026-04-01";
+    inputs {
+        days: int;
+    }
+    decisions {
+        /// Whether the requested leave complies with the Act.
+        decision compliance_status {
+            output String;
+            logic expression "if days <= 25 then \"Compliant\" else \"Non-Compliant\""
+        }
+    }
+    requirements {
+        information {
+            compliance_status requires days;
+        }
+    }
+    services {
+        service leave_compliance_service {
+            inputs { days }
+            outputs { compliance_status }
+            encapsulates { compliance_status }
+        }
+    }
+}

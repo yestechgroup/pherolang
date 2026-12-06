@@ -1,0 +1,27 @@
+// The per-call invokes clauses (pherolang#512): output and input mappings
+// keep two services' same-named outputs apart, a refusal blocks the save on
+// a non-compliant verdict, and the effective selector picks the Holidays
+// Act version in force for each leave request.
+import "payroll.mox";
+import "paye.dmn";
+import "kiwisaver.dmn";
+import "holidays-act@2025-04-01.dmn";
+import "holidays-act@2026-04-01.dmn";
+
+application Payroll {
+    base nz.example.payroll
+    module payroll {
+        entity TaxCalculation repository TaxCalculationRepository {
+            save;
+        }
+        entity LeaveRequest repository LeaveRequestRepository {
+            save;
+        }
+        service PayRunService {
+            inject TaxCalculationRepository;
+            inject LeaveRequestRepository;
+            assess => TaxCalculationRepository.save invokes paye_service { compliance_status as paye_status }, kiwisaver_service { compliance_status as kiwisaver_status, worked <- workedOnPublicHoliday };
+            approve => LeaveRequestRepository.save invokes leave_compliance_service effective asOf refuse when (compliance_status == "Non-Compliant");
+        }
+    }
+}

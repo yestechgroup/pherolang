@@ -77,6 +77,18 @@ fn walk_service(ctx: &mut Ctx, service: &DddService) {
 
 fn walk_decision_ref(ctx: &mut Ctx, decision: &DddDecisionRef) {
     ctx.qualified(&decision.name, HighlightClass::Function);
+    // pherolang#512: the mapping block names service inputs/outputs on the
+    // left and the operation class's features on the right.
+    for mapping in &decision.mappings {
+        ctx.push(mapping.name.span, HighlightClass::Variable);
+        ctx.push(mapping.feature.span, HighlightClass::Property);
+    }
+    if let Some(field) = &decision.effective {
+        ctx.push(field.span, HighlightClass::Property);
+    }
+    if let Some(condition) = decision.refuse {
+        ctx.expression(condition);
+    }
 }
 
 fn walk_service_op(ctx: &mut Ctx, operation: &DddServiceOp) {

@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/ddd/overview.md, docs/guide/ddd/reference/designs.md]
 related: [docs/guide/ddd/how-to/write-an-operation-body.md, docs/guide/ddd/reference/state-machines.md]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-12-06
 ---
 
 # Services and operations
@@ -43,6 +43,14 @@ capability <a, b>?  invokes <decision.service, …>?  emits <entry, …>?
 transition <Trigger>?  throws <Error, …>?  when (<condition>)?
 ```
 
+Each `invokes` entry is a decision service with optional per-call parts, in
+this order:
+
+```text
+<service> ({ <output> as <feature>, <input> <- <feature>, … })?
+    (version <pin> | effective <dateFeature>)?  (refuse when (<condition>))?
+```
+
 Each `emits` entry is an event name with an optional owning transition and an
 optional payload block:
 
@@ -70,6 +78,19 @@ optional payload block:
 - **`transition` fires a machine edge.** Only a delegation to a repository's
   `save` may carry it, and the trigger must belong to the machine bound to that
   repository's design.
+- **An `invokes` mapping renames one call's bindings.** Inputs and outputs
+  bind to the operation's record features by name; `<output> as <feature>`
+  writes an output to a differently named feature, and `<input> <- <feature>`
+  reads an input from one. The record is the class the payload bullet below
+  names.
+- **`refuse when` blocks the save on a decision.** The condition reads the
+  service's decided outputs, by the service's names, together with the
+  record's features. When it is true the operation is refused and nothing is
+  written.
+- **`effective` picks the model version per record.** Among the provided
+  versions of the decision model, the one whose `effective` date is the latest
+  on or before the record's date feature applies. A `version` pin instead
+  fixes one version at compile time; an entry takes one or the other.
 - **`emits` declares the events an operation produces.** Each emitting
   operation is a producer with a fixed contract: its events are recorded in
   the same transaction as the save, published after commit, and delivered at
@@ -105,6 +126,13 @@ optional payload block:
   Entry matching needs the event contract; without it, the written bindings
   are still type-checked.
 - An event appears once per `emits` clause (`E0416`).
+- A mapping must name an input or output the service declares, once
+  (`E0256`), and a feature of the record class (`E0257`).
+- A refusal must be a boolean condition over the outputs and the record
+  (`E0258`).
+- An `effective` selector must be a `date` feature of the record class
+  (`E0259`), and every provided version of the model must declare a distinct
+  ISO `effective` date (`E0260`, `E0261`).
 - `protected` keeps an operation off the public surface; it is a leading
   modifier only. A protected operation that emits warns (`E0415`): no
   exposed path reaches its events.
@@ -159,6 +187,10 @@ saved ticket's features of the same names.
 
 | Code | Meaning |
 |---|---|
+| `E0256`, `E0257` | An `invokes` mapping names an unknown service input or output, maps one twice, or targets an unknown feature. |
+| `E0258` | A `refuse when` condition does not parse or is not boolean over the outputs and the record. |
+| `E0259` | An `effective` selector is not a `date` feature of the record class. |
+| `E0260`, `E0261` | A model version selected by date has no ISO `effective` date, or shares one with another version. |
 | `E0350` | A `transition` names no trigger of the bound machine. |
 | `E0351` | A transition binding on a declared operation, or on a delegation that is not a repository `save`. |
 | `E0352` | A multi-machine module requires the qualifier on a transition binding. |

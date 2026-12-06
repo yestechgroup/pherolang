@@ -399,6 +399,18 @@ semver in the highest major present in the decision bucket) or
   highest major present resolves; models whose version is absent or not
   strict `X.Y.Z` cannot satisfy a pin (E0254 when none can).
 
+A `.ddd` `invokes` entry may instead select the version **per record by
+date** (pherolang#512): `invokes <service> effective <field>` evaluates
+each record with the provided version whose `effective` metadata is the
+latest date on or before the record's `date` feature. Several versions of
+one model are imported side by side (for example
+`holidays-act@2025-04-01.dmn` and `holidays-act@2026-04-01.dmn`); each
+must carry a strict ISO `effective "YYYY-MM-DD"` line, on distinct dates
+(E0260/E0261). The `effective` metadata stays a free string on the `.dmn`
+side — the strict reading applies only when a selection joins against it,
+the pin's precedent. See the `.ddd` surface's
+[per-call invokes clauses](DDD.md#per-call-invokes-clauses-pherolang512).
+
 The conformance fixtures carry the regulated lending pair:
 `lending-1.dmn` (`version "1.5.0"`) and `lending-2.dmn`
 (`version "2.0.0"` — the major bump), the two versioning consumers the

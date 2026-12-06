@@ -293,11 +293,44 @@ pub(crate) fn ddd_version_pin<'src>(
 /// entry point), never at the wire layer. Each entry may carry a `version`
 /// pin (pherolang#154) — optional, per entry; entries without one keep the
 /// pin-less shape.
+///
+/// pherolang#512 extends each entry with three optional per-call parts, in
+/// this fixed order after the name: a `{ <output> as <feature>, <input> <-
+/// <feature> }` mapping block, then either the `version` pin or an
+/// `effective <field>` selector (never both — a reported error), then a
+/// `refuse when (<expr>)` clause. `effective` and `refuse` are contextual
+/// words; `as` and `when` are the existing lexer keywords; `<-` is the
+/// adjacent `<` `-` pair.
 pub(crate) fn ddd_invokes<'src>(
 ) -> impl Parser<'src, Tokens<'src>, Vec<DddDecisionRef>, MoxExtra<'src>> + Clone {
     let entry = qname()
+        .then(ddd_decision_mappings().or_not())
         .then(ddd_version_pin().or_not())
-        .map(|(name, pin)| DddDecisionRef { name, pin });
+        .then(ddd_keyword(ddd::EFFECTIVE).ignore_then(name()).or_not())
+        .then(
+            ddd_keyword(ddd::REFUSE)
+                .ignore_then(kw(Token::When))
+                .ignore_then(raw_parens())
+                .or_not(),
+        )
+        .validate(
+            |((((name, mappings), pin), effective), refuse), _e, emitter| {
+                if let (Some(_), Some(field)) = (&pin, &effective) {
+                    emitter.emit(Rich::custom(
+                        field.span,
+                        "an `invokes` entry takes either a `version` pin or an `effective` \
+                     selector, not both",
+                    ));
+                }
+                DddDecisionRef {
+                    name,
+                    pin,
+                    mappings: mappings.unwrap_or_default(),
+                    effective,
+                    refuse,
+                }
+            },
+        );
     ddd_keyword(ddd::INVOKES)
         .ignore_then(entry.clone().or_not())
         .then(
@@ -1206,6 +1239,44 @@ pub(crate) fn ddd_service_op<'src>(
         })
 }
 
+/// The `{ <output> as <feature>, <input> <- <feature> }` mapping block of an
+/// `invokes` entry (pherolang#512): a non-empty, comma-separated list with an
+/// optional trailing comma. `<-` is the `<` `-` token pair written adjacent
+/// (the lexer has no arrow token for it).
+pub(crate) fn ddd_decision_mappings<'src>(
+) -> impl Parser<'src, Tokens<'src>, Vec<DddDecisionMapping>, MoxExtra<'src>> + Clone {
+    let input_arrow = kw(Token::Other('<'))
+        .then(kw(Token::Other('-')))
+        .validate(|(lt, dash), _e, emitter| {
+            if lt.end != dash.start {
+                emitter.emit(Rich::custom(
+                    Span::from(lt.start..dash.end),
+                    "write the input mapping arrow as `<-`, without a space",
+                ));
+            }
+        })
+        .to(DddMappingDirection::Input);
+    let direction = kw(Token::As)
+        .to(DddMappingDirection::Output)
+        .or(input_arrow);
+    let mapping =
+        name()
+            .then(direction)
+            .then(name())
+            .map_with(|((name, direction), feature), e| DddDecisionMapping {
+                direction,
+                name,
+                feature,
+                span: e.span(),
+            });
+    mapping
+        .separated_by(kw(Token::Comma))
+        .allow_trailing()
+        .at_least(1)
+        .collect::<Vec<_>>()
+        .delimited_by(kw(Token::LBrace), kw(Token::RBrace))
+}
+
 /// An `inject <name>;` or `inject decision <qualified-name> [version
 /// <pin>];` line of a `service` body. After the `inject` keyword the parser
 /// attempts the contextual `decision` discriminator ([`ddd::DECISION`]):
@@ -1217,13 +1288,18 @@ pub(crate) fn ddd_service_op<'src>(
 /// behind the discriminator).
 pub(crate) fn ddd_inject_decl<'src>(
 ) -> impl Parser<'src, Tokens<'src>, DddServiceMember, MoxExtra<'src>> + Clone {
-    let decision = ddd_keyword(ddd::DECISION)
-        .ignore_then(
-            qname()
-                .then(ddd_version_pin().or_not())
-                .map(|(name, pin)| DddDecisionRef { name, pin }),
-        )
-        .map(DddServiceMember::InjectDecision);
+    let decision =
+        ddd_keyword(ddd::DECISION)
+            .ignore_then(qname().then(ddd_version_pin().or_not()).map(|(name, pin)| {
+                DddDecisionRef {
+                    name,
+                    pin,
+                    mappings: Vec::new(),
+                    effective: None,
+                    refuse: None,
+                }
+            }))
+            .map(DddServiceMember::InjectDecision);
     let plain = name().map(DddServiceMember::Inject);
     ddd_keyword(ddd::INJECT)
         .ignore_then(decision.or(plain))

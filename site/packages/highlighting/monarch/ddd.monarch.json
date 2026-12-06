@@ -4,6 +4,7 @@
   "defaultToken": "",
   "tokenPostfix": ".ddd",
   "keywords": [
+    "as",
     "capability",
     "from",
     "import",

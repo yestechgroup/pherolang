@@ -245,7 +245,7 @@
       "docs": {
         "path": "docs/DDD.md",
         "exists": true,
-        "bytes": 154552
+        "bytes": 157789
       },
       "example": {
         "path": "examples/support/support.ddd",
@@ -255,7 +255,7 @@
       "conformance": {
         "path": "tests/conformance/ddd",
         "exists": true,
-        "files": 32
+        "files": 33
       },
       "golden": {
         "path": "examples/artifacts/support.ddd.json",
@@ -303,7 +303,7 @@
       "docs": {
         "path": "docs/DMN.md",
         "exists": true,
-        "bytes": 33210
+        "bytes": 35058
       },
       "example": {
         "path": "examples/support/support.dmn",

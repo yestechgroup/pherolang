@@ -26,7 +26,8 @@
 //!
 //! The remaining single words ([`APPLICATION`], [`BASE`], [`MODULE`],
 //! [`SERVICE`], [`SEARCH`], [`EXTEND`], [`ABSTRACT`], [`REPOSITORY`],
-//! [`INJECT`], [`DECISION`], [`EMITS`], [`INVOKES`], [`TRANSITION`],
+//! [`INJECT`], [`DECISION`], [`EMITS`], [`INVOKES`], [`EFFECTIVE`], [`REFUSE`],
+//! [`TRANSITION`],
 //! [`THROWS`], [`FROM`], [`BOOST`], [`ANALYZER`], [`LIMIT`], [`MAX`],
 //! [`CURSOR`], [`WHERE`], [`SORT`], [`PAGE`], [`ASC`], [`DESC`]) are
 //! matched on both sides at fixed grammar positions; they carry no canonical
@@ -108,6 +109,19 @@ pub(crate) const INVOKES: &str = "invokes";
 /// named `compatible`). `version` itself is the existing lexer keyword
 /// token (the `.mox` vocabulary keyword), not a new one.
 pub(crate) const COMPATIBLE: &str = "compatible";
+/// The `effective <field>` selector of an `invokes` entry (pherolang#512):
+/// the record's date feature that picks, per record, the latest provided
+/// model version whose `effective` date is on or before it. A contextual
+/// word — special only right after an `invokes` entry's name (and its
+/// mapping block), an ordinary identifier everywhere else (`^effective`
+/// escapes).
+pub(crate) const EFFECTIVE: &str = "effective";
+/// The `refuse when (<expr>)` clause of an `invokes` entry (pherolang#512):
+/// the decided outputs, read together with the record, refuse the
+/// operation before its save. A contextual word — special only at the end
+/// of an `invokes` entry, followed by the `when` keyword token; an ordinary
+/// identifier everywhere else (`^refuse` escapes).
+pub(crate) const REFUSE: &str = "refuse";
 /// The `emits <Event> (, <Event>)*` clause of a service operation: the
 /// events the operation produces (loosely coupled to the `.evt` layer —
 /// existence/coverage resolve in the union integrity pass, never at the
