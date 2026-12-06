@@ -1185,7 +1185,8 @@ decision_model M {
 /// the decision never requires).
 #[test]
 fn a_free_name_in_an_input_entry_errors() {
-    let table = "| U | a | out |\n|:-:|:-:|:-:|\n|   | `i` | `o` |\n| 1 | > limit | 1 |\n| 2 | - | 2 |\n";
+    let table =
+        "| U | a | out |\n|:-:|:-:|:-:|\n|   | `i` | `o` |\n| 1 | > limit | 1 |\n| 2 | - | 2 |\n";
     let source = r#"
 decision_model M {
     inputs { a: int; limit: int; }

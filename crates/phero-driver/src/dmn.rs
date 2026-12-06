@@ -35,9 +35,10 @@ use dsntk_feel::FeelScope;
 use dsntk_feel_parser::AstNode;
 use phero_diagnostics::dmn::{
     E_BINDING_MISMATCH, E_DECISION_CYCLE, E_DUPLICATE_METADATA, E_DUPLICATE_NAME, E_INVALID_FEEL,
-    E_TABLE_ERROR, E_TABLE_INPUT_MISMATCH, E_TABLE_NOT_PROVIDED, E_TABLE_OUTPUT_MISMATCH, E_TABLE_UNKNOWN_NAME,
-    E_UNKNOWN_EMITTED_EVENT, E_UNKNOWN_INFORMATION_REQUIREMENT, E_UNKNOWN_KNOWLEDGE_MODEL,
-    E_UNKNOWN_KNOWLEDGE_SOURCE, E_UNKNOWN_SERVICE_ENDPOINT, E_UNKNOWN_TYPE, E_UNKNOWN_VIEW_ELEMENT,
+    E_TABLE_ERROR, E_TABLE_INPUT_MISMATCH, E_TABLE_NOT_PROVIDED, E_TABLE_OUTPUT_MISMATCH,
+    E_TABLE_UNKNOWN_NAME, E_UNKNOWN_EMITTED_EVENT, E_UNKNOWN_INFORMATION_REQUIREMENT,
+    E_UNKNOWN_KNOWLEDGE_MODEL, E_UNKNOWN_KNOWLEDGE_SOURCE, E_UNKNOWN_SERVICE_ENDPOINT,
+    E_UNKNOWN_TYPE, E_UNKNOWN_VIEW_ELEMENT,
 };
 use phero_ir::dmn::{
     Binding, Bkm, Decision, DecisionEmits, DecisionLogic, DecisionService, DecisionView, DmnModel,
@@ -828,7 +829,15 @@ fn check_decision_table(
         }
     }
 
-    check_table_cells(decision, source, span, model_decl, &table, &required_inputs, local);
+    check_table_cells(
+        decision,
+        source,
+        span,
+        model_decl,
+        &table,
+        &required_inputs,
+        local,
+    );
 }
 
 /// Rule 13, cell names (pherolang#508): every FEEL name a rule's input or
