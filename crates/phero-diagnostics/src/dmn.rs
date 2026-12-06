@@ -15,6 +15,8 @@
 //! `E0255` is the `.ddd` **emission-link** code, joined against the event
 //! surface at compile time (pherolang#382 — an operation's `emits`
 //! clause resolved against the provided `.evt` contracts).
+//! `E0256`–`E0261` are the per-call `invokes` codes (pherolang#512): the
+//! mapping block, the `refuse when` clause, and the `effective` selector.
 //! Claim a new code by adding a documented constant plus an `Entry` to
 //! `ENTRIES`.
 
@@ -92,6 +94,25 @@ pub const E_NO_USABLE_SERVICE_VERSION: &str = "E0254";
 /// `unknown event '<name>' emitted by operation '<op>' of service
 /// '<service>'` — the `.ddd` emission link (pherolang#382).
 pub const E_UNKNOWN_OPERATION_EMITTED_EVENT: &str = "E0255";
+/// `decision service '<service>' declares no <input|output> '<name>' mapped
+/// by <context>` / `<input|output> '<name>' of decision service
+/// '<service>' is mapped twice by <context>` (pherolang#512).
+pub const E_UNKNOWN_MAPPED_NAME: &str = "E0256";
+/// `mapping target '<feature>' of decision service '<service>' is not a
+/// feature of class '<class>' in <context>` (pherolang#512).
+pub const E_UNKNOWN_MAPPING_TARGET: &str = "E0257";
+/// `invalid refuse condition on decision service '<service>' in
+/// <context>: <error>` (pherolang#512).
+pub const E_INVALID_REFUSE_CONDITION: &str = "E0258";
+/// `effective selector '<field>' of decision service '<service>' in
+/// <context> is not a date feature of class '<class>'` (pherolang#512).
+pub const E_INVALID_EFFECTIVE_SELECTOR: &str = "E0259";
+/// `decision model '<path>' providing '<service>' declares no ISO
+/// `effective` date, selected by <context>` (pherolang#512).
+pub const E_MISSING_EFFECTIVE_DATE: &str = "E0260";
+/// `decision service '<service>' has two versions effective "<date>",
+/// selected by <context>: provided by '<path>', '<path>'` (pherolang#512).
+pub const E_DUPLICATE_EFFECTIVE_DATE: &str = "E0261";
 
 pub(crate) const ENTRIES: &[Entry] = &[
     Entry {
@@ -277,5 +298,53 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Unknown operation-emitted event",
         meaning: "`unknown event '<name>' emitted by operation '<op>' of service '<service>'` — the `.ddd` service operation's `emits` clause names an event no provided `.evt` contract declares; the emitted names resolve union-wide against every provided event contract (pherolang#382, the rule-10 pooling shape), and an operation that emits nothing provided is the loosely-coupled record (an empty events bucket lowers the entries as authored, unchecked — the X0003 lint channel still reports the union).",
         fix: "Declare the event in an `.evt` contract beside the design, import the contract that declares it, or fix the spelling.",
+    },
+    Entry {
+        code: E_UNKNOWN_MAPPED_NAME,
+        band: DMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown mapped decision name",
+        meaning: "`decision service '<service>' declares no <input|output> '<name>' mapped by <context>` — an `invokes` entry's mapping block (pherolang#512) maps a name the resolved decision service does not declare: an `<input> <- <feature>` mapping must name one of the service's `inputs`, an `<output> as <feature>` mapping one of its `outputs` (a decision name, or a named output of one). The same code fires when one name is mapped twice in one block. Checked only when the compile is provided decision models.",
+        fix: "Map a name the service declares (the help lists them), or drop the mapping and let the name bind by name.",
+    },
+    Entry {
+        code: E_UNKNOWN_MAPPING_TARGET,
+        band: DMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown mapping target feature",
+        meaning: "`mapping target '<feature>' of decision service '<service>' is not a feature of class '<class>' in <context>` — an `invokes` mapping (pherolang#512) reads or writes a feature the operation's record class does not declare (inherited features count). The record class is the delegation target repository's designed class, a body's receiver class, or the single domain class a declared operation returns; with no such class the target is not checked.",
+        fix: "Name a feature of the class, or declare it in the domain model.",
+    },
+    Entry {
+        code: E_INVALID_REFUSE_CONDITION,
+        band: DMN_BAND,
+        severity: Severity::Error,
+        title: "Invalid refuse condition",
+        meaning: "`invalid refuse condition on decision service '<service>' in <context>: <error>` — an `invokes ... refuse when (<expr>)` clause (pherolang#512) does not parse, or, when decision models are provided, does not type as boolean over the service's decided outputs (bound by their service spelling) and the operation's record features. It uses the `when` guard's expression subset.",
+        fix: "Write a boolean phero-expr condition over the service's outputs and the record's features.",
+    },
+    Entry {
+        code: E_INVALID_EFFECTIVE_SELECTOR,
+        band: DMN_BAND,
+        severity: Severity::Error,
+        title: "Invalid effective selector",
+        meaning: "`effective selector '<field>' of decision service '<service>' in <context> is not a date feature of class '<class>'` — an `invokes ... effective <field>` selection (pherolang#512) must name a single-valued `date` feature of the operation's record class, the value each record picks its model version by. An operation with no record class cannot select by date at all.",
+        fix: "Name a `date` feature of the record class, or declare one in the domain model.",
+    },
+    Entry {
+        code: E_MISSING_EFFECTIVE_DATE,
+        band: DMN_BAND,
+        severity: Severity::Error,
+        title: "Missing effective date",
+        meaning: "`decision model '<path>' providing '<service>' declares no ISO `effective` date, selected by <context>` — every provided model version declaring a service selected with `effective <field>` (pherolang#512) must carry an `effective \"YYYY-MM-DD\"` metadata line (a real calendar date), or the selection cannot order it.",
+        fix: "Give the model an `effective \"YYYY-MM-DD\"` line, or stop providing it.",
+    },
+    Entry {
+        code: E_DUPLICATE_EFFECTIVE_DATE,
+        band: DMN_BAND,
+        severity: Severity::Error,
+        title: "Duplicate effective date",
+        meaning: "`decision service '<service>' has two versions effective \"<date>\", selected by <context>: provided by '<path>', '<path>'` — two provided model versions of a service selected with `effective <field>` (pherolang#512) share an effective date, so a record dated on or after it has no single latest version.",
+        fix: "Give each version a distinct `effective` date, or provide only one of them.",
     },
 ];

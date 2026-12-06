@@ -1,0 +1,17 @@
+// The per-call invokes domain (pherolang#512): one tax calculation keeps
+// PAYE's and KiwiSaver's compliance statuses apart, and a leave request is
+// dated so the Holidays Act version in force can be picked per record.
+package nz.example.payroll
+
+class TaxCalculation {
+    int gross
+    String paye_status
+    String kiwisaver_status
+    boolean workedOnPublicHoliday
+}
+
+class LeaveRequest {
+    date asOf
+    int days
+    String compliance_status
+}

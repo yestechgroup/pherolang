@@ -23,6 +23,7 @@ use crate::lower::DomainPackage;
 
 use super::emissions::{lower_emissions, EmissionScope};
 use super::errors::ErrorTable;
+use super::invocations::{lower_invocations, InvocationScope};
 use super::*;
 
 /// Rule 9 — every injected dependency names a service, repository, or
@@ -1025,6 +1026,17 @@ pub(crate) fn lower_module_services<'a>(
                         .find(|scope| scope.name == target_name)
                         .map(|scope| &scope.class)
                 });
+                let decision_refs = lower_invocations(
+                    &op.invokes,
+                    &InvocationScope {
+                        context: &op_context,
+                        own_record,
+                        union,
+                        source: design_source,
+                    },
+                    &mut registries.invocations,
+                    &mut local,
+                );
                 let emitted_refs = lower_emissions(
                     op,
                     op.transition.as_ref(),
@@ -1090,7 +1102,9 @@ pub(crate) fn lower_module_services<'a>(
                     emitted_refs,
                     emission,
                     invokes,
-                    decision_refs: Vec::new(),
+                    // The authored per-call clauses (pherolang#512); the
+                    // post-pass (`ddd::links`) fills the resolved members.
+                    decision_refs,
                     decision_pins,
                     condition: condition_text_out,
                     condition_paths,
@@ -1222,6 +1236,17 @@ pub(crate) fn lower_module_services<'a>(
                             .map(|scope| &scope.class)
                     })
                     .or(returned_class.as_ref());
+                let decision_refs = lower_invocations(
+                    &op.invokes,
+                    &InvocationScope {
+                        context: &op_context,
+                        own_record: receiver_class,
+                        union,
+                        source: design_source,
+                    },
+                    &mut registries.invocations,
+                    &mut local,
+                );
                 let emitted_refs = lower_emissions(
                     op,
                     None,
@@ -1253,7 +1278,9 @@ pub(crate) fn lower_module_services<'a>(
                     emitted_refs,
                     emission,
                     invokes,
-                    decision_refs: Vec::new(),
+                    // The authored per-call clauses (pherolang#512); the
+                    // post-pass (`ddd::links`) fills the resolved members.
+                    decision_refs,
                     decision_pins,
                     condition: condition_text_out,
                     condition_paths,

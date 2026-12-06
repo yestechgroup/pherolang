@@ -2451,11 +2451,89 @@ fn check_decision_ref(
     for (field, value) in [
         ("contract", resolved.contract.as_deref()),
         ("version", resolved.version.as_deref()),
+        ("refuseWhen", resolved.refuse_when.as_deref()),
     ] {
         if value.is_some_and(|value| value.trim().is_empty()) {
             violations.push(Violation::new(
                 format!("{path}.{field}"),
                 format!("the decision {field} must be non-empty when present"),
+            ));
+        }
+    }
+    check_decision_mappings(violations, path, resolved);
+    check_effective_selection(violations, path, resolved);
+}
+
+/// pherolang#512: every mapping names a service input/output and a feature,
+/// and one name is mapped at most once per direction.
+fn check_decision_mappings(violations: &mut Vec<Violation>, path: &str, resolved: &DecisionRef) {
+    let mut seen = std::collections::BTreeSet::new();
+    for (index, mapping) in resolved.mappings.iter().enumerate() {
+        let at = format!("{path}.mappings[{index}]");
+        if mapping.name.trim().is_empty() || mapping.feature.trim().is_empty() {
+            violations.push(Violation::new(
+                at.clone(),
+                "a decision mapping names both the service's input or output and the feature",
+            ));
+        }
+        if !seen.insert((mapping.direction, mapping.name.as_str())) {
+            violations.push(Violation::new(
+                at,
+                format!("'{}' is mapped twice in one direction", mapping.name),
+            ));
+        }
+    }
+}
+
+/// pherolang#512: a selector names its field; its candidates carry strictly
+/// ascending ISO dates and non-empty contracts, and the companion's
+/// `contract`/`version` are the latest candidate's.
+fn check_effective_selection(violations: &mut Vec<Violation>, path: &str, resolved: &DecisionRef) {
+    let Some(selection) = &resolved.effective else {
+        return;
+    };
+    let at = format!("{path}.effective");
+    if selection.field.trim().is_empty() {
+        violations.push(Violation::new(
+            format!("{at}.field"),
+            "the effective selector must name the record's date feature",
+        ));
+    }
+    let mut previous: Option<(u32, u32, u32)> = None;
+    for (index, candidate) in selection.candidates.iter().enumerate() {
+        let at = format!("{at}.candidates[{index}]");
+        if candidate.contract.trim().is_empty() {
+            violations.push(Violation::new(
+                format!("{at}.contract"),
+                "an effective candidate names the `.dmn` artifact it was supplied as",
+            ));
+        }
+        match phero_ir::version::iso_date(&candidate.effective) {
+            None => violations.push(Violation::new(
+                format!("{at}.effective"),
+                format!(
+                    "'{}' is not an ISO `YYYY-MM-DD` calendar date",
+                    candidate.effective
+                ),
+            )),
+            Some(date) => {
+                if previous.is_some_and(|previous| previous >= date) {
+                    violations.push(Violation::new(
+                        format!("{at}.effective"),
+                        "effective candidates must be strictly ascending by date",
+                    ));
+                }
+                previous = Some(date);
+            }
+        }
+    }
+    if let Some(latest) = selection.candidates.last() {
+        if resolved.contract.as_deref() != Some(latest.contract.as_str())
+            || resolved.version != latest.version
+        {
+            violations.push(Violation::new(
+                at,
+                "a date-selected decision's contract and version are its latest candidate's",
             ));
         }
     }

@@ -29,3 +29,39 @@ pub fn strict_version(text: &str) -> Option<(u64, u64, u64)> {
 pub fn format_version((major, minor, patch): (u64, u64, u64)) -> String {
     format!("{major}.{minor}.{patch}")
 }
+
+/// Parses a **strict** ISO-8601 calendar date `YYYY-MM-DD` (real month
+/// lengths, real leap years) — the reading a `.dmn` model's `effective`
+/// metadata must satisfy when an `invokes ... effective <field>` selection
+/// joins against it (pherolang#512). The tuple orders as the date does.
+///
+/// ```
+/// assert_eq!(phero_ir::version::iso_date("2026-04-01"), Some((2026, 4, 1)));
+/// assert_eq!(phero_ir::version::iso_date("2025-02-29"), None);
+/// assert_eq!(phero_ir::version::iso_date("1 April 2026"), None);
+/// ```
+pub fn iso_date(text: &str) -> Option<(u32, u32, u32)> {
+    let bytes = text.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return None;
+    }
+    if !bytes
+        .iter()
+        .enumerate()
+        .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit())
+    {
+        return None;
+    }
+    let year: u32 = text[..4].parse().ok()?;
+    let month: u32 = text[5..7].parse().ok()?;
+    let day: u32 = text[8..10].parse().ok()?;
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return None,
+    };
+    (1..=days).contains(&day).then_some((year, month, day))
+}

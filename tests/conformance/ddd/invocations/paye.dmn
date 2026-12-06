@@ -1,0 +1,28 @@
+// PAYE deductions: the compliance status is the output a tax calculation
+// records as `paye_status`.
+decision_model Paye {
+    namespace nz.example.payroll.paye;
+    version "1.0.0";
+    inputs {
+        gross: int;
+    }
+    decisions {
+        /// Whether the PAYE deduction complies.
+        decision compliance_status {
+            output String;
+            logic expression "if gross > 0 then \"Compliant\" else \"Non-Compliant\""
+        }
+    }
+    requirements {
+        information {
+            compliance_status requires gross;
+        }
+    }
+    services {
+        service paye_service {
+            inputs { gross }
+            outputs { compliance_status }
+            encapsulates { compliance_status }
+        }
+    }
+}

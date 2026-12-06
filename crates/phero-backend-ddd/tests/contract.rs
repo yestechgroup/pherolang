@@ -2198,3 +2198,44 @@ fn column_binding_is_snake_case_and_case_insensitive() {
     assert!(SqlQuerySpec::column_binds_member("worker_id2", "workerId2"));
     assert!(!SqlQuerySpec::column_binds_member("hourly", "hourlyRate"));
 }
+
+/// The per-call `invokes` golden (pherolang#512): the mappings, the
+/// refusal, and the effective selection are contract-complete from the
+/// artifact alone.
+fn invocations_golden() -> DddModel {
+    let path = workspace_root().join("tests/conformance/ddd/invocations/payroll.ddd.json");
+    let json = std::fs::read_to_string(&path).expect("read the invocations golden");
+    DddModel::from_json(&json).expect("the golden deserializes")
+}
+
+#[test]
+fn the_invocations_golden_is_contract_complete() {
+    let violations = check_contract(&invocations_golden());
+    assert!(violations.is_empty(), "{violations:?}");
+}
+
+#[test]
+fn a_broken_per_call_invocation_is_reported() {
+    let mut model = invocations_golden();
+    let operations = &mut model.modules[0].services[0].operations;
+    let mapping = operations[0].decision_refs[1].mappings[0].clone();
+    operations[0].decision_refs[1].mappings.push(mapping);
+    let approve = &mut operations[1].decision_refs[0];
+    approve.refuse_when = Some(" ".to_string());
+    let selection = approve.effective.as_mut().expect("the selection");
+    selection.candidates.reverse();
+
+    let violations = check_contract(&model);
+    let base = "modules[0].services[0].operations";
+    for path in [
+        format!("{base}[0].decisionRefs[1].mappings[2]"),
+        format!("{base}[1].decisionRefs[0].refuseWhen"),
+        format!("{base}[1].decisionRefs[0].effective.candidates[1].effective"),
+        format!("{base}[1].decisionRefs[0].effective"),
+    ] {
+        assert!(
+            has(&violations, &path),
+            "{path} not reported: {violations:?}"
+        );
+    }
+}

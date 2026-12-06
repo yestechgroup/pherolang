@@ -374,6 +374,8 @@ const AFTER_IDENT_CLAUSE_WORDS: &[&str] = &[
     "invokes",
     "transition",
     "compatible",
+    "effective",
+    "refuse",
     "table",
     "expression",
     "invoke",

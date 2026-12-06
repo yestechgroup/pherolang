@@ -34,6 +34,7 @@ mod errors;
 mod fingerprint;
 mod graph;
 mod invariants;
+mod invocations;
 mod links;
 mod machines;
 mod queries;
@@ -247,6 +248,9 @@ struct Registries<'a> {
     /// The deferred SQL projection checks (DD10, E0427): they need every DTO
     /// shape, so they run after all modules lowered.
     sql_column_checks: Vec<sql_queries::SqlColumnCheck>,
+    /// The `invokes` entries awaiting the provided `.dmn` models for their
+    /// per-call checks (pherolang#512).
+    invocations: Vec<invocations::Invocation<'a>>,
 }
 /// Lowers and validates one parsed `.ddd` file against its imported domain
 /// models. Returns the design artifact (or `None` when any error-severity
@@ -342,6 +346,7 @@ pub(crate) fn compile_ddd_file(
         dto_param_checks: Vec::new(),
         sql_texts,
         sql_column_checks: Vec::new(),
+        invocations: Vec::new(),
     };
 
     // The design pre-pass (DD3, pherolang#300): services lower before
@@ -540,6 +545,15 @@ pub(crate) fn compile_ddd_file(
     local.extend(rule_17_validate_decision_links(
         &registries.decision_checks,
         decisions,
+    ));
+    // The per-call `invokes` clauses (pherolang#512): mapped names, the
+    // refusal's typing, and the effective-dated versions, joined against
+    // the same bucket once rule 17 has reported the references themselves.
+    local.extend(invocations::validate_invocations(
+        &registries.invocations,
+        decisions,
+        design_source,
+        expr_context.as_ref(),
     ));
     // Rule 23 — the emitted-event links (pherolang#382), validated after
     // the decision links: the same loosely-coupled shape, joined against
@@ -1126,7 +1140,7 @@ fn check_condition(
 }
 /// The features of a class including everything inherited through its
 /// `extends` chain (cycle-safe), in own-first order.
-fn class_features<'a>(
+pub(crate) fn class_features<'a>(
     union: &'a phero_ir::Model,
     package: &str,
     class: &str,

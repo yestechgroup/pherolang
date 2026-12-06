@@ -204,6 +204,96 @@ pub struct DecisionRef {
     /// joined a supplied decision model carrying one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// The per-call input/output mappings of an `invokes` entry
+    /// (pherolang#512), in source order: an `output` writes the service
+    /// output `name` to the class feature `feature`; an `input` reads the
+    /// service input `name` from `feature`. A name not listed binds by
+    /// name. Sparse: omitted when the entry maps nothing (and always on an
+    /// `inject decision` reference).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mappings: Vec<DecisionMapping>,
+    /// The `refuse when (<expr>)` condition of an `invokes` entry
+    /// (pherolang#512), verbatim phero-expr text: evaluated over the decided
+    /// outputs (by their service spelling) together with the operation's
+    /// record, before the save. True refuses the operation — nothing is
+    /// written. Sparse: omitted when the entry declares no refusal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refuse_when: Option<String>,
+    /// The `effective <field>` per-record model selection of an `invokes`
+    /// entry (pherolang#512). When present, `contract`/`version` name the
+    /// latest-effective candidate. Sparse: omitted when the entry selects
+    /// no version by date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effective: Option<EffectiveSelection>,
+}
+
+/// One mapping of a [`DecisionRef::mappings`] list (pherolang#512).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DecisionMapping {
+    /// Whether `name` is a service input or a service output.
+    pub direction: MappingDirection,
+    /// The decision service's input or output name.
+    pub name: String,
+    /// The feature of the operation's class the name maps to.
+    pub feature: String,
+}
+
+impl DecisionMapping {
+    /// Creates a mapping.
+    pub fn new(
+        direction: MappingDirection,
+        name: impl Into<String>,
+        feature: impl Into<String>,
+    ) -> Self {
+        Self {
+            direction,
+            name: name.into(),
+            feature: feature.into(),
+        }
+    }
+}
+
+/// The direction of a [`DecisionMapping`].
+///
+/// Serializes as the bare lowercase string `"input"` / `"output"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MappingDirection {
+    /// `<input> <- <feature>`: the service input is read from the feature.
+    Input,
+    /// `<output> as <feature>`: the service output is written to the
+    /// feature.
+    Output,
+}
+
+/// The per-record model selection of an `invokes ... effective <field>`
+/// entry (pherolang#512): evaluate with the candidate whose `effective` date
+/// is the latest one on or before the record's `field` value. A record
+/// dated before every candidate has no applicable model.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectiveSelection {
+    /// The selector: a `date` feature of the operation's class.
+    pub field: String,
+    /// The provided model versions declaring the service, ascending by
+    /// `effective` date (distinct by construction). Empty when no decision
+    /// model was supplied at compile time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub candidates: Vec<EffectiveCandidate>,
+}
+
+/// One candidate of an [`EffectiveSelection`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectiveCandidate {
+    /// The candidate model's `effective` date, ISO-8601 `YYYY-MM-DD`.
+    pub effective: String,
+    /// The identity of the `.dmn` artifact the candidate was supplied as.
+    pub contract: String,
+    /// The candidate model's declared `version`, when it declares one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 impl DecisionRef {
@@ -214,6 +304,9 @@ impl DecisionRef {
             service: service.into(),
             contract: None,
             version: None,
+            mappings: Vec::new(),
+            refuse_when: None,
+            effective: None,
         }
     }
 

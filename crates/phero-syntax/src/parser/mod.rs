@@ -253,7 +253,12 @@
 //! param             := type_ref multiplicity? name
 //! capability_clause := "capability" name ("," name)*
 //! invokes_clause    := "invokes" invokes_entry ("," invokes_entry)*
-//! invokes_entry     := qualified_name version_pin?
+//! invokes_entry     := qualified_name mapping_block?
+//!                      (version_pin | effective_clause)? refuse_clause?
+//! mapping_block     := "{" mapping ("," mapping)* ","? "}"
+//! mapping           := name ("as" | "<-") name
+//! effective_clause  := "effective" name
+//! refuse_clause     := "refuse" "when" raw_parens
 //! version_pin       := "version" ("compatible" | string)
 //! emits_clause      := "emits" emits_entry ("," emits_entry)*
 //! emits_entry       := name emits_arm? payload_block?
@@ -390,6 +395,17 @@
 //!   word, an ordinary identifier everywhere else (a service may be named
 //!   `compatible`). Resolution against the decision models' `version`
 //!   metadata is a driver concern (rule 17), never a wire concern.
+//! * An `invokes_entry`'s per-call parts (pherolang#512) follow the name in
+//!   that fixed order. A `mapping_block` maps the service's names onto the
+//!   operation class's features: `<output> as <feature>` (the existing `as`
+//!   keyword token) writes an output, `<input> <- <feature>` reads an input
+//!   (`<-` is the `<` `-` token pair, written adjacent — a space between is
+//!   a reported error). An `effective_clause` selects the model version per
+//!   record by a date feature; it and a `version_pin` exclude each other (a
+//!   reported error naming both). A `refuse_clause` is the `when` guard's
+//!   raw parenthesized condition behind the contextual `refuse` word.
+//!   `effective` and `refuse` are contextual words, ordinary identifiers
+//!   everywhere else; the `inject decision` line takes none of the parts.
 //! * A `dto_suffix` (issue pherolang#300) is the `dto` stereotype's member
 //!   block, written after the design flags: `dto Name from Source { ... }`
 //!   is a **projection** over the `Source` class (its members are `name;`

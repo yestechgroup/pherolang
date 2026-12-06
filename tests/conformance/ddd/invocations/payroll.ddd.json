@@ -1,0 +1,180 @@
+{
+  "formatVersion": 4,
+  "pheroVersion": "0.5.0",
+  "domainFingerprint": {
+    "algorithm": "sha256",
+    "value": "0ac53d655dab21b3acb98a5a9e82ab442eba01bd6314977141e7f0b65abc7cae",
+    "packages": [
+      "nz.example.payroll"
+    ]
+  },
+  "application": {
+    "name": "Payroll",
+    "base": "nz.example.payroll"
+  },
+  "modules": [
+    {
+      "name": "payroll",
+      "services": [
+        {
+          "name": "PayRunService",
+          "operations": [
+            {
+              "name": "assess",
+              "delegation": {
+                "target": "TaxCalculationRepository",
+                "targetRef": {
+                  "kind": "repository",
+                  "qualifiedName": "Payroll.payroll.TaxCalculationRepository",
+                  "module": "payroll"
+                },
+                "operation": "save"
+              },
+              "invokes": [
+                "paye_service",
+                "kiwisaver_service"
+              ],
+              "decisionRefs": [
+                {
+                  "service": "paye_service",
+                  "contract": "paye.dmn",
+                  "version": "1.0.0",
+                  "mappings": [
+                    {
+                      "direction": "output",
+                      "name": "compliance_status",
+                      "feature": "paye_status"
+                    }
+                  ]
+                },
+                {
+                  "service": "kiwisaver_service",
+                  "contract": "kiwisaver.dmn",
+                  "version": "1.0.0",
+                  "mappings": [
+                    {
+                      "direction": "output",
+                      "name": "compliance_status",
+                      "feature": "kiwisaver_status"
+                    },
+                    {
+                      "direction": "input",
+                      "name": "worked",
+                      "feature": "workedOnPublicHoliday"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "approve",
+              "delegation": {
+                "target": "LeaveRequestRepository",
+                "targetRef": {
+                  "kind": "repository",
+                  "qualifiedName": "Payroll.payroll.LeaveRequestRepository",
+                  "module": "payroll"
+                },
+                "operation": "save"
+              },
+              "invokes": [
+                "leave_compliance_service"
+              ],
+              "decisionRefs": [
+                {
+                  "service": "leave_compliance_service",
+                  "contract": "holidays-act@2026-04-01.dmn",
+                  "version": "2.0.0",
+                  "refuseWhen": "compliance_status == \"Non-Compliant\"",
+                  "effective": {
+                    "field": "asOf",
+                    "candidates": [
+                      {
+                        "effective": "2025-04-01",
+                        "contract": "holidays-act@2025-04-01.dmn",
+                        "version": "1.0.0"
+                      },
+                      {
+                        "effective": "2026-04-01",
+                        "contract": "holidays-act@2026-04-01.dmn",
+                        "version": "2.0.0"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "dependencies": [
+            "TaxCalculationRepository",
+            "LeaveRequestRepository"
+          ],
+          "dependencyRefs": [
+            {
+              "kind": "repository",
+              "qualifiedName": "Payroll.payroll.TaxCalculationRepository",
+              "module": "payroll"
+            },
+            {
+              "kind": "repository",
+              "qualifiedName": "Payroll.payroll.LeaveRequestRepository",
+              "module": "payroll"
+            }
+          ]
+        }
+      ],
+      "designs": [
+        {
+          "class": "TaxCalculation",
+          "typeRef": {
+            "type": "class",
+            "value": {
+              "package": "nz.example.payroll",
+              "name": "TaxCalculation"
+            }
+          },
+          "stereotype": "entity",
+          "flags": {
+            "auditable": true,
+            "optimisticLocking": true
+          },
+          "isAggregateRoot": true,
+          "repository": {
+            "name": "TaxCalculationRepository",
+            "operations": [
+              {
+                "name": "save",
+                "builtin": "save"
+              }
+            ]
+          }
+        },
+        {
+          "class": "LeaveRequest",
+          "typeRef": {
+            "type": "class",
+            "value": {
+              "package": "nz.example.payroll",
+              "name": "LeaveRequest"
+            }
+          },
+          "stereotype": "entity",
+          "flags": {
+            "auditable": true,
+            "optimisticLocking": true
+          },
+          "isAggregateRoot": true,
+          "repository": {
+            "name": "LeaveRequestRepository",
+            "operations": [
+              {
+                "name": "save",
+                "builtin": "save"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

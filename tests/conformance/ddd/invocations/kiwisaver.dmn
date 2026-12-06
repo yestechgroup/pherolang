@@ -1,0 +1,31 @@
+// KiwiSaver deductions: the same `compliance_status` output name as PAYE,
+// recorded as `kiwisaver_status`; its `worked` input reads a differently
+// named feature.
+decision_model KiwiSaverDeductions {
+    namespace nz.example.payroll.kiwisaver;
+    version "1.0.0";
+    inputs {
+        gross: int;
+        worked: boolean;
+    }
+    decisions {
+        /// Whether the KiwiSaver deduction complies.
+        decision compliance_status {
+            output String;
+            logic expression "if worked then \"Compliant\" else \"Non-Compliant\""
+        }
+    }
+    requirements {
+        information {
+            compliance_status requires gross;
+            compliance_status requires worked;
+        }
+    }
+    services {
+        service kiwisaver_service {
+            inputs { gross worked }
+            outputs { compliance_status }
+            encapsulates { compliance_status }
+        }
+    }
+}

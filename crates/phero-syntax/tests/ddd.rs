@@ -2213,6 +2213,89 @@ application A {
     );
 }
 
+/// pherolang#512: an `invokes` entry's mapping block, `effective` selector,
+/// and `refuse when` clause parse in their fixed order, and the formatter
+/// re-emits them canonically (idempotently).
+#[test]
+fn per_call_invokes_clauses_parse_and_format() {
+    let source = r#"
+application A {
+    module m {
+        service PayRun {
+            assess => TaxCalculationRepository.save invokes paye_service {compliance_status as paye_status,}, kiwisaver_service { compliance_status as kiwisaver_status, worked<-workedOnPublicHoliday } effective asOf refuse when (compliance_status == "Non-Compliant");
+        }
+    }
+}
+"#;
+    let result = parse_ddd(source);
+    assert!(
+        result.errors.is_empty(),
+        "unexpected errors: {:?}",
+        result.errors
+    );
+    let file = result.ast.expect("expected an AST");
+    let invokes = &expect_module(&file, "m").services[0].operations[0].invokes;
+    assert_eq!(invokes.len(), 2);
+    assert_eq!(invokes[0].mappings.len(), 1);
+    assert_eq!(
+        invokes[0].mappings[0].direction,
+        DddMappingDirection::Output
+    );
+    assert_eq!(invokes[0].mappings[0].name.text, "compliance_status");
+    assert_eq!(invokes[0].mappings[0].feature.text, "paye_status");
+    assert!(invokes[0].effective.is_none() && invokes[0].refuse.is_none());
+    let mappings = &invokes[1].mappings;
+    assert_eq!(mappings[1].direction, DddMappingDirection::Input);
+    assert_eq!(mappings[1].name.text, "worked");
+    assert_eq!(mappings[1].feature.text, "workedOnPublicHoliday");
+    assert_eq!(invokes[1].effective.as_ref().unwrap().text, "asOf");
+    assert_eq!(
+        span_text(source, invokes[1].refuse.unwrap()),
+        r#"(compliance_status == "Non-Compliant")"#
+    );
+
+    let formatted = format_ddd(source).expect("formats");
+    assert!(
+        formatted.contains(
+            "invokes paye_service { compliance_status as paye_status, }, kiwisaver_service { \
+             compliance_status as kiwisaver_status, worked <- workedOnPublicHoliday } \
+             effective asOf refuse when (compliance_status == \"Non-Compliant\");"
+        ),
+        "{formatted}"
+    );
+    assert_eq!(format_ddd(&formatted).expect("formats"), formatted);
+}
+
+#[test]
+fn a_version_pin_and_an_effective_selector_conflict() {
+    let source = r#"
+application A {
+    module m {
+        service S {
+            boolean decide() invokes Svc version compatible effective asOf;
+        }
+    }
+}
+"#;
+    let result = parse_ddd(source);
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+    assert!(result.errors[0].message.contains("not both"));
+}
+
+#[test]
+fn an_empty_mapping_block_is_an_error() {
+    let source = r#"
+application A {
+    module m {
+        service S {
+            boolean decide() invokes Svc {};
+        }
+    }
+}
+"#;
+    assert!(!parse_ddd(source).errors.is_empty());
+}
+
 #[test]
 fn a_bare_version_pin_recovers_with_an_error() {
     // The pin is committed once `version` matched: a missing value is a

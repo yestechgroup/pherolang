@@ -121,7 +121,7 @@ pub const ACTOR_KEYWORDS: &[&str] = &[
 pub const ACTOR_CONTEXTUAL: &[&str] = &["human", "to"];
 
 /// The real lexer keywords the `.ddd` grammar recognizes.
-pub const DDD_KEYWORDS: &[&str] = &["import", "capability", "when", "version", "from"];
+pub const DDD_KEYWORDS: &[&str] = &["import", "capability", "when", "version", "from", "as"];
 
 /// The contextual words of `.ddd`, in the same order as the parser's
 /// grammar: declarations, clauses, flags, built-ins, search members, the
@@ -144,6 +144,8 @@ pub const DDD_CONTEXTUAL: &[&str] = &[
     "decision",
     "invokes",
     "compatible",
+    "effective",
+    "refuse",
     "emits",
     "transition",
     "throws",

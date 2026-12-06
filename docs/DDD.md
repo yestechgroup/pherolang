@@ -539,7 +539,14 @@ The companion shapes are fixed:
   `{service, contract?, version?}`, index-aligned with `invokes` and
   `decisionDependencies`. `contract` names the `.dmn` artifact that
   supplied the service and `version` the version that artifact declares;
-  both are absent when no decision model was supplied.
+  both are absent when no decision model was supplied. A `decisionRefs[]`
+  entry also carries the authored
+  [per-call clauses](#per-call-invokes-clauses-pherolang512), each sparse:
+  `mappings[]` (`{direction, name, feature}`, `direction` the bare
+  `"input" | "output"` tag), `refuseWhen` (verbatim phero-expr text), and
+  `effective` (`{field, candidates[]}`; each candidate is
+  `{effective, contract, version?}`, ascending by date, and the entry's
+  own `contract`/`version` are then the latest candidate's).
 
 Alignment is positional: entry `i` is the companion of authored name `i`.
 An empty authored list omits its companion list, and a populated authored
@@ -885,7 +892,10 @@ classes, nor the DTO member typing, which reads the source class.
     **E0254** when none can). Unpinned references keep the rule-17
     behavior; the compatibility contract itself is the decision model's
     (same major = compatible — see the `.dmn` surface's Versioning
-    section).
+    section). An `invokes` entry's per-call clauses (pherolang#512) join
+    the same bucket: see
+    [Per-call invokes clauses](#per-call-invokes-clauses-pherolang512)
+    (E0256–E0261).
     ignores them outright.
 19. **Executable operation bodies** — a body is typed against the
     operation's declared parameters and output (absent for a void
@@ -2135,6 +2145,51 @@ design only records the dependency edges. Imports of `.dmn` files are not
 domains — the design's `import "<path>.dmn"` declarations resolve the
 decision bucket at compile time (rule 17's provision check) and lower
 nothing into the domain union.
+
+### Per-call invokes clauses (pherolang#512)
+
+An `invokes` entry may say, per call, how the service's names meet the
+operation's record, when its verdict refuses the operation, and which
+model version applies to each record:
+
+```
+TaxCalculation assess() => TaxCalculationRepository.save
+    invokes paye_service { compliance_status as paye_status },
+            kiwisaver_service { compliance_status as kiwisaver_status, worked <- workedOnPublicHoliday };
+boolean approve() => LeaveRequestRepository.save
+    invokes leave_compliance_service effective asOf refuse when (compliance_status == "Non-Compliant");
+```
+
+The parts follow the name in that order (the normative grammar is the
+parser module docs'). The operation's **record class** is the class they
+read: a delegation's target repository's designed class (or its transition
+pin), a body's receiver class, or the single domain class a declared
+operation returns.
+
+- **Mappings** — `<output> as <feature>` writes a service output to a
+  differently named feature; `<input> <- <feature>` reads a service input
+  from one. Names not mapped keep binding by name. A mapped name the
+  resolved service does not declare as an input (its `inputs`) or output
+  (an `outputs` decision, or a named output of one) is **E0256**, checked
+  when decision models are provided; a name mapped twice is E0256 always.
+  A target that names no feature of the record class (inherited features
+  count) is **E0257** — checked whenever the class is known.
+- **Refusal** — `refuse when (<expr>)` is evaluated over the decided
+  outputs (bound by the service's spelling, shadowing same-named record
+  features) together with the record (its features bound bare, as a `when`
+  guard's own record is), before the save. True refuses: the consumer
+  writes nothing and answers with the outputs as the refusal's details.
+  It uses the `when` guard's expression subset and must type as boolean
+  (**E0258**); without decision models it is only parse-checked.
+- **Effective selection** — `effective <field>` picks, per record, the
+  provided model version whose `effective` date is the latest on or before
+  the record's `<field>`. The field must be a single-valued `date` feature
+  of the record class (**E0259**). Every provided model declaring the
+  service must carry an ISO `effective "YYYY-MM-DD"` metadata line
+  (**E0260**), on distinct dates (**E0261**). It differs from a `version`
+  pin, which fixes one version at compile time, and the two exclude each
+  other on one entry (a parse error). A record dated before every
+  candidate has no applicable model.
 
 ---
 

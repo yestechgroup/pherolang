@@ -378,11 +378,60 @@ impl<'src> Formatter<'src> {
         if !self.take_if(|token| matches!(token, Token::Ident(ddd::INVOKES))) {
             return;
         }
-        self.scan_qname();
-        self.scan_version_pin();
+        self.scan_ddd_invokes_entry();
         while self.take_if(|token| matches!(token, Token::Comma)) {
-            self.scan_qname();
-            self.scan_version_pin();
+            self.scan_ddd_invokes_entry();
+        }
+    }
+
+    /// One `invokes` entry (pherolang#512): the name, the optional mapping
+    /// block (inline, one space inside the braces, `as` / `<-` spaced, the
+    /// `<-` pair glued), the optional `version` pin or `effective <field>`
+    /// selector, and the optional `refuse when (<expr>)` clause with its
+    /// condition re-emitted verbatim.
+    fn scan_ddd_invokes_entry(&mut self) {
+        self.scan_qname();
+        if self.take_if(|token| matches!(token, Token::LBrace)) {
+            loop {
+                match self.peek_tok() {
+                    None => break,
+                    Some(Token::RBrace) => {
+                        self.advance();
+                        break;
+                    }
+                    Some(Token::Comma) | Some(Token::As) => self.advance(),
+                    Some(Token::Other('<')) => {
+                        self.advance();
+                        if matches!(self.peek_tok(), Some(Token::Other('-'))) {
+                            self.glue_next = true;
+                            self.advance();
+                        }
+                    }
+                    Some(Token::Ident(_) | Token::IdentEscaped(_)) => {
+                        self.take_name();
+                    }
+                    Some(_) => {
+                        self.advance();
+                        self.scan_junk_until(|token| {
+                            matches!(
+                                token,
+                                Token::RBrace | Token::Ident(_) | Token::IdentEscaped(_)
+                            )
+                        });
+                    }
+                }
+            }
+        }
+        self.scan_version_pin();
+        if self.take_if(|token| matches!(token, Token::Ident(ddd::EFFECTIVE))) {
+            self.take_name();
+        }
+        if matches!(self.peek_tok(), Some(Token::Ident(ddd::REFUSE)))
+            && matches!(self.peek_tok_nth(1), Some(Token::When))
+        {
+            self.advance();
+            self.advance();
+            self.scan_raw_parens();
         }
     }
 
