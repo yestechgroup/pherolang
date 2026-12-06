@@ -303,7 +303,7 @@
       "docs": {
         "path": "docs/DMN.md",
         "exists": true,
-        "bytes": 33210
+        "bytes": 33605
       },
       "example": {
         "path": "examples/support/support.dmn",
