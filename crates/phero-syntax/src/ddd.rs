@@ -26,7 +26,8 @@
 //!
 //! The remaining single words ([`APPLICATION`], [`BASE`], [`MODULE`],
 //! [`SERVICE`], [`SEARCH`], [`EXTEND`], [`ABSTRACT`], [`REPOSITORY`],
-//! [`INJECT`], [`DECISION`], [`EMITS`], [`INVOKES`], [`EFFECTIVE`], [`REFUSE`], [`TRANSITION`],
+//! [`INJECT`], [`DECISION`], [`EMITS`], [`INVOKES`], [`EFFECTIVE`], [`REFUSE`],
+//! [`TRANSITION`],
 //! [`THROWS`], [`FROM`], [`BOOST`], [`ANALYZER`], [`LIMIT`], [`MAX`],
 //! [`CURSOR`], [`WHERE`], [`SORT`], [`PAGE`], [`ASC`], [`DESC`]) are
 //! matched on both sides at fixed grammar positions; they carry no canonical
