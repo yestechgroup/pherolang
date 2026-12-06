@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/dmn/overview.md]
 related: [docs/guide/dmn/reference/decision-services.md, docs/guide/dmn/concepts/decision-requirements-graph.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-06
 ---
 
 # Decision models

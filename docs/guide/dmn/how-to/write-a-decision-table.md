@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/dmn/overview.md, docs/guide/dmn/tutorials/your-first-decision-model.md]
 related: [docs/guide/dmn/reference/decision-models.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-06
 ---
 
 # Write a decision table
