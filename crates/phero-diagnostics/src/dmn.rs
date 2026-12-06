@@ -7,7 +7,7 @@
 //! information requirements (inputs and other decisions) and authority
 //! requirements (knowledge sources), exposed through decision services,
 //! with logic in FEEL expressions and external markdown decision tables
-//! the host provides. `E0200`–`E0215` are the `.dmn` surface's codes;
+//! the host provides. `E0200`–`E0216` are the `.dmn` surface's codes;
 //! `E0250`–`E0251` are the `.ddd` decision-link codes, joined against
 //! the decision surface at compile time, `E0252`–`E0254` are the
 //! decision-link **version pin** codes (pherolang#154 — the same join,
@@ -66,6 +66,11 @@ pub const E_BINDING_MISMATCH: &str = "E0213";
 pub const E_DUPLICATE_METADATA: &str = "E0214";
 /// `unknown event '<event>' emitted by decision '<decision>'`.
 pub const E_UNKNOWN_EMITTED_EVENT: &str = "E0215";
+/// `decision table "<path>" rule <n> <input|output> '<column>' reads
+/// unknown name '<name>'; decision '<decision>' requires no such input,
+/// decision, or knowledge model` — a free FEEL name in a rule cell
+/// (pherolang#508).
+pub const E_TABLE_UNKNOWN_NAME: &str = "E0216";
 /// `unknown decision service '<name>' invoked by operation '<op>' of
 /// service '<service>'`.
 pub const E_UNKNOWN_INVOKED_SERVICE: &str = "E0250";
@@ -216,6 +221,14 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Unknown emitted event",
         meaning: "`unknown event '<event>' emitted by decision '<decision>'` — the decision's `emits` block names an event no provided `.evt` contract declares; the emitted names resolve union-wide against every provided event contract (the rule-10 pooling), and a `.dmn` that emits nothing provided is the loosely-coupled record (an empty events bucket with no `.evt` imports lowers the entries as authored, unchecked).",
         fix: "Declare the event in an imported `.evt` contract, import the contract that declares it, or fix the spelling.",
+    },
+    Entry {
+        code: E_TABLE_UNKNOWN_NAME,
+        band: DMN_BAND,
+        severity: Severity::Error,
+        title: "Unknown name in decision table cell",
+        meaning: "`decision table \"<path>\" rule <n> <input|output> '<column>' reads unknown name '<name>'; decision '<decision>' requires no such input, decision, or knowledge model` — a rule's input or output entry reads a FEEL name that is in none of the decision's scopes: the inputs and decisions it information-requires, the knowledge models it knowledge-requires, or (as a callee) a FEEL built-in function. At evaluation such a name resolves to null, so the decision would silently compute null instead of failing.",
+        fix: "Add an information requirement for the input or decision the cell reads (and an input clause for an input), a knowledge requirement for the model it invokes, or fix the spelling — a multi-word FEEL name must match the declared element name exactly.",
     },
     Entry {
         code: E_UNKNOWN_INVOKED_SERVICE,

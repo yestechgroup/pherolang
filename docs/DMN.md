@@ -556,6 +556,12 @@ brief:
     matches the decision's declared contract exactly: input columns equal
     the decision's information-required inputs (E0211), output columns
     equal its declared outputs (E0212), names character-for-character.
+    Every rule cell must also parse as FEEL (E0208 — unary tests for input
+    entries, expressions for output entries) and read only names in the
+    decision's scope: its information-required inputs and decisions, its
+    knowledge-required models, and FEEL built-in functions (E0216). A free
+    name would evaluate to null and the decision would silently compute
+    null (pherolang#508).
 14. **Emitted events** — every `emits` entry of every decision names a
     declared event of the provided `.evt` contracts, pooled union-wide
     across all of them (E0215, with a did-you-mean help line naming the
@@ -566,7 +572,7 @@ brief:
 ### Diagnostic codes
 
 Every `.dmn` diagnostic carries a stable code in the **`dmn.check` band**:
-`E0200`-`E0215` are the surface codes (typing through table signature and
+`E0200`-`E0216` are the surface codes (typing through table signature and
 emitted events, rule by rule as above), and `E0250`/`E0251` are the
 **`.ddd` decision-link codes** fired on the design side of the
 integration below. Run `pherolang explain E0205` for one entry,

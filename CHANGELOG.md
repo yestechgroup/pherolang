@@ -7,6 +7,17 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A decision-table cell that reads an undeclared name fails `check`**
+  (issue [#508](https://github.com/yestechgroup/pherolang/issues/508)).
+  Rule 13 now parses every rule cell the way the engine does and reports
+  each free FEEL name as `E0216`, naming the table, rule, and column. A cell
+  may read the decision's information-required inputs and decisions, its
+  knowledge-required models, and FEEL built-in functions. Before, such a
+  name resolved to null at evaluation and the decision silently computed
+  null. A cell that is not valid FEEL is now `E0208` at compile time.
+
 ## [0.5.0] — Phero Lang (2026-12-03)
 
 ### Changed

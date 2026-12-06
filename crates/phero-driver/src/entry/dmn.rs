@@ -151,7 +151,12 @@ fn compile_dmn_with(
 ///     outputs — one clause per output; a single anonymous `output <type>`
 ///     pins the count only (the column header is documentation), while
 ///     named outputs match by name (E0212). Annotation columns never
-///     count as outputs. A decision may declare only its contract —
+///     count as outputs. Every rule cell parses as FEEL (E0208: unary
+///     tests for input entries, expressions for output entries) and reads
+///     only names in the decision's scope — its information-required
+///     inputs and decisions, its knowledge-required models, and FEEL
+///     built-in functions as callees (E0216, pherolang#508); a free name
+///     would evaluate to null. A decision may declare only its contract —
 ///     logic-less decisions are valid (architecture-first).
 /// 14. **Emitted events** — every `emits` entry of every decision names a
 ///     declared event of the provided `events` bucket, pooled union-wide

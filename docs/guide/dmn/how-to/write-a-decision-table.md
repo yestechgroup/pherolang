@@ -87,7 +87,10 @@ pherolang check refunds.dmn
 ```
 
 A missing table is `E0209`; a column mismatch is `E0211` (input) or `E0212`
-(output). Annotation columns are supporting prose and are never treated as
+(output). A cell that reads a name the decision does not require — an input
+or decision without an information requirement, a model without a knowledge
+requirement, or a misspelling — is `E0216`; without the check it would
+evaluate to null. Annotation columns are supporting prose and are never treated as
 outputs — the classic ingest defect this contract prevents.
 
 ## Example
