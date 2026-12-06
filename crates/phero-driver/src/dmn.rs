@@ -29,12 +29,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use dsntk_feel::context::FeelContext;
+use dsntk_feel::values::Value;
 use dsntk_feel::FeelScope;
+use dsntk_feel_parser::AstNode;
 use phero_diagnostics::dmn::{
     E_BINDING_MISMATCH, E_DECISION_CYCLE, E_DUPLICATE_METADATA, E_DUPLICATE_NAME, E_INVALID_FEEL,
     E_TABLE_ERROR, E_TABLE_INPUT_MISMATCH, E_TABLE_NOT_PROVIDED, E_TABLE_OUTPUT_MISMATCH,
-    E_UNKNOWN_EMITTED_EVENT, E_UNKNOWN_INFORMATION_REQUIREMENT, E_UNKNOWN_KNOWLEDGE_MODEL,
-    E_UNKNOWN_KNOWLEDGE_SOURCE, E_UNKNOWN_SERVICE_ENDPOINT, E_UNKNOWN_TYPE, E_UNKNOWN_VIEW_ELEMENT,
+    E_TABLE_UNKNOWN_NAME, E_UNKNOWN_EMITTED_EVENT, E_UNKNOWN_INFORMATION_REQUIREMENT,
+    E_UNKNOWN_KNOWLEDGE_MODEL, E_UNKNOWN_KNOWLEDGE_SOURCE, E_UNKNOWN_SERVICE_ENDPOINT,
+    E_UNKNOWN_TYPE, E_UNKNOWN_VIEW_ELEMENT,
 };
 use phero_ir::dmn::{
     Binding, Bkm, Decision, DecisionEmits, DecisionLogic, DecisionService, DecisionView, DmnModel,
@@ -823,6 +827,336 @@ fn check_decision_table(
                 Some(span),
             ));
         }
+    }
+
+    check_table_cells(
+        decision,
+        source,
+        span,
+        model_decl,
+        &table,
+        &required_inputs,
+        local,
+    );
+}
+
+/// Rule 13, cell names (pherolang#508): every FEEL name a rule's input or
+/// output entry reads must be in the decision's scope — an information-
+/// required input or decision, a knowledge-required model, or (as a
+/// callee) a FEEL built-in function. The engine resolves any other name
+/// to null, so the decision would silently compute null. Cells parse the
+/// way the engine parses them (unary tests for input entries, expressions
+/// for output entries) under a scope that holds the in-scope names, so
+/// multi-word names lex identically; a cell that does not parse is E0208.
+fn check_table_cells(
+    decision: &dsl::DmnDecision,
+    source: &str,
+    span: Span,
+    model_decl: &dsl::DmnDecisionModel,
+    table: &dsntk_recognizer::DecisionTable,
+    required_inputs: &BTreeSet<&str>,
+    local: &mut Vec<Diagnostic>,
+) {
+    let decision_names: BTreeSet<&str> = model_decl
+        .decisions
+        .iter()
+        .map(|decision| decision.name.text.as_str())
+        .collect();
+    let model_names: BTreeSet<&str> = model_decl
+        .models
+        .iter()
+        .map(|bkm| bkm.name.text.as_str())
+        .collect();
+    let mut in_scope: BTreeSet<String> = required_inputs
+        .iter()
+        .map(|name| (*name).to_string())
+        .collect();
+    in_scope.extend(
+        model_decl
+            .information_requirements
+            .iter()
+            .filter(|requirement| requirement.requiring.text == decision.name.text)
+            .map(|requirement| requirement.required.text.as_str())
+            .filter(|name| decision_names.contains(name))
+            .map(str::to_string),
+    );
+    in_scope.extend(
+        model_decl
+            .knowledge_requirements
+            .iter()
+            .filter(|requirement| requirement.requiring.text == decision.name.text)
+            .map(|requirement| requirement.required.text.as_str())
+            .filter(|name| model_names.contains(name))
+            .map(str::to_string),
+    );
+    let mut context = FeelContext::default();
+    for name in &in_scope {
+        context.set_entry(&dsntk_feel::Name::from(name.as_str()), Value::Null(None));
+    }
+    let scope = FeelScope::from(context);
+
+    let input_columns: Vec<&str> = table
+        .input_clauses
+        .iter()
+        .map(|clause| clause.input_expression.as_str())
+        .collect();
+    let output_columns: Vec<String> = table
+        .output_clauses
+        .iter()
+        .enumerate()
+        .map(|(index, clause)| match &clause.output_component_name {
+            Some(name) => name.clone(),
+            None if table.output_clauses.len() == 1 => "output".to_string(),
+            None => format!("output {}", index + 1),
+        })
+        .collect();
+
+    for (index, rule) in table.rules.iter().enumerate() {
+        let rule_number = index + 1;
+        let input_cells = rule
+            .input_entries
+            .iter()
+            .zip(&input_columns)
+            .map(|(entry, column)| ("input", *column, entry.text.as_str(), true));
+        let output_cells = rule
+            .output_entries
+            .iter()
+            .zip(&output_columns)
+            .map(|(entry, column)| ("output", column.as_str(), entry.text.as_str(), false));
+        for (kind, column, text, unary) in input_cells.chain(output_cells) {
+            let parsed = if unary {
+                dsntk_feel_parser::parse_unary_tests(&scope, text, false)
+            } else {
+                dsntk_feel_parser::parse_expression(&scope, text, false)
+            };
+            let node = match parsed {
+                Ok(node) => node,
+                Err(error) => {
+                    local.push(Diagnostic::error(
+                        format!(
+                            "{} invalid FEEL expression in decision table \"{}\" rule {} {} '{}': {}",
+                            E_INVALID_FEEL, source, rule_number, kind, column, error
+                        ),
+                        Some(span),
+                    ));
+                    continue;
+                }
+            };
+            let mut free = BTreeSet::new();
+            free_names(&node, &in_scope, &mut Vec::new(), &mut free);
+            for name in free {
+                local.push(Diagnostic::error(
+                    format!(
+                        "{} decision table \"{}\" rule {} {} '{}' reads unknown name '{}'; decision '{}' requires no such input, decision, or knowledge model",
+                        E_TABLE_UNKNOWN_NAME, source, rule_number, kind, column, name, decision.name.text
+                    ),
+                    Some(span),
+                ));
+            }
+        }
+    }
+}
+
+/// The text of a name node (a binder or a callee), when it is one.
+fn name_of(node: &AstNode) -> Option<String> {
+    match node {
+        AstNode::Name(name) | AstNode::ParameterName(name) | AstNode::ContextEntryKey(name) => {
+            Some(name.to_string())
+        }
+        _ => None,
+    }
+}
+
+/// Collects the free names a FEEL expression reads: names neither in
+/// `scope` nor bound by an enclosing `for`/`some`/`every` iteration
+/// variable, function parameter, earlier context entry, or `item`. Only
+/// the base of a path counts; keys, named-argument names and type
+/// positions never do; a callee is free only when it is no FEEL built-in
+/// and not in scope; `?` (a unary test's input value) is always bound.
+/// Every variant is matched so a dsntk bump that adds one fails to
+/// compile rather than being skipped.
+fn free_names(
+    node: &AstNode,
+    scope: &BTreeSet<String>,
+    bound: &mut Vec<String>,
+    free: &mut BTreeSet<String>,
+) {
+    let walk = |child: &AstNode, bound: &mut Vec<String>, free: &mut BTreeSet<String>| {
+        free_names(child, scope, bound, free)
+    };
+    match node {
+        AstNode::Name(name) => {
+            let text = name.to_string();
+            if text != "?" && !scope.contains(&text) && !bound.contains(&text) {
+                free.insert(text);
+            }
+        }
+        AstNode::Path(base, _) => walk(base, bound, free),
+        AstNode::FunctionInvocation(callee, parameters) => {
+            match callee.as_ref() {
+                AstNode::Name(name) => {
+                    let text = name.to_string();
+                    if !dsntk_feel::bif::is_built_in_function_name(&text)
+                        && !scope.contains(&text)
+                        && !bound.contains(&text)
+                    {
+                        free.insert(text);
+                    }
+                }
+                other => walk(other, bound, free),
+            }
+            walk(parameters, bound, free);
+        }
+        AstNode::NamedParameter(_, value) => walk(value, bound, free),
+        AstNode::InstanceOf(value, _) => walk(value, bound, free),
+        AstNode::Context(entries) => {
+            let depth = bound.len();
+            for entry in entries {
+                match entry {
+                    AstNode::ContextEntry(key, value) => {
+                        walk(value, bound, free);
+                        bound.extend(name_of(key));
+                    }
+                    other => walk(other, bound, free),
+                }
+            }
+            bound.truncate(depth);
+        }
+        AstNode::ContextEntry(_, value) => walk(value, bound, free),
+        AstNode::FunctionDefinition(parameters, body) => {
+            let depth = bound.len();
+            if let AstNode::FormalParameters(parameters) = parameters.as_ref() {
+                for parameter in parameters {
+                    if let AstNode::FormalParameter(name, _) = parameter {
+                        bound.extend(name_of(name));
+                    }
+                }
+            }
+            walk(body, bound, free);
+            bound.truncate(depth);
+        }
+        AstNode::FunctionBody(body, _) => walk(body, bound, free),
+        AstNode::For(contexts, body) => {
+            let depth = bound.len();
+            walk_binders(contexts, scope, bound, free);
+            bound.push("partial".to_string());
+            walk(body, bound, free);
+            bound.truncate(depth);
+        }
+        AstNode::Some(contexts, satisfies) | AstNode::Every(contexts, satisfies) => {
+            let depth = bound.len();
+            walk_binders(contexts, scope, bound, free);
+            walk(satisfies, bound, free);
+            bound.truncate(depth);
+        }
+        AstNode::IterationContexts(_)
+        | AstNode::IterationContextSingle(..)
+        | AstNode::IterationContextInterval(..)
+        | AstNode::QuantifiedContexts(_)
+        | AstNode::QuantifiedContext(..) => {
+            let depth = bound.len();
+            walk_binders(node, scope, bound, free);
+            bound.truncate(depth);
+        }
+        // A filter's predicate reads the item's own fields by bare name
+        // (`orders[amount > 10]`), which no static scope can know.
+        AstNode::Filter(list, _) => walk(list, bound, free),
+        AstNode::Add(lhs, rhs)
+        | AstNode::And(lhs, rhs)
+        | AstNode::Div(lhs, rhs)
+        | AstNode::Eq(lhs, rhs)
+        | AstNode::Exp(lhs, rhs)
+        | AstNode::Ge(lhs, rhs)
+        | AstNode::Gt(lhs, rhs)
+        | AstNode::In(lhs, rhs)
+        | AstNode::Le(lhs, rhs)
+        | AstNode::Lt(lhs, rhs)
+        | AstNode::Mul(lhs, rhs)
+        | AstNode::Nq(lhs, rhs)
+        | AstNode::Or(lhs, rhs)
+        | AstNode::Out(lhs, rhs)
+        | AstNode::Range(lhs, rhs)
+        | AstNode::Sub(lhs, rhs) => {
+            walk(lhs, bound, free);
+            walk(rhs, bound, free);
+        }
+        AstNode::Between(lhs, mid, rhs) | AstNode::If(lhs, mid, rhs) => {
+            walk(lhs, bound, free);
+            walk(mid, bound, free);
+            walk(rhs, bound, free);
+        }
+        AstNode::EvaluatedExpression(inner)
+        | AstNode::IntervalEnd(inner, _)
+        | AstNode::IntervalStart(inner, _)
+        | AstNode::Neg(inner)
+        | AstNode::Satisfies(inner)
+        | AstNode::UnaryGe(inner)
+        | AstNode::UnaryGt(inner)
+        | AstNode::UnaryLe(inner)
+        | AstNode::UnaryLt(inner)
+        | AstNode::UnaryEq(inner)
+        | AstNode::UnaryNe(inner) => walk(inner, bound, free),
+        AstNode::CommaList(items)
+        | AstNode::ExpressionList(items)
+        | AstNode::List(items)
+        | AstNode::NamedParameters(items)
+        | AstNode::NegatedList(items)
+        | AstNode::PositionalParameters(items) => {
+            for item in items {
+                walk(item, bound, free);
+            }
+        }
+        // Formal parameters outside a definition, keys, and every type
+        // position bind or name nothing a cell reads.
+        AstNode::FormalParameter(..)
+        | AstNode::FormalParameters(_)
+        | AstNode::ParameterName(_)
+        | AstNode::ContextEntryKey(_)
+        | AstNode::ContextType(_)
+        | AstNode::ContextTypeEntry(..)
+        | AstNode::ContextTypeEntryKey(_)
+        | AstNode::FeelType(_)
+        | AstNode::FunctionType(..)
+        | AstNode::ListType(_)
+        | AstNode::ParameterTypes(_)
+        | AstNode::QualifiedName(_)
+        | AstNode::QualifiedNameSegment(_)
+        | AstNode::RangeType(_)
+        | AstNode::At(_)
+        | AstNode::Boolean(_)
+        | AstNode::Irrelevant
+        | AstNode::Null
+        | AstNode::Numeric(..)
+        | AstNode::String(_) => {}
+    }
+}
+
+/// Walks `for`/`some`/`every` iteration contexts in order: each context's
+/// domain is read with the earlier variables bound, then its own variable
+/// is bound (left on `bound` for the caller's body; the caller truncates).
+fn walk_binders(
+    node: &AstNode,
+    scope: &BTreeSet<String>,
+    bound: &mut Vec<String>,
+    free: &mut BTreeSet<String>,
+) {
+    match node {
+        AstNode::IterationContexts(contexts) | AstNode::QuantifiedContexts(contexts) => {
+            for context in contexts {
+                walk_binders(context, scope, bound, free);
+            }
+        }
+        AstNode::IterationContextSingle(variable, domain)
+        | AstNode::QuantifiedContext(variable, domain) => {
+            free_names(domain, scope, bound, free);
+            bound.extend(name_of(variable));
+        }
+        AstNode::IterationContextInterval(variable, start, end) => {
+            free_names(start, scope, bound, free);
+            free_names(end, scope, bound, free);
+            bound.extend(name_of(variable));
+        }
+        other => free_names(other, scope, bound, free),
     }
 }
 

@@ -1145,3 +1145,190 @@ decision_model M {
         "E0208 invalid FEEL expression on decision 'd': <ParserError> syntax error: (eligible",
     );
 }
+
+/// A free FEEL name in an output entry (pherolang#508): the issue's
+/// shape — a multi-word name no requirement brings into scope — would
+/// evaluate to null, so the check rejects it with the rule and column.
+#[test]
+fn a_free_name_in_an_output_entry_errors() {
+    let table = "| U | weeks_employed_12_months | awe | Source |\n|:-:|:-:|:-:|:-:|\n|   | `i` | `o` | `ann` |\n| 1 | >= 52 | Gross Earnings 12 Months / 52 | \"HA 2003 s5, s21\" |\n| 2 | < 52 | weeks_employed_12_months * 2 | none |\n";
+    let source = r#"
+decision_model M {
+    inputs { weeks_employed_12_months: int; }
+
+    decisions {
+        decision awe_calculation_rule {
+            output int;
+            logic table "./awe.md"
+        }
+    }
+
+    requirements {
+        information { awe_calculation_rule requires weeks_employed_12_months; }
+    }
+}
+"#;
+    let compilation = compile(source, &[], &[("./awe.md", table)]);
+    expect_diagnostic(
+        &compilation,
+        "E0216 decision table \"./awe.md\" rule 1 output 'awe' reads unknown name 'Gross Earnings 12 Months",
+    );
+    let unknown = compilation
+        .diagnostics
+        .iter()
+        .filter(|(_, diagnostic)| diagnostic.message.starts_with("E0216"))
+        .count();
+    assert_eq!(unknown, 1, "rule 2 reads only its required input");
+}
+
+/// A free name in an input entry (a unary test comparing against a value
+/// the decision never requires).
+#[test]
+fn a_free_name_in_an_input_entry_errors() {
+    let table =
+        "| U | a | out |\n|:-:|:-:|:-:|\n|   | `i` | `o` |\n| 1 | > limit | 1 |\n| 2 | - | 2 |\n";
+    let source = r#"
+decision_model M {
+    inputs { a: int; limit: int; }
+
+    decisions {
+        decision d {
+            output int;
+            logic table "./t.md"
+        }
+    }
+
+    requirements {
+        information { d requires a; }
+    }
+}
+"#;
+    let compilation = compile(source, &[], &[("./t.md", table)]);
+    expect_diagnostic(
+        &compilation,
+        "E0216 decision table \"./t.md\" rule 1 input 'a' reads unknown name 'limit'; decision 'd' requires no such input, decision, or knowledge model",
+    );
+}
+
+/// Every name a cell may read: required inputs, a required decision (bare
+/// and through a path), a knowledge-required model, FEEL built-ins,
+/// iteration variables, context keys, function parameters, filter items
+/// and `?` — none of them is free.
+#[test]
+fn in_scope_names_in_table_cells_compile_clean() {
+    let table = "| U | a | out |\n|:-:|:-:|:-:|\n|   | `i` | `o` |\n\
+| 1 | > 10 | a * 2 + e.r |\n\
+| 2 | [5..10] | m(a) |\n\
+| 3 | 4 | min(a, 5) + count(for x in [1, 2] return x + a) |\n\
+| 4 | 3 | {k: a, j: k + 1}.j |\n\
+| 5 | 2 | (function(p) p + a)(1) |\n\
+| 6 | 1 | sum([1, 2, 3][item > a]) |\n\
+| 7 | - | if some y in [1] satisfies y > a then 1 else 0 |\n";
+    let source = r#"
+decision_model M {
+    inputs { a: int; }
+
+    knowledge {
+        model m {
+            parameters { x: int; }
+            output int;
+            logic expression "x + 1"
+        }
+    }
+
+    decisions {
+        decision e {
+            outputs { r: int; s: int; }
+            logic expression "{r: a, s: a}"
+        }
+        decision d {
+            output int;
+            logic table "./t.md"
+        }
+    }
+
+    requirements {
+        information {
+            e requires a;
+            d requires a;
+            d requires e;
+        }
+        knowledge { d invokes m; }
+    }
+}
+"#;
+    let compilation = compile(source, &[], &[("./t.md", table)]);
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "in-scope cell names must compile clean: {:?}",
+        compilation
+            .diagnostics
+            .iter()
+            .map(|(_, diagnostic)| &diagnostic.message)
+            .collect::<Vec<_>>()
+    );
+}
+
+/// A knowledge model the decision does not knowledge-require is out of
+/// the table's scope, like an input it does not information-require.
+#[test]
+fn an_unrequired_knowledge_model_in_a_cell_errors() {
+    let table = "| U | a | out |\n|:-:|:-:|:-:|\n|   | `i` | `o` |\n| 1 | - | m(a) |\n";
+    let source = r#"
+decision_model M {
+    inputs { a: int; }
+
+    knowledge {
+        model m {
+            parameters { x: int; }
+            output int;
+            logic expression "x + 1"
+        }
+    }
+
+    decisions {
+        decision d {
+            output int;
+            logic table "./t.md"
+        }
+    }
+
+    requirements {
+        information { d requires a; }
+    }
+}
+"#;
+    let compilation = compile(source, &[], &[("./t.md", table)]);
+    expect_diagnostic(
+        &compilation,
+        "E0216 decision table \"./t.md\" rule 1 output 'out' reads unknown name 'm'",
+    );
+}
+
+/// A cell that is not valid FEEL fails the compile instead of failing
+/// only at evaluation.
+#[test]
+fn an_unparsable_cell_errors() {
+    let table = "| U | a | out |\n|:-:|:-:|:-:|\n|   | `i` | `o` |\n| 1 | - | a + * 2 |\n";
+    let source = r#"
+decision_model M {
+    inputs { a: int; }
+
+    decisions {
+        decision d {
+            output int;
+            logic table "./t.md"
+        }
+    }
+
+    requirements {
+        information { d requires a; }
+    }
+}
+"#;
+    let compilation = compile(source, &[], &[("./t.md", table)]);
+    expect_diagnostic(
+        &compilation,
+        "E0208 invalid FEEL expression in decision table \"./t.md\" rule 1 output 'out':",
+    );
+}

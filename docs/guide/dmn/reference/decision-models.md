@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/dmn/overview.md]
 related: [docs/guide/dmn/reference/decision-services.md, docs/guide/dmn/concepts/decision-requirements-graph.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-06
 ---
 
 # Decision models
@@ -110,7 +110,9 @@ decision_model <Name> {
 - Information requirements must be acyclic (`E0205`).
 - Unknown types are `E0200`; malformed FEEL is `E0208`.
 - A table must be provided (`E0209`), parse as one table (`E0210`), and match the
-  decision's inputs (`E0211`) and outputs (`E0212`).
+  decision's inputs (`E0211`) and outputs (`E0212`). A rule cell may read only
+  the decision's required inputs, required decisions, required knowledge
+  models, and FEEL built-ins (`E0216`).
 - An `invoke` must bind the model's parameters and output (`E0213`).
 - An emitted event must be declared in a provided contract (`E0215`).
 - A view may show only declared elements (`E0207`).
@@ -179,6 +181,7 @@ decision_model RefundDecisions {
 | `E0209`–`E0212` | A decision table is missing, malformed, or mismatched on inputs/outputs. |
 | `E0213` | A knowledge-model invocation does not bind. |
 | `E0215` | An emitted event is not declared in a provided contract. |
+| `E0216` | A decision-table cell reads a name the decision does not require. |
 
 ## Compatibility
 

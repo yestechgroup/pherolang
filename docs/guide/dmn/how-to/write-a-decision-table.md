@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/dmn/overview.md, docs/guide/dmn/tutorials/your-first-decision-model.md]
 related: [docs/guide/dmn/reference/decision-models.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-06
 ---
 
 # Write a decision table
@@ -87,7 +87,10 @@ pherolang check refunds.dmn
 ```
 
 A missing table is `E0209`; a column mismatch is `E0211` (input) or `E0212`
-(output). Annotation columns are supporting prose and are never treated as
+(output). A cell that reads a name the decision does not require — an input
+or decision without an information requirement, a model without a knowledge
+requirement, or a misspelling — is `E0216`; without the check it would
+evaluate to null. Annotation columns are supporting prose and are never treated as
 outputs — the classic ingest defect this contract prevents.
 
 ## Example
