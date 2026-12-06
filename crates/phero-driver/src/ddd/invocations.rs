@@ -368,12 +368,16 @@ fn check_refusal(
     );
 }
 
+/// One provided model version of a service: its bucket path, the model,
+/// and the strict date reading of its `effective` metadata.
+pub(crate) type EffectiveVersion<'a> = (&'a str, &'a DmnModel, Option<(u32, u32, u32)>);
+
 /// The provided model versions declaring `service`, in bucket order, each
 /// with its `effective` metadata and the strict date reading of it.
 pub(crate) fn effective_versions<'a>(
     service: &str,
     decisions: &'a [(String, DmnModel)],
-) -> Vec<(&'a str, &'a DmnModel, Option<(u32, u32, u32)>)> {
+) -> Vec<EffectiveVersion<'a>> {
     decisions
         .iter()
         .filter(|(_, model)| {
