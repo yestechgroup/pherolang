@@ -826,12 +826,128 @@ decision_model M {
     let compilation = compile(source, &[], &[("./t.md", table)]);
     expect_diagnostic(
         &compilation,
-        "E0211 decision table \"./t.md\" input clause 'nope' is not a declared input of decision 'd'",
+        "E0211 decision table \"./t.md\" input clause 'nope' is not an information-required input or decision of decision 'd'",
     );
     expect_diagnostic(
         &compilation,
         "E0211 decision table \"./t.md\" is missing input clause 'a' required by decision 'd'",
     );
+}
+
+/// The decision chain the required-decision column tests share: `a_rule`
+/// has two named outputs, `c_rule` one, and `b_rule` information-requires
+/// both plus the input `y`; `x` feeds the upstream decisions.
+const CHAIN_MODEL: &str = r#"
+decision_model M {
+    inputs { x: int; y: int; }
+
+    decisions {
+        decision a_rule {
+            outputs { amt: int; m: string; }
+            logic table "./a.md"
+        }
+        decision c_rule {
+            output int;
+            logic table "./c.md"
+        }
+        decision b_rule {
+            output int;
+            logic table "./b.md"
+        }
+    }
+
+    requirements {
+        information {
+            a_rule requires x;
+            c_rule requires x;
+            b_rule requires a_rule;
+            b_rule requires c_rule;
+            b_rule requires y;
+        }
+    }
+}
+"#;
+
+const CHAIN_A: &str =
+    "| U | x | amt | m |\n|:-:|:-:|:-:|:-:|\n|   | `i` | `o` | `o` |\n| 1 | - | x * 2 | \"ok\" |\n";
+const CHAIN_C: &str = "| U | x | out |\n|:-:|:-:|:-:|\n|   | `i` | `o` |\n| 1 | - | x + 1 |\n";
+
+/// Compiles [`CHAIN_MODEL`] with `b_rule`'s table using the given input
+/// column headers (each rule cell `-`).
+fn compile_chain(columns: &[&str]) -> DmnCompilation {
+    let header = columns.join(" | ");
+    let rule = vec!["-"; columns.len()].join(" | ");
+    let markers = vec!["`i`"; columns.len()].join(" | ");
+    let aligns = vec![":-:"; columns.len()].join("|");
+    let table = format!(
+        "| U | {header} | out |\n|:-:|{aligns}|:-:|\n|   | {markers} | `o` |\n| 1 | {rule} | 1 |\n"
+    );
+    compile(
+        CHAIN_MODEL,
+        &[],
+        &[("./a.md", CHAIN_A), ("./c.md", CHAIN_C), ("./b.md", &table)],
+    )
+}
+
+/// pherolang (crewbase upstream report): a table reads a required
+/// decision's result as an input column — `<decision>.<output>` for a
+/// multi-output decision, `<decision>` for a single-output one.
+#[test]
+fn table_input_columns_may_read_required_decisions() {
+    let compilation = compile_chain(&["a_rule.amt", "a_rule.m", "c_rule", "y"]);
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "required-decision columns must compile clean: {:?}",
+        compilation.diagnostics
+    );
+    assert!(compilation.model.is_some());
+    // Required-decision columns are optional; the required input is not.
+    let compilation = compile_chain(&["y"]);
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        compilation.diagnostics
+    );
+    let compilation = compile_chain(&["a_rule.amt"]);
+    expect_diagnostic(
+        &compilation,
+        "E0211 decision table \"./b.md\" is missing input clause 'y' required by decision 'b_rule'",
+    );
+}
+
+#[test]
+fn misread_required_decision_columns_name_the_right_form() {
+    let compilation = compile_chain(&["a_rule", "y"]);
+    expect_diagnostic(
+        &compilation,
+        "E0211 decision table \"./b.md\" input clause 'a_rule' reads decision 'a_rule', which has several outputs; name one of 'a_rule.amt', 'a_rule.m'",
+    );
+    let compilation = compile_chain(&["c_rule.out", "y"]);
+    expect_diagnostic(
+        &compilation,
+        "E0211 decision table \"./b.md\" input clause 'c_rule.out' reads an output of decision 'c_rule', which has one output; read it as 'c_rule'",
+    );
+    let compilation = compile_chain(&["a_rule.nope", "y"]);
+    expect_diagnostic(
+        &compilation,
+        "E0211 decision table \"./b.md\" input clause 'a_rule.nope' names no output of decision 'a_rule'; it declares 'a_rule.amt', 'a_rule.m'",
+    );
+    let compilation = compile_chain(&["amt", "y"]);
+    let diagnostic = expect_diagnostic(
+        &compilation,
+        "E0211 decision table \"./b.md\" input clause 'amt' is not an information-required input or decision of decision 'b_rule'",
+    );
+    assert_eq!(
+        diagnostic.help.as_deref(),
+        Some("did you mean 'a_rule.amt'?")
+    );
+    // `x` is an input, but `b_rule` does not require it.
+    let compilation = compile_chain(&["x", "y"]);
+    let diagnostic = expect_diagnostic(
+        &compilation,
+        "E0211 decision table \"./b.md\" input clause 'x' is not an information-required input or decision of decision 'b_rule'",
+    );
+    assert_eq!(diagnostic.help, None);
 }
 
 #[test]
