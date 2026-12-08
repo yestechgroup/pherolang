@@ -509,7 +509,7 @@ command "tickets" {
         "{}",
         diags[0].1.message
     );
-    let span = diags[0].1.span.clone().expect("spanned");
+    let span = diags[0].1.span.expect("spanned");
     assert_eq!(&source[span.start..span.end], "banana");
     assert!(
         diags[1]
