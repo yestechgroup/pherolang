@@ -37,10 +37,10 @@
       "sha256": "acb15843c9fffe80f3703fd5b278cca6514338153147b767fc694e68414ebaee"
     },
     {
-      "formatVersion": 2,
+      "formatVersion": 3,
       "kind": "ifmlManifest",
       "path": "support.manifest.json",
-      "sha256": "db7d9d51824fcf5d76d73fec7c6b023828c529cfe6f3c45c7fb5d7ef241edc2a"
+      "sha256": "9ca0d2ae086cfb7df64df27f8de485b969d446c4686d86a2592e07babf5cbbf3"
     },
     {
       "formatVersion": 1,

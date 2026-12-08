@@ -42,6 +42,9 @@ pub const E_EMPTY_DECISION_SERVICE: &str = "E0110";
 /// A component's `data:` names a decision service declared by two or more
 /// of the provided decision models.
 pub const E_AMBIGUOUS_DECISION_SERVICE: &str = "E0111";
+/// A command's `output:` value is not one of the builtin output kinds
+/// (`table`, `details`, `json`, `none`).
+pub const E_UNKNOWN_COMMAND_OUTPUT: &str = "E0112";
 
 pub(crate) const ENTRIES: &[Entry] = &[
     Entry {
@@ -139,5 +142,13 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Ambiguous decision service",
         meaning: "A component's `data:` names a decision service that two or more of the provided decision models declare (`decision service 'X' is declared by two models — 'A' and 'B'`, `… declared by multiple models — 'A', 'B' and 'C'`); resolution is bare-name union-wide, so the reference is ambiguous. The models are named by their declared `decision_model` names (the checker receives artifacts, not paths).",
         fix: "Rename the service in one of the decision models, or bind the component to a domain class.",
+    },
+    Entry {
+        code: E_UNKNOWN_COMMAND_OUTPUT,
+        band: CHECK_BAND,
+        severity: Severity::Error,
+        title: "Unknown command output",
+        meaning: "A command's `output:` value is not a builtin output kind (`command 'X': unknown output kind 'Y'`, or `… output must be an identifier` for a string, number, or other non-identifier value). The vocabulary is closed — `table`, `details`, `json`, `none`, case-insensitive — because the control/route manifest carries the kind as a typed field its consumers render from; it gates emission like every checker error.",
+        fix: "Use one of `table`, `details`, `json`, `none` as a bare identifier (`output: table;`), or drop the property.",
     },
 ];

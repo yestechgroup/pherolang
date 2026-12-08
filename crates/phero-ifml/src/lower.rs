@@ -15,7 +15,7 @@ use crate::ast;
 use crate::ast::{Body, BodyItem, ComponentMember, Declaration, DefaultValue, IfmlFile, Property};
 use crate::index::{
     AuthKind, AuthSite, DataSite, IfmlIndex, IndexParam, LiteralKind, ModuleDeclSite,
-    ModuleUseSite, NamedSite, TargetSite, UseOverride,
+    ModuleUseSite, NamedSite, OutputSite, TargetSite, UseOverride,
 };
 
 /// A lowering-time authoring error (the chart validations the PEG grammar
@@ -783,6 +783,9 @@ fn lower_command(command: &ast::CommandDecl, index: &mut IfmlIndex) -> ir::Comma
     for member in &command.members {
         match member {
             ast::CommandMember::Property(property) => {
+                if property.key == "output" {
+                    record_output_site(&command.name, property, index);
+                }
                 properties.push(lower_property(property));
             }
             ast::CommandMember::Argument(argument) => arguments.push(ir::CommandArgument {
@@ -814,12 +817,15 @@ fn lower_command(command: &ast::CommandDecl, index: &mut IfmlIndex) -> ir::Comma
     }
 
     let description = extract_description_property(&properties);
+    let output = extract_output_property(&properties);
     let requires = extract_requires_property(&properties);
-    properties.retain(|property| property.key != "description" && property.key != "requires");
+    properties
+        .retain(|property| !matches!(property.key.as_str(), "description" | "output" | "requires"));
 
     ir::CommandDeclaration {
         name: command.name.clone(),
         description,
+        output,
         arguments,
         options,
         prompts,
@@ -1063,6 +1069,39 @@ fn extract_description_property(properties: &[ir::PropertyAssignment]) -> Option
             ir::ValueExpression::String(text) => Some(text.clone()),
             _ => None,
         })
+}
+
+/// The `output: <kind>;` of a command: a bare identifier only (any other
+/// value shape extracts nothing; the checker reports it from the index's
+/// [`OutputSite`]).
+fn extract_output_property(properties: &[ir::PropertyAssignment]) -> Option<ir::CommandOutput> {
+    properties
+        .iter()
+        .find(|property| property.key == "output")
+        .and_then(|property| match &property.value {
+            ir::ValueExpression::Identifier(word) => Some(ir::CommandOutput::from(word.as_str())),
+            _ => None,
+        })
+}
+
+fn record_output_site(command: &str, property: &Property, index: &mut IfmlIndex) {
+    let value_span = pair(property.value.span);
+    let written = index.files[0]
+        .text
+        .get(value_span.0..value_span.1)
+        .unwrap_or_default()
+        .to_string();
+    let output = match &property.value.kind {
+        ast::ValueExprKind::Ident(word) => Some(ir::CommandOutput::from(word.as_str())),
+        _ => None,
+    };
+    index.output_sites.push(OutputSite {
+        file: 0,
+        command: command.to_string(),
+        output,
+        written,
+        value_span,
+    });
 }
 
 fn extract_identifier_list_property(

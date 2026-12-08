@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "edges": [
     {
       "source": {
@@ -89,6 +89,9 @@
         "customers"
       ],
       "description": "Manage customers",
+      "output": {
+        "type": "table"
+      },
       "arguments": [
         {
           "name": "id",
@@ -128,6 +131,9 @@
         "show"
       ],
       "description": "Show one customer",
+      "output": {
+        "type": "details"
+      },
       "arguments": [
         {
           "name": "id",

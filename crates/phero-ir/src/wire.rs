@@ -67,6 +67,13 @@ pub(crate) trait VersionedArtifact {
     /// The format version this root writes and accepts.
     const FORMAT_VERSION: u32;
 
+    /// Earlier versions this root still **reads** (never writes): each must
+    /// be a strict subset of the current shape, so a legacy document
+    /// deserializes as the current version with the fields it predates
+    /// absent, and is stamped [`VersionedArtifact::FORMAT_VERSION`]. Empty
+    /// for every root unless its invocation passes `legacy = <const>`.
+    const LEGACY_VERSIONS: &'static [u32] = &[];
+
     /// Serializes the artifact to pretty-printed (2-space indent) JSON.
     fn to_json_pretty(&self) -> Result<String, IrError>
     where
@@ -84,8 +91,9 @@ pub(crate) trait VersionedArtifact {
     }
 
     /// Deserializes a versioned artifact from JSON, rejecting artifacts
-    /// whose `formatVersion` is absent or not
-    /// [`VersionedArtifact::FORMAT_VERSION`] for `Self`.
+    /// whose `formatVersion` is absent or neither
+    /// [`VersionedArtifact::FORMAT_VERSION`] nor one of
+    /// [`VersionedArtifact::LEGACY_VERSIONS`] for `Self`.
     fn from_json(json: &str) -> Result<Self, IrError>
     where
         Self: DeserializeOwned + Sized,
@@ -126,6 +134,9 @@ pub(crate) trait VersionedArtifact {
 /// A root with root-specific forward-compatibility wording replaces the
 /// final `from_json` doc line with `unknown = "<text>"`.
 ///
+/// A root that still reads earlier, strict-subset versions passes
+/// `legacy = <&[u32] const>` (see [`VersionedArtifact::LEGACY_VERSIONS`]).
+///
 /// Every generated method is documented: the docs are `concat!`-built so
 /// each root's methods still name their own marker const and version gate.
 ///
@@ -139,7 +150,8 @@ macro_rules! versioned_artifact {
             $version,
             $noun,
             "Unknown fields are ignored for forward compatibility.",
-            $root::new()
+            $root::new(),
+            &[]
         );
     };
     ($root:ident, $version:ident, $noun:literal, unknown = $unknown:expr $(,)?) => {
@@ -148,7 +160,8 @@ macro_rules! versioned_artifact {
             $version,
             $noun,
             $unknown,
-            $root::new()
+            $root::new(),
+            &[]
         );
     };
     ($root:ident, $version:ident, $noun:literal, default = $constructor:expr $(,)?) => {
@@ -157,10 +170,21 @@ macro_rules! versioned_artifact {
             $version,
             $noun,
             "Unknown fields are ignored for forward compatibility.",
-            $constructor
+            $constructor,
+            &[]
         );
     };
-    (@plumbing $root:ident, $version:ident, $noun:literal, $unknown:expr, $constructor:expr) => {
+    ($root:ident, $version:ident, $noun:literal, legacy = $legacy:expr $(,)?) => {
+        $crate::wire::versioned_artifact!(
+            @plumbing $root,
+            $version,
+            $noun,
+            "Unknown fields are ignored for forward compatibility; the legacy versions the root's `LEGACY_VERSIONS` const lists are read as the current version.",
+            $root::new(),
+            $legacy
+        );
+    };
+    (@plumbing $root:ident, $version:ident, $noun:literal, $unknown:expr, $constructor:expr, $legacy:expr) => {
         impl $root {
             #[doc = ::core::concat!(
                 "Serializes ",
@@ -195,6 +219,7 @@ macro_rules! versioned_artifact {
 
         impl $crate::wire::VersionedArtifact for $root {
             const FORMAT_VERSION: u32 = $version;
+            const LEGACY_VERSIONS: &'static [u32] = $legacy;
         }
 
         impl ::core::default::Default for $root {
@@ -224,19 +249,23 @@ pub(crate) fn to_json<T: Serialize + ?Sized>(value: &T) -> Result<String, IrErro
 }
 
 /// Deserializes a versioned artifact from JSON, rejecting artifacts whose
-/// `formatVersion` is absent or not [`VersionedArtifact::FORMAT_VERSION`]
-/// for `T`.
+/// `formatVersion` is absent or neither [`VersionedArtifact::FORMAT_VERSION`]
+/// nor one of [`VersionedArtifact::LEGACY_VERSIONS`] for `T`. A legacy
+/// document is re-stamped with the current version before it is read.
 pub(crate) fn from_json<T: VersionedArtifact + DeserializeOwned>(json: &str) -> Result<T, IrError> {
-    let value: serde_json::Value = serde_json::from_str(json)?;
+    let mut value: serde_json::Value = serde_json::from_str(json)?;
     let found = value
         .get("formatVersion")
         .and_then(serde_json::Value::as_u64)
         .unwrap_or_default() as u32;
     if found != T::FORMAT_VERSION {
-        return Err(IrError::UnsupportedFormatVersion {
-            found,
-            expected: T::FORMAT_VERSION,
-        });
+        if !T::LEGACY_VERSIONS.contains(&found) {
+            return Err(IrError::UnsupportedFormatVersion {
+                found,
+                expected: T::FORMAT_VERSION,
+            });
+        }
+        value["formatVersion"] = serde_json::Value::from(T::FORMAT_VERSION);
     }
     Ok(serde_json::from_value(value)?)
 }

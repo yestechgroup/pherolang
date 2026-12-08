@@ -47,7 +47,11 @@
 //!    model is authored.
 //! 4. **Version gate.** Every artifact carries `formatVersion`
 //!    ([`FORMAT_VERSION`]). [`Model::from_json`] rejects any other version
-//!    with [`IrError::UnsupportedFormatVersion`] rather than guessing.
+//!    with [`IrError::UnsupportedFormatVersion`] rather than guessing. The
+//!    one sanctioned widening is a root's declared *legacy* versions — strict
+//!    subsets of its current shape, read as the current version and never
+//!    written (today only [`ifml_manifest::IfmlManifest`] reads its v2; see
+//!    [`ifml_manifest::IFML_MANIFEST_LEGACY_VERSIONS`]).
 //! 5. **Forward compatibility.** Unknown JSON fields are *ignored* on
 //!    deserialize (never denied), and every field added after v1 must be
 //!    `#[serde(default)]` so older artifacts keep loading. Fields that are

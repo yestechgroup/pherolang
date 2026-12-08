@@ -274,6 +274,7 @@ fn walk_command(command: &CommandDeclaration, path: &mut Vec<String>, manifest: 
     let manifest_command = ManifestCommand {
         path: path.clone(),
         description: command.description.clone(),
+        output: command.output.clone(),
         arguments: command.arguments.clone(),
         options: command.options.clone(),
         prompts: command.prompts.clone(),

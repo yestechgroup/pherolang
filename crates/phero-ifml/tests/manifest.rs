@@ -5,7 +5,7 @@
 //! These tests pin the derivation contract of `phero_ir::ifml_manifest`;
 //! `docs/IFML.md` documents it for consumers.
 
-use phero_ir::ifml::{ComponentType, EventType};
+use phero_ir::ifml::{CommandOutput, ComponentType, EventType};
 use phero_ir::ifml_manifest::{IfmlManifest, ManifestEdgeKind, ManifestEdgeSource};
 
 use phero_driver::{compile_str, DomainImports};
@@ -70,7 +70,7 @@ fn empty_source_yields_the_minimal_manifest() {
     assert_eq!(manifest, IfmlManifest::default());
     assert_eq!(
         manifest.to_json().expect("serialize empty"),
-        r#"{"formatVersion":2}"#
+        r#"{"formatVersion":3}"#
     );
 }
 
@@ -371,6 +371,7 @@ command "tickets" {
     description: "Work the queue";
     requires: [Agent];
     option state: String = "open";
+    output: table;
 
     on run -> action("ListTickets");
 
@@ -400,9 +401,11 @@ action "GetTicket" {
     assert_eq!(root.options.len(), 1);
     assert!(root.arguments.is_empty());
     assert!(root.prompts.is_empty());
+    assert_eq!(root.output, Some(CommandOutput::Table));
 
     let show = &manifest.commands[1];
     assert_eq!(show.path, vec!["tickets".to_string(), "show".to_string()]);
+    assert_eq!(show.output, None, "an undeclared output stays absent");
     assert_eq!(show.arguments.len(), 1);
     assert_eq!(show.prompts.len(), 1);
 
@@ -471,6 +474,56 @@ view "List" {
     let diags = phero_ifml::check_ifml(&compilation, None);
     assert_eq!(diags.len(), 1);
     assert_eq!(diags[0].1.code.unwrap(), "E0104");
+}
+
+#[test]
+fn an_unknown_command_output_is_a_named_checker_error() {
+    // The output vocabulary is closed: an unknown kind (or a non-identifier
+    // value) is E0112 on the value itself, domain-independent, so the
+    // manifest never carries a `Custom` output.
+    let source = r#"
+command "tickets" {
+    output: banana;
+
+    command "show" {
+        output: "table";
+    }
+
+    command "list" {
+        output: JSON;
+    }
+}
+"#;
+    let compilation = compile_ifml_str("app.ifml", source, &IfmlImports::default())
+        .expect("resolution succeeds; the checker reports the output kinds");
+    let diags = phero_ifml::check_ifml(&compilation, None);
+    assert_eq!(diags.len(), 2, "{diags:?}");
+    for (_, diag) in &diags {
+        assert_eq!(diag.code.unwrap(), "E0112");
+    }
+    assert!(
+        diags[0]
+            .1
+            .message
+            .contains("command 'tickets': unknown output kind 'banana'"),
+        "{}",
+        diags[0].1.message
+    );
+    let span = diags[0].1.span.clone().expect("spanned");
+    assert_eq!(&source[span.start..span.end], "banana");
+    assert!(
+        diags[1]
+            .1
+            .message
+            .contains("command 'show': output must be an identifier, found '\"table\"'"),
+        "{}",
+        diags[1].1.message
+    );
+    assert_eq!(
+        compilation.model.commands[0].subcommands[1].output,
+        Some(CommandOutput::Json),
+        "builtin kinds match case-insensitively"
+    );
 }
 
 #[test]

@@ -19,7 +19,7 @@
 //! [`ModuleUseSite::resolved_module`]; [`IfmlIndex::module_decl`] maps that
 //! reference back to the site.
 
-use phero_ir::ifml::IfmlModel;
+use phero_ir::ifml::{CommandOutput, IfmlModel};
 
 /// A file in the compilation: path and full source text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,6 +188,26 @@ pub struct DataSite {
     pub name_span: (usize, usize),
 }
 
+/// One command's `output:` property: the value as written plus the kind
+/// the lowering extracted from it. The checker reports every site whose
+/// value is not a builtin [`CommandOutput`] identifier (`E0112`); the
+/// sites are exactly the properties the lowering extracts, so the index
+/// and the IR can never disagree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutputSite {
+    /// File the site appears in (index into [`IfmlIndex::files`]).
+    pub file: usize,
+    /// The declaring command's name (the unescaped `"..."` string).
+    pub command: String,
+    /// The extracted kind, or `None` when the value is not a bare
+    /// identifier (a string, a number, an array, ...).
+    pub output: Option<CommandOutput>,
+    /// The value's source text, as written.
+    pub written: String,
+    /// Byte span of the value — the editor squiggle.
+    pub value_span: (usize, usize),
+}
+
 /// What [`IfmlIndex::at`] found at a byte offset: one of the site kinds
 /// the index tracks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -220,6 +240,8 @@ pub struct IfmlIndex {
     pub auth_sites: Vec<AuthSite>,
     /// Component `data:` binding names, in compilation order.
     pub data_sites: Vec<DataSite>,
+    /// Command `output:` properties, in compilation order.
+    pub output_sites: Vec<OutputSite>,
     /// View declaration sites.
     pub views: Vec<NamedSite>,
     /// Action declaration sites.
@@ -264,6 +286,7 @@ impl IfmlIndex {
             action_targets: Vec::new(),
             auth_sites: Vec::new(),
             data_sites: Vec::new(),
+            output_sites: Vec::new(),
             views: Vec::new(),
             actions: Vec::new(),
             actors: Vec::new(),
@@ -320,6 +343,10 @@ impl IfmlIndex {
         for mut site in other.data_sites {
             site.file = file;
             self.data_sites.push(site);
+        }
+        for mut site in other.output_sites {
+            site.file = file;
+            self.output_sites.push(site);
         }
     }
 

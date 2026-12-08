@@ -724,6 +724,7 @@ fn flow_with_command(path: &str, command: &str, requires: &[&str]) -> (String, I
     model.commands.push(phero_ir::ifml::CommandDeclaration {
         name: command.to_string(),
         description: None,
+        output: None,
         arguments: Vec::new(),
         options: Vec::new(),
         prompts: Vec::new(),
@@ -858,6 +859,7 @@ fn subcommand_requires_are_reached_recursively() {
     let mut sub = phero_ir::ifml::CommandDeclaration {
         name: "show".to_string(),
         description: None,
+        output: None,
         arguments: Vec::new(),
         options: Vec::new(),
         prompts: Vec::new(),
@@ -875,6 +877,7 @@ fn subcommand_requires_are_reached_recursively() {
     model.commands.push(phero_ir::ifml::CommandDeclaration {
         name: "tickets".to_string(),
         description: None,
+        output: None,
         arguments: Vec::new(),
         options: Vec::new(),
         prompts: Vec::new(),

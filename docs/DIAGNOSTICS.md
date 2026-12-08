@@ -7,7 +7,7 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | Band | Range | Owner | Severity | Next free |
 |------|-------|-------|----------|-----------|
 | `ifml.resolver` | E0001–E0099 | phero-ifml resolver | error | E0010 |
-| `ifml.check` | E0100–E0149 | phero-ifml typed checker | error | E0112 |
+| `ifml.check` | E0100–E0149 | phero-ifml typed checker | error | E0113 |
 | `ifml.lints` | W0150–W0199 | phero-ifml lints | warning | W0155 |
 | `driver.payload` | camelCase names | phero-driver DiagnosticCode | error | n/a |
 | `driver.integrity` | X0001–X0099 | phero-driver integrity pass | error | X0019 |
@@ -52,6 +52,7 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `E0109` | error | Unknown action target | An action declaration's `target:` entity does not resolve to exactly one class in the domain model (`unknown target entity 'X'`, or `ambiguous target entity 'X'` when several packages declare the name) — the `data:` discipline applied to the lowering's payload. | Point `target:` at a domain class that resolves to exactly one `(package, class)`. |
 | `E0110` | error | Decision service without outputs | A component's `data:` names a decision service that declares no outputs (`decision service 'X' declares no outputs`) — the service exposes nothing, so the component has no data contract. | Declare at least one output decision on the service (`outputs { ... }`), or bind the component to a domain class. |
 | `E0111` | error | Ambiguous decision service | A component's `data:` names a decision service that two or more of the provided decision models declare (`decision service 'X' is declared by two models — 'A' and 'B'`, `… declared by multiple models — 'A', 'B' and 'C'`); resolution is bare-name union-wide, so the reference is ambiguous. The models are named by their declared `decision_model` names (the checker receives artifacts, not paths). | Rename the service in one of the decision models, or bind the component to a domain class. |
+| `E0112` | error | Unknown command output | A command's `output:` value is not a builtin output kind (`command 'X': unknown output kind 'Y'`, or `… output must be an identifier` for a string, number, or other non-identifier value). The vocabulary is closed — `table`, `details`, `json`, `none`, case-insensitive — because the control/route manifest carries the kind as a typed field its consumers render from; it gates emission like every checker error. | Use one of `table`, `details`, `json`, `none` as a bare identifier (`output: table;`), or drop the property. |
 
 ## Band `ifml.lints` (W0150–W0199)
 

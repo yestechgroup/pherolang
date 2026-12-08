@@ -14,7 +14,8 @@
 //! - **Tagging.** Enums with payloads are *adjacently* tagged
 //!   (`{"type": "<variant>", "value": <payload>}` —
 //!   [`ManifestEdgeSource`], and the reused [`crate::ifml`] shapes:
-//!   `ComponentType`, `EventType`, `Expression`, `PromptKind`). Unit-only
+//!   `ComponentType`, `EventType`, `Expression`, `PromptKind`,
+//!   `CommandOutput`). Unit-only
 //!   enums serialize as bare camelCase strings ([`ManifestEdgeKind`] is
 //!   `"navigate"` / `"refresh"` / `"action"`).
 //! - **Version gate.** [`IfmlManifest::from_json`] rejects any other
@@ -23,10 +24,15 @@
 //! - **Empty = minimal.** Every collection field is `#[serde(default)]`
 //!   and omitted when empty (`skip_serializing_if`), and optional fields
 //!   are omitted when absent — an empty artifact serializes as exactly
-//!   `{"formatVersion":2}`.
+//!   `{"formatVersion":3}`.
 //! - **Forward compatibility.** Unknown JSON fields are ignored on
 //!   deserialize; every field added after v1 must follow the same
 //!   default + skip discipline.
+//! - **Version 3** (pherolang#514) adds [`ManifestCommand::output`], the
+//!   typed `output:` kind. A v3 manifest without it is byte-identical to
+//!   its v2 form, so [`IfmlManifest::from_json`] still **reads**
+//!   `formatVersion` 2 — a strict subset of v3 — and stamps the result as
+//!   v3 (every `output` is absent). It never writes 2.
 //! - **Shared IR types.** View params ([`crate::ifml::ParameterDecl`]),
 //!   form fields ([`crate::ifml::FieldDef`]), table columns
 //!   ([`crate::ifml::ColumnDef`]), component types, event types,
@@ -64,8 +70,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ifml::{
-    ColumnDef, CommandArgument, CommandOption, CommandPrompt, ComponentType, EventType, Expression,
-    FieldDef, ParameterDecl,
+    ColumnDef, CommandArgument, CommandOption, CommandOutput, CommandPrompt, ComponentType,
+    EventType, Expression, FieldDef, ParameterDecl,
 };
 
 /// The artifact format version this crate writes and accepts for
@@ -74,7 +80,15 @@ use crate::ifml::{
 /// Bump whenever the manifest wire format changes incompatibly; this marker
 /// is versioned independently of every other artifact marker — see the
 /// [version-marker inventory](crate#version-markers).
-pub const IFML_MANIFEST_FORMAT_VERSION: u32 = 2;
+///
+/// Version 3 added [`ManifestCommand::output`]; version 2 documents are
+/// still read ([`IFML_MANIFEST_LEGACY_VERSIONS`]).
+pub const IFML_MANIFEST_FORMAT_VERSION: u32 = 3;
+
+/// Earlier manifest versions [`IfmlManifest::from_json`] still reads: each
+/// is a strict subset of the current shape, so a legacy document reads as
+/// the current version with the fields it predates absent.
+pub const IFML_MANIFEST_LEGACY_VERSIONS: &[u32] = &[2];
 
 /// The root of a control/route manifest: the routes, controls, edges,
 /// actions, and commands one compiled interaction model lowers to, each
@@ -125,7 +139,12 @@ impl IfmlManifest {
     }
 }
 
-crate::wire::versioned_artifact!(IfmlManifest, IFML_MANIFEST_FORMAT_VERSION, "the manifest");
+crate::wire::versioned_artifact!(
+    IfmlManifest,
+    IFML_MANIFEST_FORMAT_VERSION,
+    "the manifest",
+    legacy = IFML_MANIFEST_LEGACY_VERSIONS,
+);
 
 /// One route: a view with its presentation flags, params, and
 /// authorization gates. Layout (`position`) stays on the
@@ -302,6 +321,11 @@ pub struct ManifestCommand {
     /// The extracted `description: "…";`, when declared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The typed `output: <kind>;` — how the command's result renders.
+    /// Absent when not declared. Since v3 (pherolang#514); always a
+    /// builtin kind, because the checker gates emission (`E0112`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<CommandOutput>,
     /// Positional arguments, in declaration order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub arguments: Vec<CommandArgument>,
@@ -389,6 +413,7 @@ mod tests {
             commands: vec![ManifestCommand {
                 path: vec!["tickets".to_string(), "show".to_string()],
                 description: Some("Show one ticket".to_string()),
+                output: Some(CommandOutput::Details),
                 arguments: vec![CommandArgument {
                     name: "ticketNo".to_string(),
                     type_ref: "String".to_string(),
@@ -415,18 +440,53 @@ mod tests {
             IfmlManifest::default().format_version,
             IFML_MANIFEST_FORMAT_VERSION
         );
-        assert_eq!(IFML_MANIFEST_FORMAT_VERSION, 2);
+        assert_eq!(IFML_MANIFEST_FORMAT_VERSION, 3);
     }
 
     /// The shared wire-contract characterization (see
     /// `wire::tests::assert_wire_contract`): the write-side half of the
     /// minimal-artifact claim — an empty manifest serializes as exactly
-    /// `{"formatVersion":2}` — plus the gate, unknown-field tolerance, and
+    /// `{"formatVersion":3}` — plus the gate, unknown-field tolerance, and
     /// byte-stable round-trips of the populated manifest through both
     /// serializers.
     #[test]
     fn empty_manifest_serializes_as_exactly_the_format_version_marker() {
-        crate::wire::tests::assert_wire_contract(r#"{"formatVersion":2}"#, &sample_manifest());
+        crate::wire::tests::assert_wire_contract(r#"{"formatVersion":3}"#, &sample_manifest());
+    }
+
+    /// A v2 manifest (no `output` anywhere) still reads, as v3 with every
+    /// `output` absent; version 1 and anything newer stay rejected.
+    #[test]
+    fn a_v2_manifest_reads_as_v3_with_no_outputs() {
+        let mut current = sample_manifest();
+        current.commands[0].output = None;
+        let v3 = current.to_json().expect("serialize");
+        let v2 = v3.replace("\"formatVersion\":3", "\"formatVersion\":2");
+        assert_ne!(v2, v3);
+        let read = IfmlManifest::from_json(&v2).expect("a v2 manifest deserializes");
+        assert_eq!(read.format_version, IFML_MANIFEST_FORMAT_VERSION);
+        assert_eq!(read.commands[0].output, None);
+        assert_eq!(read, current);
+        assert_eq!(read.to_json().expect("re-serialize"), v3);
+        for rejected in [r#"{"formatVersion":1}"#, r#"{"formatVersion":4}"#] {
+            assert!(
+                matches!(
+                    IfmlManifest::from_json(rejected),
+                    Err(crate::IrError::UnsupportedFormatVersion { expected: 3, .. })
+                ),
+                "{rejected}"
+            );
+        }
+    }
+
+    #[test]
+    fn command_output_serializes_adjacent_tagged_and_is_omitted_when_absent() {
+        let mut manifest = sample_manifest();
+        let json = serde_json::to_string(&manifest.commands[0]).expect("serialize command");
+        assert!(json.contains("\"output\":{\"type\":\"details\"}"), "{json}");
+        manifest.commands[0].output = None;
+        let json = serde_json::to_string(&manifest.commands[0]).expect("serialize command");
+        assert!(!json.contains("\"output\""), "{json}");
     }
 
     /// A populated manifest round-trips even though its empty collection
@@ -454,7 +514,7 @@ mod tests {
     #[test]
     fn wire_format_is_camel_case_with_adjacent_tagged_payloads() {
         let json = sample_manifest().to_json().expect("serialize");
-        assert!(json.contains("\"formatVersion\":2"), "{json}");
+        assert!(json.contains("\"formatVersion\":3"), "{json}");
         assert!(json.contains("\"isLandmark\":true"), "{json}");
         assert!(
             json.contains("\"resolvedData\":{\"package\":\"sales\",\"name\":\"Customer\"}"),

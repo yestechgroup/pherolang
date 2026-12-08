@@ -19,6 +19,7 @@ command "customers" {
     command "list" {
         option sort: String = "desc";
         output: table;
+        layout: compact;
     }
 }
 "#;
@@ -68,8 +69,18 @@ command "customers" {
         list.options[0].default,
         Some(ValueExpression::String("desc".to_string()))
     );
+    assert_eq!(
+        list.output,
+        Some(CommandOutput::Table),
+        "output is extracted into its typed field"
+    );
+    assert_eq!(command.output, None, "an absent output stays absent");
     assert!(
-        list.properties.iter().any(|p| p.key == "output"),
+        !list.properties.iter().any(|p| p.key == "output"),
+        "extracted bag entries don't stay in the bag"
+    );
+    assert!(
+        list.properties.iter().any(|p| p.key == "layout"),
         "unextracted bag entries stay in the bag"
     );
 }

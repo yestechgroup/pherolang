@@ -202,8 +202,8 @@ use crate::resolve::IfmlCompilation;
 
 pub use phero_diagnostics::ifml_check::{
     E_AMBIGUOUS_DECISION_SERVICE, E_EMPTY_DECISION_SERVICE, E_TYPE_MISMATCH, E_UNKNOWN_ACTION,
-    E_UNKNOWN_ACTION_TARGET, E_UNKNOWN_CAPABILITY, E_UNKNOWN_COMPONENT, E_UNKNOWN_ENTITY,
-    E_UNKNOWN_FEATURE, E_UNKNOWN_ROLE, E_UNKNOWN_VARIABLE, E_UNKNOWN_VIEW,
+    E_UNKNOWN_ACTION_TARGET, E_UNKNOWN_CAPABILITY, E_UNKNOWN_COMMAND_OUTPUT, E_UNKNOWN_COMPONENT,
+    E_UNKNOWN_ENTITY, E_UNKNOWN_FEATURE, E_UNKNOWN_ROLE, E_UNKNOWN_VARIABLE, E_UNKNOWN_VIEW,
 };
 pub use phero_diagnostics::ifml_lints::{
     W_COMPONENT_WITHOUT_DATA, W_DEAD_ACTION, W_SHADOWED_MODULE, W_UNREACHABLE_VIEW,
@@ -275,6 +275,7 @@ pub fn check_ifml_with_decisions(
     decisions: &[DmnModel],
 ) -> Vec<(String, Diagnostic<&'static str>)> {
     let mut diags = check_references(compilation);
+    diags.extend(check_command_outputs(compilation));
     diags.extend(check_authorization(compilation, actors));
     diags.extend(decisions::check_decisions(compilation, decisions));
     diags.extend(check_lints(compilation));
@@ -304,6 +305,7 @@ pub fn check_ifml_with_decisions(
 }
 
 mod authorization;
+mod commands;
 mod decisions;
 mod domains;
 mod lints;
@@ -311,6 +313,7 @@ mod reachability;
 mod references;
 
 use authorization::check_authorization;
+use commands::check_command_outputs;
 use decisions::{DecisionData, DecisionIndex};
 use lints::check_lints;
 use references::check_references;

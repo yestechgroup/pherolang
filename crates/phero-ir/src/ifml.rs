@@ -922,7 +922,8 @@ pub struct ActorDeclaration {
 /// handlers, `use` statements, and nested `command` subcommands
 /// (`command "customers" { command "list" { ... } }` — consumers render
 /// the joined path, e.g. `customers list`). `description` is extracted
-/// from the property bag (`description: "...";`); the remaining bag
+/// from the property bag (`description: "...";`), as are `requires`
+/// and the typed `output` kind ([`CommandOutput`]); the remaining bag
 /// entries stay in [`CommandDeclaration::properties`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -930,6 +931,11 @@ pub struct CommandDeclaration {
     pub name: String,
     #[serde(default)]
     pub description: Option<String>,
+    /// The `output: <kind>;` presentation kind of the command's result,
+    /// extracted from the property bag. Absent when not declared (and
+    /// omitted on the wire, so artifacts without it stay byte-identical).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<CommandOutput>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub arguments: Vec<CommandArgument>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1046,6 +1052,71 @@ impl FromStr for PromptKind {
 
     /// Case-insensitive builtin match (including the `password`/`boolean`
     /// aliases); an unknown word becomes `Custom` with its original spelling.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(Self::from(s))
+    }
+}
+
+/// The presentation kind of a command's result — `output: <kind>;` in a
+/// [`CommandDeclaration`]: how a generated CLI renders what the command's
+/// `on run` handler returns. Presentation semantics, like [`PromptKind`],
+/// never a domain type.
+///
+/// `Custom` keeps an unknown identifier verbatim so the artifact stays
+/// total; the checker rejects it (`E0112`), so a checked compilation — and
+/// therefore every control/route manifest — carries only the builtin
+/// kinds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "camelCase")]
+pub enum CommandOutput {
+    /// A collection rendered as rows and columns.
+    Table,
+    /// One record rendered as labelled fields.
+    Details,
+    /// The raw result serialized as JSON.
+    Json,
+    /// No result rendering (the command reports only its exit status).
+    None,
+    Custom(String),
+}
+
+impl From<&str> for CommandOutput {
+    fn from(s: &str) -> Self {
+        match s.to_ascii_lowercase().as_str() {
+            "table" => CommandOutput::Table,
+            "details" => CommandOutput::Details,
+            "json" => CommandOutput::Json,
+            "none" => CommandOutput::None,
+            _ => CommandOutput::Custom(s.to_string()),
+        }
+    }
+}
+
+impl CommandOutput {
+    /// Every builtin output kind (the `Custom` fallback is not listed).
+    pub const ALL: &'static [CommandOutput] = &[
+        CommandOutput::Table,
+        CommandOutput::Details,
+        CommandOutput::Json,
+        CommandOutput::None,
+    ];
+
+    pub fn as_str(&self) -> &str {
+        match self {
+            CommandOutput::Table => "table",
+            CommandOutput::Details => "details",
+            CommandOutput::Json => "json",
+            CommandOutput::None => "none",
+            CommandOutput::Custom(s) => s.as_str(),
+        }
+    }
+}
+
+impl FromStr for CommandOutput {
+    type Err = Infallible;
+
+    /// Case-insensitive builtin match; an unknown word becomes `Custom`
+    /// with its original spelling.
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Ok(Self::from(s))
     }
@@ -1341,6 +1412,7 @@ mod tests {
         CommandDeclaration {
             name: "customers".to_string(),
             description: Some("Manage customers".to_string()),
+            output: Some(CommandOutput::Table),
             arguments: vec![CommandArgument {
                 name: "id".to_string(),
                 type_ref: "Uuid".to_string(),
@@ -1369,6 +1441,7 @@ mod tests {
             subcommands: vec![CommandDeclaration {
                 name: "list".to_string(),
                 description: None,
+                output: None,
                 arguments: Vec::new(),
                 options: Vec::new(),
                 prompts: Vec::new(),
@@ -1418,6 +1491,15 @@ mod tests {
             "prompt kinds are adjacent-tagged like event types: {json}"
         );
         assert!(json.contains("\"subcommands\":[{"), "{json}");
+        assert!(
+            json.contains("\"output\":{\"type\":\"table\"}"),
+            "output kinds are adjacent-tagged like prompt kinds: {json}"
+        );
+        assert_eq!(
+            json.matches("\"output\"").count(),
+            1,
+            "an absent output is omitted: {json}"
+        );
         assert!(
             json.contains("\"eventType\":{\"type\":\"custom\",\"value\":\"run\"}"),
             "command event handlers reuse the shared event vocabulary: {json}"
@@ -1764,6 +1846,30 @@ mod vocabulary_tests {
             PromptKind::Custom("Wizard".into())
         );
         assert_eq!(PromptKind::ALL.len(), 7);
+    }
+
+    #[test]
+    fn command_outputs_match_case_insensitively_and_keep_custom_spelling() {
+        for value in CommandOutput::ALL {
+            assert_eq!(CommandOutput::from(value.as_str()), *value);
+            assert_eq!(CommandOutput::from_str(value.as_str()).unwrap(), *value);
+        }
+        assert_eq!(CommandOutput::from("TABLE"), CommandOutput::Table);
+        assert_eq!(
+            CommandOutput::from("Banana"),
+            CommandOutput::Custom("Banana".into())
+        );
+        for (value, wire) in [
+            (CommandOutput::Table, r#"{"type":"table"}"#),
+            (CommandOutput::None, r#"{"type":"none"}"#),
+            (
+                CommandOutput::Custom("tree".into()),
+                r#"{"type":"custom","value":"tree"}"#,
+            ),
+        ] {
+            assert_eq!(serde_json::to_string(&value).unwrap(), wire);
+        }
+        assert_eq!(CommandOutput::ALL.len(), 4);
     }
 
     #[test]

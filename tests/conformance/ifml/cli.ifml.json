@@ -18,6 +18,9 @@
     {
       "name": "customers",
       "description": "Manage customers",
+      "output": {
+        "type": "table"
+      },
       "arguments": [
         {
           "name": "id",
@@ -67,6 +70,9 @@
         {
           "name": "show",
           "description": "Show one customer",
+          "output": {
+            "type": "details"
+          },
           "arguments": [
             {
               "name": "id",
@@ -86,15 +92,6 @@
                   "name": "GetCustomer",
                   "body": null
                 }
-              }
-            }
-          ],
-          "properties": [
-            {
-              "key": "output",
-              "value": {
-                "type": "identifier",
-                "value": "details"
               }
             }
           ],
@@ -202,15 +199,6 @@
             }
           ],
           "condition": null
-        }
-      ],
-      "properties": [
-        {
-          "key": "output",
-          "value": {
-            "type": "identifier",
-            "value": "table"
-          }
         }
       ],
       "requires": [

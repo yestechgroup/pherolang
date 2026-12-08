@@ -7,6 +7,20 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **A command's `output:` is typed, and the IFML manifest is
+  `formatVersion` 3** (issue
+  [#514](https://github.com/yestechgroup/pherolang/issues/514)).
+  `output: table;` / `details` / `json` / `none` on an `.ifml` `command` is
+  extracted into `CommandDeclaration.output` instead of the property bag,
+  and `pherolang manifest` carries it on each command entry, so a CLI
+  generator reads how a command's result renders from the manifest alone.
+  Any other value is `E0112`. The manifest moves from `formatVersion` 2 to
+  3; a version-2 manifest still deserializes (with no outputs). The IFML
+  model artifact stays at version 2: the field is additive, but `output`
+  no longer appears in a command's `properties`.
+
 ### Fixed
 
 - **A decision-table cell that reads an undeclared name fails `check`**

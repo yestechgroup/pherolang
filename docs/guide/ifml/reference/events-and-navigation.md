@@ -90,6 +90,8 @@ command "tickets" {
 - **A command's invocation path is its nesting.** `command "tickets"` containing
   `command "show"` runs as `tickets show`; typed arguments, options, and prompts
   bind its guards and effects like view parameters.
+- **`output:` names how the command's result renders**: `table`, `details`,
+  `json`, or `none`.
 
 ## Constraints
 
@@ -102,6 +104,8 @@ command "tickets" {
 - A parameter map entry must name a parameter the target declares; its
   expression is typed against the event payload and the component's `data:`
   class.
+- A command's `output:` must be one of `table`, `details`, `json`, `none`,
+  written as a bare word (`E0112`).
 - A command's option and prompt defaults are checked structurally; generic
   identifier types and prompt names are deferred, not errors.
 

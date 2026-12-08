@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "edges": [
     {
       "source": {
@@ -133,6 +133,9 @@
         "tickets"
       ],
       "description": "Work the support ticket queue",
+      "output": {
+        "type": "table"
+      },
       "options": [
         {
           "name": "state",
@@ -161,6 +164,9 @@
         "show"
       ],
       "description": "Show one ticket",
+      "output": {
+        "type": "details"
+      },
       "arguments": [
         {
           "name": "ticketNo",

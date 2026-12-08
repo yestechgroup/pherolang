@@ -76,7 +76,7 @@ pub use expand::expand_ifml;
 pub use fmt::format_ifml;
 pub use index::{
     parse_ifml_indexed, AtSite, AuthKind, AuthSite, DataSite, IfmlIndex, IndexFile, IndexParam,
-    LiteralKind, ModuleDeclSite, ModuleUseSite, NamedSite, TargetSite, UseOverride,
+    LiteralKind, ModuleDeclSite, ModuleUseSite, NamedSite, OutputSite, TargetSite, UseOverride,
 };
 pub use manifest::manifest_ifml;
 pub use parser::*;

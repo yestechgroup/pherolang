@@ -313,10 +313,11 @@ Body vocabulary:
 | `argument <name>: <Type>;` | Positional input, required by nature (what is optional is an option). |
 | `option <name>: <Type> (= default)?;` | Invocation-line input, optional by nature. |
 | `prompt <name>: <kind> (= default)?;` | Interactive input collected while the command runs — kinds: `text`, `secret`, `number`, `confirm`, `select`, `multiselect`, `date`, or a custom identifier. |
+| `output: <kind>;` | How the command's result renders — `table` (a collection as rows), `details` (one record as labelled fields), `json` (the raw result), or `none` (exit status only); case-insensitive. Extracted into the typed `output` field (`CommandOutput`) and carried onto the manifest's command entry. The vocabulary is closed: any other word, or a value that is not a bare identifier, is `E0112` (domain-independent, so it gates `pherolang manifest`). |
 | `on <event> (if expr)? -> …` | The shared event-handler vocabulary; `on run -> action("X", { … })` binds the command to a domain action. |
 | `use "Module" …` | Resolved and validated like any other use site (expansion keeps them as references — a command has no containers/components to splice into). |
 | nested `command` | Subcommands, to any depth. |
-| properties (`description:`, `output:`, …) | Free property bag; `description` (string) and `requires` (identifier list) are extracted into dedicated artifact fields, the view discipline. |
+| properties (`description:`, …) | Free property bag; `description` (string), `requires` (identifier list), and `output` are extracted into dedicated artifact fields, the view discipline. |
 
 Checking (`check_ifml`) treats a command's typed arguments and options as
 the bindings for its `if` guards and event expressions — domain types
@@ -437,7 +438,7 @@ byte-identically to the pre-#80 shape.
 ## Downstream Consumption
 
 The Phero Lang language server supports the surface: diagnostics (resolver
-`E0001`–`E0009` + typed-binding `E0100`–`E0111`, authorization and
+`E0001`–`E0009` + typed-binding `E0100`–`E0112`, authorization and
 decision data included —
 the code table is
 [docs/DIAGNOSTICS.md](DIAGNOSTICS.md), rendered by `pherolang explain`),
@@ -669,7 +670,7 @@ decision checking in incomplete workspaces. The conformance fixture
 ### Warnings and Lints
 
 Every diagnostic carries a severity class. The resolver and checker
-bands (`E0001`–`E0009`, `E0100`–`E0111`) are **errors**: they fail
+bands (`E0001`–`E0009`, `E0100`–`E0112`) are **errors**: they fail
 `pherolang check`/`ir`/`build`/`manifest` and the LSP publishes them as
 errors. The lint pass (`check_ifml_with_actors`, after the
 authorization pass) adds the `ifml.lints` band — **warnings**
@@ -724,7 +725,8 @@ for what the interaction model lowers to, derived from the compilation
   entities (resolved `(package, class)` included);
 - **commands**: the CLI vocabulary flattened to invocation paths
   (`tickets.show`), with typed arguments, options and prompts (defaults
-  included), `requires:` gates, and descriptions.
+  included), `requires:` gates, descriptions, and the typed `output` kind
+  (`{"type":"table"}`; omitted when the command declares none).
 
 The command checks with the full decisions-aware pass
 (`check_ifml_with_decisions`: domains, actors, and decision services), so
@@ -744,7 +746,10 @@ impossible at this boundary; verification row **V11** names it as
 enforcement). Emission is deterministic (source order throughout) and
 the wire follows the house discipline: camelCase, adjacent tagging,
 `#[serde(default)]` + `skip_serializing_if` everywhere — an empty model
-serializes as exactly `{"formatVersion":2}`. Golden manifests pin the
+serializes as exactly `{"formatVersion":3}`. Version 3 (pherolang#514)
+added the command `output` kind; a version-2 manifest is a strict subset
+of it, so `IfmlManifest::from_json` still reads one (as version 3, with
+every `output` absent) — it never writes version 2. Golden manifests pin the
 semantic product: `tests/conformance/ifml/{app,cli}.manifest.json` and
 `examples/artifacts/{cli,ecommerce,support}.manifest.json` (the
 `examples_artifacts` precedent).
