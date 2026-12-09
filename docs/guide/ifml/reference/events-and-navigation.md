@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/ifml/overview.md]
 related: [docs/guide/ifml/how-to/define-navigation.md, docs/guide/ifml/reference/views-and-components.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-09
 ---
 
 # Events and navigation
@@ -90,6 +90,10 @@ command "tickets" {
 - **A command's invocation path is its nesting.** `command "tickets"` containing
   `command "show"` runs as `tickets show`; typed arguments, options, and prompts
   bind its guards and effects like view parameters.
+- **`output:` says how the command's result renders**: `table` (rows),
+  `details` (one record, one line per value), `json` (the raw result), or `none`
+  (no output). The kind is case-insensitive and is carried into the
+  control/route manifest; a command without `output:` declares no kind.
 
 ## Constraints
 
@@ -104,6 +108,8 @@ command "tickets" {
   class.
 - A command's option and prompt defaults are checked structurally; generic
   identifier types and prompt names are deferred, not errors.
+- A command's `output:` must be one of `table`, `details`, `json`, or `none`,
+  written as a bare identifier (`E0112`).
 
 ## Examples
 
