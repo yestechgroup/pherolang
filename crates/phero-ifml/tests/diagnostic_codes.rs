@@ -46,6 +46,7 @@ fn exported_checker_codes_match_the_registry() {
         phero_ifml::ifml_check::E_UNKNOWN_ACTION_TARGET,
         phero_ifml::ifml_check::E_EMPTY_DECISION_SERVICE,
         phero_ifml::ifml_check::E_AMBIGUOUS_DECISION_SERVICE,
+        phero_ifml::ifml_check::E_UNKNOWN_COMMAND_OUTPUT,
     ]);
     assert_eq!(exported, band_codes(ifml_check::CHECK_BAND));
 }

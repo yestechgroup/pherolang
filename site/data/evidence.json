@@ -421,7 +421,7 @@
       "docs": {
         "path": "docs/IFML.md",
         "exists": true,
-        "bytes": 43976
+        "bytes": 45413
       },
       "example": {
         "path": "examples/support/support.ifml",

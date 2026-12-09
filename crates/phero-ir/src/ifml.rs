@@ -922,8 +922,9 @@ pub struct ActorDeclaration {
 /// handlers, `use` statements, and nested `command` subcommands
 /// (`command "customers" { command "list" { ... } }` — consumers render
 /// the joined path, e.g. `customers list`). `description` is extracted
-/// from the property bag (`description: "...";`); the remaining bag
-/// entries stay in [`CommandDeclaration::properties`].
+/// from the property bag (`description: "...";`), and so is an identifier
+/// `output: <kind>;` (into [`CommandDeclaration::output`]); the remaining
+/// bag entries stay in [`CommandDeclaration::properties`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandDeclaration {
@@ -949,6 +950,67 @@ pub struct CommandDeclaration {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requires: Vec<String>,
     pub condition: Option<Expression>,
+    /// How the command's result renders, extracted from an identifier
+    /// `output: <kind>;` property (pherolang#514). Absent when the command
+    /// declares no `output:`, so output-less models stay byte-identical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<CommandOutput>,
+}
+
+/// The output kind of a [`CommandDeclaration`] — how a CLI renders the
+/// command's result (presentation semantics, the [`PromptKind`]
+/// precedent). An unknown word lowers to `Custom` with its original
+/// spelling so lowering never fails; the checker rejects it (`E0112`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "camelCase")]
+pub enum CommandOutput {
+    Table,
+    Details,
+    Json,
+    None,
+    Custom(String),
+}
+
+impl From<&str> for CommandOutput {
+    fn from(s: &str) -> Self {
+        match s.to_ascii_lowercase().as_str() {
+            "table" => CommandOutput::Table,
+            "details" => CommandOutput::Details,
+            "json" => CommandOutput::Json,
+            "none" => CommandOutput::None,
+            _ => CommandOutput::Custom(s.to_string()),
+        }
+    }
+}
+
+impl CommandOutput {
+    /// Every builtin output kind (the `Custom` fallback is not listed).
+    pub const ALL: &'static [CommandOutput] = &[
+        CommandOutput::Table,
+        CommandOutput::Details,
+        CommandOutput::Json,
+        CommandOutput::None,
+    ];
+
+    pub fn as_str(&self) -> &str {
+        match self {
+            CommandOutput::Table => "table",
+            CommandOutput::Details => "details",
+            CommandOutput::Json => "json",
+            CommandOutput::None => "none",
+            CommandOutput::Custom(s) => s.as_str(),
+        }
+    }
+}
+
+impl FromStr for CommandOutput {
+    type Err = Infallible;
+
+    /// Case-insensitive builtin match; an unknown word becomes `Custom`
+    /// with its original spelling.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(Self::from(s))
+    }
 }
 
 /// A positional `argument <name>: <Type>;` — required by nature; what is
@@ -1378,10 +1440,12 @@ mod tests {
                 properties: Vec::new(),
                 requires: Vec::new(),
                 condition: None,
+                output: None,
             }],
             properties: Vec::new(),
             requires: Vec::new(),
             condition: None,
+            output: Some(CommandOutput::Table),
         }
     }
 
@@ -1421,6 +1485,33 @@ mod tests {
         assert!(
             json.contains("\"eventType\":{\"type\":\"custom\",\"value\":\"run\"}"),
             "command event handlers reuse the shared event vocabulary: {json}"
+        );
+    }
+
+    /// pherolang#514: the output kind is adjacent-tagged like prompt kinds,
+    /// omitted when absent, and parsed case-insensitively with the unknown
+    /// spelling preserved in `Custom`.
+    #[test]
+    fn command_output_kind_wire_shape_and_vocabulary() {
+        let mut model = sample_model();
+        model.commands = vec![sample_command()];
+        let json = model.to_json().expect("serialize");
+        assert!(json.contains("\"output\":{\"type\":\"table\"}"), "{json}");
+        assert_eq!(
+            json.matches("\"output\"").count(),
+            1,
+            "the output-less subcommand omits the field: {json}"
+        );
+        for kind in CommandOutput::ALL {
+            assert_eq!(&CommandOutput::from(kind.as_str()), kind);
+            assert_eq!(
+                &CommandOutput::from(kind.as_str().to_ascii_uppercase().as_str()),
+                kind
+            );
+        }
+        assert_eq!(
+            "Banana".parse::<CommandOutput>(),
+            Ok(CommandOutput::Custom("Banana".to_string()))
         );
     }
 

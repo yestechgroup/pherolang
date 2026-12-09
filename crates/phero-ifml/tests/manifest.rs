@@ -70,7 +70,7 @@ fn empty_source_yields_the_minimal_manifest() {
     assert_eq!(manifest, IfmlManifest::default());
     assert_eq!(
         manifest.to_json().expect("serialize empty"),
-        r#"{"formatVersion":2}"#
+        r#"{"formatVersion":3}"#
     );
 }
 

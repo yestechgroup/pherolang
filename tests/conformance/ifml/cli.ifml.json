@@ -89,16 +89,10 @@
               }
             }
           ],
-          "properties": [
-            {
-              "key": "output",
-              "value": {
-                "type": "identifier",
-                "value": "details"
-              }
-            }
-          ],
-          "condition": null
+          "condition": null,
+          "output": {
+            "type": "details"
+          }
         },
         {
           "name": "create",
@@ -204,19 +198,13 @@
           "condition": null
         }
       ],
-      "properties": [
-        {
-          "key": "output",
-          "value": {
-            "type": "identifier",
-            "value": "table"
-          }
-        }
-      ],
       "requires": [
         "ManageCustomers"
       ],
-      "condition": null
+      "condition": null,
+      "output": {
+        "type": "table"
+      }
     }
   ]
 }

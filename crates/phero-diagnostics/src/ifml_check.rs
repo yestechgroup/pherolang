@@ -42,6 +42,9 @@ pub const E_EMPTY_DECISION_SERVICE: &str = "E0110";
 /// A component's `data:` names a decision service declared by two or more
 /// of the provided decision models.
 pub const E_AMBIGUOUS_DECISION_SERVICE: &str = "E0111";
+/// A command's `output:` names no builtin output kind (`table`, `details`,
+/// `json`, `none`), or is not a bare identifier (pherolang#514).
+pub const E_UNKNOWN_COMMAND_OUTPUT: &str = "E0112";
 
 pub(crate) const ENTRIES: &[Entry] = &[
     Entry {
@@ -139,5 +142,13 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Ambiguous decision service",
         meaning: "A component's `data:` names a decision service that two or more of the provided decision models declare (`decision service 'X' is declared by two models — 'A' and 'B'`, `… declared by multiple models — 'A', 'B' and 'C'`); resolution is bare-name union-wide, so the reference is ambiguous. The models are named by their declared `decision_model` names (the checker receives artifacts, not paths).",
         fix: "Rename the service in one of the decision models, or bind the component to a domain class.",
+    },
+    Entry {
+        code: E_UNKNOWN_COMMAND_OUTPUT,
+        band: CHECK_BAND,
+        severity: Severity::Error,
+        title: "Unknown command output kind",
+        meaning: "A command's `output:` property names no builtin output kind (`unknown command output kind 'X' (expected table, details, json or none)`), or its value is not a bare identifier (`command output must be a bare identifier ...`). The kind is carried into the manifest for CLI generators, which cannot render an unknown one.",
+        fix: "Write one of `output: table;`, `output: details;`, `output: json;` or `output: none;`, or remove the property.",
     },
 ];

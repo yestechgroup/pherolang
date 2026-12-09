@@ -53,9 +53,14 @@
 //!    literals, prompt kinds map to their obvious literal shape; custom
 //!    prompt kinds skip).
 //!
+//! Independently of the domain model, every main-file command's `output:`
+//! must be a builtin kind (`table`/`details`/`json`/`none`) written as a
+//! bare identifier — anything else is `E0112` (pherolang#514; the
+//! `commands` pass, which runs with or without a domain union).
+//!
 //! # Diagnostic codes
 //!
-//! The checker's diagnostic codes (`E0100`–`E0111`, the interaction
+//! The checker's diagnostic codes (`E0100`–`E0112`, the interaction
 //! cross-reference, authorization, and decision passes included) are
 //! allocated in the central registry — the `phero-diagnostics` crate's
 //! `ifml_check` band, re-exported below — and their meanings, fixes, and
@@ -202,8 +207,8 @@ use crate::resolve::IfmlCompilation;
 
 pub use phero_diagnostics::ifml_check::{
     E_AMBIGUOUS_DECISION_SERVICE, E_EMPTY_DECISION_SERVICE, E_TYPE_MISMATCH, E_UNKNOWN_ACTION,
-    E_UNKNOWN_ACTION_TARGET, E_UNKNOWN_CAPABILITY, E_UNKNOWN_COMPONENT, E_UNKNOWN_ENTITY,
-    E_UNKNOWN_FEATURE, E_UNKNOWN_ROLE, E_UNKNOWN_VARIABLE, E_UNKNOWN_VIEW,
+    E_UNKNOWN_ACTION_TARGET, E_UNKNOWN_CAPABILITY, E_UNKNOWN_COMMAND_OUTPUT, E_UNKNOWN_COMPONENT,
+    E_UNKNOWN_ENTITY, E_UNKNOWN_FEATURE, E_UNKNOWN_ROLE, E_UNKNOWN_VARIABLE, E_UNKNOWN_VIEW,
 };
 pub use phero_diagnostics::ifml_lints::{
     W_COMPONENT_WITHOUT_DATA, W_DEAD_ACTION, W_SHADOWED_MODULE, W_UNREACHABLE_VIEW,
@@ -278,6 +283,7 @@ pub fn check_ifml_with_decisions(
     diags.extend(check_authorization(compilation, actors));
     diags.extend(decisions::check_decisions(compilation, decisions));
     diags.extend(check_lints(compilation));
+    diags.extend(check_command_outputs(compilation));
     let Some(domains) = domains else {
         return diags;
     };
@@ -304,6 +310,7 @@ pub fn check_ifml_with_decisions(
 }
 
 mod authorization;
+mod commands;
 mod decisions;
 mod domains;
 mod lints;
@@ -311,6 +318,7 @@ mod reachability;
 mod references;
 
 use authorization::check_authorization;
+use commands::check_command_outputs;
 use decisions::{DecisionData, DecisionIndex};
 use lints::check_lints;
 use references::check_references;

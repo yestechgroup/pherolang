@@ -121,6 +121,15 @@
 //! chart_aggregate  := "sum" | "avg" | "count" | "min" | "max"
 //! ```
 //!
+//! `command_output` is the same kind of property-value vocabulary, for a
+//! command's `output:` (pherolang#514): the parser accepts any value, and
+//! lowering extracts a bare identifier into `CommandOutput` — the checker
+//! rejects an unknown word or any other value shape (`E0112`).
+//!
+//! ```text
+//! command_output   := "table" | "details" | "json" | "none"
+//! ```
+//!
 //! ## Expressions
 //!
 //! The C-like ladder is left-associative at every binary level. Value
@@ -649,6 +658,9 @@ mod grammar_doc_tests {
             words.insert(value.as_str().to_string());
         }
         for value in phero_ir::ifml::PromptKind::ALL {
+            words.insert(value.as_str().to_string());
+        }
+        for value in phero_ir::ifml::CommandOutput::ALL {
             words.insert(value.as_str().to_string());
         }
         for value in phero_ir::ifml::EventType::ALL {
