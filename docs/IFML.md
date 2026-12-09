@@ -316,7 +316,8 @@ Body vocabulary:
 | `on <event> (if expr)? -> …` | The shared event-handler vocabulary; `on run -> action("X", { … })` binds the command to a domain action. |
 | `use "Module" …` | Resolved and validated like any other use site (expansion keeps them as references — a command has no containers/components to splice into). |
 | nested `command` | Subcommands, to any depth. |
-| properties (`description:`, `output:`, …) | Free property bag; `description` (string) and `requires` (identifier list) are extracted into dedicated artifact fields, the view discipline. |
+| `output: <kind>;` | How the command's result renders — `table`, `details`, `json`, or `none` (case-insensitive), extracted into the artifact's typed `output` field and carried into the manifest. See [Command output kinds](#command-output-kinds). |
+| properties (`description:`, …) | Free property bag; `description` (string), `requires` (identifier list), and `output` (identifier) are extracted into dedicated artifact fields, the view discipline. |
 
 Checking (`check_ifml`) treats a command's typed arguments and options as
 the bindings for its `if` guards and event expressions — domain types
@@ -326,6 +327,26 @@ prompt defaults get the structural literal check (the resolver's rule).
 The example `examples/support/cli.ifml` is the reference consumer; the deferred
 CLI ideas (modality profiles, CLI pattern modules, doc/completion
 generation, TUI constructs) are tracked in the follow-up issue.
+
+#### Command output kinds
+
+`output:` is a closed vocabulary (pherolang#514), because a CLI generator
+reads it from the [manifest](#controlroute-manifest) to choose how a
+command's result renders:
+
+| Kind | Meaning |
+|---|---|
+| `table` | A collection, rendered as rows. |
+| `details` | One record, rendered as a field list. |
+| `json` | The raw result as JSON. |
+| `none` | No result output (a side-effecting command). |
+
+The kind is matched case-insensitively and lands in the artifact as
+`"output": {"type": "table"}` (adjacently tagged, like prompt kinds). A
+command without `output:` omits the field. An unknown word
+(`output: banana;`) or a value that is not a bare identifier
+(`output: "table";`) is error `E0112`, named at the command. The check is
+structural, so it runs whether or not the host provides a domain union.
 
 ---
 
@@ -437,7 +458,7 @@ byte-identically to the pre-#80 shape.
 ## Downstream Consumption
 
 The Phero Lang language server supports the surface: diagnostics (resolver
-`E0001`–`E0009` + typed-binding `E0100`–`E0111`, authorization and
+`E0001`–`E0009` + typed-binding `E0100`–`E0112`, authorization and
 decision data included —
 the code table is
 [docs/DIAGNOSTICS.md](DIAGNOSTICS.md), rendered by `pherolang explain`),
@@ -669,7 +690,7 @@ decision checking in incomplete workspaces. The conformance fixture
 ### Warnings and Lints
 
 Every diagnostic carries a severity class. The resolver and checker
-bands (`E0001`–`E0009`, `E0100`–`E0111`) are **errors**: they fail
+bands (`E0001`–`E0009`, `E0100`–`E0112`) are **errors**: they fail
 `pherolang check`/`ir`/`build`/`manifest` and the LSP publishes them as
 errors. The lint pass (`check_ifml_with_actors`, after the
 authorization pass) adds the `ifml.lints` band — **warnings**
@@ -724,7 +745,9 @@ for what the interaction model lowers to, derived from the compilation
   entities (resolved `(package, class)` included);
 - **commands**: the CLI vocabulary flattened to invocation paths
   (`tickets.show`), with typed arguments, options and prompts (defaults
-  included), `requires:` gates, and descriptions.
+  included), `requires:` gates, descriptions, and the
+  [output kind](#command-output-kinds) (`output`, omitted when the command
+  declares none).
 
 The command checks with the full decisions-aware pass
 (`check_ifml_with_decisions`: domains, actors, and decision services), so
@@ -744,7 +767,11 @@ impossible at this boundary; verification row **V11** names it as
 enforcement). Emission is deterministic (source order throughout) and
 the wire follows the house discipline: camelCase, adjacent tagging,
 `#[serde(default)]` + `skip_serializing_if` everywhere — an empty model
-serializes as exactly `{"formatVersion":2}`. Golden manifests pin the
+serializes as exactly `{"formatVersion":3}`. Version 3 (pherolang#514)
+added the command `output` field; because the field is optional, a
+version-2 manifest still deserializes through serde with no output, while
+`IfmlManifest::from_json` gates on exactly version 3 like every artifact
+root. Golden manifests pin the
 semantic product: `tests/conformance/ifml/{app,cli}.manifest.json` and
 `examples/artifacts/{cli,ecommerce,support}.manifest.json` (the
 `examples_artifacts` precedent).

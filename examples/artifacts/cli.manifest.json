@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "edges": [
     {
       "source": {
@@ -153,7 +153,10 @@
       ],
       "requires": [
         "Agent"
-      ]
+      ],
+      "output": {
+        "type": "table"
+      }
     },
     {
       "path": [
@@ -166,7 +169,10 @@
           "name": "ticketNo",
           "typeRef": "String"
         }
-      ]
+      ],
+      "output": {
+        "type": "details"
+      }
     },
     {
       "path": [

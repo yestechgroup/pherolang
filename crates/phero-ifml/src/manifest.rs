@@ -279,6 +279,7 @@ fn walk_command(command: &CommandDeclaration, path: &mut Vec<String>, manifest: 
         prompts: command.prompts.clone(),
         requires: command.requires.clone(),
         condition: command.condition.clone(),
+        output: command.output.clone(),
     };
     manifest.commands.push(manifest_command);
     for handler in &command.events {

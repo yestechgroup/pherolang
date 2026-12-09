@@ -733,6 +733,7 @@ fn flow_with_command(path: &str, command: &str, requires: &[&str]) -> (String, I
         properties: Vec::new(),
         requires: requires.iter().map(|r| r.to_string()).collect(),
         condition: None,
+        output: None,
     });
     (path.to_string(), model)
 }
@@ -867,6 +868,7 @@ fn subcommand_requires_are_reached_recursively() {
         properties: Vec::new(),
         requires: vec!["Ghost".to_string()],
         condition: None,
+        output: None,
     };
     let mut sub_sub = sub.clone();
     sub_sub.name = "archive".to_string();
@@ -884,6 +886,7 @@ fn subcommand_requires_are_reached_recursively() {
         properties: Vec::new(),
         requires: Vec::new(),
         condition: None,
+        output: None,
     });
     let flows = vec![("model/cli.ifml".to_string(), model)];
     let diagnostics = check_integrity(&[], &actors, &[], &[], &flows, &[]);

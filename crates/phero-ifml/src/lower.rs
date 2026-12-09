@@ -815,7 +815,14 @@ fn lower_command(command: &ast::CommandDecl, index: &mut IfmlIndex) -> ir::Comma
 
     let description = extract_description_property(&properties);
     let requires = extract_requires_property(&properties);
-    properties.retain(|property| property.key != "description" && property.key != "requires");
+    // Only an identifier `output:` is extracted; any other value shape stays
+    // in the bag, where the checker names it (E0112, pherolang#514).
+    let output = extract_output_property(&properties);
+    properties.retain(|property| {
+        property.key != "description"
+            && property.key != "requires"
+            && !(property.key == "output" && output.is_some())
+    });
 
     ir::CommandDeclaration {
         name: command.name.clone(),
@@ -829,6 +836,7 @@ fn lower_command(command: &ast::CommandDecl, index: &mut IfmlIndex) -> ir::Comma
         properties,
         requires,
         condition,
+        output,
     }
 }
 
@@ -1061,6 +1069,18 @@ fn extract_description_property(properties: &[ir::PropertyAssignment]) -> Option
         .find(|property| property.key == "description")
         .and_then(|property| match &property.value {
             ir::ValueExpression::String(text) => Some(text.clone()),
+            _ => None,
+        })
+}
+
+/// A command's `output: <kind>;` — only the identifier form lowers (an
+/// unknown word becomes `CommandOutput::Custom`, which the checker rejects).
+fn extract_output_property(properties: &[ir::PropertyAssignment]) -> Option<ir::CommandOutput> {
+    properties
+        .iter()
+        .find(|property| property.key == "output")
+        .and_then(|property| match &property.value {
+            ir::ValueExpression::Identifier(kind) => Some(ir::CommandOutput::from(kind.as_str())),
             _ => None,
         })
 }

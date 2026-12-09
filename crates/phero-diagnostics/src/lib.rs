@@ -208,7 +208,7 @@ const BANDS: &[Band] = &[
         range: "E0100–E0149",
         owner: "phero-ifml typed checker",
         severity_note: "error",
-        next_free: "E0112",
+        next_free: "E0113",
     },
     Band {
         id: "ifml.lints",

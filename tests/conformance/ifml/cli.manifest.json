@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "edges": [
     {
       "source": {
@@ -120,7 +120,10 @@
       ],
       "requires": [
         "ManageCustomers"
-      ]
+      ],
+      "output": {
+        "type": "table"
+      }
     },
     {
       "path": [
@@ -133,7 +136,10 @@
           "name": "id",
           "typeRef": "Uuid"
         }
-      ]
+      ],
+      "output": {
+        "type": "details"
+      }
     },
     {
       "path": [

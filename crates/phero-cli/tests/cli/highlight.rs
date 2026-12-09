@@ -62,12 +62,20 @@ fn stdin_requires_a_surface() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("spawn highlight");
-    child
+    // The command refuses before it reads stdin, so it may exit before the
+    // write lands: a broken pipe here is that refusal, not a failure.
+    if let Err(error) = child
         .stdin
         .as_mut()
         .expect("stdin")
         .write_all(GOOD.as_bytes())
-        .expect("write stdin");
+    {
+        assert_eq!(
+            error.kind(),
+            std::io::ErrorKind::BrokenPipe,
+            "write stdin: {error}"
+        );
+    }
     let output = child.wait_with_output().expect("wait");
     assert_eq!(output.status.code(), Some(2));
     assert!(stderr(&output).contains("--surface"));
