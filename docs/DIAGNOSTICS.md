@@ -1,6 +1,6 @@
 # Diagnostic codes
 
-Every diagnostic a pherolang surface emits carries a stable string code. The codes live in one place — the `phero-diagnostics` crate — and this page is generated from that registry: a new code is a table row in `phero-diagnostics`, never a local constant. Two schemes are registered side by side: the numeric bands (`E####` errors, `W####` warnings, `X####` cross-surface integrity) are surface-local, human-facing codes the CLI prints, while the driver's camelCase names are payload-carrying LSP diagnostic codes (`phero_driver::DiagnosticCode`); both are first-class registry entries, cross-referenced by band. To allocate a code, claim (or find) your band in the ledger and add the constant plus its entry to the band module. Run `pherolang explain <code>` for one entry, or `pherolang explain --list` for everything.
+Every diagnostic a pherolang surface emits carries a stable string code. The codes live in one place — the `phero-diagnostics` crate — and this page is generated from that registry: a new code is a table row in `phero-diagnostics`, never a local constant. Two schemes are registered side by side: the numeric bands (`E####` errors, `W####` warnings, `X####` cross-surface integrity) are surface-local, human-facing codes the CLI prints, while the driver's camelCase names are payload-carrying LSP diagnostic codes (`phero_driver::DiagnosticCode`); both are first-class registry entries, cross-referenced by band. To allocate a code, claim (or find) your band in the ledger and add the constant plus its entry to the band module. A code's class is `error`, `warning`, or `hint` (advice that never blocks compilation). Every code row carries an anchor named by the lowercased code: it is the link `pherolang explain` prints and the editor's `codeDescription` opens. Run `pherolang explain <code>` for one entry, or `pherolang explain --list` for everything.
 
 ## Allocation ledger
 
@@ -10,15 +10,15 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `ifml.check` | E0100–E0149 | phero-ifml typed checker | error | E0113 |
 | `ifml.lints` | W0150–W0199 | phero-ifml lints | warning | W0155 |
 | `driver.payload` | camelCase names | phero-driver DiagnosticCode | error | n/a |
-| `driver.integrity` | X0001–X0099 | phero-driver integrity pass | error | X0019 |
+| `driver.integrity` | X0001–X0099 | phero-driver integrity pass | error, warning | X0019 |
 | `dmn.check` | E0200–E0299 | phero-driver .dmn surface and .ddd decision/event links | error | E0262 |
 | `driver.domain` | E0300–E0349 | phero-driver .mox domain-surface checks | error | E0302 |
-| `driver.ddd` | E0350–E0449 | phero-driver `.ddd` lifecycle checks | error | E0428 |
+| `driver.ddd` | E0350–E0449 | phero-driver `.ddd` lifecycle checks | error, warning | E0428 |
 | `driver.intent` | E0450–E0499 | phero-driver `.intent` surface checks | error | E0455 |
 | `rune.syntax` | E0500–E0519 | the Rune (`.rosetta`) parser (`phero_syntax::rune`) | error | E0501 |
 | `rune.resolve` | E0520–E0579 | Rune name resolution (`phero-rune-resolve`) | error | E0527 |
 | `rune.lints` | W0580–W0599 | Rune resolution warnings (`phero-rune-resolve`) | warning | W0581 |
-| `driver.cmmn` | E0600–E0649 | phero-driver `.cmmn` case-management checks | error | E0636 |
+| `driver.cmmn` | E0600–E0649 | phero-driver `.cmmn` case-management checks | error, warning | E0636 |
 | `driver.evt` | E0650–E0699 | phero-driver `.evt` event-contract checks | error | E0656 |
 | `driver.deploy` | E0700–E0749 | phero-driver `.deploy` transport-binding checks | error, warning | E0704 |
 

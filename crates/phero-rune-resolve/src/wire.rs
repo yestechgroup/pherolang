@@ -41,7 +41,10 @@ pub fn to_wire(resolution: &Resolution, sources: &[(String, String)]) -> w::Rune
         .map(|d| w::RuneDiagnostic {
             severity: match d.severity {
                 m::Severity::Error => w::RuneSeverity::Error,
-                m::Severity::Warning => w::RuneSeverity::Warning,
+                // The Rune wire format has two classes; Rune resolution
+                // emits no hint, and one would publish as advice-level
+                // warning rather than bump the artifact (pherolang#369).
+                m::Severity::Warning | m::Severity::Hint => w::RuneSeverity::Warning,
             },
             code: d.code.to_string(),
             message: d.message.clone(),

@@ -46,13 +46,18 @@ pub(crate) fn lower_actors(
     let mut never_both: Vec<(Vec<String>, Span)> = Vec::new();
     let mut delegations: Vec<DelegationRecord> = Vec::new();
 
-    let mut seen_actors = HashSet::new();
+    let mut seen_actors: HashMap<&str, Span> = HashMap::new();
     for actor in &decl.actors {
-        if !seen_actors.insert(actor.name.text.as_str()) {
-            diags.push(Diagnostic::error(
-                format!("duplicate actor `{}`", actor.name.text),
-                Some(actor.name.span),
-            ));
+        if let Some(first) = seen_actors.get(actor.name.text.as_str()) {
+            diags.push(
+                Diagnostic::error(
+                    format!("duplicate actor `{}`", actor.name.text),
+                    Some(actor.name.span),
+                )
+                .with_label(*first, format!("`{}` first declared here", actor.name.text)),
+            );
+        } else {
+            seen_actors.insert(actor.name.text.as_str(), actor.name.span);
         }
         let mut ir_actor = ir::ActorDef::new(&actor.name.text);
         if let Some(parent) = &actor.extends {
@@ -83,15 +88,23 @@ pub(crate) fn lower_actors(
         ));
     }
 
-    let mut seen_capabilities = HashSet::new();
+    let mut seen_capabilities: HashMap<&str, Span> = HashMap::new();
     let mut capabilities: HashSet<&str> = HashSet::new();
     let mut capability_classes: HashMap<&str, Option<(String, String)>> = HashMap::new();
     for capability in &decl.capabilities {
-        if !seen_capabilities.insert(capability.name.text.as_str()) {
-            diags.push(Diagnostic::error(
-                format!("duplicate capability `{}`", capability.name.text),
-                Some(capability.name.span),
-            ));
+        if let Some(first) = seen_capabilities.get(capability.name.text.as_str()) {
+            diags.push(
+                Diagnostic::error(
+                    format!("duplicate capability `{}`", capability.name.text),
+                    Some(capability.name.span),
+                )
+                .with_label(
+                    *first,
+                    format!("`{}` first declared here", capability.name.text),
+                ),
+            );
+        } else {
+            seen_capabilities.insert(capability.name.text.as_str(), capability.name.span);
         }
         let resolution = scope.resolve(&capability.class, diags);
         let mut class = None;

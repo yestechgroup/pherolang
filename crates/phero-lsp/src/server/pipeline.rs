@@ -317,9 +317,10 @@ impl PheroBackend {
     pub(super) async fn send_diagnostics(
         &self,
         uri: Uri,
-        diagnostics: Vec<Diagnostic>,
+        mut diagnostics: Vec<Diagnostic>,
         version: Option<i32>,
     ) {
+        bind_same_document(&uri, &mut diagnostics);
         {
             let mut published = self.published.lock().unwrap();
             if diagnostics.is_empty() {
@@ -1107,6 +1108,57 @@ pub(super) fn code_description(code: &str) -> Option<CodeDescription> {
     Some(CodeDescription { href })
 }
 
+/// The placeholder document of a same-document `relatedInformation` entry.
+/// The conversions below see a record and a position map, never the
+/// document's URI, so a secondary label's location is written against this
+/// placeholder and [`PheroBackend::send_diagnostics`] — the one publish
+/// chokepoint — binds it to the URI being published (pherolang#369).
+const SAME_DOCUMENT: &str = "phero-same-document:label";
+
+/// The LSP severity of a record's class.
+fn lsp_severity(severity: phero_diagnostics::Severity) -> DiagnosticSeverity {
+    match severity {
+        phero_diagnostics::Severity::Error => DiagnosticSeverity::ERROR,
+        phero_diagnostics::Severity::Warning => DiagnosticSeverity::WARNING,
+        phero_diagnostics::Severity::Hint => DiagnosticSeverity::HINT,
+    }
+}
+
+/// A record's secondary labels as same-document `relatedInformation`
+/// (against [`SAME_DOCUMENT`] until publish); `None` without labels.
+fn label_information<C>(
+    diagnostic: &phero_diagnostics::Diagnostic<C>,
+    map: &PositionMap,
+) -> Option<Vec<DiagnosticRelatedInformation>> {
+    if diagnostic.labels.is_empty() {
+        return None;
+    }
+    let placeholder: Uri =
+        std::str::FromStr::from_str(SAME_DOCUMENT).expect("the placeholder is a valid URI");
+    Some(
+        diagnostic
+            .labels
+            .iter()
+            .map(|label| DiagnosticRelatedInformation {
+                location: Location::new(placeholder.clone(), map.range_for(label.span)),
+                message: label.text.clone(),
+            })
+            .collect(),
+    )
+}
+
+/// Binds every same-document label location to `uri` (the document being
+/// published).
+fn bind_same_document(uri: &Uri, diagnostics: &mut [Diagnostic]) {
+    for diagnostic in diagnostics {
+        for related in diagnostic.related_information.iter_mut().flatten() {
+            if related.location.uri.as_str() == SAME_DOCUMENT {
+                related.location.uri = uri.clone();
+            }
+        }
+    }
+}
+
 /// Converts a driver diagnostic into its LSP shape: severity mapped, span
 /// mapped through [`PositionMap`], help text appended as a hint line, and
 /// the structured code attached as `code` + `data`, with the registered
@@ -1134,15 +1186,12 @@ pub(super) fn to_lsp_diagnostic(
     };
     Diagnostic {
         range,
-        severity: Some(match diagnostic.severity {
-            phero_driver::Severity::Error => DiagnosticSeverity::ERROR,
-            phero_driver::Severity::Warning => DiagnosticSeverity::WARNING,
-        }),
+        severity: Some(lsp_severity(diagnostic.severity)),
         code,
         code_description,
         source: Some(SOURCE_NAME.to_string()),
         message,
-        related_information: None,
+        related_information: label_information(diagnostic, map),
         tags: None,
         data,
     }
@@ -1240,17 +1289,14 @@ pub(super) fn to_lsp_ifml_diagnostic(
             .span
             .map(|span| map.range_for(span))
             .unwrap_or_default(),
-        severity: Some(match diagnostic.severity {
-            phero_ifml::Severity::Error => DiagnosticSeverity::ERROR,
-            phero_ifml::Severity::Warning => DiagnosticSeverity::WARNING,
-        }),
+        severity: Some(lsp_severity(diagnostic.severity)),
         code: diagnostic
             .code
             .map(|code| NumberOrString::String(code.to_string())),
         code_description: diagnostic.code.and_then(code_description),
         source: Some(SOURCE_NAME.to_string()),
         message: diagnostic.message.clone(),
-        related_information: None,
+        related_information: label_information(diagnostic, map),
         tags: None,
         data: None,
     }

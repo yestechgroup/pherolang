@@ -20,10 +20,7 @@ pub(crate) fn rune_diagnostic(
     span: Option<Span>,
 ) -> Diagnostic {
     let message = format!("{code} {message}");
-    match severity {
-        phero_rune_model::Severity::Error => Diagnostic::error(message, span),
-        phero_rune_model::Severity::Warning => Diagnostic::warning(message, span),
-    }
+    Diagnostic::new(severity, message, span)
 }
 
 /// Where an `import rune` diagnostic belongs.

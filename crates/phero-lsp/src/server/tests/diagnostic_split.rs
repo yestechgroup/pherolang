@@ -120,3 +120,42 @@ async fn driver_publish_keeps_the_code_severity_and_message_split() {
     assert_eq!(data["attributeWithClassType"]["feature"], "oops");
     assert_eq!(data["attributeWithClassType"]["class"], "Book");
 }
+
+/// A duplicate actor: the second declaration is the primary range, the
+/// first rides as a same-document `relatedInformation` label bound to the
+/// published URI (pherolang#369).
+const DUPLICATE_ACTOR: &str = "package p
+
+class Ticket {
+    id String id
+}
+
+actors Desk {
+    actor Agent
+    actor Agent
+}
+";
+
+#[tokio::test]
+async fn a_secondary_label_publishes_as_same_document_related_information() {
+    let (mut service, mut socket) = initialized_service().await;
+    open(&mut service, DUPLICATE_ACTOR).await;
+
+    let publish = next_publish(&mut socket, &uri())
+        .await
+        .expect("publishDiagnostics for the domain document");
+    let duplicate = publish
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.message.starts_with("duplicate actor"))
+        .unwrap_or_else(|| panic!("a duplicate-actor diagnostic: {publish:#?}"));
+    assert_eq!(duplicate.range.start, Position::new(8, 10), "the second Agent");
+    let related = duplicate
+        .related_information
+        .as_ref()
+        .expect("the first declaration rides as related information");
+    assert_eq!(related.len(), 1);
+    assert_eq!(related[0].location.uri, uri(), "bound to the published document");
+    assert_eq!(related[0].location.range.start, Position::new(7, 10));
+    assert_eq!(related[0].message, "`Agent` first declared here");
+}

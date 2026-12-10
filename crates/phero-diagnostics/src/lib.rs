@@ -74,7 +74,7 @@ pub use ifml_check::*;
 pub use ifml_lints::*;
 pub use ifml_resolver::*;
 pub use integrity::*;
-pub use record::Diagnostic;
+pub use record::{Diagnostic, Label};
 pub use rune::*;
 pub use suggest::*;
 
@@ -85,6 +85,10 @@ pub enum Severity {
     Error,
     /// A suspicious construct that does not prevent compilation.
     Warning,
+    /// Advice: a construct worth a second look that is neither wrong nor
+    /// suspicious (miette's `Advice` tier, pherolang#369). Never blocks
+    /// compilation; the LSP publishes it as `Hint`.
+    Hint,
 }
 
 impl Severity {
@@ -93,11 +97,13 @@ impl Severity {
         matches!(self, Severity::Error)
     }
 
-    /// The lowercase class name the CLI prints (`error` / `warning`).
+    /// The lowercase class name the CLI prints (`error` / `warning` /
+    /// `hint`).
     pub fn as_str(self) -> &'static str {
         match self {
             Severity::Error => "error",
             Severity::Warning => "warning",
+            Severity::Hint => "hint",
         }
     }
 }
@@ -256,7 +262,7 @@ const BANDS: &[Band] = &[
         id: "driver.integrity",
         range: "X0001–X0099",
         owner: "phero-driver integrity pass",
-        severity_note: "error",
+        severity_note: "error, warning",
         next_free: "X0019",
     },
     Band {
@@ -277,7 +283,7 @@ const BANDS: &[Band] = &[
         id: "driver.ddd",
         range: "E0350–E0449",
         owner: "phero-driver `.ddd` lifecycle checks",
-        severity_note: "error",
+        severity_note: "error, warning",
         next_free: "E0428",
     },
     Band {
@@ -312,7 +318,7 @@ const BANDS: &[Band] = &[
         id: "driver.cmmn",
         range: "E0600–E0649",
         owner: "phero-driver `.cmmn` case-management checks",
-        severity_note: "error",
+        severity_note: "error, warning",
         next_free: "E0636",
     },
     Band {
@@ -348,8 +354,11 @@ prints, while the driver's camelCase names are payload-carrying LSP \
 diagnostic codes (`phero_driver::DiagnosticCode`); both are first-class \
 registry entries, cross-referenced by band. To allocate a code, claim (or \
 find) your band in the ledger and add the constant plus its entry to the \
-band module. Run `pherolang explain <code>` for one entry, or `pherolang \
-explain --list` for everything.";
+band module. A code's class is `error`, `warning`, or `hint` (advice that \
+never blocks compilation). Every code row carries an anchor named by the \
+lowercased code: it is the link `pherolang explain` prints and the editor's \
+`codeDescription` opens. Run `pherolang explain <code>` for one entry, or \
+`pherolang explain --list` for everything.";
 
 /// Renders the registry as the markdown of `docs/DIAGNOSTICS.md`: title,
 /// intro, the allocation ledger, and one table per band (`Code | Class |

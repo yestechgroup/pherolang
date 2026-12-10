@@ -181,6 +181,7 @@ pub fn render<C>(
         let kind = match diagnostic.severity {
             Severity::Error => ReportKind::Error,
             Severity::Warning => ReportKind::Warning,
+            Severity::Hint => ReportKind::Advice,
         };
         let (start, end) = diagnostic
             .span
@@ -195,6 +196,11 @@ pub fn render<C>(
                     .with_index_type(IndexType::Byte),
             );
         builder.add_label(Label::new(location).with_message(&diagnostic.message));
+        // Secondary labels (pherolang#369): same source, their own text.
+        for label in &diagnostic.labels {
+            let span = label.span.start..label.span.end.max(label.span.start);
+            builder.add_label(Label::new((path, span)).with_message(&label.text));
+        }
         if let Some(help) = &diagnostic.help {
             builder = builder.with_help(help);
         }
@@ -213,6 +219,28 @@ mod tests {
     // The did_you_mean policy tests live with the hoisted function
     // (phero-diagnostics' `suggest` suite, pherolang#166); this module pins
     // only the DiagnosticCode payloads below.
+
+    // --- Rendering: hint class and secondary labels (pherolang#369) ---
+
+    #[test]
+    fn a_secondary_label_renders_at_its_own_span() {
+        let source = "event A {}\nevent A {}\n";
+        let diagnostic: phero_diagnostics::Diagnostic<()> =
+            phero_diagnostics::Diagnostic::error("duplicate event 'A'", Some((17..18).into()))
+                .with_label((6..7).into(), "'A' first declared here");
+        let rendered = render("x.evt", source, &[diagnostic]);
+        assert!(rendered.starts_with("Error: duplicate event 'A'"), "{rendered}");
+        assert!(rendered.contains("'A' first declared here"), "{rendered}");
+        assert!(rendered.contains(" 1 │") && rendered.contains(" 2 │"), "{rendered}");
+    }
+
+    #[test]
+    fn a_hint_renders_as_advice() {
+        let diagnostic: phero_diagnostics::Diagnostic<()> =
+            phero_diagnostics::Diagnostic::hint("consider a value", Some((0..1).into()));
+        let rendered = render("x.mox", "a\n", &[diagnostic]);
+        assert!(rendered.starts_with("Advice: consider a value"), "{rendered}");
+    }
 
     // --- DiagnosticCode serialization ---
 
