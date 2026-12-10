@@ -229,9 +229,15 @@ mod tests {
             phero_diagnostics::Diagnostic::error("duplicate event 'A'", Some((17..18).into()))
                 .with_label((6..7).into(), "'A' first declared here");
         let rendered = render("x.evt", source, &[diagnostic]);
-        assert!(rendered.starts_with("Error: duplicate event 'A'"), "{rendered}");
+        assert!(
+            rendered.starts_with("Error: duplicate event 'A'"),
+            "{rendered}"
+        );
         assert!(rendered.contains("'A' first declared here"), "{rendered}");
-        assert!(rendered.contains(" 1 │") && rendered.contains(" 2 │"), "{rendered}");
+        assert!(
+            rendered.contains(" 1 │") && rendered.contains(" 2 │"),
+            "{rendered}"
+        );
     }
 
     #[test]
@@ -239,7 +245,10 @@ mod tests {
         let diagnostic: phero_diagnostics::Diagnostic<()> =
             phero_diagnostics::Diagnostic::hint("consider a value", Some((0..1).into()));
         let rendered = render("x.mox", "a\n", &[diagnostic]);
-        assert!(rendered.starts_with("Advice: consider a value"), "{rendered}");
+        assert!(
+            rendered.starts_with("Advice: consider a value"),
+            "{rendered}"
+        );
     }
 
     // --- DiagnosticCode serialization ---

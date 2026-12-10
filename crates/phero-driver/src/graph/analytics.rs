@@ -1395,7 +1395,7 @@ const COMPONENT_STEP: &str = "component";
 /// sorted by intent id.
 ///
 /// The roots are the application's `deployment` nodes. From every reached
-/// node the walk follows the forward [`route_kind`] edges, enters a reached
+/// node the walk follows the forward `route_kind` edges, enters a reached
 /// container's members through their `memberOf` edges (reverse), and enters
 /// a reached `view`/`container`'s own components and nested containers by
 /// their qualified-name prefix (`<view>.` in the same file — the
@@ -1510,10 +1510,7 @@ fn route_neighbours(index: &GraphIndex<'_>, id: &str, application: &str) -> Vec<
             let prefix = format!("{}.", node.name);
             for member in index.nodes_in_file(&node.file) {
                 let nested = member.kind == kinds::COMPONENT || member.kind == kinds::CONTAINER;
-                if nested
-                    && member.application == application
-                    && member.name.starts_with(&prefix)
-                {
+                if nested && member.application == application && member.name.starts_with(&prefix) {
                     found.push((member.id.clone(), COMPONENT_STEP.to_string()));
                 }
             }
@@ -1630,7 +1627,11 @@ mod tests {
             node(ESCALATE, kinds::CAPABILITY, "App.EscalateTicket"),
             ui("flow:app.ifml#app", kinds::FLOW, "app"),
             ui("view:app.ifml#Inbox", kinds::VIEW, "Inbox"),
-            ui("component:app.ifml#Inbox.queue", kinds::COMPONENT, "Inbox.queue"),
+            ui(
+                "component:app.ifml#Inbox.queue",
+                kinds::COMPONENT,
+                "Inbox.queue",
+            ),
             ui("action:app.ifml#Read", kinds::ACTION, "Read"),
             GraphNode::new(
                 "serviceOperation:app.ddd#S.read",
@@ -1646,20 +1647,50 @@ mod tests {
                 "app.deploy",
                 APP,
             ),
-            GraphNode::new("intent:app.intent#R-1", kinds::INTENT, "R-1", "app.intent", APP),
-            GraphNode::new("intent:app.intent#R-2", kinds::INTENT, "R-2", "app.intent", APP),
-            GraphNode::new("intent:app.intent#R-3", kinds::INTENT, "R-3", "app.intent", APP),
+            GraphNode::new(
+                "intent:app.intent#R-1",
+                kinds::INTENT,
+                "R-1",
+                "app.intent",
+                APP,
+            ),
+            GraphNode::new(
+                "intent:app.intent#R-2",
+                kinds::INTENT,
+                "R-2",
+                "app.intent",
+                APP,
+            ),
+            GraphNode::new(
+                "intent:app.intent#R-3",
+                kinds::INTENT,
+                "R-3",
+                "app.intent",
+                APP,
+            ),
         ];
         let mut edges = vec![
-            GraphEdge::new("deployComponent:app.deploy#A.web", "flow:app.ifml#app", kinds::BINDS_FLOW),
+            GraphEdge::new(
+                "deployComponent:app.deploy#A.web",
+                "flow:app.ifml#app",
+                kinds::BINDS_FLOW,
+            ),
             GraphEdge::new("view:app.ifml#Inbox", "flow:app.ifml#app", kinds::MEMBER_OF),
-            GraphEdge::new("action:app.ifml#Read", "flow:app.ifml#app", kinds::MEMBER_OF),
+            GraphEdge::new(
+                "action:app.ifml#Read",
+                "flow:app.ifml#app",
+                kinds::MEMBER_OF,
+            ),
             GraphEdge::new(
                 "component:app.ifml#Inbox.queue",
                 "action:app.ifml#Read",
                 kinds::INVOKES_ACTION,
             ),
-            GraphEdge::new("action:app.ifml#Read", "serviceOperation:app.ddd#S.read", kinds::BINDS),
+            GraphEdge::new(
+                "action:app.ifml#Read",
+                "serviceOperation:app.ddd#S.read",
+                kinds::BINDS,
+            ),
             GraphEdge::new("serviceOperation:app.ddd#S.read", READ, kinds::CARRIES),
             GraphEdge::new("intent:app.intent#R-1", READ, kinds::EXPRESSES),
             GraphEdge::new("intent:app.intent#R-1", ESCALATE, kinds::EXPRESSES),

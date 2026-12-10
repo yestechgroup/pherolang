@@ -134,7 +134,11 @@ fn docs_urls_land_on_unique_generated_anchors() {
     let rendered = render_markdown();
     for entry in all() {
         let anchor = entry.anchor();
-        assert!(anchors.insert(anchor.clone()), "{} shares anchor `{anchor}`", entry.code);
+        assert!(
+            anchors.insert(anchor.clone()),
+            "{} shares anchor `{anchor}`",
+            entry.code
+        );
         assert!(
             rendered.contains(&format!("<a id=\"{anchor}\"></a>`{}`", entry.code)),
             "{}'s row carries its anchor",

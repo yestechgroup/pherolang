@@ -149,13 +149,21 @@ async fn a_secondary_label_publishes_as_same_document_related_information() {
         .iter()
         .find(|diagnostic| diagnostic.message.starts_with("duplicate actor"))
         .unwrap_or_else(|| panic!("a duplicate-actor diagnostic: {publish:#?}"));
-    assert_eq!(duplicate.range.start, Position::new(8, 10), "the second Agent");
+    assert_eq!(
+        duplicate.range.start,
+        Position::new(8, 10),
+        "the second Agent"
+    );
     let related = duplicate
         .related_information
         .as_ref()
         .expect("the first declaration rides as related information");
     assert_eq!(related.len(), 1);
-    assert_eq!(related[0].location.uri, uri(), "bound to the published document");
+    assert_eq!(
+        related[0].location.uri,
+        uri(),
+        "bound to the published document"
+    );
     assert_eq!(related[0].location.range.start, Position::new(7, 10));
     assert_eq!(related[0].message, "`Agent` first declared here");
 }

@@ -28,9 +28,9 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use phero_driver::graph::analytics::{
-    dead_capabilities, monotonicity, open, reachability, separation_of_duty, unreachable_requirement,
-    AnalyticAnswer, CapabilityStatus, Finding, MonotonicityOptions, ReachabilityOptions,
-    RequirementStatus, SeparationOfDutyOptions,
+    dead_capabilities, monotonicity, open, reachability, separation_of_duty,
+    unreachable_requirement, AnalyticAnswer, CapabilityStatus, Finding, MonotonicityOptions,
+    ReachabilityOptions, RequirementStatus, SeparationOfDutyOptions,
 };
 use phero_driver::graph::query::{affected_by, ClosureDirection};
 use phero_driver::graph::{build, GraphFile, GraphIndex, GraphInputs};
