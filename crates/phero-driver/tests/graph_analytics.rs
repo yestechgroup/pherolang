@@ -1,4 +1,4 @@
-//! Cross-policy analytics tests (issue pherolang#246): the four analytics run
+//! Cross-policy analytics tests (issue pherolang#246): the five analytics run
 //! on the committed conformance artifact alone.
 //!
 //! The fixture is `tests/conformance/graph/` — a self-contained, cleanly
@@ -28,8 +28,9 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use phero_driver::graph::analytics::{
-    dead_capabilities, monotonicity, open, reachability, separation_of_duty, AnalyticAnswer,
-    CapabilityStatus, Finding, MonotonicityOptions, ReachabilityOptions, SeparationOfDutyOptions,
+    dead_capabilities, monotonicity, open, reachability, separation_of_duty, unreachable_requirement,
+    AnalyticAnswer, CapabilityStatus, Finding, MonotonicityOptions, ReachabilityOptions,
+    RequirementStatus, SeparationOfDutyOptions,
 };
 use phero_driver::graph::query::{affected_by, ClosureDirection};
 use phero_driver::graph::{build, GraphFile, GraphIndex, GraphInputs};
@@ -817,6 +818,49 @@ fn reachability_rejects_an_unrelated_field() {
 }
 
 // ---------------------------------------------------------------------------
+// unreachable-requirement
+// ---------------------------------------------------------------------------
+
+const GRAPH_001: &str = "intent:app.intent#GRAPH-001";
+const GRAPH_002: &str = "intent:app.intent#GRAPH-002";
+const INVOICE: &str = "class:app.mox#nz.example.graph.Invoice";
+
+/// `GRAPH-001` reaches through the deployed flow; `GRAPH-002` expresses only
+/// the latent capability and an untouched class, so it is the one finding.
+/// The check link never counts.
+#[test]
+fn unreachable_requirement_separates_the_reachable_from_the_orphaned() {
+    let index = GraphIndex::new(artifact());
+    let answer = unreachable_requirement(&index);
+    golden("app.unreachable-requirement.json", &pretty(&answer));
+
+    let ids: Vec<&str> = answer.results.iter().map(|r| r.intent.as_str()).collect();
+    assert_eq!(ids, [GRAPH_001, GRAPH_002]);
+
+    let reachable = &answer.results[0];
+    assert_eq!(reachable.status, RequirementStatus::Reachable);
+    assert!(reachable.reached.contains(&RAISE.to_string()));
+    assert!(reachable.reached.contains(&TICKET.to_string()));
+    assert!(
+        !reachable
+            .reached
+            .contains(&"case:app.cmmn#RefundDesk".to_string()),
+        "no module owns the fixture case, so no route reaches it"
+    );
+    assert_eq!(
+        reachable.path.first().map(|step| step.node.as_str()),
+        Some("deployment:app.deploy#GraphDesk.production"),
+        "every witness starts at a deployment"
+    );
+
+    let orphaned = &answer.results[1];
+    assert_eq!(orphaned.status, RequirementStatus::Unreachable);
+    assert_eq!(orphaned.elements, [ESCALATE, INVOICE]);
+    assert!(orphaned.reached.is_empty() && orphaned.path.is_empty());
+    assert_eq!(answer.finding_count(), 1);
+}
+
+// ---------------------------------------------------------------------------
 // Per-application isolation and determinism
 // ---------------------------------------------------------------------------
 
@@ -900,6 +944,10 @@ fn analytics_are_byte_identical_across_runs() {
         (
             pretty(&dead_capabilities(&index, None)),
             pretty(&dead_capabilities(&rerun, None)),
+        ),
+        (
+            pretty(&unreachable_requirement(&index)),
+            pretty(&unreachable_requirement(&rerun)),
         ),
         (
             pretty(
