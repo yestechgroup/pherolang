@@ -136,6 +136,34 @@ pub struct Entry {
     pub fix: &'static str,
 }
 
+/// Where `docs/DIAGNOSTICS.md` is published: the base of every
+/// [`Entry::docs_url`]. The page is the generated registry itself, so the
+/// link always names the entry `pherolang explain` prints.
+pub const DOCS_BASE_URL: &str =
+    "https://github.com/yestechgroup/pherolang/blob/main/docs/DIAGNOSTICS.md";
+
+impl Entry {
+    /// The anchor of this entry's row in `docs/DIAGNOSTICS.md`: the code,
+    /// ASCII-lowercased (`e0104`, `attributewithclasstype`).
+    pub fn anchor(&self) -> String {
+        self.code.to_ascii_lowercase()
+    }
+
+    /// The documentation URL of this code, derived by convention from
+    /// [`DOCS_BASE_URL`] and [`Entry::anchor`] — never a per-entry field,
+    /// so no entry can point anywhere but its own generated row. Surfaced
+    /// as the LSP `codeDescription.href` and by `pherolang explain`.
+    pub fn docs_url(&self) -> String {
+        format!("{DOCS_BASE_URL}#{}", self.anchor())
+    }
+}
+
+/// The documentation URL of a registered code ([`Entry::docs_url`]);
+/// `None` for an unregistered one.
+pub fn docs_url(code: &str) -> Option<String> {
+    lookup(code).map(Entry::docs_url)
+}
+
 /// One allocated band of the ledger: a range a surface owns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Band {
@@ -325,7 +353,9 @@ explain --list` for everything.";
 
 /// Renders the registry as the markdown of `docs/DIAGNOSTICS.md`: title,
 /// intro, the allocation ledger, and one table per band (`Code | Class |
-/// Title | Meaning | Fix`).
+/// Title | Meaning | Fix`). Each code cell opens with an `<a id>` anchor
+/// ([`Entry::anchor`]) — table rows get no automatic heading anchor — so
+/// [`Entry::docs_url`] lands on the row.
 pub fn render_markdown() -> String {
     let mut out = String::new();
     out.push_str("# Diagnostic codes\n\n");
@@ -353,7 +383,8 @@ pub fn render_markdown() -> String {
         out.push_str("|------|-------|-------|---------|-----|\n");
         for entry in entries {
             out.push_str(&format!(
-                "| `{}` | {} | {} | {} | {} |\n",
+                "| <a id=\"{}\"></a>`{}` | {} | {} | {} | {} |\n",
+                entry.anchor(),
                 entry.code,
                 entry.severity.as_str(),
                 cell(entry.title),

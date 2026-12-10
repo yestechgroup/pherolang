@@ -118,6 +118,32 @@ fn entries_are_internally_consistent() {
 }
 
 #[test]
+fn docs_urls_land_on_unique_generated_anchors() {
+    // The anchor is the lowercased code, so two codes differing only by
+    // case would share a row link: the registry must never allow that.
+    let mut anchors = BTreeSet::new();
+    let rendered = render_markdown();
+    for entry in all() {
+        let anchor = entry.anchor();
+        assert!(anchors.insert(anchor.clone()), "{} shares anchor `{anchor}`", entry.code);
+        assert!(
+            rendered.contains(&format!("<a id=\"{anchor}\"></a>`{}`", entry.code)),
+            "{}'s row carries its anchor",
+            entry.code
+        );
+        assert_eq!(
+            entry.docs_url(),
+            format!("{}#{anchor}", phero_diagnostics::DOCS_BASE_URL)
+        );
+        assert_eq!(
+            phero_diagnostics::docs_url(entry.code).as_deref(),
+            Some(entry.docs_url().as_str())
+        );
+    }
+    assert_eq!(phero_diagnostics::docs_url("NOPE9999"), None);
+}
+
+#[test]
 fn retired_codes_are_unknown() {
     // E0387 was `E_DEPRECATED_EXTEND`, the `extend`-alias deprecation
     // warning. The alias was removed from the grammar in 0.5 (DF4, issue

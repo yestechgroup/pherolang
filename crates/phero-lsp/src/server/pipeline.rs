@@ -1097,9 +1097,20 @@ impl PheroBackend {
     }
 }
 
+/// The `codeDescription` of a registered code: its generated
+/// `docs/DIAGNOSTICS.md` row ([`phero_diagnostics::Entry::docs_url`]), so
+/// an editor can click through from the squiggle to the code's documented
+/// meaning (pherolang#369). `None` for an unregistered code.
+pub(super) fn code_description(code: &str) -> Option<CodeDescription> {
+    let url = phero_diagnostics::docs_url(code)?;
+    let href = std::str::FromStr::from_str(&url).ok()?;
+    Some(CodeDescription { href })
+}
+
 /// Converts a driver diagnostic into its LSP shape: severity mapped, span
 /// mapped through [`PositionMap`], help text appended as a hint line, and
-/// the structured code attached as `code` + `data`.
+/// the structured code attached as `code` + `data`, with the registered
+/// code's documentation link as `codeDescription`.
 pub(super) fn to_lsp_diagnostic(
     diagnostic: &phero_driver::Diagnostic,
     map: &PositionMap,
@@ -1113,12 +1124,13 @@ pub(super) fn to_lsp_diagnostic(
         message.push_str("\nhint: ");
         message.push_str(help);
     }
-    let (code, data) = match &diagnostic.code {
+    let (code, code_description, data) = match &diagnostic.code {
         Some(code) => (
             Some(NumberOrString::String(code.name().to_string())),
+            code_description(code.name()),
             Some(serde_json::to_value(code).expect("diagnostic codes serialize")),
         ),
-        None => (None, None),
+        None => (None, None, None),
     };
     Diagnostic {
         range,
@@ -1127,7 +1139,7 @@ pub(super) fn to_lsp_diagnostic(
             phero_driver::Severity::Warning => DiagnosticSeverity::WARNING,
         }),
         code,
-        code_description: None,
+        code_description,
         source: Some(SOURCE_NAME.to_string()),
         message,
         related_information: None,
@@ -1235,7 +1247,7 @@ pub(super) fn to_lsp_ifml_diagnostic(
         code: diagnostic
             .code
             .map(|code| NumberOrString::String(code.to_string())),
-        code_description: None,
+        code_description: diagnostic.code.and_then(code_description),
         source: Some(SOURCE_NAME.to_string()),
         message: diagnostic.message.clone(),
         related_information: None,

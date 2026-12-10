@@ -64,9 +64,16 @@ async fn ifml_publish_keeps_the_code_severity_and_message_split() {
     );
     for diagnostic in &publish.diagnostics {
         assert_eq!(diagnostic.source, Some("pherolang".to_string()));
+        let Some(NumberOrString::String(code)) = &diagnostic.code else {
+            panic!("every `.ifml` diagnostic here is coded");
+        };
         assert_eq!(
-            diagnostic.code_description, None,
-            "the stable code string rides in `code` alone"
+            diagnostic
+                .code_description
+                .as_ref()
+                .map(|description| description.href.as_str().to_string()),
+            phero_diagnostics::docs_url(code),
+            "a registered code links its generated docs row"
         );
         assert_eq!(
             diagnostic.data, None,
@@ -97,6 +104,17 @@ async fn driver_publish_keeps_the_code_severity_and_message_split() {
         "feature 'oops' has class type 'Book'\nhint: did you mean `contains Book[..] oops` \
          or `refers Book[..] oops`?",
         "the message and help text stay one string; no code prefix"
+    );
+    assert_eq!(
+        diagnostic
+            .code_description
+            .as_ref()
+            .map(|description| description.href.as_str()),
+        Some(
+            "https://github.com/yestechgroup/pherolang/blob/main/docs/DIAGNOSTICS.md\
+             #attributewithclasstype"
+        ),
+        "a registered camelCase code links its generated docs row"
     );
     let data = diagnostic.data.as_ref().expect("structured code data");
     assert_eq!(data["attributeWithClassType"]["feature"], "oops");
