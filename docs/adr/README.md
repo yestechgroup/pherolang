@@ -17,3 +17,4 @@ file per decision, `NNNN-kebab-case-title.md`; the status line is the index.
 | [0014](0014-ddd-applications-own-their-cases.md) | A `.ddd` application owns its `.cmmn` cases | Accepted | 2026-11-29 |
 | [0015](0015-phero-lang-studio-wasm-language-service.md) | Phero Lang Studio runs the real language service in the browser (amends 0002 R5) | Accepted | 2026-12-03 |
 | [0016](0016-checked-sql-repository-queries.md) | Repository read models are checked PostgreSQL, not a Phero query language | Accepted | 2026-12-05 |
+| [0017](0017-generator-modules-are-package-resources.md) | Generator modules are package resources that pherolang distributes but never runs (extends #338) | Proposed | 2026-12-10 |
