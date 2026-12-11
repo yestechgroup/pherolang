@@ -317,9 +317,10 @@ impl PheroBackend {
     pub(super) async fn send_diagnostics(
         &self,
         uri: Uri,
-        diagnostics: Vec<Diagnostic>,
+        mut diagnostics: Vec<Diagnostic>,
         version: Option<i32>,
     ) {
+        bind_same_document(&uri, &mut diagnostics);
         {
             let mut published = self.published.lock().unwrap();
             if diagnostics.is_empty() {
@@ -1097,9 +1098,71 @@ impl PheroBackend {
     }
 }
 
+/// The `codeDescription` of a registered code: its generated
+/// `docs/DIAGNOSTICS.md` row ([`phero_diagnostics::Entry::docs_url`]), so
+/// an editor can click through from the squiggle to the code's documented
+/// meaning (pherolang#369). `None` for an unregistered code.
+pub(super) fn code_description(code: &str) -> Option<CodeDescription> {
+    let url = phero_diagnostics::docs_url(code)?;
+    let href = std::str::FromStr::from_str(&url).ok()?;
+    Some(CodeDescription { href })
+}
+
+/// The placeholder document of a same-document `relatedInformation` entry.
+/// The conversions below see a record and a position map, never the
+/// document's URI, so a secondary label's location is written against this
+/// placeholder and [`PheroBackend::send_diagnostics`] — the one publish
+/// chokepoint — binds it to the URI being published (pherolang#369).
+const SAME_DOCUMENT: &str = "phero-same-document:label";
+
+/// The LSP severity of a record's class.
+fn lsp_severity(severity: phero_diagnostics::Severity) -> DiagnosticSeverity {
+    match severity {
+        phero_diagnostics::Severity::Error => DiagnosticSeverity::ERROR,
+        phero_diagnostics::Severity::Warning => DiagnosticSeverity::WARNING,
+        phero_diagnostics::Severity::Hint => DiagnosticSeverity::HINT,
+    }
+}
+
+/// A record's secondary labels as same-document `relatedInformation`
+/// (against [`SAME_DOCUMENT`] until publish); `None` without labels.
+fn label_information<C>(
+    diagnostic: &phero_diagnostics::Diagnostic<C>,
+    map: &PositionMap,
+) -> Option<Vec<DiagnosticRelatedInformation>> {
+    if diagnostic.labels.is_empty() {
+        return None;
+    }
+    let placeholder: Uri =
+        std::str::FromStr::from_str(SAME_DOCUMENT).expect("the placeholder is a valid URI");
+    Some(
+        diagnostic
+            .labels
+            .iter()
+            .map(|label| DiagnosticRelatedInformation {
+                location: Location::new(placeholder.clone(), map.range_for(label.span)),
+                message: label.text.clone(),
+            })
+            .collect(),
+    )
+}
+
+/// Binds every same-document label location to `uri` (the document being
+/// published).
+fn bind_same_document(uri: &Uri, diagnostics: &mut [Diagnostic]) {
+    for diagnostic in diagnostics {
+        for related in diagnostic.related_information.iter_mut().flatten() {
+            if related.location.uri.as_str() == SAME_DOCUMENT {
+                related.location.uri = uri.clone();
+            }
+        }
+    }
+}
+
 /// Converts a driver diagnostic into its LSP shape: severity mapped, span
 /// mapped through [`PositionMap`], help text appended as a hint line, and
-/// the structured code attached as `code` + `data`.
+/// the structured code attached as `code` + `data`, with the registered
+/// code's documentation link as `codeDescription`.
 pub(super) fn to_lsp_diagnostic(
     diagnostic: &phero_driver::Diagnostic,
     map: &PositionMap,
@@ -1113,24 +1176,22 @@ pub(super) fn to_lsp_diagnostic(
         message.push_str("\nhint: ");
         message.push_str(help);
     }
-    let (code, data) = match &diagnostic.code {
+    let (code, code_description, data) = match &diagnostic.code {
         Some(code) => (
             Some(NumberOrString::String(code.name().to_string())),
+            code_description(code.name()),
             Some(serde_json::to_value(code).expect("diagnostic codes serialize")),
         ),
-        None => (None, None),
+        None => (None, None, None),
     };
     Diagnostic {
         range,
-        severity: Some(match diagnostic.severity {
-            phero_driver::Severity::Error => DiagnosticSeverity::ERROR,
-            phero_driver::Severity::Warning => DiagnosticSeverity::WARNING,
-        }),
+        severity: Some(lsp_severity(diagnostic.severity)),
         code,
-        code_description: None,
+        code_description,
         source: Some(SOURCE_NAME.to_string()),
         message,
-        related_information: None,
+        related_information: label_information(diagnostic, map),
         tags: None,
         data,
     }
@@ -1228,17 +1289,14 @@ pub(super) fn to_lsp_ifml_diagnostic(
             .span
             .map(|span| map.range_for(span))
             .unwrap_or_default(),
-        severity: Some(match diagnostic.severity {
-            phero_ifml::Severity::Error => DiagnosticSeverity::ERROR,
-            phero_ifml::Severity::Warning => DiagnosticSeverity::WARNING,
-        }),
+        severity: Some(lsp_severity(diagnostic.severity)),
         code: diagnostic
             .code
             .map(|code| NumberOrString::String(code.to_string())),
-        code_description: None,
+        code_description: diagnostic.code.and_then(code_description),
         source: Some(SOURCE_NAME.to_string()),
         message: diagnostic.message.clone(),
-        related_information: None,
+        related_information: label_information(diagnostic, map),
         tags: None,
         data: None,
     }

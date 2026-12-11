@@ -47,6 +47,7 @@
 
 use std::sync::LazyLock;
 
+pub mod actor;
 pub mod cmmn;
 pub mod ddd;
 pub mod deploy;
@@ -63,6 +64,7 @@ pub mod record;
 pub mod rune;
 pub mod suggest;
 
+pub use actor::*;
 pub use cmmn::*;
 pub use ddd::*;
 pub use deploy::*;
@@ -74,7 +76,7 @@ pub use ifml_check::*;
 pub use ifml_lints::*;
 pub use ifml_resolver::*;
 pub use integrity::*;
-pub use record::Diagnostic;
+pub use record::{Diagnostic, Label};
 pub use rune::*;
 pub use suggest::*;
 
@@ -85,6 +87,10 @@ pub enum Severity {
     Error,
     /// A suspicious construct that does not prevent compilation.
     Warning,
+    /// Advice: a construct worth a second look that is neither wrong nor
+    /// suspicious (miette's `Advice` tier, pherolang#369). Never blocks
+    /// compilation; the LSP publishes it as `Hint`.
+    Hint,
 }
 
 impl Severity {
@@ -93,11 +99,13 @@ impl Severity {
         matches!(self, Severity::Error)
     }
 
-    /// The lowercase class name the CLI prints (`error` / `warning`).
+    /// The lowercase class name the CLI prints (`error` / `warning` /
+    /// `hint`).
     pub fn as_str(self) -> &'static str {
         match self {
             Severity::Error => "error",
             Severity::Warning => "warning",
+            Severity::Hint => "hint",
         }
     }
 }
@@ -136,6 +144,34 @@ pub struct Entry {
     pub fix: &'static str,
 }
 
+/// Where `docs/DIAGNOSTICS.md` is published: the base of every
+/// [`Entry::docs_url`]. The page is the generated registry itself, so the
+/// link always names the entry `pherolang explain` prints.
+pub const DOCS_BASE_URL: &str =
+    "https://github.com/yestechgroup/pherolang/blob/main/docs/DIAGNOSTICS.md";
+
+impl Entry {
+    /// The anchor of this entry's row in `docs/DIAGNOSTICS.md`: the code,
+    /// ASCII-lowercased (`e0104`, `attributewithclasstype`).
+    pub fn anchor(&self) -> String {
+        self.code.to_ascii_lowercase()
+    }
+
+    /// The documentation URL of this code, derived by convention from
+    /// [`DOCS_BASE_URL`] and [`Entry::anchor`] — never a per-entry field,
+    /// so no entry can point anywhere but its own generated row. Surfaced
+    /// as the LSP `codeDescription.href` and by `pherolang explain`.
+    pub fn docs_url(&self) -> String {
+        format!("{DOCS_BASE_URL}#{}", self.anchor())
+    }
+}
+
+/// The documentation URL of a registered code ([`Entry::docs_url`]);
+/// `None` for an unregistered one.
+pub fn docs_url(code: &str) -> Option<String> {
+    lookup(code).map(Entry::docs_url)
+}
+
 /// One allocated band of the ledger: a range a surface owns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Band {
@@ -169,6 +205,7 @@ const BAND_ENTRIES: &[&[Entry]] = &[
     cmmn::ENTRIES,
     evt::ENTRIES,
     deploy::ENTRIES,
+    actor::ENTRIES,
 ];
 
 /// All registered entries, flattened once.
@@ -228,7 +265,7 @@ const BANDS: &[Band] = &[
         id: "driver.integrity",
         range: "X0001–X0099",
         owner: "phero-driver integrity pass",
-        severity_note: "error",
+        severity_note: "error, warning",
         next_free: "X0019",
     },
     Band {
@@ -249,8 +286,8 @@ const BANDS: &[Band] = &[
         id: "driver.ddd",
         range: "E0350–E0449",
         owner: "phero-driver `.ddd` lifecycle checks",
-        severity_note: "error",
-        next_free: "E0428",
+        severity_note: "error, warning",
+        next_free: "E0433",
     },
     Band {
         id: "driver.intent",
@@ -284,7 +321,7 @@ const BANDS: &[Band] = &[
         id: "driver.cmmn",
         range: "E0600–E0649",
         owner: "phero-driver `.cmmn` case-management checks",
-        severity_note: "error",
+        severity_note: "error, warning",
         next_free: "E0636",
     },
     Band {
@@ -300,6 +337,13 @@ const BANDS: &[Band] = &[
         owner: "phero-driver `.deploy` transport-binding checks",
         severity_note: "error, warning",
         next_free: "E0704",
+    },
+    Band {
+        id: "driver.actor",
+        range: "E0750–E0799",
+        owner: "phero-driver `.actor` capability-scope checks",
+        severity_note: "error",
+        next_free: "E0753",
     },
 ];
 
@@ -320,12 +364,17 @@ prints, while the driver's camelCase names are payload-carrying LSP \
 diagnostic codes (`phero_driver::DiagnosticCode`); both are first-class \
 registry entries, cross-referenced by band. To allocate a code, claim (or \
 find) your band in the ledger and add the constant plus its entry to the \
-band module. Run `pherolang explain <code>` for one entry, or `pherolang \
-explain --list` for everything.";
+band module. A code's class is `error`, `warning`, or `hint` (advice that \
+never blocks compilation). Every code row carries an anchor named by the \
+lowercased code: it is the link `pherolang explain` prints and the editor's \
+`codeDescription` opens. Run `pherolang explain <code>` for one entry, or \
+`pherolang explain --list` for everything.";
 
 /// Renders the registry as the markdown of `docs/DIAGNOSTICS.md`: title,
 /// intro, the allocation ledger, and one table per band (`Code | Class |
-/// Title | Meaning | Fix`).
+/// Title | Meaning | Fix`). Each code cell opens with an `<a id>` anchor
+/// ([`Entry::anchor`]) — table rows get no automatic heading anchor — so
+/// [`Entry::docs_url`] lands on the row.
 pub fn render_markdown() -> String {
     let mut out = String::new();
     out.push_str("# Diagnostic codes\n\n");
@@ -353,7 +402,8 @@ pub fn render_markdown() -> String {
         out.push_str("|------|-------|-------|---------|-----|\n");
         for entry in entries {
             out.push_str(&format!(
-                "| `{}` | {} | {} | {} | {} |\n",
+                "| <a id=\"{}\"></a>`{}` | {} | {} | {} | {} |\n",
+                entry.anchor(),
                 entry.code,
                 entry.severity.as_str(),
                 cell(entry.title),

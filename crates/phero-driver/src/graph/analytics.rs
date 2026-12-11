@@ -1,6 +1,6 @@
 //! Cross-policy analytics over the semantic graph artifact (issue
-//! pherolang#246): separation of duty, monotonicity, dead capabilities, and
-//! reachability.
+//! pherolang#246): separation of duty, monotonicity, dead capabilities,
+//! reachability, and unreachable requirements (pherolang#367).
 //!
 //! Every analytic runs on a [`GraphIndex`] — the artifact alone, no sources,
 //! no recompile — and answers in the same versioned envelope as the
@@ -55,6 +55,7 @@
 //! | `monotonicity` | a definite gap — `missing` non-empty and neither side opaque |
 //! | `dead-capabilities` | the status is `dead` (`unknown` and `latent` are not findings) |
 //! | `reachability` | the target class is unreachable (the thing asked for is not there) |
+//! | `unreachable-requirement` | an intent's status is `unreachable`: it expresses elements, its application deploys, and no deployment route reaches any of them (`unknown` and `unexpressed` are not findings) |
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -324,7 +325,7 @@ pub struct AnalyticsEnvelope<R> {
     /// The envelope format version ([`GRAPH_QUERY_FORMAT_VERSION`]).
     pub format_version: u32,
     /// The analytic name (`separationOfDuty`, `monotonicity`,
-    /// `deadCapabilities`, `reachability`).
+    /// `deadCapabilities`, `reachability`, `unreachableRequirement`).
     pub query: String,
     /// The `--pair` echo: the two resolved capability ids, sorted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1292,6 +1293,234 @@ fn witness_path(target: &str, seen: &BTreeMap<String, Discovery>) -> Vec<Reachab
     steps
 }
 
+// ---------------------------------------------------------------------------
+// 5. unreachable-requirement
+// ---------------------------------------------------------------------------
+
+/// Whether an edge kind carries a deployment route **forward** (from the
+/// reached node to its target): the deployment, binding, interaction, and
+/// design-composition families, plus the consequence edges by which a
+/// reached element honors another (an operation `carries` a capability,
+/// `emits` an event, is `typeOf` a class; a component reads `data`). The
+/// set is the definition docs/GRAPH.md states; `memberOf` is walked in
+/// reverse instead (a reached container reaches its members), and policy
+/// (`permits`/`forbids`/`on`), import, event-plumbing, and traceability
+/// edges are never walked.
+fn route_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        kinds::DEPLOYS
+            | kinds::BINDS_FLOW
+            | kinds::BINDS_DESIGN
+            | kinds::CONNECTS
+            | kinds::NAVIGATES
+            | kinds::REFRESHES
+            | kinds::INVOKES_ACTION
+            | kinds::USES_MODULE
+            | kinds::BINDS
+            | kinds::DESIGNS
+            | kinds::FORWARDS_TO
+            | kinds::INJECTS
+            | kinds::TRIGGERS
+            | kinds::OWNS
+            | kinds::EXECUTES
+            | kinds::INVOKES_DECISION
+            | kinds::PROVIDES
+            | kinds::CARRIES
+            | kinds::REQUIRES
+            | kinds::EMITS
+            | kinds::DATA
+            | kinds::READS_FEATURE
+            | kinds::TYPE_OF
+            | kinds::CONTAINS
+    )
+}
+
+/// The four outcomes of one intent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RequirementStatus {
+    /// Some deployment route reaches at least one expressed element.
+    Reachable,
+    /// The application deploys, and no deployment route reaches any
+    /// expressed element — the finding.
+    Unreachable,
+    /// The application declares no deployment, so there is no route to
+    /// judge against: nothing can be concluded.
+    Unknown,
+    /// The intent expresses no element in the artifact. That is the
+    /// coverage pass's `X0009`/`X0011` finding, never this analytic's.
+    Unexpressed,
+}
+
+/// One intent's outcome.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnreachableRequirementResult {
+    /// The application the intent belongs to.
+    pub application: String,
+    /// The intent node id.
+    pub intent: String,
+    /// The intent's stable id (its node name).
+    pub name: String,
+    /// The outcome.
+    pub status: RequirementStatus,
+    /// Every element the intent `expresses`, sorted by id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub elements: Vec<String>,
+    /// The expressed elements a deployment route reaches, sorted by id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reached: Vec<String>,
+    /// The shortest route from a deployment to the first reached element
+    /// (`reachable` only), each hop naming the edge kind walked into it —
+    /// `memberOf` for a container-to-member step, `component` for a view's
+    /// own component.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<ReachabilityStep>,
+}
+
+impl Finding for UnreachableRequirementResult {
+    fn is_finding(&self) -> bool {
+        self.status == RequirementStatus::Unreachable
+    }
+}
+
+/// The step name for a view's (or container's) own component — the
+/// artifact carries no membership edge for them, so the walk derives it
+/// from the component's qualified name.
+const COMPONENT_STEP: &str = "component";
+
+/// `unreachable-requirement`: is each stated requirement honored by
+/// anything a user can actually reach? One result per `intent` node,
+/// sorted by intent id.
+///
+/// The roots are the application's `deployment` nodes. From every reached
+/// node the walk follows the forward `route_kind` edges, enters a reached
+/// container's members through their `memberOf` edges (reverse), and enters
+/// a reached `view`/`container`'s own components and nested containers by
+/// their qualified-name prefix (`<view>.` in the same file — the
+/// `reachability` analytic's feature-to-class rule). Every step stays inside
+/// the application. BFS visits neighbours in lexicographic id order, so the
+/// witness path is deterministic.
+///
+/// An intent is `reachable` when at least one expressed element is reached
+/// — a requirement is honored when something user-facing routes to one of
+/// the elements that express it. `verifiedBy` targets are checks, not
+/// user-facing elements, and never count. The precedence is the
+/// conservative one: `unexpressed` (no `expresses` edge — the coverage
+/// pass's finding) before `unknown` (no deployment in the application)
+/// before a definite answer.
+pub fn unreachable_requirement(
+    index: &GraphIndex<'_>,
+) -> AnalyticsEnvelope<UnreachableRequirementResult> {
+    let mut envelope = envelope("unreachableRequirement");
+    let mut routes: BTreeMap<String, BTreeMap<String, Discovery>> = BTreeMap::new();
+    for intent in index.nodes() {
+        if intent.kind != kinds::INTENT {
+            continue;
+        }
+        let mut elements: Vec<String> = index
+            .edges_from(&intent.id)
+            .iter()
+            .filter(|edge| edge.kind == kinds::EXPRESSES)
+            .map(|edge| edge.to.clone())
+            .collect();
+        elements.sort();
+        elements.dedup();
+        let seen = routes
+            .entry(intent.application.clone())
+            .or_insert_with(|| deployment_routes(index, &intent.application));
+        let deploys = !seen.is_empty();
+        let reached: Vec<String> = elements
+            .iter()
+            .filter(|element| seen.contains_key(*element))
+            .cloned()
+            .collect();
+        let status = if elements.is_empty() {
+            RequirementStatus::Unexpressed
+        } else if !deploys {
+            RequirementStatus::Unknown
+        } else if reached.is_empty() {
+            RequirementStatus::Unreachable
+        } else {
+            RequirementStatus::Reachable
+        };
+        let path = reached
+            .first()
+            .map(|element| witness_path(element, seen))
+            .unwrap_or_default();
+        envelope.results.push(UnreachableRequirementResult {
+            application: intent.application.clone(),
+            intent: intent.id.clone(),
+            name: intent.name.clone(),
+            status,
+            elements,
+            reached,
+            path,
+        });
+    }
+    envelope
+}
+
+/// Every node of `application` a deployment route reaches, with its BFS
+/// discovery (empty when the application declares no deployment).
+fn deployment_routes(index: &GraphIndex<'_>, application: &str) -> BTreeMap<String, Discovery> {
+    let mut seen: BTreeMap<String, Discovery> = BTreeMap::new();
+    let mut queue: VecDeque<String> = VecDeque::new();
+    for node in index.nodes() {
+        if node.kind == kinds::DEPLOYMENT && node.application == application {
+            seen.insert(node.id.clone(), (None, None, None));
+            queue.push_back(node.id.clone());
+        }
+    }
+    while let Some(current) = queue.pop_front() {
+        for (next, step) in route_neighbours(index, &current, application) {
+            if seen.contains_key(&next) {
+                continue;
+            }
+            seen.insert(next.clone(), (Some(current.clone()), Some(step), None));
+            queue.push_back(next);
+        }
+    }
+    seen
+}
+
+/// The route neighbours of one node inside one application, as `(neighbour
+/// id, step name)` pairs sorted by neighbour id then step, first pair per
+/// neighbour.
+fn route_neighbours(index: &GraphIndex<'_>, id: &str, application: &str) -> Vec<(String, String)> {
+    let in_application = |other: &str| {
+        index
+            .node(other)
+            .is_some_and(|node| node.application == application)
+    };
+    let mut found: Vec<(String, String)> = Vec::new();
+    for edge in index.edges_from(id) {
+        if route_kind(&edge.kind) && in_application(&edge.to) {
+            found.push((edge.to.clone(), edge.kind.clone()));
+        }
+    }
+    for edge in index.edges_to(id) {
+        if edge.kind == kinds::MEMBER_OF && in_application(&edge.from) {
+            found.push((edge.from.clone(), edge.kind.clone()));
+        }
+    }
+    if let Some(node) = index.node(id) {
+        if node.kind == kinds::VIEW || node.kind == kinds::CONTAINER {
+            let prefix = format!("{}.", node.name);
+            for member in index.nodes_in_file(&node.file) {
+                let nested = member.kind == kinds::COMPONENT || member.kind == kinds::CONTAINER;
+                if nested && member.application == application && member.name.starts_with(&prefix) {
+                    found.push((member.id.clone(), COMPONENT_STEP.to_string()));
+                }
+            }
+        }
+    }
+    found.sort();
+    found.dedup_by(|(left, _), (right, _)| left == right);
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1386,6 +1615,190 @@ mod tests {
             nodes,
             edges,
         }
+    }
+
+    /// A deployed flow whose view's component invokes an action bound to an
+    /// operation carrying `ReadTicket`; `EscalateTicket` stays off every
+    /// route. `deployed: false` drops the deployment root.
+    fn requirement_model(deployed: bool) -> GraphModel {
+        let ui = |id: &str, kind: &str, name: &str| GraphNode::new(id, kind, name, "app.ifml", APP);
+        let mut nodes = vec![
+            node(READ, kinds::CAPABILITY, "App.ReadTicket"),
+            node(ESCALATE, kinds::CAPABILITY, "App.EscalateTicket"),
+            ui("flow:app.ifml#app", kinds::FLOW, "app"),
+            ui("view:app.ifml#Inbox", kinds::VIEW, "Inbox"),
+            ui(
+                "component:app.ifml#Inbox.queue",
+                kinds::COMPONENT,
+                "Inbox.queue",
+            ),
+            ui("action:app.ifml#Read", kinds::ACTION, "Read"),
+            GraphNode::new(
+                "serviceOperation:app.ddd#S.read",
+                kinds::SERVICE_OPERATION,
+                "S.read",
+                "app.ddd",
+                APP,
+            ),
+            GraphNode::new(
+                "deployComponent:app.deploy#A.web",
+                kinds::DEPLOY_COMPONENT,
+                "A.web",
+                "app.deploy",
+                APP,
+            ),
+            GraphNode::new(
+                "intent:app.intent#R-1",
+                kinds::INTENT,
+                "R-1",
+                "app.intent",
+                APP,
+            ),
+            GraphNode::new(
+                "intent:app.intent#R-2",
+                kinds::INTENT,
+                "R-2",
+                "app.intent",
+                APP,
+            ),
+            GraphNode::new(
+                "intent:app.intent#R-3",
+                kinds::INTENT,
+                "R-3",
+                "app.intent",
+                APP,
+            ),
+        ];
+        let mut edges = vec![
+            GraphEdge::new(
+                "deployComponent:app.deploy#A.web",
+                "flow:app.ifml#app",
+                kinds::BINDS_FLOW,
+            ),
+            GraphEdge::new("view:app.ifml#Inbox", "flow:app.ifml#app", kinds::MEMBER_OF),
+            GraphEdge::new(
+                "action:app.ifml#Read",
+                "flow:app.ifml#app",
+                kinds::MEMBER_OF,
+            ),
+            GraphEdge::new(
+                "component:app.ifml#Inbox.queue",
+                "action:app.ifml#Read",
+                kinds::INVOKES_ACTION,
+            ),
+            GraphEdge::new(
+                "action:app.ifml#Read",
+                "serviceOperation:app.ddd#S.read",
+                kinds::BINDS,
+            ),
+            GraphEdge::new("serviceOperation:app.ddd#S.read", READ, kinds::CARRIES),
+            GraphEdge::new("intent:app.intent#R-1", READ, kinds::EXPRESSES),
+            GraphEdge::new("intent:app.intent#R-1", ESCALATE, kinds::EXPRESSES),
+            GraphEdge::new("intent:app.intent#R-2", ESCALATE, kinds::EXPRESSES),
+            // A check never counts as a user-facing element.
+            GraphEdge::new("intent:app.intent#R-2", READ, kinds::VERIFIED_BY),
+        ];
+        if deployed {
+            nodes.push(GraphNode::new(
+                "deployment:app.deploy#A.prod",
+                kinds::DEPLOYMENT,
+                "A.prod",
+                "app.deploy",
+                APP,
+            ));
+            nodes.push(GraphNode::new(
+                "deployApplication:app.deploy#A",
+                kinds::DEPLOY_APPLICATION,
+                "A",
+                "app.deploy",
+                APP,
+            ));
+            edges.push(GraphEdge::new(
+                "deployment:app.deploy#A.prod",
+                "deployApplication:app.deploy#A",
+                kinds::DEPLOYS,
+            ));
+            edges.push(GraphEdge::new(
+                "deployComponent:app.deploy#A.web",
+                "deployApplication:app.deploy#A",
+                kinds::MEMBER_OF,
+            ));
+        }
+        nodes.sort_by(|left, right| left.id.cmp(&right.id));
+        edges.sort_by(|left, right| {
+            (&left.from, &left.kind, &left.to).cmp(&(&right.from, &right.kind, &right.to))
+        });
+        GraphModel {
+            format_version: GRAPH_MODEL_FORMAT_VERSION,
+            applications: vec![GraphApplication {
+                id: APP.to_string(),
+                files: Vec::new(),
+                packages: Vec::new(),
+            }],
+            nodes,
+            edges,
+        }
+    }
+
+    /// A requirement is reachable through any one expressed element; one
+    /// expressing only off-route elements is the finding; a check never
+    /// counts; no `expresses` is `unexpressed`; no deployment is `unknown`.
+    #[test]
+    fn unreachable_requirement_follows_deployment_routes() {
+        let graph = requirement_model(true);
+        let index = GraphIndex::new(&graph);
+        let answer = unreachable_requirement(&index);
+        let statuses: Vec<(&str, RequirementStatus)> = answer
+            .results
+            .iter()
+            .map(|result| (result.name.as_str(), result.status))
+            .collect();
+        assert_eq!(
+            statuses,
+            [
+                ("R-1", RequirementStatus::Reachable),
+                ("R-2", RequirementStatus::Unreachable),
+                ("R-3", RequirementStatus::Unexpressed),
+            ]
+        );
+        assert_eq!(answer.finding_count(), 1);
+        let reachable = &answer.results[0];
+        assert_eq!(reachable.reached, [READ.to_string()]);
+        let path: Vec<(&str, Option<&str>)> = reachable
+            .path
+            .iter()
+            .map(|step| (step.node.as_str(), step.edge.as_deref()))
+            .collect();
+        assert_eq!(
+            path,
+            [
+                ("deployment:app.deploy#A.prod", None),
+                ("deployApplication:app.deploy#A", Some(kinds::DEPLOYS)),
+                ("deployComponent:app.deploy#A.web", Some(kinds::MEMBER_OF)),
+                ("flow:app.ifml#app", Some(kinds::BINDS_FLOW)),
+                ("action:app.ifml#Read", Some(kinds::MEMBER_OF)),
+                ("serviceOperation:app.ddd#S.read", Some(kinds::BINDS)),
+                (READ, Some(kinds::CARRIES)),
+            ]
+        );
+
+        let undeployed = requirement_model(false);
+        let index = GraphIndex::new(&undeployed);
+        let answer = unreachable_requirement(&index);
+        assert_eq!(answer.results[0].status, RequirementStatus::Unknown);
+        assert_eq!(answer.results[1].status, RequirementStatus::Unknown);
+        assert!(!answer.has_findings(), "unknown is never a finding");
+    }
+
+    /// A reached view enters its own components by qualified name.
+    #[test]
+    fn a_reached_view_reaches_its_components() {
+        let graph = requirement_model(true);
+        let index = GraphIndex::new(&graph);
+        let routes = deployment_routes(&index, APP);
+        let (parent, step, _) = &routes["component:app.ifml#Inbox.queue"];
+        assert_eq!(parent.as_deref(), Some("view:app.ifml#Inbox"));
+        assert_eq!(step.as_deref(), Some(COMPONENT_STEP));
     }
 
     /// `lineage` walks `extends` transitively and survives a cycle.

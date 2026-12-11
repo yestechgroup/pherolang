@@ -211,6 +211,13 @@ impl<'src> Formatter<'src> {
                 self.scan_body(BodyKind::DddMachine);
             }
         }
+        if matches!(self.peek_tok(), Some(Token::Ident(ddd::LIFECYCLE))) {
+            // The lifecycle block (pherolang#371) starts on its own line,
+            // like the machine block, one member per line.
+            self.flush_line();
+            self.advance();
+            self.scan_body(BodyKind::DddLifecycle);
+        }
         if invariant_indent {
             self.indent -= 1;
         }
@@ -262,6 +269,38 @@ impl<'src> Formatter<'src> {
                 // progress otherwise) — unless the front is the body's
                 // closing `}` (or the stream ended), which the loop breaks
                 // on; a drained trailing comment may have just revealed it.
+                if !matches!(self.peek_tok(), Some(Token::RBrace) | None) {
+                    self.advance();
+                    self.scan_junk_until(|token| {
+                        matches!(
+                            token,
+                            Token::RBrace | Token::Ident(_) | Token::IdentEscaped(_)
+                        )
+                    });
+                }
+            }
+        }
+    }
+
+    /// One member of a `lifecycle` block (pherolang#371): `deletion
+    /// <Strategy>;`, `marker <Kind>(<field>[, <Literal>]);`, `visibility
+    /// <Default>;`, or `propagation <Rule>;` — every token through the
+    /// terminating `;` with canonical spacing (`Status(state, Archived)`).
+    pub(crate) fn scan_ddd_lifecycle_item(&mut self) {
+        match self.peek_tok() {
+            Some(Token::Ident(_) | Token::IdentEscaped(_)) => {
+                self.advance();
+                while !matches!(
+                    self.peek_tok(),
+                    Some(Token::Other(';') | Token::RBrace) | None
+                ) {
+                    self.advance();
+                }
+                self.take_if(|token| matches!(token, Token::Other(';')));
+            }
+            _ => {
+                // Junk consumes the front token first, unless it is the
+                // body's closing `}` (the machine-body rule).
                 if !matches!(self.peek_tok(), Some(Token::RBrace) | None) {
                     self.advance();
                     self.scan_junk_until(|token| {

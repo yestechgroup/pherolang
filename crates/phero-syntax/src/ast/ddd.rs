@@ -622,8 +622,92 @@ pub struct DddDesign {
     pub repository: Option<DddRepository>,
     /// The class's lifecycle state machine, when designed.
     pub machine: Option<DddMachine>,
+    /// The class's persistence lifecycle block (pherolang#371), when
+    /// written.
+    pub lifecycle: Option<DddLifecycle>,
     /// Span of the whole declaration (`abstract` included, when present).
     pub span: Span,
+}
+
+/// A design's `lifecycle { ... }` block (pherolang#371): the persistence
+/// lifecycle of an entity — how it is deleted, which feature marks a
+/// soft-deleted record, whether reads see deleted records by default, and
+/// how a deletion propagates to contained records.
+///
+/// Every value is kept as the authored word: the closed vocabularies
+/// (`Soft`/`Hard`, `Timestamp`/`Boolean`/`Status`, …) are validated by the
+/// driver, so a misspelled value is a named diagnostic, never a parse
+/// error. Members are kept in source order; a repeated member is the
+/// driver's diagnostic too.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DddLifecycle {
+    /// The members, in source order.
+    pub members: Vec<DddLifecycleMember>,
+    /// Span of the whole block (the `lifecycle` keyword through `}`).
+    pub span: Span,
+}
+
+/// One member of a `lifecycle` block.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DddLifecycleMember {
+    /// `deletion <Strategy>;` — `Soft` or `Hard`.
+    Deletion {
+        /// The authored strategy word.
+        value: Name,
+        /// Span of the member, `deletion` through `;`.
+        span: Span,
+    },
+    /// `marker <Kind>(<field>[, <Literal>]);` — `Timestamp(field)`,
+    /// `Boolean(field)`, or `Status(field, Literal)`.
+    Marker {
+        /// The authored marker kind word.
+        kind: Name,
+        /// The marked feature of the designed class.
+        field: Name,
+        /// The status literal (`Status` only).
+        value: Option<Name>,
+        /// Span of the member, `marker` through `;`.
+        span: Span,
+    },
+    /// `visibility <Default>;` — `ExcludeByDefault`, `IncludeByDefault`,
+    /// or `ExplicitOnly`.
+    Visibility {
+        /// The authored default word.
+        value: Name,
+        /// Span of the member.
+        span: Span,
+    },
+    /// `propagation <Rule>;` — `Restrict`, `Cascade`, `SoftCascade`, or
+    /// `Ignore`.
+    Propagation {
+        /// The authored rule word.
+        value: Name,
+        /// Span of the member.
+        span: Span,
+    },
+}
+
+impl DddLifecycleMember {
+    /// The member's span.
+    pub fn span(&self) -> Span {
+        match self {
+            DddLifecycleMember::Deletion { span, .. }
+            | DddLifecycleMember::Marker { span, .. }
+            | DddLifecycleMember::Visibility { span, .. }
+            | DddLifecycleMember::Propagation { span, .. } => *span,
+        }
+    }
+
+    /// The member's keyword (`deletion`, `marker`, `visibility`,
+    /// `propagation`).
+    pub fn keyword(&self) -> &'static str {
+        match self {
+            DddLifecycleMember::Deletion { .. } => "deletion",
+            DddLifecycleMember::Marker { .. } => "marker",
+            DddLifecycleMember::Visibility { .. } => "visibility",
+            DddLifecycleMember::Propagation { .. } => "propagation",
+        }
+    }
 }
 
 /// The `{ ... }` member block of a DTO design (issue pherolang#300): either

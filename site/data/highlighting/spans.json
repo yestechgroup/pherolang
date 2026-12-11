@@ -4659,6 +4659,277 @@
         }
       ]
     },
+    "0bc23c3b57ca722da26db03862eb0f28e7660eea873a670f4012b4c6343e2933": {
+      "surface": "ddd",
+      "sourceHash": "sha256:f0887e095dc54b0dba7d746a18f4fb09408133d581f4eff9aa818e4472cce8cf",
+      "degraded": true,
+      "spans": [
+        {
+          "start": 0,
+          "end": 6,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "class": "string",
+          "modifiers": []
+        },
+        {
+          "start": 47,
+          "end": 48,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 50,
+          "end": 61,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 62,
+          "end": 66,
+          "class": "namespace",
+          "modifiers": [
+            "declaration"
+          ]
+        },
+        {
+          "start": 67,
+          "end": 68,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 73,
+          "end": 77,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 78,
+          "end": 82,
+          "class": "namespace",
+          "modifiers": []
+        },
+        {
+          "start": 82,
+          "end": 83,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 83,
+          "end": 87,
+          "class": "namespace",
+          "modifiers": []
+        },
+        {
+          "start": 92,
+          "end": 98,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 99,
+          "end": 105,
+          "class": "namespace",
+          "modifiers": [
+            "declaration"
+          ]
+        },
+        {
+          "start": 106,
+          "end": 107,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 116,
+          "end": 122,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 123,
+          "end": 128,
+          "class": "type",
+          "modifiers": [
+            "declaration"
+          ]
+        },
+        {
+          "start": 129,
+          "end": 139,
+          "class": "variable",
+          "modifiers": []
+        },
+        {
+          "start": 140,
+          "end": 155,
+          "class": "type",
+          "modifiers": [
+            "declaration"
+          ]
+        },
+        {
+          "start": 156,
+          "end": 157,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 170,
+          "end": 178,
+          "class": "function",
+          "modifiers": [
+            "declaration"
+          ]
+        },
+        {
+          "start": 178,
+          "end": 179,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 192,
+          "end": 198,
+          "class": "function",
+          "modifiers": [
+            "declaration"
+          ]
+        },
+        {
+          "start": 198,
+          "end": 199,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 208,
+          "end": 209,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 218,
+          "end": 227,
+          "class": "variable",
+          "modifiers": []
+        },
+        {
+          "start": 228,
+          "end": 229,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 242,
+          "end": 250,
+          "class": "variable",
+          "modifiers": []
+        },
+        {
+          "start": 251,
+          "end": 255,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 255,
+          "end": 256,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 269,
+          "end": 275,
+          "class": "variable",
+          "modifiers": []
+        },
+        {
+          "start": 276,
+          "end": 285,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 285,
+          "end": 286,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 286,
+          "end": 295,
+          "class": "variable",
+          "modifiers": []
+        },
+        {
+          "start": 295,
+          "end": 297,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 310,
+          "end": 320,
+          "class": "variable",
+          "modifiers": []
+        },
+        {
+          "start": 321,
+          "end": 337,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 337,
+          "end": 338,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 351,
+          "end": 362,
+          "class": "variable",
+          "modifiers": []
+        },
+        {
+          "start": 363,
+          "end": 371,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 371,
+          "end": 372,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 381,
+          "end": 382,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 387,
+          "end": 388,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 389,
+          "end": 390,
+          "class": "punctuation",
+          "modifiers": []
+        }
+      ]
+    },
     "0e5650f09e58eb1a76d00b6334ebb2571a374c10a7f88118e6a5450c956c9420": {
       "surface": "deploy",
       "sourceHash": "sha256:28b5af1e6844a3cac04982d6a7be39ae6b2d0bb04d40ff7eee23b72bcf7db8c2",
@@ -73181,6 +73452,289 @@
         {
           "start": 75,
           "end": 77,
+          "class": "punctuation",
+          "modifiers": []
+        }
+      ]
+    },
+    "ef12733fa49ea978bd06c4b8a0ab1e67c65620abb335dd9161e4ce555a6c825a": {
+      "surface": "actor",
+      "sourceHash": "sha256:fff8f05a9a3a91481d1f0c15c9b33db4bdcef67abcf1864989d30a33f5e046fa",
+      "degraded": true,
+      "spans": [
+        {
+          "start": 0,
+          "end": 6,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 7,
+          "end": 47,
+          "class": "string",
+          "modifiers": []
+        },
+        {
+          "start": 49,
+          "end": 55,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 56,
+          "end": 60,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 61,
+          "end": 62,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 67,
+          "end": 72,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 73,
+          "end": 78,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 83,
+          "end": 93,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 94,
+          "end": 110,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 111,
+          "end": 113,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 114,
+          "end": 119,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 120,
+          "end": 121,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 122,
+          "end": 127,
+          "class": "variable",
+          "modifiers": []
+        },
+        {
+          "start": 128,
+          "end": 148,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 149,
+          "end": 150,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 155,
+          "end": 165,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 166,
+          "end": 178,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 179,
+          "end": 181,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 182,
+          "end": 187,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 188,
+          "end": 189,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 190,
+          "end": 195,
+          "class": "variable",
+          "modifiers": []
+        },
+        {
+          "start": 196,
+          "end": 203,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 204,
+          "end": 205,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 210,
+          "end": 220,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 221,
+          "end": 231,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 232,
+          "end": 234,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 235,
+          "end": 240,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 241,
+          "end": 242,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 243,
+          "end": 248,
+          "class": "variable",
+          "modifiers": []
+        },
+        {
+          "start": 249,
+          "end": 254,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 255,
+          "end": 256,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 262,
+          "end": 267,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 268,
+          "end": 273,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 274,
+          "end": 275,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 284,
+          "end": 290,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 291,
+          "end": 307,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 316,
+          "end": 322,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 323,
+          "end": 335,
+          "class": "type",
+          "modifiers": []
+        },
+        {
+          "start": 336,
+          "end": 340,
+          "class": "keyword",
+          "modifiers": []
+        },
+        {
+          "start": 341,
+          "end": 342,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 342,
+          "end": 349,
+          "class": "variable",
+          "modifiers": []
+        },
+        {
+          "start": 350,
+          "end": 352,
+          "class": "operator",
+          "modifiers": []
+        },
+        {
+          "start": 353,
+          "end": 355,
+          "class": "string",
+          "modifiers": []
+        },
+        {
+          "start": 355,
+          "end": 356,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 361,
+          "end": 362,
+          "class": "punctuation",
+          "modifiers": []
+        },
+        {
+          "start": 363,
+          "end": 364,
           "class": "punctuation",
           "modifiers": []
         }

@@ -64,9 +64,16 @@ async fn ifml_publish_keeps_the_code_severity_and_message_split() {
     );
     for diagnostic in &publish.diagnostics {
         assert_eq!(diagnostic.source, Some("pherolang".to_string()));
+        let Some(NumberOrString::String(code)) = &diagnostic.code else {
+            panic!("every `.ifml` diagnostic here is coded");
+        };
         assert_eq!(
-            diagnostic.code_description, None,
-            "the stable code string rides in `code` alone"
+            diagnostic
+                .code_description
+                .as_ref()
+                .map(|description| description.href.as_str().to_string()),
+            phero_diagnostics::docs_url(code),
+            "a registered code links its generated docs row"
         );
         assert_eq!(
             diagnostic.data, None,
@@ -98,7 +105,65 @@ async fn driver_publish_keeps_the_code_severity_and_message_split() {
          or `refers Book[..] oops`?",
         "the message and help text stay one string; no code prefix"
     );
+    assert_eq!(
+        diagnostic
+            .code_description
+            .as_ref()
+            .map(|description| description.href.as_str()),
+        Some(
+            "https://github.com/yestechgroup/pherolang/blob/main/docs/DIAGNOSTICS.md\
+             #attributewithclasstype"
+        ),
+        "a registered camelCase code links its generated docs row"
+    );
     let data = diagnostic.data.as_ref().expect("structured code data");
     assert_eq!(data["attributeWithClassType"]["feature"], "oops");
     assert_eq!(data["attributeWithClassType"]["class"], "Book");
+}
+
+/// A duplicate actor: the second declaration is the primary range, the
+/// first rides as a same-document `relatedInformation` label bound to the
+/// published URI (pherolang#369).
+const DUPLICATE_ACTOR: &str = "package p
+
+class Ticket {
+    id String id
+}
+
+actors Desk {
+    actor Agent
+    actor Agent
+}
+";
+
+#[tokio::test]
+async fn a_secondary_label_publishes_as_same_document_related_information() {
+    let (mut service, mut socket) = initialized_service().await;
+    open(&mut service, DUPLICATE_ACTOR).await;
+
+    let publish = next_publish(&mut socket, &uri())
+        .await
+        .expect("publishDiagnostics for the domain document");
+    let duplicate = publish
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.message.starts_with("duplicate actor"))
+        .unwrap_or_else(|| panic!("a duplicate-actor diagnostic: {publish:#?}"));
+    assert_eq!(
+        duplicate.range.start,
+        Position::new(8, 10),
+        "the second Agent"
+    );
+    let related = duplicate
+        .related_information
+        .as_ref()
+        .expect("the first declaration rides as related information");
+    assert_eq!(related.len(), 1);
+    assert_eq!(
+        related[0].location.uri,
+        uri(),
+        "bound to the published document"
+    );
+    assert_eq!(related[0].location.range.start, Position::new(7, 10));
+    assert_eq!(related[0].message, "`Agent` first declared here");
 }

@@ -2239,3 +2239,67 @@ fn a_broken_per_call_invocation_is_reported() {
         );
     }
 }
+
+// --- the persistence lifecycle (pherolang#371) ---------------------------------
+
+fn compiled_lifecycle() -> DddModel {
+    let (design_path, design) = fixture("lifecycle.ddd");
+    let (domain_path, domain) = fixture("lifecycle.mox");
+    let compilation = compile_ddd_str(
+        &design_path,
+        &design,
+        &phero_driver::CompileInputs::from_domains(&[(domain_path, domain)]),
+    );
+    assert_clean(&compilation.diagnostics);
+    compilation.model.expect("lifecycle.ddd lowers")
+}
+
+#[test]
+fn a_compiled_lifecycle_is_contract_complete() {
+    let violations = check_contract(&compiled_lifecycle());
+    assert!(violations.is_empty(), "{violations:?}");
+}
+
+#[test]
+fn a_hand_edited_lifecycle_is_reported_at_its_path() {
+    use phero_ir::ddd::{DeletionPropagation, DeletionStrategy};
+    let mut model = compiled_lifecycle();
+    // Soft deletion without its marker or visibility.
+    let order = model.modules[0].designs[0]
+        .lifecycle
+        .as_mut()
+        .expect("Order");
+    order.marker = None;
+    order.visibility = None;
+    // Hard deletion that soft-cascades.
+    let session = model.modules[0].designs[2]
+        .lifecycle
+        .as_mut()
+        .expect("Session");
+    session.propagation = DeletionPropagation::SoftCascade;
+    // A status marker without its literal.
+    let invoice = model.modules[0].designs[1]
+        .lifecycle
+        .as_mut()
+        .expect("Invoice");
+    invoice.marker.as_mut().expect("marker").value = None;
+    let violations = check_contract(&model);
+    for path in [
+        "modules[0].designs[0].lifecycle.marker",
+        "modules[0].designs[0].lifecycle.visibility",
+        "modules[0].designs[1].lifecycle.marker.value",
+        "modules[0].designs[2].lifecycle.propagation",
+    ] {
+        assert!(has(&violations, path), "{path}: {:?}", paths(&violations));
+    }
+    // A lifecycle on a value design.
+    let mut model = compiled_lifecycle();
+    let session = &mut model.modules[0].designs[2];
+    session.stereotype = Stereotype::Value;
+    let lifecycle = session.lifecycle.as_mut().expect("Session");
+    lifecycle.deletion = DeletionStrategy::Hard;
+    assert!(has(
+        &check_contract(&model),
+        "modules[0].designs[2].lifecycle"
+    ));
+}

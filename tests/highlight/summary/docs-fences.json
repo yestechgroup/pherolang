@@ -124,7 +124,7 @@
     },
     {
       "file": "docs/DDD.md",
-      "line": 1075,
+      "line": 1086,
       "surface": "ddd",
       "degraded": false,
       "spans": 118,
@@ -145,7 +145,23 @@
     },
     {
       "file": "docs/DDD.md",
-      "line": 2453,
+      "line": 1610,
+      "surface": "ddd",
+      "degraded": false,
+      "spans": 42,
+      "classes": {
+        "function": 2,
+        "keyword": 10,
+        "namespace": 4,
+        "punctuation": 17,
+        "string": 1,
+        "type": 6,
+        "variable": 2
+      }
+    },
+    {
+      "file": "docs/DDD.md",
+      "line": 2532,
       "surface": "ddd",
       "degraded": false,
       "spans": 270,
@@ -534,6 +550,23 @@
         "punctuation": 11,
         "type": 12,
         "variable": 2
+      }
+    },
+    {
+      "file": "docs/LANGUAGE.md",
+      "line": 739,
+      "surface": "actor",
+      "degraded": false,
+      "spans": 46,
+      "classes": {
+        "function": 5,
+        "keyword": 16,
+        "namespace": 1,
+        "operator": 1,
+        "punctuation": 12,
+        "string": 2,
+        "type": 8,
+        "variable": 1
       }
     },
     {

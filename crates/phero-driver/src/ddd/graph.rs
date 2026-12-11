@@ -609,6 +609,10 @@ enum Boundary {
 /// verdict, and the actor join diagnoses only what the table convicts.
 pub(crate) struct NounClassification {
     verdicts: HashMap<(String, String), AggregateVerdict>,
+    /// The resolved classes whose design declares soft deletion
+    /// (`lifecycle { deletion Soft; … }`, pherolang#371) — the set a scoped
+    /// capability's class must belong to.
+    soft_deleting: HashSet<(String, String)>,
 }
 
 impl NounClassification {
@@ -632,6 +636,7 @@ impl NounClassification {
         // universe): every entity design resolved to its domain class,
         // repository or not, plus the design entries in provided order.
         let mut entities: Vec<(String, String)> = Vec::new();
+        let mut soft_deleting: HashSet<(String, String)> = HashSet::new();
         let mut resolved: Vec<((String, String), phero_ir::ddd::Stereotype, bool, Boundary)> =
             Vec::new();
         for model in designs {
@@ -661,6 +666,11 @@ impl NounClassification {
                     };
                     if design.stereotype == phero_ir::ddd::Stereotype::Entity {
                         entities.push(key.clone());
+                    }
+                    if design.lifecycle.as_ref().is_some_and(|lifecycle| {
+                        lifecycle.deletion == phero_ir::ddd::DeletionStrategy::Soft
+                    }) {
+                        soft_deleting.insert(key.clone());
                     }
                     let boundary = match (design.is_aggregate_root, &design.aggregate) {
                         (Some(true), _) => Boundary::Root,
@@ -730,7 +740,17 @@ impl NounClassification {
             };
             verdicts.entry(key).or_insert(verdict);
         }
-        Self { verdicts }
+        Self {
+            verdicts,
+            soft_deleting,
+        }
+    }
+
+    /// Whether a provided design soft-deletes the resolved class
+    /// (pherolang#371).
+    pub(crate) fn soft_deletes(&self, package: &str, class: &str) -> bool {
+        self.soft_deleting
+            .contains(&(package.to_string(), class.to_string()))
     }
 
     /// The verdict for a resolved class, when the designs classify it.
@@ -822,7 +842,7 @@ mod tests {
         };
         phero_ir::ddd::DddModel::from_json(&format!(
             r#"{{
-  "formatVersion": 4,
+  "formatVersion": 5,
   {provenance}
   "application": {{ "name": "App" }},
   "modules": [{{ "name": "m", "designs": [{designs}] }}]

@@ -223,13 +223,18 @@ pub struct ActorDecl {
     pub span: Span,
 }
 
-/// A single `capability <name> on <type_ref>` member of an [`ActorsDecl`].
+/// A single `capability <name> on <type_ref> ({ scope <Scope> })?` member
+/// of an [`ActorsDecl`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct CapabilityDecl {
     /// The capability name.
     pub name: Name,
     /// The type the capability is granted on.
     pub class: TypeRef,
+    /// The authored `{ scope <Scope> }` word (pherolang#371), when written:
+    /// `CollectionVisibility`, `Restore`, or `Purge`; the driver validates
+    /// it. `None` is an ordinary per-record action.
+    pub scope: Option<Name>,
     /// Span of the whole capability declaration.
     pub span: Span,
 }

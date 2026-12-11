@@ -904,12 +904,33 @@ fn query_reachability_prints_the_golden() {
     assert!(envelope["results"][0].get("path").is_none());
 }
 
+/// `unreachable-requirement` prints the fixture's reachable and orphaned
+/// intents (pherolang#367).
+#[test]
+fn query_unreachable_requirement_prints_the_golden() {
+    let output = query_fixture(&["unreachable-requirement", "--pretty"]);
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+    let actual = stdout(&output);
+    assert_eq!(
+        actual,
+        query_golden_text("app.unreachable-requirement.json", &actual)
+    );
+    let envelope = parsed(&query_fixture(&["unreachable-requirement"]));
+    assert_eq!(envelope["query"], "unreachableRequirement");
+    let results = envelope["results"].as_array().expect("results");
+    assert_eq!(results[0]["intent"], "intent:app.intent#GRAPH-001");
+    assert_eq!(results[0]["status"], "reachable");
+    assert_eq!(results[1]["intent"], "intent:app.intent#GRAPH-002");
+    assert_eq!(results[1]["status"], "unreachable");
+    assert!(results[1].get("path").is_none());
+}
+
 /// `--fail-on-findings` exits `1` only when a **definite** finding exists;
 /// the envelope still prints, and an uncertain (`unknown`) answer never
 /// fails the gate.
 #[test]
 fn query_fail_on_findings_exits_1_only_with_findings() {
-    let cases: [(&[&str], i32); 7] = [
+    let cases: [(&[&str], i32); 8] = [
         // A declared, clean pair: no finding.
         (&["separation-of-duty"], 0),
         // The undeclared pair: the manager holds both sides.
@@ -950,6 +971,8 @@ fn query_fail_on_findings_exits_1_only_with_findings() {
         ),
         // The other application's capabilities are `unknown`, never `dead`.
         (&["dead-capabilities", "--session", "agent"], 1),
+        // GRAPH-002 is reached by no deployment route.
+        (&["unreachable-requirement"], 1),
     ];
     for (arguments, expected) in cases {
         let plain = query_fixture(arguments);

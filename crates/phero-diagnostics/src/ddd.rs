@@ -367,8 +367,68 @@ pub const E_SQL_PROJECTION: &str = "E0426";
 /// / `member '<m>' of DTO '<dto>' is produced by no column …` — the
 /// projection and the returned DTO disagree (DD10).
 pub const E_SQL_COLUMN_MISMATCH: &str = "E0427";
+/// `lifecycle of '<class>' requires an entity design; …` — a persistence
+/// lifecycle on a `value` or `dto` design, neither of which has a stored
+/// identity to delete (pherolang#371).
+pub const E_LIFECYCLE_NOT_ENTITY: &str = "E0428";
+/// `unknown <member> '<word>' in the lifecycle of '<class>'` — a lifecycle
+/// value outside its closed vocabulary (pherolang#371).
+pub const E_LIFECYCLE_VALUE: &str = "E0429";
+/// `duplicate '<member>' in the lifecycle of '<class>'` / `the lifecycle of
+/// '<class>' declares no deletion strategy` — a lifecycle member repeated
+/// or the required `deletion` missing (pherolang#371).
+pub const E_LIFECYCLE_SHAPE: &str = "E0430";
+/// `lifecycle marker '<field>' of '<class>' …` — the marker names no
+/// feature of the class, or one whose type or multiplicity does not fit
+/// the marker kind, or a status literal the enum does not declare
+/// (pherolang#371).
+pub const E_LIFECYCLE_MARKER: &str = "E0431";
+/// `the lifecycle of '<class>' …` — members that contradict the deletion
+/// strategy: soft deletion without a marker, hard deletion with a marker or
+/// a visibility, `SoftCascade` under hard deletion (pherolang#371).
+pub const E_LIFECYCLE_CONFLICT: &str = "E0432";
 
 pub(crate) const ENTRIES: &[Entry] = &[
+    Entry {
+        code: E_LIFECYCLE_NOT_ENTITY,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Lifecycle on a non-entity design",
+        meaning: "`lifecycle of '<class>' requires an entity design; '<class>' is designed as a <stereotype>` — a persistence lifecycle describes how a stored record is deleted, and only an entity has a stored identity: a `value` is immutable and owned by its holder, and a `dto` is a transfer shape.",
+        fix: "Move the `lifecycle` block to the entity design that stores the record, or remove it.",
+    },
+    Entry {
+        code: E_LIFECYCLE_VALUE,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Unknown lifecycle value",
+        meaning: "`unknown <member> '<word>' in the lifecycle of '<class>'` — a lifecycle member names a value outside its closed vocabulary: `deletion` takes `Soft` or `Hard`; `marker` takes `Timestamp(<field>)`, `Boolean(<field>)`, or `Status(<field>, <Literal>)`; `visibility` takes `ExcludeByDefault`, `IncludeByDefault`, or `ExplicitOnly`; `propagation` takes `Restrict`, `Cascade`, `SoftCascade`, or `Ignore`.",
+        fix: "Use one of the listed values; a did-you-mean names the closest one when the spelling is near.",
+    },
+    Entry {
+        code: E_LIFECYCLE_SHAPE,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Malformed lifecycle block",
+        meaning: "`duplicate '<member>' in the lifecycle of '<class>'` or `the lifecycle of '<class>' declares no deletion strategy` — each lifecycle member may appear at most once, and `deletion` is required.",
+        fix: "Write each member once and start the block with `deletion Soft;` or `deletion Hard;`.",
+    },
+    Entry {
+        code: E_LIFECYCLE_MARKER,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Lifecycle marker does not fit its feature",
+        meaning: "`lifecycle marker '<field>' of '<class>' …` — the marker must name a single-valued feature of the designed class whose type fits the kind: `Timestamp` an optional (`[0..1]`) `date` or datatype feature, `Boolean` a `boolean` feature, `Status` an enum feature together with a literal that enum declares.",
+        fix: "Name the feature that records the deletion, or change the marker kind to match the feature's type.",
+    },
+    Entry {
+        code: E_LIFECYCLE_CONFLICT,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Lifecycle members contradict the deletion strategy",
+        meaning: "`the lifecycle of '<class>' …` — soft deletion needs a `marker`; hard deletion removes the record, so it takes no `marker` and no `visibility`; `propagation SoftCascade` needs soft deletion.",
+        fix: "Add the marker for soft deletion, or drop the soft-only members under hard deletion.",
+    },
     Entry {
         code: E_UNKNOWN_TRANSITION_TRIGGER,
         band: DDD_BAND,

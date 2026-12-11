@@ -4340,3 +4340,86 @@ fn sql_is_a_contextual_identifier() {
     assert_eq!(op.name.text, "sql");
     assert!(op.sql.is_none());
 }
+
+// --- persistence lifecycle (pherolang#371) --------------------------------------
+
+const LIFECYCLE: &str = r#"import "shop.mox"
+
+application Shop {
+    module orders {
+        entity Order repository OrderRepository {
+            findById;
+        }
+        machine status: OrderStatus {
+            initial Active;
+            Active -> Archived via archive;
+        }
+        lifecycle   {  deletion Soft; marker Status(status, Archived);
+          visibility ExplicitOnly;  propagation SoftCascade; }
+        entity Customer
+        lifecycle {
+            deletion Hard;
+        }
+    }
+}
+"#;
+
+#[test]
+fn lifecycle_blocks_parse_after_the_machine() {
+    let result = parse_ddd(LIFECYCLE);
+    assert!(
+        result.errors.is_empty(),
+        "unexpected errors: {:?}",
+        result.errors
+    );
+    let file = result.ast.expect("expected an AST");
+    let module = expect_module(&file, "orders");
+    let order = &module.designs[0];
+    assert!(order.machine.is_some());
+    let lifecycle = order.lifecycle.as_ref().expect("the Order lifecycle");
+    assert_eq!(lifecycle.members.len(), 4);
+    assert_eq!(
+        lifecycle
+            .members
+            .iter()
+            .map(|member| member.keyword())
+            .collect::<Vec<_>>(),
+        vec!["deletion", "marker", "visibility", "propagation"]
+    );
+    match &lifecycle.members[1] {
+        DddLifecycleMember::Marker {
+            kind, field, value, ..
+        } => {
+            assert_eq!(kind.text, "Status");
+            assert_eq!(field.text, "status");
+            assert_eq!(value.as_ref().expect("literal").text, "Archived");
+        }
+        other => panic!("expected the marker, found {other:?}"),
+    }
+    let customer = &module.designs[1];
+    assert!(customer.repository.is_none());
+    assert_eq!(
+        customer
+            .lifecycle
+            .as_ref()
+            .expect("lifecycle")
+            .members
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn lifecycle_blocks_format_one_member_per_line_and_are_idempotent() {
+    let formatted = format_ddd(LIFECYCLE).unwrap();
+    assert!(
+        formatted.contains(
+            "        lifecycle {\n            deletion Soft;\n            \
+             marker Status(status, Archived);\n            visibility ExplicitOnly;\n            \
+             propagation SoftCascade;\n        }\n"
+        ),
+        "{formatted}"
+    );
+    assert_eq!(format_ddd(&formatted).unwrap(), formatted);
+    assert!(parse_ddd(&formatted).errors.is_empty());
+}

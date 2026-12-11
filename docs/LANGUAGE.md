@@ -731,6 +731,46 @@ Delegation entries reuse the grant-entry grammar, so a delegated entry may
 carry the same modifier. The formatter renders the modifier on the entry's
 line (`permit human X`).
 
+### Capability scopes
+
+A capability may carry a scope body naming what it authorizes
+([pherolang#371](https://github.com/yestechgroup/pherolang/issues/371)):
+
+```actor
+import "../tests/conformance/ddd/lifecycle.mox"
+
+actors Shop {
+    actor Clerk
+    capability SeeDeletedOrders on Order { scope CollectionVisibility }
+    capability RestoreOrder on Order { scope Restore }
+    capability PurgeOrder on Order { scope Purge }
+
+    grant Clerk {
+        permit SeeDeletedOrders
+        permit RestoreOrder when (orderNo != "")
+    }
+}
+```
+
+| Scope | Meaning | IR (`CapabilityDef.scope`) |
+|---|---|---|
+| `CollectionVisibility` | widens collection reads (list, get, include) to soft-deleted records — a **collection-scope** decision made before records load, lowered by a backend as a session fact AND-composed with tenancy | `"collectionVisibility"` |
+| `Restore` | restores a soft-deleted record (per record) | `"restore"` |
+| `Purge` | removes a soft-deleted record for good — a hard delete, distinct from the soft-deleting CRUD `delete` (per record) | `"purge"` |
+| *(absent)* | an ordinary per-record capability | omitted on the wire |
+
+`scope` is contextual (only inside the capability's braces); the value is
+validated by the driver: an unknown word is `E0750` with a did-you-mean. A
+`CollectionVisibility` capability has no record to guard, so a grant or
+delegation entry of it carrying `when` is `E0752`. When the compile is
+given designs, every scoped capability's class must declare a soft-deleting
+[`lifecycle`](DDD.md#persistence-lifecycle) (`E0751`). The formatter keeps
+the body on the capability's line (`capability X on T { scope Restore }`).
+The field is additive (`ACTOR_MODEL_FORMAT_VERSION` stays 2) and the Cedar
+output is unchanged: the scope is metadata for the consumer that enforces
+the lifecycle, which must refuse an artifact whose scoped capabilities it
+cannot honour.
+
 Blocks declare obligations with `obligation <name>` lines — the named
 follow-through actions entries attach — under the same discipline as
 purposes: several per block, duplicates within a block are errors, and the

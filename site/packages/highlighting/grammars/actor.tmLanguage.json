@@ -95,7 +95,7 @@
     "contextualWords": {
       "patterns": [
         {
-          "match": "^[\\t ]*((?:human|to))\\b",
+          "match": "^[\\t ]*((?:human|scope|to))\\b",
           "captures": {
             "1": {
               "name": "keyword.control.pherolang"

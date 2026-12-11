@@ -1613,13 +1613,20 @@ pub(crate) fn ddd_design_decl<'src>(
         .then(ddd_dto_suffix().or_not())
         .then(ddd_repository_decl().or_not())
         .then(ddd_machine_decl().or_not())
+        .then(ddd_lifecycle_decl().or_not())
         .map_with(|parts, e| {
             let (
                 (
-                    ((((((head, class), flags), boundary), extra_boundaries), invariants), suffix),
-                    repository,
+                    (
+                        (
+                            (((((head, class), flags), boundary), extra_boundaries), invariants),
+                            suffix,
+                        ),
+                        repository,
+                    ),
+                    machine,
                 ),
-                machine,
+                lifecycle,
             ) = parts;
             let (abstract_span, stereotype) = head;
             let mut problems = Vec::new();
@@ -1687,6 +1694,7 @@ pub(crate) fn ddd_design_decl<'src>(
                     dto_members,
                     repository,
                     machine,
+                    lifecycle,
                     span: e.span(),
                 },
                 problems,
@@ -2196,6 +2204,71 @@ pub(crate) fn ddd_machine_decl<'src>(
                 }
             }
             machine
+        })
+}
+
+/// A design's `lifecycle { ... }` block (pherolang#371):
+///
+/// ```text
+/// lifecycle {
+///     deletion Soft;
+///     marker Timestamp(deletedAt);
+///     visibility ExcludeByDefault;
+///     propagation SoftCascade;
+/// }
+/// ```
+///
+/// Every value is an ordinary identifier the driver validates against its
+/// closed vocabulary; members repeat freely here (a repeat is the driver's
+/// diagnostic).
+pub(crate) fn ddd_lifecycle_decl<'src>(
+) -> impl Parser<'src, Tokens<'src>, DddLifecycle, MoxExtra<'src>> + Clone {
+    let semicolon = || kw(Token::Other(';'));
+    let deletion = ddd_keyword(ddd::DELETION)
+        .ignore_then(name())
+        .then_ignore(semicolon())
+        .map_with(|value, e| DddLifecycleMember::Deletion {
+            value,
+            span: e.span(),
+        });
+    let marker = ddd_keyword(ddd::MARKER)
+        .ignore_then(name())
+        .then_ignore(kw(Token::LParen))
+        .then(name())
+        .then(kw(Token::Comma).ignore_then(name()).or_not())
+        .then_ignore(kw(Token::RParen))
+        .then_ignore(semicolon())
+        .map_with(|((kind, field), value), e| DddLifecycleMember::Marker {
+            kind,
+            field,
+            value,
+            span: e.span(),
+        });
+    let visibility = ddd_keyword(ddd::VISIBILITY)
+        .ignore_then(name())
+        .then_ignore(semicolon())
+        .map_with(|value, e| DddLifecycleMember::Visibility {
+            value,
+            span: e.span(),
+        });
+    let propagation = ddd_keyword(ddd::PROPAGATION)
+        .ignore_then(name())
+        .then_ignore(semicolon())
+        .map_with(|value, e| DddLifecycleMember::Propagation {
+            value,
+            span: e.span(),
+        });
+    ddd_keyword(ddd::LIFECYCLE)
+        .ignore_then(kw(Token::LBrace))
+        .ignore_then(
+            choice((deletion, marker, visibility, propagation))
+                .repeated()
+                .collect::<Vec<_>>(),
+        )
+        .then_ignore(kw(Token::RBrace))
+        .map_with(|members, e| DddLifecycle {
+            members,
+            span: e.span(),
         })
 }
 

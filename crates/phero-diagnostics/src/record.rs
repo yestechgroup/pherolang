@@ -36,10 +36,32 @@
 //! too. The record holds a byte span only, so the span's coordinate system
 //! is unambiguous: it indexes the source the tag names, never a record
 //! field that could disagree with it.
+//!
+//! # Secondary labels (pherolang#369)
+//!
+//! `span` + `message` stay the diagnostic's **primary** locus (and its sort
+//! key). [`Diagnostic::labels`] adds any number of **secondary** spans in
+//! the same source, each with its own text — "declared here", "first
+//! defined here" — rendered as extra ariadne labels and published as
+//! same-document LSP `relatedInformation`. A label is a byte span in the
+//! file the tag names, exactly like the primary span, so the file stays
+//! outside the record; cross-file related diagnostics are a separate,
+//! deliberately deferred design (they would need a path in the record,
+//! which option (c) declined).
 
 use phero_parser::Span;
 
 use crate::Severity;
+
+/// A secondary location of a [`Diagnostic`]: a byte span in the same
+/// source as the primary span, with the text shown at it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Label {
+    /// The byte span the label points at.
+    pub span: Span,
+    /// What the label says about that span ("first declared here").
+    pub text: String,
+}
 
 /// A single compiler diagnostic: a severity, a message, an optional span,
 /// an optional help hint, and an optional machine-readable code.
@@ -60,29 +82,47 @@ pub struct Diagnostic<C = ()> {
     /// Optional machine-readable code for structured tooling (LSP quick
     /// fixes and stable printing). Absent unless explicitly attached.
     pub code: Option<C>,
+    /// Secondary locations in the same source, in attachment order. Empty
+    /// unless explicitly attached ([`Diagnostic::with_label`]).
+    pub labels: Vec<Label>,
 }
 
 impl<C> Diagnostic<C> {
-    /// Creates an error diagnostic.
-    pub fn error(message: impl Into<String>, span: Option<Span>) -> Self {
+    /// Creates a diagnostic of the given severity.
+    pub fn new(severity: Severity, message: impl Into<String>, span: Option<Span>) -> Self {
         Self {
-            severity: Severity::Error,
+            severity,
             message: message.into(),
             span,
             help: None,
             code: None,
+            labels: Vec::new(),
         }
+    }
+
+    /// Creates an error diagnostic.
+    pub fn error(message: impl Into<String>, span: Option<Span>) -> Self {
+        Self::new(Severity::Error, message, span)
     }
 
     /// Creates a warning diagnostic.
     pub fn warning(message: impl Into<String>, span: Option<Span>) -> Self {
-        Self {
-            severity: Severity::Warning,
-            message: message.into(),
+        Self::new(Severity::Warning, message, span)
+    }
+
+    /// Creates a hint diagnostic ([`Severity::Hint`]).
+    pub fn hint(message: impl Into<String>, span: Option<Span>) -> Self {
+        Self::new(Severity::Hint, message, span)
+    }
+
+    /// Attaches a secondary label: `span` in the same source, shown with
+    /// `text`.
+    pub fn with_label(mut self, span: Span, text: impl Into<String>) -> Self {
+        self.labels.push(Label {
             span,
-            help: None,
-            code: None,
-        }
+            text: text.into(),
+        });
+        self
     }
 
     /// Attaches a help hint to this diagnostic.

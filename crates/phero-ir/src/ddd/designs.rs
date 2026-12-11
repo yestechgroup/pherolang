@@ -420,6 +420,11 @@ pub struct Design {
     /// check` can verify the embed untampered. Absent on inline machines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine_provenance: Option<MachineProvenance>,
+    /// The persistence lifecycle (pherolang#371), when the entity design
+    /// declares a `lifecycle` block. Entity designs only; additive and
+    /// omitted when absent (the byte-identical discipline).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<Lifecycle>,
     /// Child-scoped operations declared by the module's `extend <Class>`
     /// blocks (issue pherolang#179), in declaration order: root-side
     /// operations over the aggregate's contained children. Each carries a
@@ -427,6 +432,102 @@ pub struct Design {
     /// extend-less design omits the key (the byte-identical discipline).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub child_operations: Vec<ServiceOperation>,
+}
+
+/// The persistence lifecycle of an entity [`Design`] (pherolang#371): the
+/// resolved `lifecycle { ... }` block. Every field is a closed vocabulary or
+/// a resolved reference — never a free string a consumer has to interpret
+/// — so a backend can enforce deletion at the read/collection layer from the
+/// artifact alone.
+///
+/// The compiler lowers the **effective** lifecycle: a soft deletion always
+/// carries its marker and its default [`Lifecycle::visibility`]
+/// (`excludeByDefault` when unwritten); a hard deletion carries neither;
+/// [`Lifecycle::propagation`] is always present (`restrict` when unwritten).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Lifecycle {
+    /// How a delete removes the record.
+    pub deletion: DeletionStrategy,
+    /// The feature marking a soft-deleted record (soft deletion only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marker: Option<DeletionMarker>,
+    /// Whether reads see soft-deleted records by default (soft deletion
+    /// only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<DeletedVisibility>,
+    /// How a deletion reaches the records the entity contains.
+    pub propagation: DeletionPropagation,
+}
+
+/// How a delete removes a record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DeletionStrategy {
+    /// The record stays and is marked deleted; a purge removes it.
+    Soft,
+    /// The record is removed.
+    Hard,
+}
+
+/// The kind of feature that marks a soft-deleted record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MarkerKind {
+    /// An optional `date` (or datatype) feature, set when deleted and
+    /// absent otherwise.
+    Timestamp,
+    /// A `boolean` feature, `true` when deleted.
+    Boolean,
+    /// An enum feature; the record is deleted when it holds
+    /// [`DeletionMarker::value`].
+    Status,
+}
+
+/// The resolved marker of a soft deletion: the kind, the feature of the
+/// designed class, the status literal for [`MarkerKind::Status`], and the
+/// feature's resolved type.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeletionMarker {
+    /// The marker kind.
+    pub kind: MarkerKind,
+    /// The marked feature's name on the designed class.
+    pub field: String,
+    /// The enum literal meaning "deleted" ([`MarkerKind::Status`] only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    /// The marked feature's resolved type, when the domain was provided.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field_type: Option<TypeRef>,
+}
+
+/// Whether reads see soft-deleted records by default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DeletedVisibility {
+    /// Collection reads (list, get, include) skip deleted records unless a
+    /// collection-visibility capability widens them.
+    ExcludeByDefault,
+    /// Collection reads return deleted records too.
+    IncludeByDefault,
+    /// Every read states whether it wants deleted records.
+    ExplicitOnly,
+}
+
+/// How a deletion reaches the records an entity contains.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DeletionPropagation {
+    /// A delete is refused while contained records exist.
+    Restrict,
+    /// Contained records are deleted with the same strategy.
+    Cascade,
+    /// Contained records are soft-deleted with the container (soft
+    /// deletion only).
+    SoftCascade,
+    /// Contained records are left alone.
+    Ignore,
 }
 
 /// The provenance of an embedded machine IR (issue pherolang#388): where
@@ -481,6 +582,7 @@ impl Design {
             machine: None,
             machine_ir: None,
             machine_provenance: None,
+            lifecycle: None,
             child_operations: Vec::new(),
         }
     }
@@ -509,6 +611,7 @@ impl Design {
             machine: None,
             machine_ir: None,
             machine_provenance: None,
+            lifecycle: None,
             child_operations: Vec::new(),
         }
     }

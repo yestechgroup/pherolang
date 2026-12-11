@@ -18,11 +18,11 @@ use std::fmt;
 
 use phero_evidence::sha256_hex;
 use phero_ir::ddd::{
-    BindingSource, DddModel, DddParam, DddTypeRef, DecisionRef, Delegation, Design,
-    DomainFingerprint, DtoDirection, DtoMember, DtoMemberKind, DtoShape, EmissionContract,
-    EqualityPolicy, ErrorDecl, ErrorRef, ErrorScope, EventRef, IdentityPolicy, Repository,
-    RepositoryOperation, SearchDef, Service, ServiceOperation, SqlQuerySpec, Stereotype,
-    TargetKind, TargetRef, DDD_MODEL_FORMAT_VERSION,
+    BindingSource, DddModel, DddParam, DddTypeRef, DecisionRef, Delegation, DeletionPropagation,
+    DeletionStrategy, Design, DomainFingerprint, DtoDirection, DtoMember, DtoMemberKind, DtoShape,
+    EmissionContract, EqualityPolicy, ErrorDecl, ErrorRef, ErrorScope, EventRef, IdentityPolicy,
+    MarkerKind, Repository, RepositoryOperation, SearchDef, Service, ServiceOperation,
+    SqlQuerySpec, Stereotype, TargetKind, TargetRef, DDD_MODEL_FORMAT_VERSION,
 };
 use phero_ir::TypeRef;
 
@@ -99,8 +99,86 @@ pub fn check_contract(model: &DddModel) -> Vec<Violation> {
     validate_error_vocabulary(model, &registry, &mut violations);
     validate_modules(model, application_name, &registry, &mut violations);
     validate_aggregate_and_invariants(model, &mut violations);
+    validate_lifecycles(model, &mut violations);
     crate::cases::validate_owned_cases(model, application_name, &mut violations);
     violations
+}
+
+/// The persistence-lifecycle contract (pherolang#371), checked from the
+/// artifact alone — the compiler lowers the **effective** lifecycle, so a
+/// consumer can enforce deletion without re-deriving a default:
+///
+/// - only an entity design carries a lifecycle;
+/// - soft deletion carries a marker and a visibility; hard deletion
+///   carries neither and never `softCascade` propagation;
+/// - a marker names a non-empty field, and a `status` marker (only) names
+///   its literal.
+fn validate_lifecycles(model: &DddModel, violations: &mut Vec<Violation>) {
+    for (module_index, module) in model.modules.iter().enumerate() {
+        for (design_index, design) in module.designs.iter().enumerate() {
+            let Some(lifecycle) = &design.lifecycle else {
+                continue;
+            };
+            let path = format!("modules[{module_index}].designs[{design_index}].lifecycle");
+            if design.stereotype != Stereotype::Entity {
+                violations.push(Violation::new(
+                    path.clone(),
+                    "only an entity design may carry a persistence lifecycle",
+                ));
+            }
+            match lifecycle.deletion {
+                DeletionStrategy::Soft => {
+                    if lifecycle.marker.is_none() {
+                        violations.push(Violation::new(
+                            format!("{path}.marker"),
+                            "a soft deletion must carry its marker",
+                        ));
+                    }
+                    if lifecycle.visibility.is_none() {
+                        violations.push(Violation::new(
+                            format!("{path}.visibility"),
+                            "a soft deletion must carry its effective default visibility",
+                        ));
+                    }
+                }
+                DeletionStrategy::Hard => {
+                    if lifecycle.marker.is_some() {
+                        violations.push(Violation::new(
+                            format!("{path}.marker"),
+                            "a hard deletion carries no marker",
+                        ));
+                    }
+                    if lifecycle.visibility.is_some() {
+                        violations.push(Violation::new(
+                            format!("{path}.visibility"),
+                            "a hard deletion carries no visibility",
+                        ));
+                    }
+                    if lifecycle.propagation == DeletionPropagation::SoftCascade {
+                        violations.push(Violation::new(
+                            format!("{path}.propagation"),
+                            "a hard deletion cannot soft-cascade",
+                        ));
+                    }
+                }
+            }
+            if let Some(marker) = &lifecycle.marker {
+                if marker.field.trim().is_empty() {
+                    violations.push(Violation::new(
+                        format!("{path}.marker.field"),
+                        "a marker must name its field",
+                    ));
+                }
+                let status = marker.kind == MarkerKind::Status;
+                if status != marker.value.is_some() {
+                    violations.push(Violation::new(
+                        format!("{path}.marker.value"),
+                        "a status marker (and only a status marker) names its literal",
+                    ));
+                }
+            }
+        }
+    }
 }
 
 /// The domain-pairing contract (DF1, issue pherolang#324), checked from the

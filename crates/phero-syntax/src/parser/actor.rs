@@ -48,13 +48,21 @@ pub(crate) fn actors_block<'src>(
             extends,
             span: e.span(),
         });
+    // The optional `{ scope <Scope> }` body (pherolang#371): `scope` is a
+    // contextual word, the value an ordinary name the driver validates.
+    let capability_scope = kw(Token::LBrace)
+        .ignore_then(select! { Token::Ident(text) if text == "scope" => () })
+        .ignore_then(name())
+        .then_ignore(kw(Token::RBrace));
     let capability_decl = kw(Token::Capability)
         .ignore_then(name())
         .then_ignore(kw(Token::On))
         .then(tref())
-        .map_with(|(name, class), e| CapabilityDecl {
+        .then(capability_scope.or_not())
+        .map_with(|((name, class), scope), e| CapabilityDecl {
             name,
             class,
+            scope,
             span: e.span(),
         });
     let purpose_decl = kw(Token::Purpose)

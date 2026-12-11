@@ -1,0 +1,64 @@
+{
+  "formatVersion": 1,
+  "query": "unreachableRequirement",
+  "results": [
+    {
+      "application": "GraphDesk",
+      "intent": "intent:app.intent#GRAPH-001",
+      "name": "GRAPH-001",
+      "status": "reachable",
+      "elements": [
+        "capability:app.actor#App.RaiseRefund",
+        "case:app.cmmn#RefundDesk",
+        "class:app.mox#nz.example.graph.Ticket",
+        "event:app.evt#app.RefundRequested",
+        "view:app.ifml#Intake"
+      ],
+      "reached": [
+        "capability:app.actor#App.RaiseRefund",
+        "class:app.mox#nz.example.graph.Ticket",
+        "event:app.evt#app.RefundRequested",
+        "view:app.ifml#Intake"
+      ],
+      "path": [
+        {
+          "node": "deployment:app.deploy#GraphDesk.production"
+        },
+        {
+          "node": "deployApplication:app.deploy#GraphDesk",
+          "edge": "deploys"
+        },
+        {
+          "node": "deployComponent:app.deploy#GraphDesk.api",
+          "edge": "memberOf"
+        },
+        {
+          "node": "module:app.ddd#GraphDesk.desk",
+          "edge": "bindsDesign"
+        },
+        {
+          "node": "service:app.ddd#GraphDesk.desk.TicketService",
+          "edge": "memberOf"
+        },
+        {
+          "node": "serviceOperation:app.ddd#GraphDesk.desk.TicketService.raiseRefund",
+          "edge": "memberOf"
+        },
+        {
+          "node": "capability:app.actor#App.RaiseRefund",
+          "edge": "carries"
+        }
+      ]
+    },
+    {
+      "application": "GraphDesk",
+      "intent": "intent:app.intent#GRAPH-002",
+      "name": "GRAPH-002",
+      "status": "unreachable",
+      "elements": [
+        "capability:app.actor#App.EscalateRefund",
+        "class:app.mox#nz.example.graph.Invoice"
+      ]
+    }
+  ]
+}
