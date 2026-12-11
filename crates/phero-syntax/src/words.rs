@@ -118,7 +118,7 @@ pub const ACTOR_KEYWORDS: &[&str] = &[
 
 /// The contextual words of `.actor`: the session-kind modifier and the
 /// delegation `to`.
-pub const ACTOR_CONTEXTUAL: &[&str] = &["human", "to"];
+pub const ACTOR_CONTEXTUAL: &[&str] = &["human", "to", "scope"];
 
 /// The real lexer keywords the `.ddd` grammar recognizes.
 pub const DDD_KEYWORDS: &[&str] = &["import", "capability", "when", "version", "from", "as"];
@@ -154,6 +154,11 @@ pub const DDD_CONTEXTUAL: &[&str] = &[
     "initial",
     "terminal",
     "via",
+    "lifecycle",
+    "deletion",
+    "marker",
+    "visibility",
+    "propagation",
     "boost",
     "analyzer",
     "limit",

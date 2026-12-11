@@ -281,8 +281,10 @@ rule does not apply yet:
 
 - The standalone artifacts gate on their own markers. In 0.5.0 the DDD design
   artifact (`phero_ir::ddd::DddModel`) moved from `formatVersion` 2 to 3
-  (machine references), and the intent and Rune artifacts start at 1. A 0.4
-  design artifact is rejected; regenerate it with `pherolang ir`.
+  (machine references), then to 4 (checked SQL queries) and 5 (the
+  entity persistence `lifecycle`, pherolang#371), and the intent and Rune
+  artifacts start at 1. A 0.4 design artifact is rejected; regenerate it
+  with `pherolang ir`.
 - `pheroVersion` inside an artifact is provenance only — consumers that must
   not care can ignore it. The domain `Model` and, since issue #298, the DDD
   design (`ddd::DddModel`) carry it; `formatVersion` remains the only gate.

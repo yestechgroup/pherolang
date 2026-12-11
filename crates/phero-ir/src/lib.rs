@@ -243,8 +243,8 @@ mod wire;
 pub const FORMAT_VERSION: u32 = 2;
 
 pub use actors::{
-    ActorDef, ActorKind, ActorModel, ActorsDef, CapabilityDef, DelegationDef, GrantDef,
-    GrantEffect, GrantEntry, NeverBothDef, SessionKind, ACTOR_MODEL_FORMAT_VERSION,
+    ActorDef, ActorKind, ActorModel, ActorsDef, CapabilityDef, CapabilityScope, DelegationDef,
+    GrantDef, GrantEffect, GrantEntry, NeverBothDef, SessionKind, ACTOR_MODEL_FORMAT_VERSION,
 };
 pub use class::{
     ClassDef, ClassKind, CollectionKind, DatatypeDef, EnumDef, EnumLiteral, Feature,

@@ -167,6 +167,18 @@ pub(crate) const INITIAL: &str = "initial";
 pub(crate) const TERMINAL: &str = "terminal";
 /// The `via <Trigger>` clause of a machine transition.
 pub(crate) const VIA: &str = "via";
+/// The `lifecycle { ... }` block of an entity design (pherolang#371): the
+/// persistence lifecycle — deletion strategy, marker, default visibility,
+/// and propagation.
+pub(crate) const LIFECYCLE: &str = "lifecycle";
+/// The `deletion <Strategy>;` member of a `lifecycle` block.
+pub(crate) const DELETION: &str = "deletion";
+/// The `marker <Kind>(<field>[, <Literal>]);` member of a `lifecycle` block.
+pub(crate) const MARKER: &str = "marker";
+/// The `visibility <Default>;` member of a `lifecycle` block.
+pub(crate) const VISIBILITY: &str = "visibility";
+/// The `propagation <Rule>;` member of a `lifecycle` block.
+pub(crate) const PROPAGATION: &str = "propagation";
 /// The `boost <int>` keyword of a `text` field.
 pub(crate) const BOOST: &str = "boost";
 /// The `analyzer "<...>"` keyword, both as a search member and as a `text`

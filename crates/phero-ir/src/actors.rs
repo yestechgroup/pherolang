@@ -13,6 +13,11 @@ use crate::wire;
 /// Bump whenever the actor wire format changes incompatibly; this marker is
 /// versioned independently of every other artifact marker — see the
 /// [version-marker inventory](crate#version-markers).
+///
+/// The capability `scope` (pherolang#371) is additive and deliberately did
+/// **not** bump the marker: the Cedar lowering ignores it, and the minimal
+/// empty form `{"formatVersion":2}` is the `artifact check` fallback shared
+/// with the other empty artifacts, so a bump would reject them.
 pub const ACTOR_MODEL_FORMAT_VERSION: u32 = 2;
 
 /// An `actors` declaration: a named authorization model (Cedar spirit)
@@ -201,6 +206,30 @@ pub struct CapabilityDef {
     pub name: String,
     /// The resolved class the capability is granted on.
     pub class: TypeRef,
+    /// The capability's scope (pherolang#371); absent for an ordinary
+    /// per-record action (the byte-identical discipline).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<CapabilityScope>,
+}
+
+/// What a scoped capability authorizes (pherolang#371). An unscoped
+/// capability is an ordinary per-record action whose `when` guards are
+/// evaluated against the loaded record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CapabilityScope {
+    /// A **collection-scope** decision made before records load: it widens
+    /// collection reads (list, get, include) to soft-deleted records of
+    /// the class. A backend lowers it as a session fact derived from the
+    /// authenticated request, AND-composed with tenancy — never a
+    /// per-record guard, so a grant of it carries no `when`.
+    CollectionVisibility,
+    /// Restores a soft-deleted record (a per-record lifecycle action).
+    Restore,
+    /// Removes a soft-deleted record for good — a hard delete, distinct
+    /// from the soft-deleting CRUD `delete` (a per-record lifecycle
+    /// action).
+    Purge,
 }
 
 impl CapabilityDef {
@@ -209,7 +238,14 @@ impl CapabilityDef {
         Self {
             name: name.into(),
             class,
+            scope: None,
         }
+    }
+
+    /// Chainable setter for the capability's scope.
+    pub fn scope(mut self, scope: Option<CapabilityScope>) -> Self {
+        self.scope = scope;
+        self
     }
 }
 

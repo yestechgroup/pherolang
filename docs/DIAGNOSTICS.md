@@ -13,7 +13,7 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `driver.integrity` | X0001–X0099 | phero-driver integrity pass | error, warning | X0019 |
 | `dmn.check` | E0200–E0299 | phero-driver .dmn surface and .ddd decision/event links | error | E0262 |
 | `driver.domain` | E0300–E0349 | phero-driver .mox domain-surface checks | error | E0302 |
-| `driver.ddd` | E0350–E0449 | phero-driver `.ddd` lifecycle checks | error, warning | E0428 |
+| `driver.ddd` | E0350–E0449 | phero-driver `.ddd` lifecycle checks | error, warning | E0433 |
 | `driver.intent` | E0450–E0499 | phero-driver `.intent` surface checks | error | E0455 |
 | `rune.syntax` | E0500–E0519 | the Rune (`.rosetta`) parser (`phero_syntax::rune`) | error | E0501 |
 | `rune.resolve` | E0520–E0579 | Rune name resolution (`phero-rune-resolve`) | error | E0527 |
@@ -21,6 +21,7 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `driver.cmmn` | E0600–E0649 | phero-driver `.cmmn` case-management checks | error, warning | E0636 |
 | `driver.evt` | E0650–E0699 | phero-driver `.evt` event-contract checks | error | E0656 |
 | `driver.deploy` | E0700–E0749 | phero-driver `.deploy` transport-binding checks | error, warning | E0704 |
+| `driver.actor` | E0750–E0799 | phero-driver `.actor` capability-scope checks | error | E0753 |
 
 ## Band `ifml.resolver` (E0001–E0099)
 
@@ -140,6 +141,11 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 
 | Code | Class | Title | Meaning | Fix |
 |------|-------|-------|---------|-----|
+| <a id="e0428"></a>`E0428` | error | Lifecycle on a non-entity design | `lifecycle of '<class>' requires an entity design; '<class>' is designed as a <stereotype>` — a persistence lifecycle describes how a stored record is deleted, and only an entity has a stored identity: a `value` is immutable and owned by its holder, and a `dto` is a transfer shape. | Move the `lifecycle` block to the entity design that stores the record, or remove it. |
+| <a id="e0429"></a>`E0429` | error | Unknown lifecycle value | `unknown <member> '<word>' in the lifecycle of '<class>'` — a lifecycle member names a value outside its closed vocabulary: `deletion` takes `Soft` or `Hard`; `marker` takes `Timestamp(<field>)`, `Boolean(<field>)`, or `Status(<field>, <Literal>)`; `visibility` takes `ExcludeByDefault`, `IncludeByDefault`, or `ExplicitOnly`; `propagation` takes `Restrict`, `Cascade`, `SoftCascade`, or `Ignore`. | Use one of the listed values; a did-you-mean names the closest one when the spelling is near. |
+| <a id="e0430"></a>`E0430` | error | Malformed lifecycle block | `duplicate '<member>' in the lifecycle of '<class>'` or `the lifecycle of '<class>' declares no deletion strategy` — each lifecycle member may appear at most once, and `deletion` is required. | Write each member once and start the block with `deletion Soft;` or `deletion Hard;`. |
+| <a id="e0431"></a>`E0431` | error | Lifecycle marker does not fit its feature | `lifecycle marker '<field>' of '<class>' …` — the marker must name a single-valued feature of the designed class whose type fits the kind: `Timestamp` an optional (`[0..1]`) `date` or datatype feature, `Boolean` a `boolean` feature, `Status` an enum feature together with a literal that enum declares. | Name the feature that records the deletion, or change the marker kind to match the feature's type. |
+| <a id="e0432"></a>`E0432` | error | Lifecycle members contradict the deletion strategy | `the lifecycle of '<class>' …` — soft deletion needs a `marker`; hard deletion removes the record, so it takes no `marker` and no `visibility`; `propagation SoftCascade` needs soft deletion. | Add the marker for soft deletion, or drop the soft-only members under hard deletion. |
 | <a id="e0350"></a>`E0350` | error | Unknown transition trigger | `unknown transition trigger '<trigger>' on operation '<op>' of service '<service>'` — the operation's `transition` binding names no trigger of the machine bound to the delegation target's repository design: the spelling is a typo (a did-you-mean names the closest declared trigger when one is plausible), the qualifier names another machine's enum type, the target's design carries no machine, or the name is both declared `via` and derived from a bare arrow — ambiguous, so it binds nothing. | Name a trigger the machine declares — an explicit `via` name or a bare arrow's derived name (the lowerCamel of the target state) — and qualify it with the machine's enum type in a multi-machine module. |
 | <a id="e0351"></a>`E0351` | error | Transition on a non-save delegation | `transition on operation '<op>' of service '<service>', which declares its own signature` or `… which delegates to <target>`.`<operation>`; only a `save` delegation carries a transition` — the transition binding fires the machine-bound transition of the aggregate a repository `save` persists, so a declared operation or a delegation to anything else has no machine to bind. | Delegate with `name => <Repository>.save` and bind the transition there, or drop the clause. |
 | <a id="e0352"></a>`E0352` | error | Transition qualifier required | `transition on operation '<op>' of service '<service>' has no machine qualifier; module '<module>' carries <n> machine-bearing designs` — in a multi-machine module the unqualified spelling cannot say which machine the operation advances, so the binding is refused. | Qualify the trigger by the machine's enum type: `transition PayRunStatus.Submit`. |
@@ -312,3 +318,11 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | <a id="e0701"></a>`E0701` | error | Duplicate transport binding | `channel '<c>' is bound twice in transports of profile '<p>'` — a profile places each channel on exactly one transport. | Keep one binding per channel. |
 | <a id="e0702"></a>`E0702` | error | Unknown transport | `unknown transport '<t>' for target '<target>'` — the transports a target offers are a closed driver table (`standalone`: `inProcess`; `dockerCompose`/`kubernetes`: `kafka`, `nats`, `rabbitmq`; `cloudflareWorkers`: `cloudflare.queues`), never authored in a source. | Pick a transport the profile's target offers (the help names them). |
 | <a id="e0703"></a>`E0703` | warning | Channel without a transport | `channel '<c>' has no transport in profile '<p>'` — the profile binds transports but leaves a channel of an imported `.evt` contract unbound, so its placement falls back to name-matching downstream. | Add `<channel> -> <transport>` to the profile's `transports` block. |
+
+## Band `driver.actor` (E0750–E0799)
+
+| Code | Class | Title | Meaning | Fix |
+|------|-------|-------|---------|-----|
+| <a id="e0750"></a>`E0750` | error | Unknown capability scope | `unknown scope '<s>' on capability '<c>'` — a capability's `scope` is a closed vocabulary: `CollectionVisibility` (widens collection reads to soft-deleted records), `Restore`, and `Purge` (pherolang#371). | Use one of `CollectionVisibility`, `Restore`, or `Purge`, or drop the `{ scope … }` block for an ordinary per-record capability. |
+| <a id="e0751"></a>`E0751` | error | Scoped capability on a class that does not soft-delete | `capability '<c>' is scoped <s>, but '<T>' does not soft-delete` — every capability scope authorizes a soft-delete lifecycle action (seeing, restoring, or purging deleted records), so the class's `.ddd` design must declare `lifecycle { deletion Soft; … }`. The check runs only when the compile is given designs (pherolang#371). | Declare `lifecycle { deletion Soft; marker Timestamp(deletedAt); }` on the class's entity design, or drop the scope. |
+| <a id="e0752"></a>`E0752` | error | `when` guard on a collection-scoped capability | `capability '<c>' is collection-scoped and cannot carry a 'when' guard` — a `CollectionVisibility` capability is decided before any record loads (a session fact AND-composed with tenancy), so a per-record `when` guard has no record to evaluate (pherolang#371). | Remove the `when` guard, or express the per-record condition on an unscoped capability. |

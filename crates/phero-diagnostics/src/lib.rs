@@ -47,6 +47,7 @@
 
 use std::sync::LazyLock;
 
+pub mod actor;
 pub mod cmmn;
 pub mod ddd;
 pub mod deploy;
@@ -63,6 +64,7 @@ pub mod record;
 pub mod rune;
 pub mod suggest;
 
+pub use actor::*;
 pub use cmmn::*;
 pub use ddd::*;
 pub use deploy::*;
@@ -203,6 +205,7 @@ const BAND_ENTRIES: &[&[Entry]] = &[
     cmmn::ENTRIES,
     evt::ENTRIES,
     deploy::ENTRIES,
+    actor::ENTRIES,
 ];
 
 /// All registered entries, flattened once.
@@ -284,7 +287,7 @@ const BANDS: &[Band] = &[
         range: "E0350–E0449",
         owner: "phero-driver `.ddd` lifecycle checks",
         severity_note: "error, warning",
-        next_free: "E0428",
+        next_free: "E0433",
     },
     Band {
         id: "driver.intent",
@@ -334,6 +337,13 @@ const BANDS: &[Band] = &[
         owner: "phero-driver `.deploy` transport-binding checks",
         severity_note: "error, warning",
         next_free: "E0704",
+    },
+    Band {
+        id: "driver.actor",
+        range: "E0750–E0799",
+        owner: "phero-driver `.actor` capability-scope checks",
+        severity_note: "error",
+        next_free: "E0753",
     },
 ];
 

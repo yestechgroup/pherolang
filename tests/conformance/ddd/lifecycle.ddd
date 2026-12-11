@@ -1,0 +1,37 @@
+import "lifecycle.mox";
+
+/// The persistence lifecycle (pherolang#371): one soft-deleting aggregate
+/// with the effective defaults, one with every member written, and one
+/// hard-deleting entity.
+application Shop {
+    base demo.shop
+    module orders {
+        entity Order repository OrderRepository {
+            findById;
+            save;
+            delete;
+        }
+        lifecycle {
+            deletion Soft;
+            marker Timestamp(deletedAt);
+        }
+        entity Invoice repository InvoiceRepository {
+            findById;
+            delete;
+        }
+        lifecycle {
+            deletion Soft;
+            marker Status(status, Archived);
+            visibility ExplicitOnly;
+            propagation Ignore;
+        }
+        entity Session repository SessionRepository {
+            findById;
+            delete;
+        }
+        lifecycle {
+            deletion Hard;
+            propagation Cascade;
+        }
+    }
+}

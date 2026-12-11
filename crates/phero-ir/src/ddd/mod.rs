@@ -165,10 +165,12 @@ mod services;
 
 pub use application::{Application, Module, OwnedCase};
 pub use designs::{
-    AggregateMembership, AggregateOrigin, BuiltinRepositoryOp, Design, DesignFlags, DtoDirection,
-    DtoMember, DtoMemberKind, DtoShape, EqualityPolicy, IdentityPolicy, Invariant,
-    MachineProvenance, QueryPagination, QuerySortKey, QuerySpec, Repository, RepositoryOperation,
-    SortDirection, SqlDialect, SqlQuerySpec, StateMachine, Stereotype, Transition, ValueSemantics,
+    AggregateMembership, AggregateOrigin, BuiltinRepositoryOp, DeletedVisibility, DeletionMarker,
+    DeletionPropagation, DeletionStrategy, Design, DesignFlags, DtoDirection, DtoMember,
+    DtoMemberKind, DtoShape, EqualityPolicy, IdentityPolicy, Invariant, Lifecycle,
+    MachineProvenance, MarkerKind, QueryPagination, QuerySortKey, QuerySpec, Repository,
+    RepositoryOperation, SortDirection, SqlDialect, SqlQuerySpec, StateMachine, Stereotype,
+    Transition, ValueSemantics,
 };
 pub use errors::{ErrorDecl, ErrorRef, ErrorScope};
 pub use fingerprint::{DomainFingerprint, DOMAIN_FINGERPRINT_ALGORITHM};
@@ -204,7 +206,13 @@ pub use services::{
 /// checked-SQL implementation (`sql`). The field is additive, but an old
 /// reader would drop it and see a plain declared operation with no
 /// implementation, so the bump is the loud break again.
-pub const DDD_MODEL_FORMAT_VERSION: u32 = 4;
+///
+/// 5 (pherolang#371): an entity design may carry a persistence `lifecycle`
+/// (soft/hard deletion, marker, default visibility, propagation). Additive,
+/// but an old reader would drop it and treat a soft-deleting entity as
+/// hard-deleting — exactly the silent drift the field exists to end — so
+/// the bump is the loud break.
+pub const DDD_MODEL_FORMAT_VERSION: u32 = 5;
 
 /// The root of a DDD design artifact: one application with its modules of
 /// application services, class designs, and search definitions.

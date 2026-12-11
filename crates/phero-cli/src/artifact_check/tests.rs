@@ -592,19 +592,19 @@ fn application_or_modules_keys_classify_as_ddd_model() {
     let fingerprint = r#""domainFingerprint": {"algorithm": "sha256", "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "packages": []}"#;
     assert_eq!(
         check(&format!(
-            r#"{{"formatVersion": 4, "pheroVersion": "0.3.0", {fingerprint}, "application": {{"name": "Library"}}, "modules": []}}"#
+            r#"{{"formatVersion": 5, "pheroVersion": "0.3.0", {fingerprint}, "application": {{"name": "Library"}}, "modules": []}}"#
         )),
         Ok(ArtifactKind::DddModel)
     );
     assert_eq!(
         check(&format!(
-            r#"{{"formatVersion": 4, "pheroVersion": "0.3.0", {fingerprint}, "application": {{"name": "Library"}}}}"#
+            r#"{{"formatVersion": 5, "pheroVersion": "0.3.0", {fingerprint}, "application": {{"name": "Library"}}}}"#
         )),
         Ok(ArtifactKind::DddModel)
     );
     assert_eq!(
         check(&format!(
-            r#"{{"formatVersion": 4, "pheroVersion": "0.3.0", {fingerprint}, "application": {{"name": "Library"}}, "modules": [{{"name": "core"}}]}}"#
+            r#"{{"formatVersion": 5, "pheroVersion": "0.3.0", {fingerprint}, "application": {{"name": "Library"}}, "modules": [{{"name": "core"}}]}}"#
         )),
         Ok(ArtifactKind::DddModel)
     );
@@ -738,9 +738,9 @@ fn ifml_format_version_gate_names_both_versions() {
 
 #[test]
 fn ddd_format_version_gate_names_both_versions() {
-    let errors = check(r#"{"formatVersion": 5, "application": {"name": "X"}}"#).unwrap_err();
+    let errors = check(r#"{"formatVersion": 6, "application": {"name": "X"}}"#).unwrap_err();
     assert!(
-        errors[0].contains("formatVersion 5") && errors[0].contains("formatVersion 4"),
+        errors[0].contains("formatVersion 6") && errors[0].contains("formatVersion 5"),
         "errors: {errors:?}"
     );
 }
@@ -1078,7 +1078,7 @@ fn legacy_detection_matrix_covers_every_classified_artifact_kind() {
         LegacyMatrixCase {
             name: "DDD design artifact",
             current: json!({
-                "formatVersion": 4,
+                "formatVersion": 5,
                 "pheroVersion": "0.3.0",
                 "domainFingerprint": {
                     "algorithm": "sha256",
@@ -1228,7 +1228,7 @@ fn legacy_detection_matrix_covers_every_classified_artifact_kind() {
                     case.name
                 );
                 let supported = if case.name == "DDD design artifact" {
-                    "formatVersion 4"
+                    "formatVersion 5"
                 } else {
                     "formatVersion 2"
                 };
@@ -1268,7 +1268,7 @@ fn legacy_detection_matrix_covers_every_classified_artifact_kind() {
 /// it (input-capable, so it may fill a parameter), a standalone DTO, and a
 /// service whose signature uses both boundaries.
 const GOOD_DTO_ARTIFACT: &str = r#"{
-  "formatVersion": 4,
+  "formatVersion": 5,
   "pheroVersion": "0.3.0",
   "domainFingerprint": {
     "algorithm": "sha256",

@@ -35,6 +35,7 @@ mod fingerprint;
 mod graph;
 mod invariants;
 mod invocations;
+mod lifecycle;
 mod links;
 mod machines;
 mod queries;
