@@ -4662,7 +4662,7 @@
     "0bc23c3b57ca722da26db03862eb0f28e7660eea873a670f4012b4c6343e2933": {
       "surface": "ddd",
       "sourceHash": "sha256:f0887e095dc54b0dba7d746a18f4fb09408133d581f4eff9aa818e4472cce8cf",
-      "degraded": false,
+      "degraded": true,
       "spans": [
         {
           "start": 0,
@@ -4817,7 +4817,7 @@
         {
           "start": 218,
           "end": 227,
-          "class": "keyword",
+          "class": "variable",
           "modifiers": []
         },
         {
@@ -4829,7 +4829,7 @@
         {
           "start": 242,
           "end": 250,
-          "class": "keyword",
+          "class": "variable",
           "modifiers": []
         },
         {
@@ -4847,7 +4847,7 @@
         {
           "start": 269,
           "end": 275,
-          "class": "keyword",
+          "class": "variable",
           "modifiers": []
         },
         {
@@ -4877,7 +4877,7 @@
         {
           "start": 310,
           "end": 320,
-          "class": "keyword",
+          "class": "variable",
           "modifiers": []
         },
         {
@@ -4895,7 +4895,7 @@
         {
           "start": 351,
           "end": 362,
-          "class": "keyword",
+          "class": "variable",
           "modifiers": []
         },
         {
@@ -73460,7 +73460,7 @@
     "ef12733fa49ea978bd06c4b8a0ab1e67c65620abb335dd9161e4ce555a6c825a": {
       "surface": "actor",
       "sourceHash": "sha256:fff8f05a9a3a91481d1f0c15c9b33db4bdcef67abcf1864989d30a33f5e046fa",
-      "degraded": false,
+      "degraded": true,
       "spans": [
         {
           "start": 0,
@@ -73483,10 +73483,8 @@
         {
           "start": 56,
           "end": 60,
-          "class": "namespace",
-          "modifiers": [
-            "declaration"
-          ]
+          "class": "type",
+          "modifiers": []
         },
         {
           "start": 61,
@@ -73504,9 +73502,7 @@
           "start": 73,
           "end": 78,
           "class": "type",
-          "modifiers": [
-            "declaration"
-          ]
+          "modifiers": []
         },
         {
           "start": 83,
@@ -73517,10 +73513,8 @@
         {
           "start": 94,
           "end": 110,
-          "class": "function",
-          "modifiers": [
-            "declaration"
-          ]
+          "class": "type",
+          "modifiers": []
         },
         {
           "start": 111,
@@ -73543,7 +73537,7 @@
         {
           "start": 122,
           "end": 127,
-          "class": "keyword",
+          "class": "variable",
           "modifiers": []
         },
         {
@@ -73567,10 +73561,8 @@
         {
           "start": 166,
           "end": 178,
-          "class": "function",
-          "modifiers": [
-            "declaration"
-          ]
+          "class": "type",
+          "modifiers": []
         },
         {
           "start": 179,
@@ -73593,7 +73585,7 @@
         {
           "start": 190,
           "end": 195,
-          "class": "keyword",
+          "class": "variable",
           "modifiers": []
         },
         {
@@ -73617,10 +73609,8 @@
         {
           "start": 221,
           "end": 231,
-          "class": "function",
-          "modifiers": [
-            "declaration"
-          ]
+          "class": "type",
+          "modifiers": []
         },
         {
           "start": 232,
@@ -73643,7 +73633,7 @@
         {
           "start": 243,
           "end": 248,
-          "class": "keyword",
+          "class": "variable",
           "modifiers": []
         },
         {
@@ -73685,7 +73675,7 @@
         {
           "start": 291,
           "end": 307,
-          "class": "function",
+          "class": "type",
           "modifiers": []
         },
         {
@@ -73697,7 +73687,7 @@
         {
           "start": 323,
           "end": 335,
-          "class": "function",
+          "class": "type",
           "modifiers": []
         },
         {
