@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/mox/overview.md]
 related: [docs/guide/mox/concepts/modelling-not-coding.md, docs/guide/mox/how-to/add-an-enum.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-12
 ---
 
 # Classes and features
@@ -100,6 +100,7 @@ many-valued features only.
 | `pattern "…"` | string-typed attributes | The value matches the pattern. |
 | `minLength n`, `maxLength n` | string-typed attributes | The value's length is bounded. |
 | `minimum n`, `maximum n` | numeric-typed attributes | The value's magnitude is bounded. |
+| `example "…"`, `example n` | string-, numeric-, and enum-typed attributes | Declares a sample value the attribute accepts. |
 | `unique` | many-valued attributes, `contains`, `refers`, `derived` | Duplicate elements are rejected; order is preserved. |
 | `set` | the same many-valued features | The collection is unordered and duplicate-free. |
 
@@ -110,6 +111,14 @@ many-valued features only.
 - Class and interface types take no value bounds.
 - `minimum` must not exceed `maximum`, and `minLength` must not exceed
   `maxLength`.
+- `example` is the only constraint that may repeat; the examples keep their
+  declaration order. A string-typed attribute takes quoted strings, a numeric
+  one integers, and an enum-typed one the quoted name of one of its literals.
+  Each example must satisfy the attribute's length and numeric bounds.
+  `pattern` is not checked against examples: the language has no regex engine,
+  so a backend that enforces the pattern checks the examples itself. Examples
+  are emitted in the model and as JSON Schema `examples`, for consumers that
+  need a known-valid value, such as generated contract tests.
 - `unique` and `set` are rejected on single-valued features. Value bounds are
   rejected on `contains`, `refers`, and `derived`.
 - Two declarations in one package whose names reduce to the same module

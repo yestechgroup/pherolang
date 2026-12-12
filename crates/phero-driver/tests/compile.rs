@@ -1307,6 +1307,83 @@ fn pattern_constraints_require_a_string_attribute() {
         .any(|d| d.is_error() && d.message.contains("'pattern' requires a string attribute")));
 }
 
+fn errors_of(source: &str) -> Vec<String> {
+    let compilation = compile_str(
+        "examples.mox",
+        source,
+        &phero_driver::DomainImports::default(),
+    );
+    compilation
+        .diagnostics
+        .iter()
+        .filter(|d| d.is_error())
+        .map(|d| d.message.clone())
+        .collect()
+}
+
+#[test]
+fn examples_lower_in_declaration_order_per_family() {
+    let source = "package demo\n\nenum Kind {\n    Company = 0\n    Trust = 1\n}\n\nclass P {\n    String code { pattern \"[A-Z]{2}\" example \"NZ\" example \"AU\" }\n    int count { minimum 0 example 12 }\n    Kind kind { example \"Trust\" }\n}\n";
+    let compilation = compile_str(
+        "examples.mox",
+        source,
+        &phero_driver::DomainImports::default(),
+    );
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        compilation.diagnostics
+    );
+    let model = compilation.model.expect("model");
+    let class = &model.packages[0].classes[0];
+    let examples = |name: &str| {
+        class
+            .features
+            .iter()
+            .find(|f| f.name == name)
+            .expect("feature")
+            .constraints
+            .examples
+            .clone()
+    };
+    use phero_ir::DefaultValue;
+    assert_eq!(
+        examples("code"),
+        vec![
+            DefaultValue::String("NZ".into()),
+            DefaultValue::String("AU".into())
+        ]
+    );
+    assert_eq!(examples("count"), vec![DefaultValue::Int(12)]);
+    assert_eq!(
+        examples("kind"),
+        vec![DefaultValue::EnumLiteral("Trust".into())]
+    );
+}
+
+#[test]
+fn examples_must_fit_the_attribute() {
+    let errors = errors_of(
+        "package demo\n\nenum Kind {\n    Company = 0\n}\n\nclass Other { String name }\n\nclass P {\n    String lei { maxLength 3 example \"TOOLONG\" }\n    String short { minLength 4 example \"AB\" }\n    int n { minimum 0 maximum 9 example -1 example 10 example \"x\" }\n    Kind kind { example \"Trust\" }\n    boolean flag { example \"yes\" }\n    String s { example 3 }\n    refers Other[1] other { example \"x\" }\n}\n",
+    );
+    for expected in [
+        "example \"TOOLONG\" on attribute 'lei' has 7 characters, above maxLength (3)",
+        "example \"AB\" on attribute 'short' has 2 characters, below minLength (4)",
+        "example -1 on attribute 'n' is below minimum (0)",
+        "example 10 on attribute 'n' is above maximum (9)",
+        "example on attribute 'n' must be an integer",
+        "example \"Trust\" on attribute 'kind' is not a literal of enum 'Kind'",
+        "constraint 'example' requires a string, numeric, datatype, vocabulary, or enum-typed attribute, which attribute 'flag' is not",
+        "example on attribute 's' must be a quoted string",
+        "constraint 'example' (sample value) is only allowed on attributes, not on reference 'other'",
+    ] {
+        assert!(
+            errors.iter().any(|m| m == expected),
+            "missing `{expected}` in {errors:#?}"
+        );
+    }
+}
+
 #[test]
 fn length_constraints_require_a_string_attribute() {
     let source = "package demo\n\nclass P { int count { minLength 2 } }\n";

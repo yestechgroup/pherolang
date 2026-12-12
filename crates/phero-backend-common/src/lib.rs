@@ -174,6 +174,7 @@ pub const STRUCTURAL_KEYS: &[&str] = &[
     "enums",
     "eventType",
     "events",
+    "examples",
     "extends",
     "facets",
     "features",
