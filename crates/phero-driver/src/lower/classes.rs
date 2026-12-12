@@ -165,6 +165,7 @@ fn constraint_family(keyword: &str) -> &'static str {
     match keyword {
         "pattern" | "minLength" | "maxLength" => "string family",
         "minimum" | "maximum" => "numeric family",
+        "example" => "sample value",
         _ => "value family",
     }
 }
@@ -249,6 +250,9 @@ fn lower_collection_constraints_only(
 ///   `set` implies `unique` (a set is unordered *and* duplicate-free), so a
 ///   set lowers `collection: "set"` and `constraints.unique: true` together;
 ///   a unique list lowers the flag alone;
+/// - `example` (repeatable) takes a value of the attribute's own family —
+///   a string, an integer, or an enum literal's quoted name — and must
+///   satisfy the length and numeric bounds (`pattern` is left to backends);
 /// - class and interface types take no value bounds;
 /// - length bounds must be non-negative and ordered; numeric bounds must be
 ///   ordered.
@@ -331,9 +335,20 @@ pub(crate) fn lower_constraints(
     let mut maximum_span = None;
     let mut min_length_span = None;
     let mut max_length_span = None;
+    // One span per lowered example, for the bound checks after the loop.
+    let mut example_spans: Vec<Option<Span>> = Vec::new();
     for constraint in constraints {
         let span = Some(constraint.name.span);
         match (constraint.name.text.as_str(), &constraint.value) {
+            (
+                "example",
+                value @ (mox::ConstraintValue::Str { .. } | mox::ConstraintValue::Int { .. }),
+            ) => {
+                if let Some(example) = lower_example(value, space, &subject, span, diags) {
+                    lowered.constraints.examples.push(example);
+                    example_spans.push(span);
+                }
+            }
             ("pattern", mox::ConstraintValue::Str { value, .. }) => {
                 if space.admits_string_family() {
                     if lowered.constraints.pattern.is_none() {
@@ -419,7 +434,7 @@ pub(crate) fn lower_constraints(
             (keyword, mox::ConstraintValue::Str { .. } | mox::ConstraintValue::Int { .. }) => {
                 diags.push(Diagnostic::error(
                     format!(
-                        "constraint '{keyword}' takes a quoted string (`pattern`) or an integer (length and numeric bounds)"
+                        "constraint '{keyword}' takes a quoted string (`pattern`) or an integer (length and numeric bounds); `example` takes either"
                     ),
                     span,
                 ));
@@ -451,6 +466,7 @@ pub(crate) fn lower_constraints(
             ));
         }
     }
+    check_examples_against_bounds(&lowered.constraints, &example_spans, feature_name, diags);
     // Enums get closure checks: a bound admitting zero literals is surely a
     // typo. Inverted ranges were already reported above, so the closure
     // check stays silent for them — one clear error each.
@@ -549,6 +565,124 @@ pub(crate) fn lower_constraints(
         }
     }
     lowered
+}
+
+/// Lowers one `example` entry against the attribute's constraint space: a
+/// string-family attribute takes a quoted string, a numeric one an integer,
+/// and an enum-typed one the quoted name of one of its literals. `None`
+/// (with a diagnostic) when the value does not fit.
+fn lower_example(
+    value: &mox::ConstraintValue,
+    space: ConstraintSpace<'_>,
+    subject: &str,
+    span: Option<Span>,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<ir::DefaultValue> {
+    match (space, value) {
+        (ConstraintSpace::String, mox::ConstraintValue::Str { value, .. }) => {
+            Some(ir::DefaultValue::String(value.clone()))
+        }
+        (ConstraintSpace::Numeric, mox::ConstraintValue::Int { value, .. }) => {
+            Some(ir::DefaultValue::Int(*value))
+        }
+        (ConstraintSpace::Enum(enum_decl), mox::ConstraintValue::Str { value, .. }) => {
+            if enum_decl
+                .literals
+                .iter()
+                .any(|literal| literal.name.text == *value)
+            {
+                Some(ir::DefaultValue::EnumLiteral(value.clone()))
+            } else {
+                diags.push(Diagnostic::error(
+                    format!(
+                        "example \"{value}\" on {subject} is not a literal of enum '{}'",
+                        enum_decl.name.text
+                    ),
+                    span,
+                ));
+                None
+            }
+        }
+        (ConstraintSpace::String | ConstraintSpace::Enum(_), mox::ConstraintValue::Int { .. }) => {
+            diags.push(Diagnostic::error(
+                format!("example on {subject} must be a quoted string"),
+                span,
+            ));
+            None
+        }
+        (ConstraintSpace::Numeric, mox::ConstraintValue::Str { .. }) => {
+            diags.push(Diagnostic::error(
+                format!("example on {subject} must be an integer"),
+                span,
+            ));
+            None
+        }
+        (ConstraintSpace::Neither, _) => {
+            diags.push(Diagnostic::error(
+                format!(
+                    "constraint 'example' requires a string, numeric, datatype, vocabulary, or enum-typed attribute, which {subject} is not"
+                ),
+                span,
+            ));
+            None
+        }
+        (_, mox::ConstraintValue::Flag { .. }) => None,
+    }
+}
+
+/// Every string example must satisfy the length bounds (counted in
+/// characters) and every integer example the numeric bounds: an example the
+/// attribute itself rejects is a modelling error. `pattern` is not checked
+/// here — the consuming backend checks it with the regex engine it runs.
+/// Enum literal examples were already checked for membership.
+fn check_examples_against_bounds(
+    constraints: &ir::FeatureConstraints,
+    spans: &[Option<Span>],
+    feature_name: &str,
+    diags: &mut Vec<Diagnostic>,
+) {
+    for (example, span) in constraints.examples.iter().zip(spans) {
+        match example {
+            ir::DefaultValue::String(text) => {
+                let length = text.chars().count() as u64;
+                if let Some(min) = constraints.min_length.filter(|bound| length < *bound) {
+                    diags.push(Diagnostic::error(
+                        format!(
+                            "example \"{text}\" on attribute '{feature_name}' has {length} characters, below minLength ({min})"
+                        ),
+                        *span,
+                    ));
+                }
+                if let Some(max) = constraints.max_length.filter(|bound| length > *bound) {
+                    diags.push(Diagnostic::error(
+                        format!(
+                            "example \"{text}\" on attribute '{feature_name}' has {length} characters, above maxLength ({max})"
+                        ),
+                        *span,
+                    ));
+                }
+            }
+            ir::DefaultValue::Int(value) => {
+                if let Some(min) = constraints.minimum.filter(|bound| *value < *bound) {
+                    diags.push(Diagnostic::error(
+                        format!(
+                            "example {value} on attribute '{feature_name}' is below minimum ({min})"
+                        ),
+                        *span,
+                    ));
+                }
+                if let Some(max) = constraints.maximum.filter(|bound| *value > *bound) {
+                    diags.push(Diagnostic::error(
+                        format!(
+                            "example {value} on attribute '{feature_name}' is above maximum ({max})"
+                        ),
+                        *span,
+                    ));
+                }
+            }
+            ir::DefaultValue::Bool(_) | ir::DefaultValue::EnumLiteral(_) => {}
+        }
+    }
 }
 
 pub(crate) fn lower_enum(decl: &mox::EnumDecl, diags: &mut Vec<Diagnostic>) -> ir::EnumDef {

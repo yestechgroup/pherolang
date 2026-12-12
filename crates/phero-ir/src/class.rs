@@ -575,6 +575,16 @@ pub struct FeatureConstraints {
     /// `false`.
     #[serde(default, skip_serializing_if = "is_false")]
     pub unique: bool,
+    /// Sample values, in declaration order, from repeated `example` entries.
+    /// Descriptive: each example is a value the attribute accepts (the driver
+    /// checks the declared type family and the length/numeric bounds;
+    /// `pattern` is checked by the consuming backend's regex engine). A
+    /// string-family attribute carries [`DefaultValue::String`]s, a numeric
+    /// one [`DefaultValue::Int`]s, an enum-typed one
+    /// [`DefaultValue::EnumLiteral`]s. Surfaces as JSON Schema `examples`.
+    /// Additive; omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub examples: Vec<DefaultValue>,
 }
 
 // The `skip_serializing_if` path above resolves `is_false` in this
@@ -590,6 +600,7 @@ impl FeatureConstraints {
             && self.minimum.is_none()
             && self.maximum.is_none()
             && !self.unique
+            && self.examples.is_empty()
     }
 }
 

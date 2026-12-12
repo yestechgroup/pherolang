@@ -209,7 +209,7 @@
       "docs": {
         "path": "docs/LANGUAGE.md",
         "exists": true,
-        "bytes": 48459
+        "bytes": 49313
       },
       "example": {
         "path": "examples/support/support.mox",
@@ -272,7 +272,7 @@
       "docs": {
         "path": "docs/LANGUAGE.md",
         "exists": true,
-        "bytes": 48459
+        "bytes": 49313
       },
       "example": {
         "path": "examples/support/support.actor",
@@ -502,7 +502,7 @@
       "docs": {
         "path": "docs/LANGUAGE.md",
         "exists": true,
-        "bytes": 48459
+        "bytes": 49313
       },
       "example": {
         "path": "examples/pricing/pricing.rosetta",

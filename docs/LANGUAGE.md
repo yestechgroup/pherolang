@@ -401,9 +401,9 @@ what follows is what they mean.
 - **Constraints** (attributes only) declare value bounds, e.g.
   `String sku { pattern "[A-Z]{3}-[0-9]{4}" minLength 3 maxLength 12 }` or
   `int stock { minimum 0 maximum 1000 }`. Each keyword may appear at most
-  once. A constraint family is admitted by the most explicit type knowledge
-  available: the string family (`pattern`/`minLength`/`maxLength`) requires
-  a `string` primitive; the numeric family (`minimum`/`maximum`) requires a
+  once, except `example` (below). A constraint family is admitted by the
+  most explicit type knowledge available: the string family
+  (`pattern`/`minLength`/`maxLength`) requires a `string` primitive; the numeric family (`minimum`/`maximum`) requires a
   numeric primitive — the integer primitives and the IEEE `float`/`double`
   alike (bounds are declared as integers and hold for the floating values
   they bound; IEEE semantics apply, so the expression language's
@@ -430,6 +430,18 @@ what follows is what they mean.
   `derived String[] tags { expr { ... } } { set }`). They surface as the
   JSON Schema keywords of the same names (`pattern`, `minLength`,
   `maxLength`, `minimum`, `maximum`, `uniqueItems`).
+- **Examples** (attributes only) list sample values the attribute accepts:
+  `String code { pattern "[A-Z]{2}" example "NZ" example "AU" }`. `example`
+  may repeat; the examples keep their declaration order. A string-family
+  attribute takes quoted strings, a numeric one integers, and an enum-typed
+  one the quoted name of one of its literals; `boolean` and `char`
+  attributes take none. Each example must satisfy the attribute's length
+  and numeric bounds. `pattern` is not checked here, because the language
+  has no regex engine of its own; a backend that enforces the pattern
+  checks the examples with the engine it runs. Examples surface as JSON
+  Schema `examples` (inside `items` for a many-valued attribute) and are
+  for consumers that need a valid value, such as generated contract tests
+  and API documentation.
 
 Multiplicity shorthand: `[]` = `[0..*]`; absent: attributes are `1..1`,
 `contains`/`refers` are `0..*`, `container` and `derived` are `0..1`.

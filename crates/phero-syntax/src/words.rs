@@ -93,6 +93,7 @@ pub const MOX_CONTEXTUAL: &[&str] = &[
     "maxLength",
     "minimum",
     "maximum",
+    "example",
 ];
 
 /// The real lexer keywords the `.actor` grammar recognizes.

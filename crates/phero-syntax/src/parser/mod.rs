@@ -95,7 +95,7 @@
 //! constraint_block := "{" constraint_entry* "}"
 //! constraint_entry := constraint_keyword (string | int) | "unique" | "set"
 //! constraint_keyword := "pattern" | "minLength" | "maxLength"
-//!                     | "minimum" | "maximum"
+//!                     | "minimum" | "maximum" | "example"
 //! enum_decl        := "enum" name "{" literal+ "}"
 //! literal          := name ("as" string)? ("=" int)?
 //! datatype_decl    := "type" name "wraps" ("opaque" | qualified_name)?

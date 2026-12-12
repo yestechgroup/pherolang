@@ -1000,6 +1000,18 @@ fn model_source(relative: &str) -> String {
 // ---------------------------------------------------------------------------
 
 #[test]
+fn repeated_examples_render_in_declaration_order() {
+    let formatted =
+        format("class P { String code { pattern \"[A-Z]{2}\"  example \"NZ\"   example \"AU\" } }")
+            .unwrap();
+    assert_eq!(
+        formatted,
+        "class P {\n    String code { pattern \"[A-Z]{2}\" example \"NZ\" example \"AU\" }\n}\n"
+    );
+    assert_eq!(format(&formatted).unwrap(), formatted);
+}
+
+#[test]
 fn constraint_blocks_render_single_spaced_on_the_feature_line() {
     let formatted =
         format("class Product { String sku { pattern \"[A-Z]{3}\"   minLength 3  maxLength 12 } }")

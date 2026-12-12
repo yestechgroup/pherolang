@@ -7,6 +7,20 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## [Unreleased]
 
+### Added
+
+- **`example` constraint: sample values on attributes.** A constraint
+  block may list sample values, e.g.
+  `String jurisdiction { pattern "^[A-Z]{2}(-[A-Z0-9]{1,3})?$" example "NZ-AUK" example "AU" }`.
+  `example` is the only keyword that may repeat. A string-family attribute
+  takes quoted strings, a numeric one integers, and an enum-typed one the
+  quoted name of a literal. `check` rejects an example that breaks the
+  attribute's length or numeric bounds, or that names no literal of the enum.
+  `pattern` is not checked: the backend checks it with the regex engine it
+  runs. The examples lower to `FeatureConstraints.examples` (omitted when
+  empty, so existing artifacts are byte-identical) and surface as JSON
+  Schema `examples`.
+
 ### Fixed
 
 - **A decision-table cell that reads an undeclared name fails `check`**

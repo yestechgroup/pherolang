@@ -92,6 +92,54 @@ fn constraints_merge_into_the_element_schema() {
 }
 
 #[test]
+fn examples_surface_as_json_schema_examples() {
+    let source = r#"package demo
+
+enum Kind {
+    Company = 0
+    Trust = 1
+}
+
+class Entity {
+    String code { pattern "[A-Z]{2}" example "NZ" example "AU" }
+    int[] counts { example 3 }
+    Kind kind { example "Trust" }
+}
+"#;
+    let compilation = compile_str(
+        "examples.mox",
+        source,
+        &phero_driver::DomainImports::default(),
+    );
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        compilation.diagnostics
+    );
+    let model = compilation.model.expect("model lowered");
+    for profile in [Profile::Wire, Profile::Api] {
+        let files = generate(&model, profile).expect("generate");
+        let schema: serde_json::Value =
+            serde_json::from_str(files.get("schema.json").expect("schema.json")).unwrap();
+        let entity = &schema["$defs"]["Entity"]["properties"];
+        assert_eq!(entity["code"]["examples"], serde_json::json!(["NZ", "AU"]));
+        // Many-valued: examples are element values, inside `items`.
+        assert_eq!(
+            entity["counts"]["items"]["examples"],
+            serde_json::json!([3])
+        );
+        assert!(entity["counts"].get("examples").is_none());
+        // An enum literal example is its name — the enum's value space.
+        let kind = &entity["kind"];
+        let examples = kind
+            .get("examples")
+            .or_else(|| kind.get("allOf").and_then(|a| a[0].get("examples")))
+            .cloned();
+        assert_eq!(examples, Some(serde_json::json!(["Trust"])), "{kind:#}");
+    }
+}
+
+#[test]
 fn constraintless_models_emit_no_constraint_or_description_keys() {
     let compilation = compile_str(
         "plain.mox",

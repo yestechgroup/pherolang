@@ -1322,6 +1322,36 @@ fn duplicate_constraints_are_a_syntax_error() {
 }
 
 #[test]
+fn example_may_repeat_while_other_keywords_may_not() {
+    let source =
+        "class P { String code { pattern \"[A-Z]{2}\" example \"NZ\" example \"AU\" } int n { example 3 } }";
+    let result = parse(source);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let Decl::Class(class) = &result.ast.expect("ast").declarations[0] else {
+        panic!("expected class")
+    };
+    let FeatureDecl::Attribute { constraints, .. } = &class.features[0] else {
+        panic!("expected attribute")
+    };
+    let examples: Vec<&str> = constraints
+        .iter()
+        .filter(|c| c.name.text == "example")
+        .map(|c| match &c.value {
+            ConstraintValue::Str { value, .. } => value.as_str(),
+            other => panic!("expected string example, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(examples, ["NZ", "AU"]);
+    let FeatureDecl::Attribute { constraints, .. } = &class.features[1] else {
+        panic!("expected attribute")
+    };
+    assert!(matches!(
+        constraints[0].value,
+        ConstraintValue::Int { value: 3, .. }
+    ));
+}
+
+#[test]
 fn constraint_values_must_be_literals() {
     let source = "class Product { String sku { pattern title } }";
     let result = parse(source);

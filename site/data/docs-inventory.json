@@ -151,8 +151,8 @@
       "slug": "language",
       "title": "The .mox language reference",
       "description": "Phero Lang compiles `.mox` modeling sources (inspired by Eclipse Xcore) into",
-      "bytes": 48459,
-      "lines": 880
+      "bytes": 49313,
+      "lines": 892
     },
     {
       "path": "docs/NAMING.md",
