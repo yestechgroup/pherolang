@@ -618,6 +618,31 @@ sources*](https://docs.rs/phero-syntax/latest/phero_syntax/parser/index.html).
   surfaces as the JSON Schema `format` keyword on that datatype's schema in
   both profiles; it is a wire-level contract only — no runtime validation is
   implied.
+
+  **What the in-tree backends do with each part** (so a binding is not
+  mistaken for a type mapping):
+
+  | Part | Rust backend | JSON Schema backend |
+  |---|---|---|
+  | target bindings (`rust "chrono::NaiveDate"`) | listed in the newtype's doc comment only; the newtype is always `pub struct Date(pub String)` and no dependency is added | listed in the property's `$comment` only |
+  | `wraps <primitive>` / `wraps opaque` | carried in the doc comment; the payload is still `String` | `"type": "string"` |
+  | `format "…"` | not used | the `format` keyword |
+  | `create` / `convert` (`rust` bodies) | `create(it: String) -> Self` / `convert(self) -> String`, verbatim | not used |
+
+  For a real calendar date use the built-in `date` primitive (see *Primitives
+  and the `date` type*), which the Rust backend maps to `phero_runtime::Date`.
+  Downstream generators may read more: codegraph, for instance, derives
+  column and field types from `format` and from a primitive `wraps`, never
+  from target bindings.
+- **Interfaces** declare a name and per-target conformance bindings only, no
+  features: `interface Named { rust "std::fmt::Display" csharp
+  "System.IFormattable" }`. They resolve and lower to `InterfaceDef` with its
+  `target_bindings`, and a class may name one in `extends`. No backend
+  materializes them yet: the Rust backend emits no trait or `impl` and
+  rejects a feature typed with an interface ("interfaces are not materialized
+  by the Rust backend yet"); the JSON Schema backend rejects an
+  interface-typed attribute. Declaring one is safe; typing a feature with one
+  is not.
 - **Vocabularies** reference well-known external code sets. The declaration
   names the source, version, key facet, and typed facets. Snapshots are
   vendored to `vocab/<source>@<version>.json` and pinned by sha256 in

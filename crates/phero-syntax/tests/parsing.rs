@@ -66,7 +66,14 @@ fn library_example_parses_without_errors() {
     assert_eq!(package.name.full_name(), "nz.example.library");
     assert_eq!(package.name.segments.len(), 3);
 
-    assert_eq!(model.declarations.len(), 5);
+    assert_eq!(model.declarations.len(), 6);
+
+    // interface Named { rust "std::fmt::Display" csharp "System.IFormattable" }
+    let Decl::Interface(named) = &model.declarations[5] else {
+        panic!("expected interface, found {:?}", model.declarations[5]);
+    };
+    assert_eq!(named.name.text, "Named");
+    assert_eq!(named.bindings.len(), 2);
 
     // enum BookCategory { Mystery as "M" = 0, ScienceFiction as "S" = 1 }
     let Decl::Enum(category) = &model.declarations[0] else {

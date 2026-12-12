@@ -2031,6 +2031,13 @@
       "application": "library/library.mox"
     },
     {
+      "id": "class:library/library.mox#nz.example.library.Named",
+      "kind": "class",
+      "name": "nz.example.library.Named",
+      "file": "library/library.mox",
+      "application": "library/library.mox"
+    },
+    {
       "id": "class:library/library.mox#nz.example.library.Writer",
       "kind": "class",
       "name": "nz.example.library.Writer",

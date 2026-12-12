@@ -5,6 +5,13 @@ enum BookCategory {
     ScienceFiction as "S" = 1
 }
 
+// An opaque datatype with per-target bindings. The bindings are carried in
+// the Core IR (`DatatypeDef.target_bindings`) as hints for backends; no
+// backend generates a dependency on them yet. The Rust backend emits
+// `pub struct Date(pub String);` with the bindings listed in its doc comment,
+// and the JSON Schema backends emit a plain string. For a real calendar date
+// type, use the built-in `date` primitive (lowercase) or
+// `type Date wraps String { format "date" }`.
 type Date wraps opaque {
     rust "chrono::NaiveDate"
     csharp "System.DateOnly"
@@ -35,4 +42,13 @@ class Book {
 class Writer {
     String name
     refers Book[] books opposite authors
+}
+
+// An interface with per-target conformance bindings. It is parsed and carried
+// in the IR (`InterfaceDef.target_bindings`), but no backend materializes it
+// yet: no trait or `impl` is generated, and typing a feature with an
+// interface is a Rust backend error. Declaring one is safe; using one is not.
+interface Named {
+    rust "std::fmt::Display"
+    csharp "System.IFormattable"
 }
