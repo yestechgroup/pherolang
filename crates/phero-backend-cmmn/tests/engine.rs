@@ -364,3 +364,144 @@ fn lending_sla_timer_fires_and_enables_the_escalation() {
         PlanItemState::Enabled
     );
 }
+
+/// The pherolang#504 repro: a domain whose agreement is attached to the
+/// case after it starts, so its case-file item is optional (`[0..1]`).
+const ONBOARDING_MOX: &str = "package onboarding
+
+enum WorkRelationshipStatus {
+    Pending = 0
+    Active = 1
+}
+
+enum AgreementStatusKind {
+    Draft = 0
+    Sent = 1
+    Signed = 2
+}
+
+class Worker {
+    id readonly String workerId
+    WorkRelationshipStatus status
+}
+
+class EmploymentAgreement {
+    id readonly String agreementId
+    AgreementStatusKind agreementStatus
+}
+";
+
+const ONBOARDING_CMMN: &str = r#"import "onboarding.mox"
+
+case Onboarding {
+    case_file {
+        Worker[1..1] worker;
+        EmploymentAgreement[0..1] agreement;
+    }
+    stage PreStart {
+        milestone WorkerActive {
+            entry on worker.update when (worker.status == WorkRelationshipStatus.Active);
+        }
+        milestone AgreementSigned {
+            entry on agreement.create, agreement.update when ((agreement?.agreementStatus ?: AgreementStatusKind.Draft) == AgreementStatusKind.Signed);
+        }
+    }
+}
+"#;
+
+/// Compiles the onboarding repro the way the CLI does and lowers it.
+fn onboarding_json() -> String {
+    let domain = [("onboarding.mox".to_string(), ONBOARDING_MOX.to_string())];
+    let compilation = phero_driver::compile_cmmn_str(
+        "onboarding.cmmn",
+        ONBOARDING_CMMN,
+        &phero_driver::CompileInputs::from_domains(&domain),
+    );
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "the onboarding case must compile clean: {:?}",
+        compilation
+            .diagnostics
+            .iter()
+            .map(|(_, diagnostic)| &diagnostic.message)
+            .collect::<Vec<_>>()
+    );
+    let model = compilation.model.expect("case artifact");
+    let definitions =
+        phero_backend_cmmn::generate(&model, compilation.domains_model.as_ref().expect("domains"))
+            .expect("an optional item's feature test lowers to FEEL");
+    definitions[0].json.clone()
+}
+
+#[test]
+fn an_optional_case_file_items_feature_is_testable_through_the_engine() {
+    // pherolang#504: `?.` + `?:` type-check against the optional item and
+    // lower to FEEL; enum literals lower to the literal-name string the
+    // case file holds.
+    let json = onboarding_json();
+    assert!(
+        json.contains(
+            r#""source": "(if agreement.agreementStatus = null then \"Draft\" else agreement.agreementStatus) = \"Signed\"""#
+        ),
+        "the coalesced optional test lowers to a FEEL null test: {json}"
+    );
+    assert!(
+        json.contains(r#""source": "worker.status = \"Active\"""#),
+        "an enum literal lowers to its literal-name string: {json}"
+    );
+
+    let def = cmmn_json::deserialize_case_definition(&json).expect("the engine accepts the case");
+    let engine = CaseEngine::new(def).expect("engine");
+    let (mut case, _) = engine.start(CaseId::new("onboard_1"), t(0)).expect("start");
+    activate(&engine, &mut case, "PreStart", t(1));
+    let apply = |engine: &CaseEngine, case: &mut CaseInstance, action, at| {
+        engine.apply(case, action, at).expect("case-file action");
+    };
+
+    // The worker is seeded pending, then activated: the required item's
+    // enum test sees the literal-name string.
+    apply(
+        &engine,
+        &mut case,
+        CaseAction::CaseFileCreate(
+            CaseFileItemId::new("worker"),
+            Some(json!({"workerId": "W-1", "status": "Pending"})),
+        ),
+        t(2),
+    );
+    apply(
+        &engine,
+        &mut case,
+        CaseAction::CaseFileUpdate(
+            CaseFileItemId::new("worker"),
+            Some(json!({"workerId": "W-1", "status": "Active"})),
+        ),
+        t(3),
+    );
+    assert_eq!(state_of(&case, "WorkerActive"), PlanItemState::Completed);
+
+    // The agreement is attached after the case started, as a draft: the
+    // milestone keeps waiting.
+    apply(
+        &engine,
+        &mut case,
+        CaseAction::CaseFileCreate(
+            CaseFileItemId::new("agreement"),
+            Some(json!({"agreementId": "A-1", "agreementStatus": "Draft"})),
+        ),
+        t(4),
+    );
+    assert_eq!(state_of(&case, "AgreementSigned"), PlanItemState::Available);
+
+    // Signing it occurs the milestone.
+    apply(
+        &engine,
+        &mut case,
+        CaseAction::CaseFileUpdate(
+            CaseFileItemId::new("agreement"),
+            Some(json!({"agreementId": "A-1", "agreementStatus": "Signed"})),
+        ),
+        t(5),
+    );
+    assert_eq!(state_of(&case, "AgreementSigned"), PlanItemState::Completed);
+}

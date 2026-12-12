@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/ddd/overview.md, docs/guide/ddd/concepts/entities-values-and-dtos.md]
 related: [docs/guide/ddd/reference/services-and-operations.md, docs/guide/ddd/reference/state-machines.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-12
 ---
 
 # Designs
@@ -101,6 +101,7 @@ application SupportDesk {
         dto NewTicket {
             String title;
             boolean internal;
+            int refundCents;
         }
 
         dto TicketSummary from Ticket {

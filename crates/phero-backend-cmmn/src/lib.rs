@@ -72,10 +72,17 @@
 //! | `x.sum()` | `sum(x)` (spec A6) |
 //! | `case_file.x`, bare `x` | `x` (the engine's scope keys are the case-file items) |
 //! | `a.b.c` navigation | `a.b.c` |
+//! | `a?.b` safe navigation | `a.b` (FEEL paths propagate `null`; an uncreated item's keys read as `null`) |
+//! | `a ?: b` coalescing | `(if a = null then b else a)` |
+//! | `EnumName.Member` (a domain enum literal) | `"Member"` (the engine scope holds the literal name, the wire form) |
 //! | literals, `date("...")` | identical |
 //! | `if c { t } else { e }` | `if c then t else e` |
 //!
-//! Everything else — `?.` safe navigation, `?:` coalescing, `let`, lambdas,
+//! Safe navigation and coalescing are what make a feature of an optional
+//! (`[0..1]`) case-file item testable — the item attached after the case
+//! starts (pherolang#504).
+//!
+//! Everything else — `let`, lambdas,
 //! list literals, model operations, and the remaining collection algebra —
 //! is a **named generate-time error** ([`GenerateError`]), the
 //! Cedar-backend convention: the backend rejects what it cannot map,
@@ -718,6 +725,9 @@ struct CaseDefinitionEmitter<'a> {
     /// Feature lookups for case-file item properties: class qualified name
     /// → its attribute features.
     classes: BTreeMap<String, Vec<EngineProperty>>,
+    /// Enum literal lookups for `when` translation: enum simple name → its
+    /// literal names, across every domain package (pherolang#504).
+    enums: BTreeMap<String, Vec<String>>,
     plan_items: BTreeMap<String, EnginePlanItem>,
     sentries: BTreeMap<String, EngineSentry>,
     planning_tables: BTreeMap<String, EnginePlanningTable>,
@@ -729,7 +739,14 @@ struct CaseDefinitionEmitter<'a> {
 impl<'a> CaseDefinitionEmitter<'a> {
     fn new(case: &'a CaseDef, domains: &'a Model) -> Self {
         let mut classes = BTreeMap::new();
+        let mut enums: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for package in &domains.packages {
+            for enum_def in &package.enums {
+                enums
+                    .entry(enum_def.name.clone())
+                    .or_default()
+                    .extend(enum_def.literals.iter().map(|literal| literal.name.clone()));
+            }
             for class in &package.classes {
                 let properties = class
                     .features
@@ -746,6 +763,7 @@ impl<'a> CaseDefinitionEmitter<'a> {
         Self {
             case,
             classes,
+            enums,
             plan_items: BTreeMap::new(),
             sentries: BTreeMap::new(),
             planning_tables: BTreeMap::new(),
@@ -1183,14 +1201,23 @@ impl<'a> CaseDefinitionEmitter<'a> {
                 reason: format!("`{text}` does not parse"),
             });
         };
-        let plan_items: Vec<String> = self
-            .case
-            .plan_items
-            .iter()
-            .map(|candidate| candidate.name.clone())
-            .collect();
+        let scope = FeelScope {
+            plan_items: self
+                .case
+                .plan_items
+                .iter()
+                .map(|candidate| candidate.name.clone())
+                .collect(),
+            case_file: self
+                .case
+                .case_file
+                .iter()
+                .map(|candidate| candidate.name.clone())
+                .collect(),
+            enums: &self.enums,
+        };
         let mut out = String::new();
-        translate(&ast, case, item, &plan_items, &mut out).map(|_| out)
+        translate(&ast, case, item, &scope, &mut out).map(|_| out)
     }
 }
 
@@ -1281,12 +1308,39 @@ fn absence_test<'a>(lhs: &'a Expr, rhs: &'a Expr) -> Option<&'a Expr> {
     }
 }
 
+/// The names a `when` condition's translation distinguishes: plan items (a
+/// named engine-gap rejection), case-file items (the engine's scope keys),
+/// and the domain enums whose `EnumName.Member` literals lower to FEEL
+/// strings.
+struct FeelScope<'a> {
+    plan_items: Vec<String>,
+    case_file: Vec<String>,
+    enums: &'a BTreeMap<String, Vec<String>>,
+}
+
+impl FeelScope<'_> {
+    fn is_plan_item(&self, name: &str) -> bool {
+        self.plan_items.iter().any(|known| known == name)
+    }
+
+    /// `EnumName.Member` naming a declared literal of a domain enum, when
+    /// `root` is not shadowed by a case-file item or a plan item.
+    fn enum_literal(&self, root: &str, member: &str) -> bool {
+        !self.case_file.iter().any(|known| known == root)
+            && !self.is_plan_item(root)
+            && self
+                .enums
+                .get(root)
+                .is_some_and(|literals| literals.iter().any(|literal| literal == member))
+    }
+}
+
 /// Renders one phero-expr AST node into FEEL text.
 fn translate(
     ast: &Expr,
     case: &str,
     item: &str,
-    plan_items: &[String],
+    scope: &FeelScope<'_>,
     out: &mut String,
 ) -> Result<(), GenerateError> {
     let fail = |reason: String| GenerateError::Untranslatable {
@@ -1297,11 +1351,7 @@ fn translate(
     match &ast.kind {
         ExprKind::Int(value) => out.push_str(&value.to_string()),
         ExprKind::Float(value) => out.push_str(&format!("{value}")),
-        ExprKind::String(text) => {
-            out.push('"');
-            out.push_str(&text.replace('\\', "\\\\").replace('"', "\\\""));
-            out.push('"');
-        }
+        ExprKind::String(text) => push_feel_string(text, out),
         ExprKind::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
         ExprKind::Null => out.push_str("null"),
         ExprKind::Date { text, .. } => {
@@ -1310,7 +1360,7 @@ fn translate(
             out.push_str("\")");
         }
         ExprKind::Name(name) => {
-            if plan_items.iter().any(|known| known == name) {
+            if scope.is_plan_item(name) {
                 return Err(GenerateError::PlanItemPredicate {
                     case: case.to_string(),
                     item: item.to_string(),
@@ -1324,9 +1374,10 @@ fn translate(
             name,
             optional_safe,
         } => {
-            if *optional_safe {
-                return Err(fail("`?.` safe navigation".to_string()));
-            }
+            // `a?.b` lowers to plain `a.b`: FEEL path navigation is already
+            // null-propagating, and the engine surfaces an uncreated
+            // case-file item as `{}`, whose missing keys read as `null`
+            // (pherolang#504).
             // `case_file.x` and bare `x` both denote the case-file item; the
             // engine's scope keys are the item names.
             if let ExprKind::Name(root) = &receiver.kind {
@@ -1334,7 +1385,14 @@ fn translate(
                     out.push_str(&name.value);
                     return Ok(());
                 }
-                if plan_items.iter().any(|known| known == root) {
+                // `EnumName.Member` is a literal: the engine's scope holds
+                // enum values as their literal name (the wire form), so the
+                // FEEL spelling is that string (pherolang#504).
+                if !*optional_safe && scope.enum_literal(root, &name.value) {
+                    push_feel_string(&name.value, out);
+                    return Ok(());
+                }
+                if scope.is_plan_item(root) {
                     return Err(GenerateError::PlanItemPredicate {
                         case: case.to_string(),
                         item: item.to_string(),
@@ -1342,12 +1400,25 @@ fn translate(
                     });
                 }
             }
-            translate(receiver, case, item, plan_items, out)?;
+            translate(receiver, case, item, scope, out)?;
             out.push('.');
             out.push_str(&name.value);
         }
-        ExprKind::Coalesce { .. } => {
-            return Err(fail("`?:` coalescing".to_string()));
+        ExprKind::Coalesce { value, default } => {
+            // `a ?: b` → `(if a = null then b else a)` (R3; pherolang#504).
+            // Parenthesised: operands are emitted without precedence
+            // grouping, and the conditional must bind as one operand.
+            let mut subject = String::new();
+            translate(value, case, item, scope, &mut subject)?;
+            let mut fallback = String::new();
+            translate(default, case, item, scope, &mut fallback)?;
+            out.push_str("(if ");
+            out.push_str(&subject);
+            out.push_str(" = null then ");
+            out.push_str(&fallback);
+            out.push_str(" else ");
+            out.push_str(&subject);
+            out.push(')');
         }
         ExprKind::Call { .. } => {
             return Err(fail("an operation call".to_string()));
@@ -1365,7 +1436,7 @@ fn translate(
                 return Err(fail(format!("`{kind}(...)` with a lambda")));
             }
             let mut inner = String::new();
-            translate(receiver, case, item, plan_items, &mut inner)?;
+            translate(receiver, case, item, scope, &mut inner)?;
             match kind {
                 AlgebraKind::Size => {
                     out.push_str("count(");
@@ -1391,7 +1462,7 @@ fn translate(
             let Some(subject) = absence_test(lhs, rhs) else {
                 unreachable!("guarded above");
             };
-            translate(subject, case, item, plan_items, out)?;
+            translate(subject, case, item, scope, out)?;
             out.push_str(if matches!(op, BinOp::Eq) {
                 " = {}"
             } else {
@@ -1400,9 +1471,9 @@ fn translate(
         }
         ExprKind::Binary { op, lhs, rhs } => {
             let mut left = String::new();
-            translate(lhs, case, item, plan_items, &mut left)?;
+            translate(lhs, case, item, scope, &mut left)?;
             let mut right = String::new();
-            translate(rhs, case, item, plan_items, &mut right)?;
+            translate(rhs, case, item, scope, &mut right)?;
             let symbol = match op {
                 BinOp::And => "and",
                 BinOp::Or => "or",
@@ -1425,7 +1496,7 @@ fn translate(
         }
         ExprKind::Unary { op, expr } => {
             let mut inner = String::new();
-            translate(expr, case, item, plan_items, &mut inner)?;
+            translate(expr, case, item, scope, &mut inner)?;
             match op {
                 UnOp::Not => {
                     out.push_str("not (");
@@ -1440,11 +1511,11 @@ fn translate(
         }
         ExprKind::If { cond, then, else_ } => {
             let mut condition = String::new();
-            translate(cond, case, item, plan_items, &mut condition)?;
+            translate(cond, case, item, scope, &mut condition)?;
             let mut then_branch = String::new();
-            translate(then, case, item, plan_items, &mut then_branch)?;
+            translate(then, case, item, scope, &mut then_branch)?;
             let mut else_branch = String::new();
-            translate(else_, case, item, plan_items, &mut else_branch)?;
+            translate(else_, case, item, scope, &mut else_branch)?;
             out.push_str("if ");
             out.push_str(&condition);
             out.push_str(" then ");
@@ -1457,6 +1528,13 @@ fn translate(
         }
     }
     Ok(())
+}
+
+/// Appends `text` as a quoted, escaped FEEL string literal.
+fn push_feel_string(text: &str, out: &mut String) {
+    out.push('"');
+    out.push_str(&text.replace('\\', "\\\\").replace('"', "\\\""));
+    out.push('"');
 }
 
 /// `true` when an ISO-8601 duration's date part carries a year (`Y`) or

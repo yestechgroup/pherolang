@@ -672,6 +672,14 @@
                   "type": "primitive",
                   "value": "boolean"
                 }
+              },
+              {
+                "name": "refundCents",
+                "kind": "declared",
+                "type": {
+                  "type": "primitive",
+                  "value": "int"
+                }
               }
             ]
           }

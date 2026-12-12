@@ -250,7 +250,7 @@
       "example": {
         "path": "examples/support/support.ddd",
         "exists": true,
-        "bytes": 5428
+        "bytes": 5684
       },
       "conformance": {
         "path": "tests/conformance/ddd",
@@ -260,7 +260,7 @@
       "golden": {
         "path": "examples/artifacts/support.ddd.json",
         "exists": true,
-        "bytes": 41897
+        "bytes": 42121
       },
       "backends": [],
       "status": "validated"
@@ -389,7 +389,7 @@
       "docs": {
         "path": "docs/CMMN.md",
         "exists": true,
-        "bytes": 36047
+        "bytes": 36423
       },
       "example": {
         "path": "examples/support/support.cmmn",

@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/ddd/overview.md, docs/guide/mox/overview.md]
 related: [docs/guide/ddd/how-to/define-a-state-machine.md, docs/guide/ddd/reference/designs.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-12
 ---
 
 # Tutorial — your first application design
@@ -202,6 +202,7 @@ application SupportDesk {
         dto NewTicket {
             String title;
             boolean internal;
+            int refundCents;
         }
     }
 }
@@ -261,6 +262,7 @@ application SupportDesk {
         dto NewTicket {
             String title;
             boolean internal;
+            int refundCents;
         }
     }
 }

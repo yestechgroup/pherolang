@@ -92,6 +92,13 @@ fn the_feel_subset_translates_expression_by_expression() {
         ("borrower == null", "borrower = {}"),
         ("null != case_file.borrower", "borrower != {}"),
         ("borrower.name == null", "borrower.name = null"),
+        // A feature of an optional item (pherolang#504): `?.` is FEEL's own
+        // null-propagating path, and `?:` an explicit null test.
+        (r#"borrower?.name == "Acme""#, r#"borrower.name = \"Acme\""#),
+        (
+            r#"(borrower?.name ?: "") == "Acme""#,
+            r#"(if borrower.name = null then \"\" else borrower.name) = \"Acme\""#,
+        ),
     ];
     for (source, feel) in conditions {
         {

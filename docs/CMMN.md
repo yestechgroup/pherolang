@@ -663,7 +663,7 @@ their resolved parameter mappings ([above](#service-task-inputs)), timers as
 timer event listeners, and
 discretionary tasks as planning tables. `when` conditions translate
 phero-expr → FEEL within a documented subset (`&&`→`and`, `size()`→`count`,
-`case_file.x`→`x`, `if/then/else`, and an item-level `x == null` → `x = {}` — the engine surfaces an uncreated case-file item as an empty context, never `null` — …); everything outside the subset is a
+`case_file.x`→`x`, `if/then/else`, and an item-level `x == null` → `x = {}` — the engine surfaces an uncreated case-file item as an empty context, never `null` — …); a feature of an optional (`[0..1]`) case-file item is testable through `?.` and `?:`: `a?.b` → `a.b` (FEEL paths already propagate `null`) and `a ?: b` → `(if a = null then b else a)`, and a domain enum literal `EnumName.Member` → the string `"Member"` the case file holds, so `(agreement?.status ?: Status.Draft) == Status.Signed` lowers and evaluates (pherolang#504); everything outside the subset is a
 **named generate-time error** (the Cedar-backend convention), as are the
 two engine gaps the surface accepts today: bare `.evt` event on-parts (the
 engine's `OnPart` is plan-item/case-file transitions only) and plan-item
