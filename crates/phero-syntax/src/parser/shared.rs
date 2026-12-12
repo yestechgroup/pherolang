@@ -259,8 +259,18 @@ pub(crate) fn params<'src>() -> impl Parser<'src, Tokens<'src>, Vec<Param>, MoxE
 /// feature's constraint block, plus the value-less `unique`/`set` (handled by
 /// the flag arm below). They are contextual: ordinary identifiers everywhere
 /// else, matching the `create`/`convert` precedent.
-pub(crate) const VALUED_CONSTRAINT_KEYWORDS: [&str; 5] =
-    ["pattern", "minLength", "maxLength", "minimum", "maximum"];
+pub(crate) const VALUED_CONSTRAINT_KEYWORDS: [&str; 6] = [
+    "pattern",
+    "minLength",
+    "maxLength",
+    "minimum",
+    "maximum",
+    "example",
+];
+
+/// The one valued constraint keyword that may repeat: each `example` entry
+/// adds a sample value (`example "NZ" example "AU"`).
+pub(crate) const REPEATABLE_CONSTRAINT_KEYWORDS: [&str; 1] = ["example"];
 
 /// The closed set of value-less constraint keywords: `unique` (an ordered
 /// list with pairwise-distinct elements) and `set` (an unordered collection,
@@ -326,7 +336,8 @@ pub(crate) fn constraint_entry<'src>(
 
 /// A feature's optional `{ pattern "..." minLength 3 }` constraint block:
 /// a closed keyword set with literal values, each at most once (a repeat is
-/// a syntax error, mirroring the datatype `create`/`convert` duplicate rule).
+/// a syntax error, mirroring the datatype `create`/`convert` duplicate rule)
+/// except `example`, which repeats to list several sample values.
 /// `unique` and `set` are the value-less entries.
 pub(crate) fn constraint_block<'src>(
 ) -> impl Parser<'src, Tokens<'src>, Vec<Constraint>, MoxExtra<'src>> + Clone {
@@ -335,6 +346,9 @@ pub(crate) fn constraint_block<'src>(
         .then_ignore(kw(Token::RBrace))
         .validate(|entries, _e, emitter| {
             for (index, entry) in entries.iter().enumerate() {
+                if REPEATABLE_CONSTRAINT_KEYWORDS.contains(&entry.name.text.as_str()) {
+                    continue;
+                }
                 if entries[..index]
                     .iter()
                     .any(|prior| prior.name.text == entry.name.text)

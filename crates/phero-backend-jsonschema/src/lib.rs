@@ -27,7 +27,7 @@ use std::path::Path;
 
 use phero_backend_common::{canonical_key_order, snake_case};
 use phero_ir::{
-    ClassDef, DatatypeDef, EnumDef, Feature, FeatureConstraints, FeatureKind, Model, Multiplicity,
+    ClassDef, DatatypeDef, DefaultValue, EnumDef, Feature, FeatureConstraints, FeatureKind, Model, Multiplicity,
     PrimitiveType, TypeRef, Upper, VocabularyDef,
 };
 
@@ -611,6 +611,7 @@ fn merge_constraints(
         minimum,
         maximum,
         unique: _,
+        examples,
     } = constraints;
     if let Some(pattern) = pattern {
         object.insert("pattern".to_string(), serde_json::json!(pattern));
@@ -626,6 +627,21 @@ fn merge_constraints(
     }
     if let Some(maximum) = maximum {
         object.insert("maximum".to_string(), serde_json::json!(maximum));
+    }
+    if !examples.is_empty() {
+        // An enum literal example is its literal name — the enum schema's
+        // value space (`{"enum": [names]}`).
+        let values: Vec<serde_json::Value> = examples
+            .iter()
+            .map(|example| match example {
+                DefaultValue::String(text) | DefaultValue::EnumLiteral(text) => {
+                    serde_json::json!(text)
+                }
+                DefaultValue::Int(value) => serde_json::json!(value),
+                DefaultValue::Bool(value) => serde_json::json!(value),
+            })
+            .collect();
+        object.insert("examples".to_string(), serde_json::Value::Array(values));
     }
     element
 }

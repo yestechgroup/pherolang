@@ -1368,7 +1368,14 @@ fn is_top_keyword(token: &Token<'_>) -> bool {
 fn is_constraint_keyword(text: &str) -> bool {
     matches!(
         text,
-        "pattern" | "minLength" | "maxLength" | "minimum" | "maximum" | "unique" | "set"
+        "pattern"
+            | "minLength"
+            | "maxLength"
+            | "minimum"
+            | "maximum"
+            | "example"
+            | "unique"
+            | "set"
     )
 }
 
