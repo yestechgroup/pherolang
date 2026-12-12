@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/mox/overview.md]
 related: [docs/guide/mox/how-to/add-an-enum.md, docs/guide/mox/reference/classes.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-12
 ---
 
 # Enums, datatypes, and vocabularies
