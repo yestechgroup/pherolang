@@ -101,6 +101,7 @@ application SupportDesk {
         dto NewTicket {
             String title;
             boolean internal;
+            int refundCents;
         }
 
         dto TicketSummary from Ticket {
