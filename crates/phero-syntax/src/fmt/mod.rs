@@ -406,6 +406,9 @@ enum BodyKind {
     DddRepository,
     /// `initial`/`terminal` lines and transitions of a `.ddd` machine.
     DddMachine,
+    /// `deletion`/`marker`/`visibility`/`propagation` lines of a `.ddd`
+    /// lifecycle block (pherolang#371).
+    DddLifecycle,
     /// members of a `.ddd` search projection.
     DddSearch,
     /// child operations of a `.ddd` module-level `extend` block.
@@ -1239,6 +1242,7 @@ impl<'src> Formatter<'src> {
                 BodyKind::DddService => self.scan_ddd_service_item(),
                 BodyKind::DddRepository => self.scan_ddd_repository_item(),
                 BodyKind::DddMachine => self.scan_ddd_machine_item(),
+                BodyKind::DddLifecycle => self.scan_ddd_lifecycle_item(),
                 BodyKind::DddSearch => self.scan_ddd_search_item(),
                 BodyKind::DddExtend => self.scan_ddd_child_op_item(),
                 BodyKind::DddSearchField => self.scan_ddd_search_field_item(),

@@ -106,15 +106,64 @@ fn ledger_next_free_pointers_are_correct() {
 fn entries_are_internally_consistent() {
     assert!(!all().is_empty(), "the registry is not empty");
     for entry in all() {
+        let band = ledger()
+            .iter()
+            .find(|band| band.id == entry.band)
+            .expect("every entry names a registered band");
         assert!(
-            entry.severity == Severity::Error || entry.severity == Severity::Warning,
-            "{} carries a severity class",
-            entry.code
+            band.severity_note
+                .split(", ")
+                .any(|class| class == entry.severity.as_str()),
+            "{}'s class `{}` is one its band `{}` declares ({})",
+            entry.code,
+            entry.severity,
+            band.id,
+            band.severity_note
         );
         assert!(!entry.title.is_empty(), "{} has a title", entry.code);
         assert!(!entry.meaning.is_empty(), "{} has a meaning", entry.code);
         assert!(!entry.fix.is_empty(), "{} has a fix", entry.code);
     }
+}
+
+#[test]
+fn docs_urls_land_on_unique_generated_anchors() {
+    // The anchor is the lowercased code, so two codes differing only by
+    // case would share a row link: the registry must never allow that.
+    let mut anchors = BTreeSet::new();
+    let rendered = render_markdown();
+    for entry in all() {
+        let anchor = entry.anchor();
+        assert!(
+            anchors.insert(anchor.clone()),
+            "{} shares anchor `{anchor}`",
+            entry.code
+        );
+        assert!(
+            rendered.contains(&format!("<a id=\"{anchor}\"></a>`{}`", entry.code)),
+            "{}'s row carries its anchor",
+            entry.code
+        );
+        assert_eq!(
+            entry.docs_url(),
+            format!("{}#{anchor}", phero_diagnostics::DOCS_BASE_URL)
+        );
+        assert_eq!(
+            phero_diagnostics::docs_url(entry.code).as_deref(),
+            Some(entry.docs_url().as_str())
+        );
+    }
+    assert_eq!(phero_diagnostics::docs_url("NOPE9999"), None);
+}
+
+#[test]
+fn severity_classes_name_themselves() {
+    assert_eq!(
+        [Severity::Error, Severity::Warning, Severity::Hint].map(Severity::as_str),
+        ["error", "warning", "hint"]
+    );
+    assert!(Severity::Error.is_error());
+    assert!(!Severity::Hint.is_error() && !Severity::Warning.is_error());
 }
 
 #[test]

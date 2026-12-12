@@ -46,13 +46,18 @@ pub(crate) fn lower_actors(
     let mut never_both: Vec<(Vec<String>, Span)> = Vec::new();
     let mut delegations: Vec<DelegationRecord> = Vec::new();
 
-    let mut seen_actors = HashSet::new();
+    let mut seen_actors: HashMap<&str, Span> = HashMap::new();
     for actor in &decl.actors {
-        if !seen_actors.insert(actor.name.text.as_str()) {
-            diags.push(Diagnostic::error(
-                format!("duplicate actor `{}`", actor.name.text),
-                Some(actor.name.span),
-            ));
+        if let Some(first) = seen_actors.get(actor.name.text.as_str()) {
+            diags.push(
+                Diagnostic::error(
+                    format!("duplicate actor `{}`", actor.name.text),
+                    Some(actor.name.span),
+                )
+                .with_label(*first, format!("`{}` first declared here", actor.name.text)),
+            );
+        } else {
+            seen_actors.insert(actor.name.text.as_str(), actor.name.span);
         }
         let mut ir_actor = ir::ActorDef::new(&actor.name.text);
         if let Some(parent) = &actor.extends {
@@ -83,15 +88,24 @@ pub(crate) fn lower_actors(
         ));
     }
 
-    let mut seen_capabilities = HashSet::new();
+    let mut seen_capabilities: HashMap<&str, Span> = HashMap::new();
     let mut capabilities: HashSet<&str> = HashSet::new();
     let mut capability_classes: HashMap<&str, Option<(String, String)>> = HashMap::new();
+    let mut capability_scopes: HashMap<&str, ir::CapabilityScope> = HashMap::new();
     for capability in &decl.capabilities {
-        if !seen_capabilities.insert(capability.name.text.as_str()) {
-            diags.push(Diagnostic::error(
-                format!("duplicate capability `{}`", capability.name.text),
-                Some(capability.name.span),
-            ));
+        if let Some(first) = seen_capabilities.get(capability.name.text.as_str()) {
+            diags.push(
+                Diagnostic::error(
+                    format!("duplicate capability `{}`", capability.name.text),
+                    Some(capability.name.span),
+                )
+                .with_label(
+                    *first,
+                    format!("`{}` first declared here", capability.name.text),
+                ),
+            );
+        } else {
+            seen_capabilities.insert(capability.name.text.as_str(), capability.name.span);
         }
         let resolution = scope.resolve(&capability.class, diags);
         let mut class = None;
@@ -140,15 +154,32 @@ pub(crate) fn lower_actors(
                 );
             }
         }
+        let capability_scope = capability
+            .scope
+            .as_ref()
+            .and_then(|word| lower_capability_scope(&capability.name.text, word, diags));
+        if let Some(capability_scope) = capability_scope {
+            check_scope_lifecycle(
+                capability,
+                capability_scope,
+                class.as_ref(),
+                classification,
+                diags,
+            );
+            capability_scopes.insert(&capability.name.text, capability_scope);
+        }
         capabilities.insert(&capability.name.text);
-        def = def.capability(ir::CapabilityDef::new(
-            &capability.name.text,
-            ir_type_of(
-                resolution.as_ref(),
-                scope.fallback_package(),
-                &capability.class,
-            ),
-        ));
+        def = def.capability(
+            ir::CapabilityDef::new(
+                &capability.name.text,
+                ir_type_of(
+                    resolution.as_ref(),
+                    scope.fallback_package(),
+                    &capability.class,
+                ),
+            )
+            .scope(capability_scope),
+        );
         capability_classes.insert(&capability.name.text, class);
     }
 
@@ -222,6 +253,12 @@ pub(crate) fn lower_actors(
                         });
                     }
                     if let Some(when_span) = effect.when {
+                        check_collection_when(
+                            &effect.capability.text,
+                            when_span,
+                            &capability_scopes,
+                            diags,
+                        );
                         ir_entry = ir_entry.when(when_text(source, when_span));
                         check_when_syntax(source, when_span, diags);
                         let class = capability_classes
@@ -296,6 +333,7 @@ pub(crate) fn lower_actors(
                 });
             }
             if let Some(when_span) = entry.when {
+                check_collection_when(&entry.capability.text, when_span, &capability_scopes, diags);
                 ir_entry = ir_entry.when(when_text(source, when_span));
                 check_when_syntax(source, when_span, diags);
                 let class = capability_classes
@@ -1043,5 +1081,120 @@ pub(crate) fn validate_actor_delegations_union(
                 }
             }
         }
+    }
+}
+
+/// The closed capability-scope vocabulary (pherolang#371), in the order the
+/// help text lists it.
+const CAPABILITY_SCOPES: &[(&str, ir::CapabilityScope)] = &[
+    (
+        "CollectionVisibility",
+        ir::CapabilityScope::CollectionVisibility,
+    ),
+    ("Restore", ir::CapabilityScope::Restore),
+    ("Purge", ir::CapabilityScope::Purge),
+];
+
+/// Maps a capability's `scope` word onto the closed vocabulary; an unknown
+/// word is E0750 (with a did-you-mean) and lowers no scope.
+fn lower_capability_scope(
+    capability: &str,
+    word: &mox::Name,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<ir::CapabilityScope> {
+    if let Some((_, scope)) = CAPABILITY_SCOPES
+        .iter()
+        .find(|(name, _)| *name == word.text)
+    {
+        return Some(*scope);
+    }
+    let names: std::collections::BTreeSet<String> = CAPABILITY_SCOPES
+        .iter()
+        .map(|(name, _)| (*name).to_string())
+        .collect();
+    let listed = CAPABILITY_SCOPES
+        .iter()
+        .map(|(name, _)| name)
+        .map(|name| format!("`{name}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let help = match phero_diagnostics::did_you_mean_adaptive(&word.text, &names) {
+        Some(suggestion) => format!("did you mean `{suggestion}`? (a scope is one of {listed})"),
+        None => format!("a scope is one of {listed}"),
+    };
+    diags.push(
+        Diagnostic::error(
+            format!(
+                "{} unknown scope '{}' on capability '{capability}'",
+                phero_diagnostics::E_UNKNOWN_CAPABILITY_SCOPE,
+                word.text
+            ),
+            Some(word.span),
+        )
+        .with_help(help),
+    );
+    None
+}
+
+/// A scoped capability authorizes a soft-delete lifecycle action, so with
+/// designs provided its class must soft-delete (E0751). Without designs, or
+/// on a class that did not resolve, there is nothing to check.
+fn check_scope_lifecycle(
+    capability: &mox::CapabilityDecl,
+    capability_scope: ir::CapabilityScope,
+    class: Option<&(String, String)>,
+    classification: Option<&NounClassification>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let (Some((package, class)), Some(classification)) = (class, classification) else {
+        return;
+    };
+    if classification.soft_deletes(package, class) {
+        return;
+    }
+    let scope_word = CAPABILITY_SCOPES
+        .iter()
+        .find(|(_, scope)| *scope == capability_scope)
+        .map_or("", |(name, _)| *name);
+    let mut diagnostic = Diagnostic::error(
+        format!(
+            "{} capability '{}' is scoped {scope_word}, but '{}' does not soft-delete",
+            phero_diagnostics::E_SCOPE_WITHOUT_SOFT_DELETE,
+            capability.name.text,
+            capability.class.name.full_name()
+        ),
+        Some(capability.class.span),
+    )
+    .with_help(format!(
+        "declare `lifecycle {{ deletion Soft; marker Timestamp(deletedAt); }}` on the `{class}` entity design"
+    ));
+    if let Some(word) = &capability.scope {
+        diagnostic = diagnostic.with_label(word.span, "scoped here");
+    }
+    diags.push(diagnostic);
+}
+
+/// A collection-scoped capability is decided before records load, so a
+/// grant or delegation entry of it cannot carry a per-record `when` (E0752).
+fn check_collection_when(
+    capability: &str,
+    when_span: Span,
+    capability_scopes: &HashMap<&str, ir::CapabilityScope>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    if capability_scopes.get(capability) == Some(&ir::CapabilityScope::CollectionVisibility) {
+        diags.push(
+            Diagnostic::error(
+                format!(
+                    "{} capability '{capability}' is collection-scoped and cannot carry a 'when' guard",
+                    phero_diagnostics::E_COLLECTION_SCOPE_WHEN
+                ),
+                Some(when_span),
+            )
+            .with_help(
+                "a CollectionVisibility decision is made before any record loads; \
+                 remove the guard or use an unscoped capability",
+            ),
+        );
     }
 }

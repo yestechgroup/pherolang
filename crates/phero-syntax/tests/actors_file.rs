@@ -606,3 +606,31 @@ fn purpose_in_actor_file_parses_and_formats() {
         reparsed.errors
     );
 }
+
+// --- capability scopes (pherolang#371) -----------------------------------------
+
+#[test]
+fn a_capability_scope_parses_and_formats_inline() {
+    let source = "import \"a.mox\"\nactors Policy {\n    capability See on Order {scope   CollectionVisibility}\n    capability Read on Order\n}\n";
+    let result = parse_actors(source);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let file = result.ast.expect("expected an AST");
+    let block = expect_block(&file, "Policy");
+    assert_eq!(
+        block.capabilities[0]
+            .scope
+            .as_ref()
+            .map(|name| name.text.as_str()),
+        Some("CollectionVisibility")
+    );
+    assert!(block.capabilities[1].scope.is_none());
+    // `scope` stays an ordinary identifier elsewhere.
+    assert!(parse_actors("actors P { actor scope }").errors.is_empty());
+
+    let formatted = format_actors(source).unwrap();
+    assert!(
+        formatted.contains("    capability See on Order { scope CollectionVisibility }\n"),
+        "{formatted}"
+    );
+    assert_eq!(format_actors(&formatted).unwrap(), formatted);
+}

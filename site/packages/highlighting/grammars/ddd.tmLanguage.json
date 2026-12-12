@@ -95,7 +95,7 @@
     "contextualWords": {
       "patterns": [
         {
-          "match": "^[\\t ]*((?:optimisticLocking|findByExample|nonPersistent|application|compatible|findByKeys|pagination|repository|transition|aggregate|auditable|effective|invariant|protected|abstract|analyzer|children|decision|document|findById|scaffold|terminal|filters|findAll|initial|invokes|machine|ranking|service|cursor|custom|delete|entity|extend|inject|module|refuse|return|search|throws|boost|cache|emits|error|guard|limit|value|where|base|case|desc|else|page|root|save|sort|text|asc|dto|let|max|sql|via|if))\\b",
+          "match": "^[\\t ]*((?:optimisticLocking|findByExample|nonPersistent|application|propagation|compatible|findByKeys|pagination|repository|transition|visibility|aggregate|auditable|effective|invariant|lifecycle|protected|abstract|analyzer|children|decision|deletion|document|findById|scaffold|terminal|filters|findAll|initial|invokes|machine|ranking|service|cursor|custom|delete|entity|extend|inject|marker|module|refuse|return|search|throws|boost|cache|emits|error|guard|limit|value|where|base|case|desc|else|page|root|save|sort|text|asc|dto|let|max|sql|via|if))\\b",
           "captures": {
             "1": {
               "name": "keyword.control.pherolang"

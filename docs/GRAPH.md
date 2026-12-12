@@ -346,8 +346,8 @@ on a Rune type reaches the lowered class and everything that uses it.
 | `provides` | decisionService → decision | — |
 | `usesProfile` | deployment → profile | — |
 | `deploys` | deployment → deployApplication | — |
-| `expresses` | intent → class / capability / event / view / command / serviceOperation (an `element` link) | — |
-| `verifiedBy` | intent → class (an `invariant` check's class) / decision (a `check` link) | — |
+| `expresses` | intent → class / capability / event / view / command / serviceOperation / case / planItem / decision (an `element` link — the slot decides, never the kind, pherolang#472) | — |
+| `verifiedBy` | intent → class (an `invariant` check's class) / decision / case / planItem (a `check` link) | — |
 
 The two traceability kinds both point **from** the intent (issue
 pherolang#363), so `affected-by` on an expressing element reaches the
@@ -535,8 +535,9 @@ The committed query goldens live under `tests/conformance/graph/queries/`
 
 ## Cross-policy analytics
 
-Four analytics answer the cross-policy questions the compiler's diagnostics
-can only ask one file at a time (issue pherolang#246). They run on the artifact
+Five analytics answer the cross-policy questions the compiler's diagnostics
+can only ask one file at a time (issue pherolang#246; the fifth,
+`unreachable-requirement`, is pherolang#367). They run on the artifact
 **alone** — no sources, no recompile — and answer in the same versioned
 envelope as the structural queries:
 
@@ -546,6 +547,7 @@ pherolang graph query <graph.json|-> monotonicity [--actor a] [--fail-on-finding
 pherolang graph query <graph.json|-> dead-capabilities [--session human|agent] [--fail-on-findings] [--pretty]
 pherolang graph query <graph.json|-> reachability --from-actor A --to Class.feature [--fail-on-findings] [--pretty]
 pherolang graph query <graph.json|-> reachability --from-capability C --to Class.feature [--fail-on-findings] [--pretty]
+pherolang graph query <graph.json|-> unreachable-requirement [--fail-on-findings] [--pretty]
 ```
 
 Every parameter is echoed as the id it resolved to (`reference`-style suffix
@@ -575,7 +577,7 @@ claims a guard can never fire. The optional session filter narrows both
 permits and forbids — an unmodified (`any`) entry applies to every session, a
 restricted entry only to its own kind.
 
-### The four analyses
+### The five analyses
 
 **`separation-of-duty`** — default: every declared `never_both` (`excludes`)
 pair per application; `--pair A B` asks the question for *any* pair,
@@ -630,6 +632,57 @@ deterministic shortest witness `path[{node, edge?, feature?}]` (BFS, neighbours
 in lexicographic id order; the `feature` is the traversed edge's object-graph
 feature). Unreachable is the finding.
 
+**`unreachable-requirement`** — is each stated requirement honored by
+anything a user can actually reach? One result per `intent` node, sorted by
+intent id. **Reachability for a requirement** is defined over deployment
+routes:
+
+- **Roots.** The application's `deployment` nodes. Nothing else starts a
+  route — a flow, design, or case no deployment binds is not user-facing.
+- **Forward edges** (from a reached node to its target): the deployment and
+  binding families `deploys`, `bindsFlow`, `bindsDesign`, `connects`; the
+  interaction family `navigates`, `refreshes`, `invokesAction`,
+  `usesModule`, `binds`; the design family `designs`, `forwardsTo`,
+  `injects`, `triggers`, `owns`, `executes`, `invokesDecision`, `provides`;
+  and the consequence family `carries`, `requires`, `emits`, `data`,
+  `readsFeature`, `typeOf`, `contains`. A consequence-only chain counts: a
+  reached operation honors the capability it carries, the event it emits,
+  and the class it is typed by.
+- **Membership, reversed.** A reached container reaches its members through
+  their `memberOf` edges (a deployed application its components, a bound
+  flow its views and actions, a bound module its services and their
+  operations, an owned case its plan items, a class its features).
+- **A view's own components.** The artifact carries no membership edge from
+  a component (or nested container) to its view, so a reached `view` or
+  `container` reaches the components and containers of the same file whose
+  qualified name extends its own (`Inbox` → `Inbox.queue`) — the
+  `reachability` analytic's feature-to-class naming rule.
+- **Never walked.** Policy edges (`permits`, `forbids`, `on`, `extends`,
+  `delegates`, `excludes`, `opaqueGrant`), `imports`, event plumbing
+  (`publishes`, `subscribes`, `delivers`, `transports`, `triggeredBy`), the
+  use-case `realizes` edge (a use case is not deployed), and the
+  traceability edges themselves. `verifiedBy` targets are checks, not
+  user-facing elements, so they never decide the answer.
+
+An intent is `reachable` when a route reaches **at least one** element it
+`expresses`; the result carries `elements` (every expressed element),
+`reached` (the routed subset), and, when reachable, the deterministic
+shortest witness `path[{node, edge?}]` from a deployment to the first reached
+element (BFS, neighbours in lexicographic id order; `memberOf` names a
+container-to-member step, `component` a view-to-component step). Four
+outcomes, in this precedence:
+
+| status | rule | finding |
+|---|---|---|
+| `unexpressed` | the intent has no `expresses` edge — the coverage pass's `X0009`/`X0011` finding, never this one | no |
+| `unknown` | the application declares no `deployment`, so there is no route to judge against | no (uncertain) |
+| `unreachable` | the application deploys, and no route reaches any expressed element | **yes** |
+| `reachable` | a route reaches at least one expressed element | no |
+
+The coverage pass's rules (`X0009`–`X0014`) are unchanged: an uncovered
+intent (no element, or no check) is a different finding, on the warning
+channel, from an unreachable one.
+
 ### Assumptions
 
 - **Conservative may-analysis.** `when` guards are satisfiable; a definite
@@ -644,6 +697,12 @@ feature). Unreachable is the finding.
 - **No cross-surface invention.** The analytics consume the artifact's
   edges and nothing else: an unresolved reference in the sources produced no
   edge, so it can never appear as evidence.
+- **Requirement routes over-approximate.** `unreachable-requirement` walks
+  every route family a deployment can plausibly expose, so a reachable
+  answer is generous and the `unreachable` finding is definite: no edge in
+  the artifact connects a deployment to any expressed element. Routes stay
+  inside the intent's application; an application with no deployment is
+  `unknown`, never a finding.
 
 ### Findings and the fixture
 
@@ -653,14 +712,16 @@ feature). Unreachable is the finding.
 | `monotonicity` | a definite gap — `missing` non-empty and neither side opaque |
 | `dead-capabilities` | the status is `dead` |
 | `reachability` | the target class is unreachable |
+| `unreachable-requirement` | the intent's status is `unreachable` |
 
 The analytics' byte goldens (`tests/conformance/graph/queries/app.*`) come
 from the self-contained fixture `tests/conformance/graph/` — `app.*` across
 all ten surfaces plus the unrelated `other.*` application (an opaque
 `cedar` policy). The fixture exercises every outcome: a declared pair with no
 violation, an undeclared pair with one (inheritance), a monotonicity gap,
-`alive`/`dead`/`latent`/`unknown` capabilities, and a reachable and an
-unreachable field. The fixture is in the CI format gate's globs
+`alive`/`dead`/`latent`/`unknown` capabilities, a reachable and an
+unreachable field, and a reachable (`GRAPH-001`) and an orphaned
+(`GRAPH-002`) requirement. The fixture is in the CI format gate's globs
 (`FIXTURE_FORMAT_GLOBS` in `scripts/ci-local.sh`), so its layout is
 formatted like every other canonical model. The compiler's two
 self-narrowing warnings for the fixture's permit-then-forbid pairs are

@@ -6,6 +6,12 @@
 // and stays clean. The graph's
 // traceability edges (issue pherolang#363) mirror those resolutions: one
 // `intent` node plus an `expresses`/`verifiedBy` edge per link.
+//
+// `GRAPH-002` is the `unreachable-requirement` negative (pherolang#367):
+// fully covered too, but it expresses only elements no deployment route
+// reaches — the latent `EscalateRefund` capability (no operation carries
+// it) and the `Invoice` class (no component, operation, or design touches
+// it). `GRAPH-001` is reachable through the deployed flow's `Intake` view.
 import "app.mox";
 
 intent GRAPH-001 "A refund over the desk limit needs an approval." {
@@ -15,4 +21,10 @@ intent GRAPH-001 "A refund over the desk limit needs an approval." {
     element view:Intake;
     element case:RefundDesk;
     check decision:RefundAssessment;
+}
+
+intent GRAPH-002 "An overdue refund can be escalated to finance." {
+    element capability:EscalateRefund;
+    element class:Invoice;
+    check decision:RefundEligibility;
 }

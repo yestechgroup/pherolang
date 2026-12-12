@@ -1,7 +1,7 @@
 //! Diagnostic explanations in hover (ST7, pherolang#493): hovering a coded
 //! diagnostic shows its `pherolang explain` entry from the central
-//! `phero-diagnostics` registry — the title, severity, meaning, and fix —
-//! under whatever hover the position has.
+//! `phero-diagnostics` registry — the title, severity, meaning, fix, and
+//! documentation link — under whatever hover the position has.
 //!
 //! The diagnostics are the ones last published for the document, so the
 //! explanation always matches what the editor underlines.
@@ -23,12 +23,13 @@ fn covers(range: &Range, position: Position) -> bool {
 /// `pherolang explain <code>` prints.
 pub(crate) fn entry_markdown(entry: &phero_diagnostics::Entry) -> String {
     format!(
-        "**{code}** · {severity} · {title}\n\n{meaning}\n\n**Fix:** {fix}\n\n`pherolang explain {code}`",
+        "**{code}** · {severity} · {title}\n\n{meaning}\n\n**Fix:** {fix}\n\n`pherolang explain {code}` · [docs]({url})",
         code = entry.code,
         severity = entry.severity.as_str(),
         title = entry.title,
         meaning = entry.meaning,
         fix = entry.fix,
+        url = entry.docs_url(),
     )
 }
 
@@ -113,6 +114,7 @@ mod tests {
         let text = explanations(&diagnostics, Position::new(1, 4)).expect("explained");
         assert_eq!(text, entry_markdown(&entry));
         assert!(text.contains(entry.meaning) && text.contains(entry.fix));
+        assert!(text.contains(&entry.docs_url()));
         // Outside every range, and at the exclusive end, nothing is explained.
         assert_eq!(explanations(&diagnostics, Position::new(1, 9)), None);
         assert_eq!(explanations(&diagnostics, Position::new(2, 0)), None);

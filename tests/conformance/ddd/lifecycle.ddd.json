@@ -1,0 +1,147 @@
+{
+  "formatVersion": 5,
+  "pheroVersion": "0.5.0",
+  "domainFingerprint": {
+    "algorithm": "sha256",
+    "value": "1ba8013ad6258956a8d9910a882738cc7edbf95a469a16f59b4ee4b5621057ec",
+    "packages": [
+      "demo.shop"
+    ]
+  },
+  "application": {
+    "name": "Shop",
+    "base": "demo.shop"
+  },
+  "modules": [
+    {
+      "name": "orders",
+      "designs": [
+        {
+          "class": "Order",
+          "typeRef": {
+            "type": "class",
+            "value": {
+              "package": "demo.shop",
+              "name": "Order"
+            }
+          },
+          "stereotype": "entity",
+          "flags": {
+            "auditable": true,
+            "optimisticLocking": true
+          },
+          "isAggregateRoot": true,
+          "repository": {
+            "name": "OrderRepository",
+            "operations": [
+              {
+                "name": "findById",
+                "builtin": "findById"
+              },
+              {
+                "name": "save",
+                "builtin": "save"
+              },
+              {
+                "name": "delete",
+                "builtin": "delete"
+              }
+            ]
+          },
+          "lifecycle": {
+            "deletion": "soft",
+            "marker": {
+              "kind": "timestamp",
+              "field": "deletedAt",
+              "fieldType": {
+                "type": "primitive",
+                "value": "date"
+              }
+            },
+            "visibility": "excludeByDefault",
+            "propagation": "restrict"
+          }
+        },
+        {
+          "class": "Invoice",
+          "typeRef": {
+            "type": "class",
+            "value": {
+              "package": "demo.shop",
+              "name": "Invoice"
+            }
+          },
+          "stereotype": "entity",
+          "flags": {
+            "auditable": true,
+            "optimisticLocking": true
+          },
+          "isAggregateRoot": true,
+          "repository": {
+            "name": "InvoiceRepository",
+            "operations": [
+              {
+                "name": "findById",
+                "builtin": "findById"
+              },
+              {
+                "name": "delete",
+                "builtin": "delete"
+              }
+            ]
+          },
+          "lifecycle": {
+            "deletion": "soft",
+            "marker": {
+              "kind": "status",
+              "field": "status",
+              "value": "Archived",
+              "fieldType": {
+                "type": "enum",
+                "value": {
+                  "package": "demo.shop",
+                  "name": "OrderStatus"
+                }
+              }
+            },
+            "visibility": "explicitOnly",
+            "propagation": "ignore"
+          }
+        },
+        {
+          "class": "Session",
+          "typeRef": {
+            "type": "class",
+            "value": {
+              "package": "demo.shop",
+              "name": "Session"
+            }
+          },
+          "stereotype": "entity",
+          "flags": {
+            "auditable": true,
+            "optimisticLocking": true
+          },
+          "isAggregateRoot": true,
+          "repository": {
+            "name": "SessionRepository",
+            "operations": [
+              {
+                "name": "findById",
+                "builtin": "findById"
+              },
+              {
+                "name": "delete",
+                "builtin": "delete"
+              }
+            ]
+          },
+          "lifecycle": {
+            "deletion": "hard",
+            "propagation": "cascade"
+          }
+        }
+      ]
+    }
+  ]
+}

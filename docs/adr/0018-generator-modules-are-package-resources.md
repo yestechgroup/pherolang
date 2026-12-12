@@ -1,4 +1,4 @@
-# ADR 0017: Generator modules are package resources that pherolang distributes but never runs
+# ADR 0018: Generator modules are package resources that pherolang distributes but never runs
 
 * Issue: [#338](https://github.com/yestechgroup/pherolang/issues/338) (package and module management epic)
 * Status: proposed

@@ -605,3 +605,24 @@ fn conformance_queries_matches_golden_artifact() {
     assert_eq!(query.sort[0].field, "createdDate");
     assert_golden_artifact(model, QUERIES_ARTIFACT_PATH, QUERIES_DESIGN_PATH);
 }
+
+// --- the persistence lifecycle (pherolang#371) ---------------------------------
+
+const LIFECYCLE_DESIGN_PATH: &str = "tests/conformance/ddd/lifecycle.ddd";
+const LIFECYCLE_DOMAIN_PATH: &str = "tests/conformance/ddd/lifecycle.mox";
+const LIFECYCLE_ARTIFACT_PATH: &str = "tests/conformance/ddd/lifecycle.ddd.json";
+
+#[test]
+fn conformance_lifecycle_matches_golden_artifact() {
+    use phero_ir::ddd::{DeletedVisibility, DeletionPropagation, DeletionStrategy};
+    let model = compile_fixture(LIFECYCLE_DESIGN_PATH, LIFECYCLE_DOMAIN_PATH);
+    let designs = &model.modules[0].designs;
+    let order = designs[0].lifecycle.as_ref().expect("Order lifecycle");
+    assert_eq!(order.deletion, DeletionStrategy::Soft);
+    assert_eq!(order.visibility, Some(DeletedVisibility::ExcludeByDefault));
+    assert_eq!(order.propagation, DeletionPropagation::Restrict);
+    let session = designs[2].lifecycle.as_ref().expect("Session lifecycle");
+    assert_eq!(session.deletion, DeletionStrategy::Hard);
+    assert!(session.marker.is_none() && session.visibility.is_none());
+    assert_golden_artifact(model, LIFECYCLE_ARTIFACT_PATH, LIFECYCLE_DESIGN_PATH);
+}

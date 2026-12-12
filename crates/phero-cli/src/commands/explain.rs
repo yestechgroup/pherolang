@@ -34,6 +34,7 @@ pub(crate) fn run(code: Option<&str>, list: bool) -> anyhow::Result<ExitCode> {
     println!("band: {} — {}", band.id, band.owner);
     println!("{}", entry.meaning);
     println!("fix: {}", entry.fix);
+    println!("docs: {}", entry.docs_url());
     Ok(ExitCode::SUCCESS)
 }
 

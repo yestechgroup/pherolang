@@ -42,7 +42,8 @@
 //! * `pherolang graph query <graph.json> <subcommand>` — runs the structural
 //!   queries (`node`, `list`, `affected-by`, `dependencies`) and the
 //!   cross-policy analytics (`separation-of-duty`, `monotonicity`,
-//!   `dead-capabilities`, `reachability`) on a committed artifact alone, no
+//!   `dead-capabilities`, `reachability`, `unreachable-requirement`) on a
+//!   committed artifact alone, no
 //!   sources and no recompile (see docs/GRAPH.md).
 //! * `pherolang manifest <file.ifml> [-o <out>]` — compile one `.ifml`
 //!   interaction flow, check it, and export its control/route manifest

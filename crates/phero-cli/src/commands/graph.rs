@@ -31,8 +31,8 @@ use std::process::ExitCode;
 
 use anyhow::Context;
 use phero_driver::graph::analytics::{
-    dead_capabilities, monotonicity, reachability, separation_of_duty, AnalyticAnswer,
-    MonotonicityOptions, ReachabilityOptions, SeparationOfDutyOptions,
+    dead_capabilities, monotonicity, reachability, separation_of_duty, unreachable_requirement,
+    AnalyticAnswer, MonotonicityOptions, ReachabilityOptions, SeparationOfDutyOptions,
 };
 use phero_driver::graph::query::{affected_by, dependencies, list, node, ClosureDirection};
 use phero_driver::graph::{build, GraphFile, GraphFragment, GraphIndex, GraphInputs};
@@ -188,6 +188,17 @@ pub(crate) enum QueryCommand {
         #[arg(long)]
         fail_on_findings: bool,
     },
+    /// Unreachable requirements: for every `intent`, does a deployment route
+    /// (deployment → components → bound flows/designs → views, actions,
+    /// operations, and what they carry, emit, and read) reach any element
+    /// it expresses? `unreachable` is the finding; an application with no
+    /// deployment is `unknown`, an intent expressing nothing `unexpressed`.
+    UnreachableRequirement {
+        /// Exit `1` when a requirement is definitely unreachable (the
+        /// envelope still prints).
+        #[arg(long)]
+        fail_on_findings: bool,
+    },
 }
 
 /// The `--session` value: `human` or `agent` (the unmodified default, `any`,
@@ -267,7 +278,8 @@ fn query(graph: String, pretty: bool, query: QueryCommand) -> anyhow::Result<Exi
         QueryCommand::SeparationOfDuty { .. }
         | QueryCommand::Monotonicity { .. }
         | QueryCommand::DeadCapabilities { .. }
-        | QueryCommand::Reachability { .. } => unreachable!("handled by `analytics`"),
+        | QueryCommand::Reachability { .. }
+        | QueryCommand::UnreachableRequirement { .. } => unreachable!("handled by `analytics`"),
     };
     let envelope = match envelope {
         Ok(envelope) => envelope,
@@ -345,6 +357,10 @@ fn analytics(
                 Ok(answer) => Ok(print_analytics(&answer, pretty, *fail_on_findings)),
                 Err(error) => Err(error),
             }
+        }
+        QueryCommand::UnreachableRequirement { fail_on_findings } => {
+            let answer = unreachable_requirement(index);
+            Ok(print_analytics(&answer, pretty, *fail_on_findings))
         }
         _ => return Ok(None),
     };

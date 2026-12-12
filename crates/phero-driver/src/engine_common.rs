@@ -348,7 +348,8 @@ pub(crate) fn register_unique(
 /// The declared-top-level-name variant: the seen list carries
 /// `(name, declaration span)` rows and the message/help are the shared
 /// `duplicate <label> '<name>'` / `'<name>' is already declared in this
-/// file` pair every engine emits for top-level names.
+/// file` pair every engine emits for top-level names, with the first
+/// declaration as a secondary label (pherolang#369).
 pub(crate) fn register_unique_declared(
     seen: &mut Vec<(String, Span)>,
     name: &str,
@@ -356,10 +357,11 @@ pub(crate) fn register_unique_declared(
     label: &str,
     local: &mut Vec<Diagnostic>,
 ) -> bool {
-    if seen.iter().any(|(seen, _)| seen == name) {
+    if let Some((_, first)) = seen.iter().find(|(seen, _)| seen == name) {
         local.push(
             Diagnostic::error(format!("duplicate {label} '{name}'"), Some(span))
-                .with_help(format!("'{name}' is already declared in this file")),
+                .with_help(format!("'{name}' is already declared in this file"))
+                .with_label(*first, format!("'{name}' first declared here")),
         );
         false
     } else {

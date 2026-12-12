@@ -324,6 +324,18 @@ pub(crate) fn lower_module_designs<'a>(
             }
         }
 
+        // The persistence lifecycle (pherolang#371), resolved against the
+        // designed class.
+        if let Some(lifecycle) = &design.lifecycle {
+            design_out.lifecycle = super::lifecycle::lower_design_lifecycle(
+                lifecycle,
+                design,
+                resolved.as_ref(),
+                union,
+                &mut local,
+            );
+        }
+
         if design.stereotype == dsl::DddStereotype::Entity {
             if let Some((package, class)) = resolved.as_ref() {
                 // Every stereotyped entity is a potential container; those

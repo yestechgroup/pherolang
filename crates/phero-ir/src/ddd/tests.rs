@@ -11,7 +11,7 @@ const PHERO_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The canonical bytes of an empty design artifact: the version marker
 /// plus the provenance line (the [`crate::Model`] precedent).
 fn empty_model_json() -> String {
-    format!(r#"{{"formatVersion":4,"pheroVersion":"{PHERO_VERSION}"}}"#)
+    format!(r#"{{"formatVersion":5,"pheroVersion":"{PHERO_VERSION}"}}"#)
 }
 
 fn class_ref(name: &str) -> TypeRef {
@@ -166,6 +166,7 @@ fn sample_model() -> DddModel {
                     machine: None,
                     machine_ir: None,
                     machine_provenance: None,
+                    lifecycle: None,
                     child_operations: Vec::new(),
                 },
                 Design {
@@ -183,6 +184,7 @@ fn sample_model() -> DddModel {
                     machine: None,
                     machine_ir: None,
                     machine_provenance: None,
+                    lifecycle: None,
                     child_operations: Vec::new(),
                 },
                 Design {
@@ -205,6 +207,7 @@ fn sample_model() -> DddModel {
                     machine: None,
                     machine_ir: None,
                     machine_provenance: None,
+                    lifecycle: None,
                     child_operations: Vec::new(),
                 },
             ],
@@ -217,7 +220,7 @@ fn sample_model() -> DddModel {
 fn new_and_default_stamp_format_version() {
     assert_eq!(sample_model().format_version, DDD_MODEL_FORMAT_VERSION);
     assert_eq!(DddModel::default().format_version, DDD_MODEL_FORMAT_VERSION);
-    assert_eq!(DDD_MODEL_FORMAT_VERSION, 4);
+    assert_eq!(DDD_MODEL_FORMAT_VERSION, 5);
 }
 
 /// The shared wire-contract characterization (see
@@ -234,7 +237,7 @@ fn empty_model_serializes_as_exactly_format_version() {
 #[test]
 fn wire_format_is_camel_case_with_no_snake_case_keys() {
     let json = sample_model().to_json().expect("serialize");
-    assert!(json.contains("\"formatVersion\":4"), "{json}");
+    assert!(json.contains("\"formatVersion\":5"), "{json}");
     assert!(json.contains("\"returnType\""), "{json}");
     assert!(json.contains("\"isAbstract\":true"), "{json}");
     assert!(json.contains("\"optimisticLocking\":true"), "{json}");
@@ -505,13 +508,13 @@ fn resolved_identity_fields_serialize_as_advertised() {
 /// alone).
 #[test]
 fn artifacts_without_phero_version_still_deserialize() {
-    let model = DddModel::from_json(r#"{"formatVersion":4}"#).expect("no provenance needed");
+    let model = DddModel::from_json(r#"{"formatVersion":5}"#).expect("no provenance needed");
     assert_eq!(model.format_version, DDD_MODEL_FORMAT_VERSION);
     assert!(model.phero_version.is_none());
     assert!(model.modules.is_empty());
     assert_eq!(
         model.to_json().expect("serialize"),
-        r#"{"formatVersion":4}"#,
+        r#"{"formatVersion":5}"#,
         "an unprovenanced artifact stays unprovenanced"
     );
 
@@ -624,6 +627,7 @@ fn default_flags_and_abstract_false_are_omitted() {
         machine: None,
         machine_ir: None,
         machine_provenance: None,
+        lifecycle: None,
         child_operations: Vec::new(),
     };
     assert_eq!(
@@ -655,6 +659,7 @@ fn all_flags_serialize_with_camel_case_keys() {
         machine: None,
         machine_ir: None,
         machine_provenance: None,
+        lifecycle: None,
         child_operations: Vec::new(),
     };
     assert_eq!(
@@ -726,10 +731,10 @@ fn semantics_round_trips_and_stays_additive() {
 
 #[test]
 fn from_json_rejects_wrong_format_version() {
-    let json = r#"{"formatVersion": 5, "modules": []}"#;
+    let json = r#"{"formatVersion": 6, "modules": []}"#;
     match DddModel::from_json(json) {
         Err(IrError::UnsupportedFormatVersion { found, expected }) => {
-            assert_eq!(found, 5);
+            assert_eq!(found, 6);
             assert_eq!(expected, DDD_MODEL_FORMAT_VERSION);
         }
         other => panic!("expected UnsupportedFormatVersion, got {other:?}"),
@@ -752,7 +757,7 @@ fn from_json_rejects_zero_and_missing_format_version() {
 #[test]
 fn from_json_tolerates_unknown_fields() {
     let json = r#"{
-        "formatVersion": 4,
+        "formatVersion": 5,
         "nobodyKnowsMe": {"nested": [1, 2, 3]},
         "application": {"name": "Library", "base": "nz.example.library"}
     }"#;
@@ -1372,7 +1377,7 @@ fn empty_model_bytes_are_unchanged_by_dd3() {
         DddModel::new().to_json().expect("serialize"),
         empty_model_json()
     );
-    assert_eq!(DDD_MODEL_FORMAT_VERSION, 4);
+    assert_eq!(DDD_MODEL_FORMAT_VERSION, 5);
 }
 
 /// DF1 (issue pherolang#324): the pairing block round-trips, and a hand-built
@@ -1869,4 +1874,37 @@ fn machine_ir_embeds_canonically_sorted_keys() {
         canonical_a, r#"{"a":{"b":3,"y":{"m":1,"n":true}},"z":1}"#,
         "keys sort recursively, containers included"
     );
+}
+
+// -----------------------------------------------------------------------
+// Persistence lifecycle (pherolang#371)
+// -----------------------------------------------------------------------
+
+#[test]
+fn lifecycle_round_trips_and_stays_additive() {
+    let mut design = Design::new("Order", Stereotype::Entity);
+    design.lifecycle = Some(Lifecycle {
+        deletion: DeletionStrategy::Soft,
+        marker: Some(DeletionMarker {
+            kind: MarkerKind::Status,
+            field: "state".to_string(),
+            value: Some("Archived".to_string()),
+            field_type: None,
+        }),
+        visibility: Some(DeletedVisibility::ExcludeByDefault),
+        propagation: DeletionPropagation::SoftCascade,
+    });
+    let json = serde_json::to_string(&design).expect("serialize");
+    assert!(
+        json.contains(
+            r#""lifecycle":{"deletion":"soft","marker":{"kind":"status","field":"state","value":"Archived"},"visibility":"excludeByDefault","propagation":"softCascade"}"#
+        ),
+        "{json}"
+    );
+    let reloaded: Design = serde_json::from_str(&json).expect("deserialize");
+    assert_eq!(reloaded, design);
+
+    // A lifecycle-less design omits the key entirely.
+    let plain = serde_json::to_string(&Design::new("Order", Stereotype::Entity)).expect("json");
+    assert!(!plain.contains("lifecycle"), "{plain}");
 }

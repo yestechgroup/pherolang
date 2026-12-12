@@ -911,7 +911,7 @@ pub(crate) struct MachineField {
 }
 /// The literal names of the referenced enum, in declaration order, when the
 /// type resolves to an enum of the domain union.
-fn enum_literals(
+pub(crate) fn enum_literals(
     union: Option<&phero_ir::Model>,
     enum_type: &phero_ir::TypeRef,
 ) -> Option<Vec<String>> {

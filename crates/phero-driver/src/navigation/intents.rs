@@ -83,7 +83,11 @@ mod tests {
             .iter()
             .filter(|reference| reference.context == ReferenceContext::IntentElement)
             .collect();
-        assert_eq!(elements.len(), 5, "class, capability, event, view, case");
+        assert_eq!(
+            elements.len(),
+            7,
+            "GRAPH-001: class, capability, event, view, case; GRAPH-002: capability, class"
+        );
         assert!(elements
             .iter()
             .any(|reference| reference.target_kinds == [kinds::CASE]
@@ -99,8 +103,10 @@ mod tests {
             .iter()
             .filter(|reference| reference.context == ReferenceContext::IntentCheck)
             .collect();
-        assert_eq!(checks.len(), 1, "the single decision check");
-        assert_eq!(checks[0].target_kinds, &[kinds::DECISION]);
+        assert_eq!(checks.len(), 2, "one decision check per intent");
+        assert!(checks
+            .iter()
+            .all(|check| check.target_kinds == [kinds::DECISION]));
         assert_eq!(
             &source[checks[0].span.start..checks[0].span.end],
             "RefundAssessment"

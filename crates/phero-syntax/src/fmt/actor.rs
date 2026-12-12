@@ -36,6 +36,14 @@ impl<'src> Formatter<'src> {
                 if self.take_if(|token| matches!(token, Token::On)) {
                     self.scan_qname();
                 }
+                // The optional `{ scope <Scope> }` body (pherolang#371)
+                // stays inline on the capability's line.
+                if self.take_if(|token| matches!(token, Token::LBrace)) {
+                    if self.take_if(|token| matches!(token, Token::Ident("scope"))) {
+                        self.take_name();
+                    }
+                    self.take_if(|token| matches!(token, Token::RBrace));
+                }
             }
             Some(Token::Purpose) => {
                 self.advance();

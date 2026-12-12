@@ -168,6 +168,7 @@
 //!                  | never_both_decl
 //! actor_decl      := ("actor" | "agent") name ("extends" name)?
 //! capability_decl := "capability" name "on" type_ref
+//!                     ("{" "scope" name "}")?
 //! purpose_decl    := "purpose" name
 //! obligation_decl := "obligation" name
 //! grant_decl      := "grant" name "{" grant_entry* "}"
@@ -201,6 +202,10 @@
 //!   lines and `cedar` entries (not allowed inside a delegation) as errors.
 //! * `never_both` requires at least two capability names (an error,
 //!   recovered).
+//! * A capability may carry a `{ scope <Scope> }` body (pherolang#371):
+//!   `scope` is contextual, and the value — `CollectionVisibility` (a
+//!   session-scope widening of collection reads), `Restore`, or `Purge`
+//!   (the soft-deletion lifecycle actions) — is validated by the driver.
 //! * `when` conditions are `raw_parens` spans: the driver slices the
 //!   condition text and type-checks it against the capability's class via
 //!   phero-expr.
@@ -269,7 +274,7 @@
 //! throws_clause     := "throws" name ("," name)*
 //! design_decl       := "abstract"? stereotype name design_flag*
 //!                      boundary_decl? invariant_decl* dto_suffix?
-//!                      repository_decl? machine_decl?
+//!                      repository_decl? machine_decl? lifecycle_decl?
 //! stereotype        := "entity" | "value" | "dto"
 //! design_flag       := "!"? ("scaffold" | "auditable" | "optimisticLocking"
 //!                               | "nonPersistent" | "cache")
@@ -312,6 +317,11 @@
 //!                    | transition ";"
 //! transition        := name "->" name ("via" name)? guard_clause?
 //! guard_clause      := "when" raw_parens
+//! lifecycle_decl    := "lifecycle" "{" lifecycle_member* "}"
+//! lifecycle_member  := "deletion" name ";"
+//!                    | "marker" name "(" name ("," name)? ")" ";"
+//!                    | "visibility" name ";"
+//!                    | "propagation" name ";"
 //! search_decl       := "search" name "{" search_member* "}"
 //! search_member     := "entity" qualified_name
 //!                    | "text" "{" search_field* "}"
@@ -429,6 +439,13 @@
 //!   `invariant <raw_expr>;` repeated, captured verbatim through the
 //!   depth-0 `;` (the `document_entry` convention), lowered in declaration
 //!   order and typed by the driver with the designed class as `self`.
+//! * A design may close with a `lifecycle { ... }` block (pherolang#371),
+//!   after its machine: the persistence lifecycle. Every member value is
+//!   an ordinary identifier — the closed vocabularies (`deletion Soft |
+//!   Hard`, `marker Timestamp(f) | Boolean(f) | Status(f, Literal)`,
+//!   `visibility ExcludeByDefault | IncludeByDefault | ExplicitOnly`,
+//!   `propagation Restrict | Cascade | SoftCascade | Ignore`) and the
+//!   member repeats are the driver's named diagnostics, never parse errors.
 //! * `design_flag`s and the single-member search lines (`entity`, `ranking`,
 //!   `analyzer`, `pagination`) are idempotent on repeat — the first
 //!   declaration wins; repeated `text`/`filters`/`sort`/`document`/

@@ -571,6 +571,13 @@
       "application": "GraphDesk"
     },
     {
+      "id": "intent:app.intent#GRAPH-002",
+      "kind": "intent",
+      "name": "GRAPH-002",
+      "file": "app.intent",
+      "application": "GraphDesk"
+    },
+    {
       "id": "class:app.mox#nz.example.graph.Assessment",
       "kind": "class",
       "name": "nz.example.graph.Assessment",
@@ -1636,6 +1643,21 @@
     {
       "from": "intent:app.intent#GRAPH-001",
       "to": "decision:app.dmn#GraphDecisions.RefundAssessment",
+      "kind": "verifiedBy"
+    },
+    {
+      "from": "intent:app.intent#GRAPH-002",
+      "to": "capability:app.actor#App.EscalateRefund",
+      "kind": "expresses"
+    },
+    {
+      "from": "intent:app.intent#GRAPH-002",
+      "to": "class:app.mox#nz.example.graph.Invoice",
+      "kind": "expresses"
+    },
+    {
+      "from": "intent:app.intent#GRAPH-002",
+      "to": "decision:app.dmn#GraphDecisions.RefundEligibility",
       "kind": "verifiedBy"
     },
     {

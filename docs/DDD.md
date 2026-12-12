@@ -43,7 +43,10 @@ contract — is documented on `phero_driver::compile_ddd_str` /
 docs):
 
 - Versioned independently of the domain-model marker via
-  **`DDD_MODEL_FORMAT_VERSION`** (= 2), the `ActorModel` precedent.
+  **`DDD_MODEL_FORMAT_VERSION`** (= 5 since
+  [pherolang#371](https://github.com/yestechgroup/pherolang/issues/371);
+  the per-feature notes below record the version each addition landed at),
+  the `ActorModel` precedent.
   `DddModel::from_json` rejects absent/wrong versions with
   `IrError::UnsupportedFormatVersion` (an absent version reports as 0).
 - **Provenance, not a gate.** `DddModel` carries `pheroVersion`, the
@@ -189,9 +192,17 @@ docs):
   [Executable emissions](#executable-emissions-the-producer-contract).
 - A repository operation carries **exactly one** of a built-in op
   (`"builtin"`) or a declared signature (`returnType`/`params`).
+- **Persistence lifecycle** (pherolang#371): an entity design may carry a
+  sparse `lifecycle` object — `deletion` (`"soft" | "hard"`), the soft
+  deletion's `marker` (`{kind, field, value?, fieldType?}`) and
+  `visibility`, and `propagation` — always the **effective** lifecycle, so a
+  consumer never re-derives a default. A design without one omits the key.
+  The bump to `formatVersion` 5 is the loud break: an older reader would
+  drop the field and treat a soft-deleting entity as hard-deleting. See
+  [Persistence lifecycle](#persistence-lifecycle).
 
 Minimal artifact: an empty model serializes as exactly
-`{"formatVersion":2,"pheroVersion":"0.3.0"}` — the version marker plus the
+`{"formatVersion":5,"pheroVersion":"0.3.0"}` — the version marker plus the
 provenance line, whose value is the crate version that wrote it (regenerated
 whenever the workspace version bumps).
 
@@ -579,7 +590,7 @@ supplied, its pairing happens at the union-integrity layer (`pherolang
 check`). None
 of the pairing needs the `.mox`, `.actor`, `.evt`, or `.dmn` sources.
 
-**Gate.** Accept exactly `formatVersion` 2; `DddModel::from_json` and
+**Gate.** Accept exactly the current `formatVersion` (5); `DddModel::from_json` and
 `pherolang artifact check` both gate on it. `pheroVersion` is provenance:
 ignore it for compatibility.
 
@@ -1588,6 +1599,74 @@ unchanged apart from the marker. The committed golden is
 `tests/conformance/ddd/payrun-ref.ddd.json` (+ the fixture's TS file under
 `tests/conformance/ddd/machines/`); the passthrough is pinned by
 `crates/phero-driver/tests/ddd_machine_refs.rs`.
+
+## Persistence lifecycle
+
+An entity design may close with a `lifecycle { … }` block, after its
+machine ([pherolang#371](https://github.com/yestechgroup/pherolang/issues/371)).
+The block is the single source for how a stored record is deleted, so a
+backend never infers soft deletion from DDL, flags, or a column name:
+
+```ddd
+import "../tests/conformance/ddd/lifecycle.mox";
+
+application Shop {
+    base demo.shop
+    module orders {
+        entity Order repository OrderRepository {
+            findById;
+            delete;
+        }
+        lifecycle {
+            deletion Soft;
+            marker Timestamp(deletedAt);
+            visibility ExcludeByDefault;
+            propagation Restrict;
+        }
+    }
+}
+```
+
+| member | values | default |
+|---|---|---|
+| `deletion` | `Soft` (the record stays, marked deleted) · `Hard` (the record is removed) | required |
+| `marker` | `Timestamp(<field>)` — an optional `date` or datatype feature · `Boolean(<field>)` — a `boolean` feature · `Status(<field>, <Literal>)` — an enum feature and a literal of its enum | required for `Soft`, refused for `Hard` |
+| `visibility` | `ExcludeByDefault` · `IncludeByDefault` · `ExplicitOnly` — whether reads see soft-deleted records | `ExcludeByDefault` for `Soft`; refused for `Hard` |
+| `propagation` | `Restrict` · `Cascade` · `SoftCascade` · `Ignore` — how a delete reaches contained records | `Restrict`; `SoftCascade` refused for `Hard` |
+
+Every value is an ordinary identifier validated by the driver, never a
+parse error, so a misspelling gets a did-you-mean. The marker resolves
+against the designed `.mox` class: the feature must exist and be
+single-valued, and its type must fit the kind. The lowered artifact carries
+the **effective** lifecycle — soft deletion always with its marker (plus
+the resolved `fieldType`) and visibility, hard deletion with neither,
+propagation always present.
+
+| code | rule |
+|---|---|
+| `E0428` | a lifecycle on a non-entity design |
+| `E0429` | an unknown member value (with a did-you-mean) |
+| `E0430` | a repeated member, or no `deletion` |
+| `E0431` | a marker whose feature is unknown, multi-valued, of the wrong type for its kind, or whose status literal is missing or not of the enum |
+| `E0432` | a soft deletion without a marker, or a hard deletion with a marker, a visibility, or `SoftCascade` |
+
+`pherolang artifact check` re-checks the shape from the artifact alone:
+only entities carry a lifecycle, soft deletion carries its marker and
+visibility, hard deletion carries neither and never soft-cascades, and a
+`status` marker (only) names its literal.
+
+**Capability scopes.** The lifecycle's actions are authorized in the
+actor dimension: `capability X on <Class> { scope <Scope> }` with
+`CollectionVisibility` (widens collection reads to soft-deleted records — a
+session-scope decision made before records load, so a grant of it carries
+no `when`, `E0752`), `Restore`, or `Purge` (a hard delete, distinct from the
+soft-deleting CRUD `delete`). With designs provided, a scoped capability's
+class must soft-delete (`E0751`); an unknown scope word is `E0750`. See the
+[actor-policy section](LANGUAGE.md#capability-scopes) of the language
+reference.
+
+Retention (how long a soft-deleted record is kept before purge) is
+deliberately out of scope here; it is a policy concern for a later surface.
 
 ## Value objects
 

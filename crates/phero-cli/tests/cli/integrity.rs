@@ -357,6 +357,10 @@ fn explain_prints_the_registry_entry_for_a_known_code() {
     assert!(stdout.contains(entry.title), "{stdout}");
     assert!(stdout.contains(entry.fix), "{stdout}");
     assert!(stdout.contains("ifml.check"), "{stdout}");
+    assert!(
+        stdout.contains(&format!("docs: {}", entry.docs_url())),
+        "{stdout}"
+    );
 }
 
 #[test]
