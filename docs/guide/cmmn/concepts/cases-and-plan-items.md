@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/cmmn/overview.md]
 related: [docs/guide/cmmn/concepts/omg-cmmn-conformance.md, docs/guide/cmmn/reference/case-models.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-12
 ---
 
 # Cases and plan items
@@ -85,7 +85,11 @@ occurred.
 **A `when` condition narrows the trigger.** The optional `when (...)` part is a
 boolean expression over the case file. It is checked when the on-parts are
 satisfied, so the same event can activate an item in one case and not in
-another.
+another. A case-file item attached after the case starts is optional, so a
+condition reaches its features through `?.` and supplies a value for the
+absent case with `?:` —
+`(agreement?.status ?: AgreementStatus.Draft) == AgreementStatus.Signed` holds
+only once the agreement is attached and signed.
 
 **Discretionary work is planned by a person.** A discretionary task is declared
 in the plan but not activated by criteria alone: a case worker decides whether

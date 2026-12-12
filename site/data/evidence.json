@@ -260,7 +260,7 @@
       "golden": {
         "path": "examples/artifacts/support.ddd.json",
         "exists": true,
-        "bytes": 41897
+        "bytes": 42121
       },
       "backends": [],
       "status": "validated"

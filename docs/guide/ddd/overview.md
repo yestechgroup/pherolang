@@ -9,7 +9,7 @@ status: stable
 docStatus: complete
 audience: [application developer]
 related: [docs/guide/ddd/concepts/entities-values-and-dtos.md, docs/guide/ddd/reference/designs.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-12
 ---
 
 # Application design (.ddd)
