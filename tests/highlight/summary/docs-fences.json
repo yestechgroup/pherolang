@@ -535,7 +535,7 @@
     },
     {
       "file": "docs/LANGUAGE.md",
-      "line": 677,
+      "line": 702,
       "surface": "mox",
       "degraded": false,
       "spans": 57,
@@ -554,7 +554,7 @@
     },
     {
       "file": "docs/LANGUAGE.md",
-      "line": 739,
+      "line": 764,
       "surface": "actor",
       "degraded": false,
       "spans": 46,
@@ -822,7 +822,7 @@
     },
     {
       "file": "docs/guide/mox/reference/enums-datatypes-and-vocabularies.md",
-      "line": 95,
+      "line": 126,
       "surface": "mox",
       "degraded": false,
       "spans": 53,

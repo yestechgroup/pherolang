@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/mox/overview.md]
 related: [docs/guide/mox/how-to/add-an-enum.md, docs/guide/mox/reference/classes.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-12
 ---
 
 # Enums, datatypes, and vocabularies
@@ -18,6 +18,8 @@ lastReviewed: 2026-11-21
 Three declaration kinds extend the type universe beyond primitives and classes:
 an **enum** closes a set of values, a **datatype** wraps a platform type
 opaquely, and a **vocabulary** references a well-known external vocabulary.
+A fourth, the **interface**, names a per-target conformance and is covered
+here because it shares the datatype's binding block.
 
 ## Syntax
 
@@ -31,6 +33,10 @@ type <Name> wraps ("opaque" | <type>)? {
     format "<json-schema-format>"
     create { <target-body> }
     convert { <target-body> }
+}
+
+interface <Name> {
+    <target> "<platform type>"
 }
 
 vocabulary <Name> from "<source>" {
@@ -65,6 +71,28 @@ At most one `format` entry is allowed; it is a reserved key and surfaces as the
 JSON Schema `format` keyword. A datatype may also declare at most one `create`
 and one `convert` entry — target-tagged bodies carried next to the bindings.
 
+A binding such as `rust "chrono::NaiveDate"` does **not** change the type in
+generated code. What decides the generated type is the `wraps` clause and the
+`format` hint:
+
+| Declaration | Generated Rust | JSON Schema |
+|---|---|---|
+| `type Date wraps opaque { rust "chrono::NaiveDate" }` | `pub struct Date(pub String)`; the binding appears only in the doc comment | `{"type": "string"}` |
+| `type Email wraps String { format "email" }` | `pub struct Email(pub String)` | `{"type": "string", "format": "email"}` |
+| an attribute typed with the built-in `date` | a calendar date value | `{"type": "string", "format": "date"}` |
+
+When you want a real calendar date, write the built-in `date` primitive rather
+than an opaque `Date` datatype. Downstream generators may read `format` too:
+codegraph, for example, maps `format "date"`, `"date-time"`, `"uuid"` and
+`"decimal"` to dedicated column and Rust types, and an opaque datatype with no
+`format` to text.
+
+**Interfaces.** An interface declares a name and per-target conformance
+bindings, such as `rust "std::fmt::Display"`. The bindings are recorded in the
+compiled model, but no generated code uses them yet: no trait or `impl` is
+emitted, and typing a feature with an interface is rejected by the Rust
+generator. Declaring an interface is safe; depending on it is not.
+
 **Vocabularies.** A vocabulary names the source, version, key facet, and typed
 facets of an external vocabulary. Its snapshot is vendored to
 `vocab/<source>@<version>.json` and pinned by sha256 in `model.lock`, so
@@ -89,6 +117,9 @@ vocabulary as a closed set of keys with facet accessors.
 - A vocabulary compiles only when its pinned snapshot is present; a missing
   snapshot is the fetch error, not a silent empty set.
 - `format` is reserved inside a datatype block and may appear at most once.
+- A target binding never adds a dependency to generated code, and never
+  changes the type generated code uses.
+- An interface takes no features, only target bindings.
 
 ## Examples
 
