@@ -340,10 +340,11 @@ pub(crate) fn lower_constraints(
     for constraint in constraints {
         let span = Some(constraint.name.span);
         match (constraint.name.text.as_str(), &constraint.value) {
-            ("example", value @ (mox::ConstraintValue::Str { .. } | mox::ConstraintValue::Int { .. })) => {
-                if let Some(example) =
-                    lower_example(value, space, &subject, span, diags)
-                {
+            (
+                "example",
+                value @ (mox::ConstraintValue::Str { .. } | mox::ConstraintValue::Int { .. }),
+            ) => {
+                if let Some(example) = lower_example(value, space, &subject, span, diags) {
                     lowered.constraints.examples.push(example);
                     example_spans.push(span);
                 }
@@ -465,12 +466,7 @@ pub(crate) fn lower_constraints(
             ));
         }
     }
-    check_examples_against_bounds(
-        &lowered.constraints,
-        &example_spans,
-        feature_name,
-        diags,
-    );
+    check_examples_against_bounds(&lowered.constraints, &example_spans, feature_name, diags);
     // Enums get closure checks: a bound admitting zero literals is surely a
     // typo. Inverted ranges were already reported above, so the closure
     // check stays silent for them — one clear error each.

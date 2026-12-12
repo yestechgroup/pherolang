@@ -1308,7 +1308,11 @@ fn pattern_constraints_require_a_string_attribute() {
 }
 
 fn errors_of(source: &str) -> Vec<String> {
-    let compilation = compile_str("examples.mox", source, &phero_driver::DomainImports::default());
+    let compilation = compile_str(
+        "examples.mox",
+        source,
+        &phero_driver::DomainImports::default(),
+    );
     compilation
         .diagnostics
         .iter()
@@ -1320,8 +1324,16 @@ fn errors_of(source: &str) -> Vec<String> {
 #[test]
 fn examples_lower_in_declaration_order_per_family() {
     let source = "package demo\n\nenum Kind {\n    Company = 0\n    Trust = 1\n}\n\nclass P {\n    String code { pattern \"[A-Z]{2}\" example \"NZ\" example \"AU\" }\n    int count { minimum 0 example 12 }\n    Kind kind { example \"Trust\" }\n}\n";
-    let compilation = compile_str("examples.mox", source, &phero_driver::DomainImports::default());
-    assert!(compilation.diagnostics.is_empty(), "{:?}", compilation.diagnostics);
+    let compilation = compile_str(
+        "examples.mox",
+        source,
+        &phero_driver::DomainImports::default(),
+    );
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        compilation.diagnostics
+    );
     let model = compilation.model.expect("model");
     let class = &model.packages[0].classes[0];
     let examples = |name: &str| {

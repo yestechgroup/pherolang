@@ -106,9 +106,16 @@ class Entity {
     Kind kind { example "Trust" }
 }
 "#;
-    let compilation =
-        compile_str("examples.mox", source, &phero_driver::DomainImports::default());
-    assert!(compilation.diagnostics.is_empty(), "{:?}", compilation.diagnostics);
+    let compilation = compile_str(
+        "examples.mox",
+        source,
+        &phero_driver::DomainImports::default(),
+    );
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        compilation.diagnostics
+    );
     let model = compilation.model.expect("model lowered");
     for profile in [Profile::Wire, Profile::Api] {
         let files = generate(&model, profile).expect("generate");
@@ -117,7 +124,10 @@ class Entity {
         let entity = &schema["$defs"]["Entity"]["properties"];
         assert_eq!(entity["code"]["examples"], serde_json::json!(["NZ", "AU"]));
         // Many-valued: examples are element values, inside `items`.
-        assert_eq!(entity["counts"]["items"]["examples"], serde_json::json!([3]));
+        assert_eq!(
+            entity["counts"]["items"]["examples"],
+            serde_json::json!([3])
+        );
         assert!(entity["counts"].get("examples").is_none());
         // An enum literal example is its name — the enum's value space.
         let kind = &entity["kind"];

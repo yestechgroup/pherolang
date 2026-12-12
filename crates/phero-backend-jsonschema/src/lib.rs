@@ -27,8 +27,8 @@ use std::path::Path;
 
 use phero_backend_common::{canonical_key_order, snake_case};
 use phero_ir::{
-    ClassDef, DatatypeDef, DefaultValue, EnumDef, Feature, FeatureConstraints, FeatureKind, Model, Multiplicity,
-    PrimitiveType, TypeRef, Upper, VocabularyDef,
+    ClassDef, DatatypeDef, DefaultValue, EnumDef, Feature, FeatureConstraints, FeatureKind, Model,
+    Multiplicity, PrimitiveType, TypeRef, Upper, VocabularyDef,
 };
 
 /// Which flavor of schema to generate.
