@@ -25,7 +25,7 @@
       "slug": "cmmn",
       "title": "Case management (.cmmn)",
       "description": "A `.cmmn` file declares a **case**: the adaptive, event-and-condition-driven",
-      "bytes": 36047,
+      "bytes": 36423,
       "lines": 705
     },
     {

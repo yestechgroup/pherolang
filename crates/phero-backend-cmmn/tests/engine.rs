@@ -370,14 +370,14 @@ fn lending_sla_timer_fires_and_enables_the_escalation() {
 const ONBOARDING_MOX: &str = "package onboarding
 
 enum WorkRelationshipStatus {
-    Pending
-    Active
+    Pending = 0
+    Active = 1
 }
 
 enum AgreementStatusKind {
-    Draft
-    Sent
-    Signed
+    Draft = 0
+    Sent = 1
+    Signed = 2
 }
 
 class Worker {

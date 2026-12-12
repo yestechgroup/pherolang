@@ -250,7 +250,7 @@
       "example": {
         "path": "examples/support/support.ddd",
         "exists": true,
-        "bytes": 5428
+        "bytes": 5684
       },
       "conformance": {
         "path": "tests/conformance/ddd",
@@ -389,7 +389,7 @@
       "docs": {
         "path": "docs/CMMN.md",
         "exists": true,
-        "bytes": 36047
+        "bytes": 36423
       },
       "example": {
         "path": "examples/support/support.cmmn",

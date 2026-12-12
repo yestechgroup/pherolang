@@ -1,5 +1,5 @@
 {
-  "formatVersion": 3,
+  "formatVersion": 5,
   "pheroVersion": "0.5.0",
   "domainFingerprint": {
     "algorithm": "sha256",
@@ -671,6 +671,14 @@
                 "type": {
                   "type": "primitive",
                   "value": "boolean"
+                }
+              },
+              {
+                "name": "refundCents",
+                "kind": "declared",
+                "type": {
+                  "type": "primitive",
+                  "value": "int"
                 }
               }
             ]
