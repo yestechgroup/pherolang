@@ -21,6 +21,15 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
   empty, so existing artifacts are byte-identical) and surface as JSON
   Schema `examples`.
 
+### Changed
+
+- **Dependencies refreshed.** The restingstate statechart toolchain
+  (`xstate-ir`, `xstate-parser`) moves to rev `3f57d52`, `Cargo.lock` takes
+  every semver-compatible update, and `jsonschema` 0.66, `walkdir` 3,
+  `criterion` 0.8, `polyglot-sql` =0.14.6 and `wasm-bindgen` =0.2.130 (with
+  the Studio's pinned `wasm-bindgen` CLI) follow. The site takes Astro 7.5.1,
+  Starlight 0.43.3, monaco-editor 0.58.0 and the in-range npm updates.
+
 ### Fixed
 
 - **A decision-table cell that reads an undeclared name fails `check`**
