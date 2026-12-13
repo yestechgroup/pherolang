@@ -86,12 +86,12 @@ phero-rune-resolve = { path = "crates/phero-rune-resolve" }
 # TypeScript/XState parser the `.ddd` machine references compile through
 # (issue pherolang#388); both crates pin the same rev so the tree carries
 # exactly one checkout.
-xstate-ir = { git = "https://github.com/yestechgroup/restingstate.git", rev = "da0c804d3c30a0bcc938562e39a4b7d7505c663b" }
-xstate-parser = { git = "https://github.com/yestechgroup/restingstate.git", rev = "da0c804d3c30a0bcc938562e39a4b7d7505c663b" }
+xstate-ir = { git = "https://github.com/yestechgroup/restingstate.git", rev = "3f57d5246b153cdcf5e3a0311aa6cb11b0f5c8e5" }
+xstate-parser = { git = "https://github.com/yestechgroup/restingstate.git", rev = "3f57d5246b153cdcf5e3a0311aa6cb11b0f5c8e5" }
 # The SQL engine behind DD10 checked SQL queries (issue pherolang#505): pure
 # Rust, wasm32-clean. Pinned exactly (pre-1.0) and used only through the
 # adapter in `phero-driver/src/ddd/sql_queries.rs`.
-polyglot-sql = { version = "=0.14.4", default-features = false, features = ["semantic", "generate", "dialect-postgresql"] }
+polyglot-sql = { version = "=0.14.6", default-features = false, features = ["semantic", "generate", "dialect-postgresql"] }
 
 # The dsntk decision-table toolchain (yestechgroup fork of DecisionToolkit/dsntk),
 # pinned by rev — the `.dmn` surface validates external markdown decision tables
@@ -111,12 +111,12 @@ anyhow = "1.0"
 ariadne = "0.6"
 chumsky = "0.13"
 clap = { version = "4.5", features = ["derive"] }
-jsonschema = "0.61"
+jsonschema = "0.66"
 creusot-std = "0.14.0"
 logos = "0.15"
 proptest = "1.11"
 # Benchmarks of the Rune toolchain (phero-rune-resolve); never in the gate.
-criterion = "0.5"
+criterion = "0.8"
 salsa = "0.28"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -128,7 +128,7 @@ thiserror = "2.0"
 tower-lsp-server = { version = "0.23", default-features = false }
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "io-std", "sync"] }
 ureq = "3.4"
-walkdir = "2.5"
+walkdir = "3.1"
 clap_complete = "4.6"
 clap_mangen = "0.3"
 
