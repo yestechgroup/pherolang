@@ -54,7 +54,23 @@ pub fn actors_index(source: &str) -> SurfaceIndex {
                 ReferenceContext::OnClass,
             );
         }
+        for tenant in &block.tenants {
+            index.push_reference(
+                &[kinds::CLASS],
+                tenant.class.name.full_name(),
+                tenant.class.span,
+                ReferenceContext::Tenant,
+            );
+        }
         for actor in &block.actors {
+            if let Some(member_of) = &actor.member_of {
+                index.push_reference(
+                    &[kinds::CLASS],
+                    member_of.name.full_name(),
+                    member_of.span,
+                    ReferenceContext::MemberOf,
+                );
+            }
             if let Some(parent) = &actor.extends {
                 index.push_reference(
                     &[kinds::ACTOR],
@@ -105,6 +121,27 @@ pub fn actors_index(source: &str) -> SurfaceIndex {
                     purpose.span,
                     ReferenceContext::Purpose,
                 );
+            }
+            if let Some(via) = &delegation.via {
+                let record = via.class.name.full_name();
+                index.push_reference(
+                    &[kinds::CLASS],
+                    record.clone(),
+                    via.class.span,
+                    ReferenceContext::ViaRecord,
+                );
+                // The record's features, keyed `<record>.<feature>` (the
+                // `.mox` feature node spelling) so the suffix resolves to
+                // the grant record's own feature.
+                let features = [Some(&via.grantee), Some(&via.grantor), via.scope.as_ref()];
+                for feature in features.into_iter().flatten() {
+                    index.push_reference(
+                        &[kinds::FEATURE],
+                        ids::qualify(&[&record, &feature.text]),
+                        feature.span,
+                        ReferenceContext::ViaFeature,
+                    );
+                }
             }
             for entry in &delegation.entries {
                 index.push_reference(
@@ -177,6 +214,83 @@ mod tests {
                 .len(),
             5
         );
+    }
+
+    #[test]
+    fn data_backed_delegation_names_are_class_and_feature_references() {
+        let source = r#"
+import "leave.mox"
+
+actors Leave {
+    tenant Organization
+    actor Owner
+    actor Advisor member of AdvisorFirm
+    capability ReadLeaveBalance on LeaveBalance
+
+    grant Owner {
+        permit ReadLeaveBalance
+    }
+
+    delegation AdvisorRead {
+        from Owner
+        to Advisor
+        via AdvisorAccess
+            grantee advisorFirm
+            grantor clientOrganization
+            scope scope
+        permit ReadLeaveBalance
+    }
+}
+"#;
+        let index = actors_index(source);
+        let named = |context: ReferenceContext| -> Vec<(&str, &str)> {
+            index
+                .references
+                .iter()
+                .filter(|reference| reference.context == context)
+                .map(|reference| {
+                    (
+                        reference.name.as_str(),
+                        &source[reference.span.start..reference.span.end],
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(
+            named(ReferenceContext::Tenant),
+            vec![("Organization", "Organization")]
+        );
+        assert_eq!(
+            named(ReferenceContext::MemberOf),
+            vec![("AdvisorFirm", "AdvisorFirm")]
+        );
+        assert_eq!(
+            named(ReferenceContext::ViaRecord),
+            vec![("AdvisorAccess", "AdvisorAccess")]
+        );
+        // The record's features are keyed under the record (the `.mox`
+        // feature node spelling); the span is the written feature name.
+        assert_eq!(
+            named(ReferenceContext::ViaFeature),
+            vec![
+                ("AdvisorAccess.advisorFirm", "advisorFirm"),
+                ("AdvisorAccess.clientOrganization", "clientOrganization"),
+                ("AdvisorAccess.scope", "scope"),
+            ]
+        );
+        for reference in &index.references {
+            match reference.context {
+                ReferenceContext::Tenant
+                | ReferenceContext::MemberOf
+                | ReferenceContext::ViaRecord => {
+                    assert_eq!(reference.target_kinds, &[kinds::CLASS]);
+                }
+                ReferenceContext::ViaFeature => {
+                    assert_eq!(reference.target_kinds, &[kinds::FEATURE]);
+                }
+                _ => {}
+            }
+        }
     }
 
     #[test]

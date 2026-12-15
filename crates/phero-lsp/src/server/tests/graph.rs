@@ -2517,3 +2517,105 @@ async fn the_editor_snapshot_lists_a_roots_fragments_as_application_files() {
         "the fragment owns a file node"
     );
 }
+
+// --- data-backed delegations (pherolang#501) -------------------------------
+
+/// The `Leave` domain without its inline actors block, plus an `.actor`
+/// file declaring it, so the `via` names resolve across documents.
+fn leave_fixture(tag: &str) -> Fixture {
+    let fixture = Fixture::new(tag);
+    let model = include_str!("../../../../../tests/conformance/models/delegation.mox");
+    let domain = &model[..model.find("actors Leave").expect("the actors block")];
+    std::fs::write(fixture.path("leave.mox"), domain).expect("write leave.mox");
+    let actors = &model[model.find("actors Leave").expect("the actors block")..];
+    std::fs::write(
+        fixture.path("leave.actor"),
+        format!("import \"leave.mox\"\n\n{actors}"),
+    )
+    .expect("write leave.actor");
+    fixture
+}
+
+#[tokio::test]
+async fn via_record_and_member_of_definitions_land_on_the_mox_classes() {
+    let fixture = leave_fixture("via-classes");
+    let (mut service, mut socket) = initialized_service().await;
+    open_file(&mut service, &mut socket, &fixture, "leave.actor").await;
+    let actors = fixture.text("leave.actor");
+    let domain = fixture.text("leave.mox");
+    for (needle, into, class) in [
+        ("via AdvisorAccess", "via ".len(), "AdvisorAccess"),
+        ("member of AdvisorFirm", "member of ".len(), "AdvisorFirm"),
+        ("tenant Organization", "tenant ".len(), "Organization"),
+    ] {
+        let found = definition(
+            &mut service,
+            &fixture.uri("leave.actor"),
+            position(&actors, needle, 0, into + 1),
+        )
+        .await
+        .unwrap_or_else(|| panic!("`{needle}` resolves"));
+        let declaration = format!("class {class} {{");
+        assert_eq!(
+            found,
+            location(
+                &domain,
+                &fixture.uri("leave.mox"),
+                &declaration,
+                0,
+                "class ".len(),
+                class.len()
+            ),
+            "{needle}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn via_feature_definitions_land_on_the_grant_record_features() {
+    let fixture = leave_fixture("via-features");
+    let (mut service, mut socket) = initialized_service().await;
+    open_file(&mut service, &mut socket, &fixture, "leave.actor").await;
+    let actors = fixture.text("leave.actor");
+    let domain = fixture.text("leave.mox");
+    for (needle, into, declaration, feature) in [
+        (
+            "grantee advisorFirm",
+            "grantee ".len(),
+            "refers AdvisorFirm[1] advisorFirm",
+            "advisorFirm",
+        ),
+        (
+            "grantor clientOrganization",
+            "grantor ".len(),
+            "refers Organization[1] clientOrganization",
+            "clientOrganization",
+        ),
+        (
+            "scope scope",
+            "scope ".len(),
+            "AdvisoryScope[] scope",
+            "scope",
+        ),
+    ] {
+        let found = definition(
+            &mut service,
+            &fixture.uri("leave.actor"),
+            position(&actors, needle, 0, into + 1),
+        )
+        .await
+        .unwrap_or_else(|| panic!("`{needle}` resolves"));
+        assert_eq!(
+            found,
+            location(
+                &domain,
+                &fixture.uri("leave.mox"),
+                declaration,
+                0,
+                declaration.len() - feature.len(),
+                feature.len()
+            ),
+            "{needle}"
+        );
+    }
+}
