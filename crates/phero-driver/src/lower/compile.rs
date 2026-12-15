@@ -483,6 +483,11 @@ pub(crate) fn compile_multi(
     // capability's class in the complete multi-package class universe.
     let context = TypeContext::from_model(&model);
     tagged.extend(check_pending_conditions(&pending, &context));
+    for package in &mut model.packages {
+        for block in &mut package.actors {
+            fill_delegation_tenants(block, &context);
+        }
+    }
 
     let mut diags: Vec<(String, Diagnostic)> = Vec::new();
     for (index, file) in files.iter().enumerate() {
@@ -958,6 +963,11 @@ pub(crate) fn compile_union_per_file(
         .map(|(_, condition)| condition)
         .collect();
     let conditions = check_pending_conditions(&pending, &context);
+    for package in &mut out_packages {
+        for block in &mut package.actors {
+            fill_delegation_tenants(block, &context);
+        }
+    }
     for (file, diagnostic) in conditions {
         let index = file_by_path.get(file.as_str()).copied().unwrap_or(0);
         buckets[index].push(diagnostic);
@@ -1275,6 +1285,11 @@ pub(crate) fn compile(
             .into_iter()
             .map(|(_, diagnostic)| diagnostic),
     );
+    for package in &mut model.packages {
+        for block in &mut package.actors {
+            fill_delegation_tenants(block, &context);
+        }
+    }
 
     let blocked = diags.iter().any(Diagnostic::is_error)
         || sigil
@@ -1438,6 +1453,9 @@ pub(crate) fn compile_actor_file(
     }
     let context = TypeContext::from_model(&context_model);
     diags.extend(check_pending_conditions(&pending, &context));
+    for record in &mut records {
+        fill_delegation_tenants(&mut record.def, &context);
+    }
 
     // Drop diagnostics the domains already reported on their own and the
     // union passes re-found (identical file, severity, message, span).

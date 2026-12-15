@@ -117,9 +117,12 @@ pub const ACTOR_KEYWORDS: &[&str] = &[
     "extends",
 ];
 
-/// The contextual words of `.actor`: the session-kind modifier and the
-/// delegation `to`.
-pub const ACTOR_CONTEXTUAL: &[&str] = &["human", "to", "scope"];
+/// The contextual words of `.actor`: the session-kind modifier, the
+/// delegation `to`, the capability `scope`, and the data-backed delegation
+/// words (pherolang#501: `member of`, `tenant`, and the `via` clause).
+pub const ACTOR_CONTEXTUAL: &[&str] = &[
+    "human", "to", "scope", "member", "of", "tenant", "via", "grantee", "grantor", "while",
+];
 
 /// The real lexer keywords the `.ddd` grammar recognizes.
 pub const DDD_KEYWORDS: &[&str] = &["import", "capability", "when", "version", "from", "as"];

@@ -24,10 +24,12 @@ and what the host must put in each request's context.
   parenthesized `when { ... }` conditions over `resource.<feature>`.
   Obligations join into one `@obligation("a,b")` annotation. `cedar { ... }`
   entries are spliced verbatim.
-- Delegations surface only as evidence comments
+- Static delegations surface only as evidence comments
   (`// delegation Name: from -> to (N capabilities)`, then ` purpose: <P>`
   and ` sessions: <Capability>=<kind>, ...` when present); the gateway
-  enforces them.
+  enforces them. A [data-backed delegation](#data-backed-delegations)
+  (`via`) appends ` via: <GrantRecord>` and is enforced: one permit per
+  delegated entry per actor holding the delegate's authority.
 
 ## The request context contract
 
@@ -40,6 +42,8 @@ validation instead of silently widening or narrowing a grant.
 |---|---|---|---|
 | `sessionKind` | `String` | actions with a `human`/`agent` grant entry | the kind of session the request was authenticated as: `"human"` or `"agent"` |
 | `performed` | `Set<String>` | actions guarded by a `never_both` forbid | the capability names the principal has already exercised — on the resource for an actor-block action, in the case instance for a `Cases` verb |
+| `delegations` | `Record` of optional grant records, one per data-backed delegation | actions a data-backed delegation permits | the grant record the host matched for this request, under the delegation's name — absent (`{}`) when none matches; see [Data-backed delegations](#data-backed-delegations) |
+| `today` | `datetime` extension | actions a data-backed delegation permits whose `while` reads `today` | the current date, e.g. `{"__extn": {"fn": "datetime", "arg": "2026-12-15"}}` |
 
 The host owns the history behind `performed`: Cedar evaluates one request
 at a time and keeps no state, so separation of duty is exactly as strong as
@@ -75,6 +79,54 @@ forbid(principal is Payroll::Finance, action == Payroll::Action::"IngestHours", 
 An `any` entry (the default) is emitted exactly as before: no gate, and an
 action whose entries are all `any` keeps an empty context.
 
+### Data-backed delegations
+
+A delegation with a `via` clause (pherolang#501,
+[LANGUAGE.md](LANGUAGE.md#data-backed-delegations)) lowers to permits gated on
+the grant record the host supplies:
+
+```cedar
+// delegation AdvisorRead: Owner -> Advisor (2 capabilities) purpose: AdvisoryServices via: AdvisorAccess
+
+@obligation("audit")
+permit(principal is Leave::Advisor, action == Leave::Action::"ReadLeaveBalance", resource is Leave::LeaveBalance) when { context.delegations has AdvisorRead && context.delegations.AdvisorRead.advisorFirm == principal.member && context.delegations.AdvisorRead.clientOrganization == resource.organization && context.delegations.AdvisorRead.scope.contains("ReadLeaveBalance") && (((context.delegations.AdvisorRead.accessStatus == "Active") && (context.delegations.AdvisorRead.expiresOn >= context.today))) };
+```
+
+(The full pair is the golden
+[`tests/conformance/cedar/Leave.cedar`](../tests/conformance/cedar/Leave.cedar).)
+
+The host's part of the contract:
+
+- **Principal.** An actor with a `member of` class (its own or an
+  ancestor's) has a required `member: String` attribute: the id of the
+  instance the session acts for (the advisor's firm).
+- **Resource.** A class a data-backed delegation reaches gains its tenant
+  reference as a `String` attribute holding the referenced id (here
+  `organization`, the `tenants` binding the artifact records).
+- **Context.** `context.delegations` is required on every request for an
+  action a data-backed delegation permits — the owner's requests included,
+  with `{}`. Under the delegation's name the host puts the grant record it
+  found for (the principal's `member`, the resource's tenant), or nothing.
+  The record carries the `grantee` and `grantor` ids, the `scope` set
+  (`Set<String>` of capability names; an enum scope sends its literal
+  names), and every attribute the `while` condition reads. `context.today`
+  is required when a `while` reads `today`.
+
+The policy re-checks the host's lookup: the record must bind *this*
+principal's `member` and *this* resource's tenant, so a host that passes the
+wrong grant is denied rather than trusted. The `while` condition renders
+over the record: `date` attributes and `today` are Cedar `datetime`s
+(compared with Cedar's overloaded `<`/`<=`/`>`/`>=`; arithmetic is a named
+rejection), date literals render `datetime("YYYY-MM-DD")`, enum attributes
+are `String`s, and `Enum.Literal` renders the literal's name. A `while`
+that reads an optional, many-valued, derived, or reference feature is a
+generate-time error naming the delegation — Cedar has no null. An entry's
+own `when`, session kind, and obligations join the gate as on a grant.
+
+A list endpoint cannot ask Cedar per row; the same join lowers to a SQL row
+filter from the artifact alone (the delegation's `via` class, `grantee`,
+`grantor`, `while`, `scope`, and per-capability `tenants`).
+
 ## Type mapping
 
 | Phero Lang primitive | Cedar attribute type |
@@ -83,7 +135,7 @@ action whose entries are all `any` keeps an empty context.
 | `int`, `long`, `short`, `byte` | `Long` |
 | `boolean` | `Boolean` |
 | `float`, `double` | `{"type": "Extension", "name": "decimal"}` (pherolang#470) |
-| `Date` | not an attribute (Cedar has no date type) |
+| `Date` | not a resource attribute; a data-backed delegation's grant record maps it to the `datetime` extension |
 
 References, containments, enums, datatypes, and derived features are not
 attributes. A `when` condition naming a non-attribute is a generate-time

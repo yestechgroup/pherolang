@@ -59,6 +59,45 @@ pub(crate) struct PendingCondition {
     /// The capability's owning class (package, name); `None` when the
     /// capability's class failed to resolve (that error is already reported).
     pub(crate) class: Option<(String, String)>,
+    /// Extra root names bound after the class's features (they shadow
+    /// same-named features): the data-backed delegation `while` binds
+    /// `today` (pherolang#501). Empty for a `when` condition.
+    pub(crate) bindings: Vec<(String, phero_expr::Ty)>,
+    /// The diagnostic prefix keyword: `when`, or `while` for a delegation
+    /// `via` clause.
+    pub(crate) keyword: &'static str,
+    /// A deferred data-backed delegation check (pherolang#501): when set,
+    /// the entry is not a condition — `text` is empty and the `via`
+    /// clause's structural checks run against the class universe instead.
+    pub(crate) via: Option<Box<crate::lower::PendingVia>>,
+}
+
+impl PendingCondition {
+    /// A deferred `via` check entry (pherolang#501): no condition text.
+    pub(crate) fn via(file: &str, via: crate::lower::PendingVia) -> Self {
+        PendingCondition {
+            file: file.to_string(),
+            text: String::new(),
+            base: 0,
+            inner_start: 0,
+            inner_end: 0,
+            class: None,
+            bindings: Vec::new(),
+            keyword: "when",
+            via: Some(Box::new(via)),
+        }
+    }
+
+    /// Re-targets a condition as a delegation `while` clause over the grant
+    /// record `class`, binding the host-supplied `today` date.
+    pub(crate) fn into_while(mut self) -> Self {
+        self.keyword = "while";
+        self.bindings.push((
+            "today".to_string(),
+            phero_expr::Ty::Primitive(phero_ir::PrimitiveType::Date),
+        ));
+        self
+    }
 }
 
 /// Slices a `when (...)` span into a deferred type-check entry.
@@ -77,6 +116,9 @@ pub(crate) fn pending_condition(
         inner_start: when_span.start + 1,
         inner_end: when_span.end - 1,
         class,
+        bindings: Vec::new(),
+        keyword: "when",
+        via: None,
     }
 }
 
@@ -393,12 +435,24 @@ pub(crate) fn check_condition(
 /// the file: the error's byte offsets are relative to the condition text, so
 /// they are shifted onto the condition's inner region (clamped to it).
 pub(crate) fn check_when_syntax(source: &str, when_span: Span, diags: &mut Vec<Diagnostic>) {
+    check_keyword_syntax(source, when_span, "when", diags);
+}
+
+/// [`check_when_syntax`] for any condition keyword (`when`, or the
+/// data-backed delegation's `while`, pherolang#501): the keyword names the
+/// condition in every message.
+pub(crate) fn check_keyword_syntax(
+    source: &str,
+    when_span: Span,
+    keyword: &str,
+    diags: &mut Vec<Diagnostic>,
+) {
     let raw = &source[when_span.start + 1..when_span.end - 1];
     let text = raw.trim();
     let base = when_span.start + 1 + (raw.len() - raw.trim_start().len());
     let wording = ConditionWording {
         parse_errors: ParseErrorPolicy::Emit,
-        parse_prefix: "invalid `when` condition: ".to_string(),
+        parse_prefix: format!("invalid `{keyword}` condition: "),
         type_errors_raw: false,
         boolean_prefix: String::new(),
         lint: LintWording::Skip,
@@ -424,16 +478,26 @@ pub(crate) fn check_pending_conditions(
 ) -> Vec<(String, Diagnostic)> {
     let mut diags = Vec::new();
     for condition in pending {
+        if let Some(via) = &condition.via {
+            for diagnostic in crate::lower::check_pending_via(via, context) {
+                diags.push((condition.file.clone(), diagnostic));
+            }
+            continue;
+        }
         let Some((package, class)) = &condition.class else {
             continue;
         };
-        let checker = TypeChecker::new(context.clone()).with_self(package, class);
+        let mut checker = TypeChecker::new(context.clone()).with_self(package, class);
+        for (name, ty) in &condition.bindings {
+            checker = checker.with_binding(name.clone(), ty.clone());
+        }
+        let keyword = condition.keyword;
         let wording = ConditionWording {
             parse_errors: ParseErrorPolicy::AlreadyReported,
-            parse_prefix: "invalid `when` condition: ".to_string(),
+            parse_prefix: format!("invalid `{keyword}` condition: "),
             type_errors_raw: false,
-            boolean_prefix: "invalid `when` condition: condition ".to_string(),
-            lint: LintWording::Prefixed("invalid `when` condition: ".to_string()),
+            boolean_prefix: format!("invalid `{keyword}` condition: condition "),
+            lint: LintWording::Prefixed(format!("invalid `{keyword}` condition: ")),
             parse_help: None,
             typed_help: None,
         };

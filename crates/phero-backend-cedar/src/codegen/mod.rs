@@ -20,6 +20,7 @@ use phero_ir::{ActorModel, Model};
 
 mod cases;
 mod condition;
+mod delegation;
 mod mapping;
 mod policy;
 mod reach;

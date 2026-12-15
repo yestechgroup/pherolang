@@ -1,14 +1,15 @@
 //! Actor-policy emission, shared by the standalone `.actor` surface and the
 //! inline `actors` blocks of a `.mox` package: actors, capabilities, and the
 //! policy edges (`extends`, `on`, `permits`/`forbids`, `opaqueGrant`,
-//! `delegates`, `excludes`).
+//! `delegates`, `excludes`, and the data-backed delegation edges `actsFor`
+//! and `grantedVia`, pherolang#501).
 //!
 //! Every intra-block reference resolves **block-locally** (the compiler's own
 //! rule): `<Block>.<name>` is the node id, and a name the block does not
 //! declare within itself contributes no edge.
 
 use phero_ir::graph::{kinds, GraphEdge};
-use phero_ir::{ActorModel, ActorsDef, GrantEffect};
+use phero_ir::{ActorModel, ActorsDef, GrantEffect, TypeRef};
 
 use super::resolve::Symbols;
 use super::{ids, Builder, FileRef};
@@ -80,6 +81,15 @@ pub(super) fn block_edges(
                 edges.push(GraphEdge::new(actor_id.clone(), target, kinds::EXTENDS));
             }
         }
+        if let Some(member_of) = &actor.member_of {
+            if let Some(target) = symbols.type_target(member_of, application) {
+                edges.push(GraphEdge::new(
+                    actor_id.clone(),
+                    target.id.clone(),
+                    kinds::ACTS_FOR,
+                ));
+            }
+        }
     }
 
     for capability in &block.capabilities {
@@ -131,6 +141,18 @@ pub(super) fn block_edges(
         let Some(receiver_id) = in_block(kinds::ACTOR, &delegation.to) else {
             continue;
         };
+        // A data-backed delegation (pherolang#501) depends on its grant
+        // record: changing the record's class affects the delegate.
+        if let Some(via) = &delegation.via {
+            if let Some(target) = symbols.type_target(&via.class, application) {
+                edges.push(
+                    GraphEdge::new(receiver_id.clone(), target.id.clone(), kinds::GRANTED_VIA)
+                        .attribute("delegation", &delegation.name)
+                        .attribute("grantee", &via.grantee)
+                        .attribute("grantor", &via.grantor),
+                );
+            }
+        }
         for entry in &delegation.entries {
             if entry.capability.is_empty() {
                 continue;
@@ -150,6 +172,10 @@ pub(super) fn block_edges(
                 .attribute("delegation", &delegation.name);
             if let Some(purpose) = &delegation.purpose {
                 edge = edge.attribute("purpose", purpose);
+            }
+            if let Some(TypeRef::Class { name, .. }) = delegation.via.as_ref().map(|via| &via.class)
+            {
+                edge = edge.attribute("via", name);
             }
             if let Some(when) = &entry.when {
                 edge = edge.when(when);

@@ -165,8 +165,10 @@
 //! actors_block    := "actors" name "{" actors_item* "}"
 //! actors_item     := actor_decl | capability_decl | purpose_decl
 //!                  | obligation_decl | grant_decl | delegation_decl
-//!                  | never_both_decl
+//!                  | never_both_decl | tenant_decl
 //! actor_decl      := ("actor" | "agent") name ("extends" name)?
+//!                     ("member" "of" type_ref)?
+//! tenant_decl     := "tenant" type_ref
 //! capability_decl := "capability" name "on" type_ref
 //!                     ("{" "scope" name "}")?
 //! purpose_decl    := "purpose" name
@@ -179,7 +181,9 @@
 //! obligation      := "obligation" name
 //! cedar_entry     := "cedar" raw_body
 //! delegation_decl := "delegation" name "{" "from" name "to" name
-//!                     ("purpose" name)? delegation_entry* "}"
+//!                     ("purpose" name)? via_clause? delegation_entry* "}"
+//! via_clause      := "via" type_ref "grantee" name "grantor" name
+//!                     ("while" raw_parens)? ("scope" name)?
 //! delegation_entry := effect_entry
 //! never_both_decl := "never_both" "{" name "," name ("," name)* "}"
 //! ```
@@ -202,6 +206,16 @@
 //!   lines and `cedar` entries (not allowed inside a delegation) as errors.
 //! * `never_both` requires at least two capability names (an error,
 //!   recovered).
+//! * Data-backed delegation (pherolang#501): `member`, `of`, `tenant`,
+//!   `via`, `grantee`, `grantor`, `while` (and the shared `scope`) are
+//!   contextual words. `member of` names the class a session of the actor
+//!   acts for, `tenant` the class owning the block's resources, and the
+//!   `via` clause binds the delegation to a grant-record class: `grantee`
+//!   and `grantor` name its reference features, `while` is a `raw_parens`
+//!   condition over the record (plus the host-supplied `today`), and
+//!   `scope` names its set of admitted capability names. `via` must follow
+//!   `from`/`to`/`purpose` and precede every entry; the driver checks the
+//!   rest.
 //! * A capability may carry a `{ scope <Scope> }` body (pherolang#371):
 //!   `scope` is contextual, and the value — `CollectionVisibility` (a
 //!   session-scope widening of collection reads), `Restore`, or `Purge`

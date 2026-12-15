@@ -315,7 +315,9 @@ on a Rune type reaches the lowered class and everything that uses it.
 | `carries` | serviceOperation/search → capability | — |
 | `permits` / `forbids` | actor → capability | `effect`, `when`, `sessionKind`, `obligations` |
 | `opaqueGrant` | actor → file (bare `cedar { … }`) | — |
-| `delegates` | receiver actor → capability | `effect`, `fromActor`, `delegation`, `purpose` |
+| `delegates` | receiver actor → capability | `effect`, `fromActor`, `delegation`, `purpose`, `via` (the grant-record class of a data-backed delegation, pherolang#501) |
+| `actsFor` | actor → the class of its `member of` clause (pherolang#501) | — |
+| `grantedVia` | receiver actor → grant-record class of a data-backed delegation (pherolang#501) | `delegation`, `grantee`, `grantor` |
 | `excludes` | capability → capability (`never_both`, both directions emitted) | — |
 | `requires` | view/command/caseRole/useCase → capability\|actor; deployComponent → platformCapability | `via=requires\|roles\|deploy\|ucStep` |
 | `invokesDecision` | service op / service / plan item → decision\|decisionService | `via`, `pin` |

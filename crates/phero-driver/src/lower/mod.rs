@@ -20,6 +20,7 @@
 pub(crate) mod actors;
 pub(crate) mod classes;
 pub(crate) mod compile;
+pub(crate) mod delegation_via;
 pub(crate) mod imports;
 pub(crate) mod names;
 pub(crate) mod resolve;
@@ -28,6 +29,7 @@ pub(crate) mod vocabulary;
 pub(crate) use compile::{
     compile, compile_actor_file, compile_multi, compile_union_per_file, MultiFile,
 };
+pub(crate) use delegation_via::{check_pending_via, fill_delegation_tenants, PendingVia};
 pub(crate) use imports::collect_schema_imports;
 pub(crate) use resolve::{
     resolve_ddd_class, resolve_ddd_type, resolve_ddd_type_ref, resolve_preferred,
@@ -373,6 +375,25 @@ pub(crate) struct DelegationRecord {
     /// `permit` entries whose capability is declared: (capability,
     /// capability-name span).
     permits: Vec<(String, Span)>,
+    /// Whether the delegation carries a `via` clause (pherolang#501). A
+    /// data-backed delegation confers the `from` actor's authority on any
+    /// actor while a grant record exists, so its permits are contained in
+    /// the *delegator's* effective permits and `to` need not be an agent.
+    data_backed: bool,
+}
+
+impl DelegationRecord {
+    /// The actor whose effective grant permits must contain the
+    /// delegation's permits: the target agent for a static delegation (it
+    /// only narrows its own authority), the delegator for a data-backed one
+    /// (pherolang#501: it carries the `from` actor's authority).
+    pub(crate) fn holder(&self) -> &str {
+        if self.data_backed {
+            &self.from
+        } else {
+            &self.to
+        }
+    }
 }
 
 /// One obligation reference of a grant or delegation entry: the host

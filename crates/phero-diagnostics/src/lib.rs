@@ -341,9 +341,9 @@ const BANDS: &[Band] = &[
     Band {
         id: "driver.actor",
         range: "E0750–E0799",
-        owner: "phero-driver `.actor` capability-scope checks",
+        owner: "phero-driver `.actor` capability-scope and data-backed delegation checks",
         severity_note: "error",
-        next_free: "E0753",
+        next_free: "E0763",
     },
 ];
 

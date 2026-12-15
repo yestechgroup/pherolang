@@ -1872,7 +1872,7 @@ fn emitted_kinds_are_the_published_vocabulary() {
         kinds::DEPLOYMENT,
         kinds::PLATFORM_CAPABILITY,
     ];
-    const EDGE_KINDS: [&str; 47] = [
+    const EDGE_KINDS: [&str; 49] = [
         kinds::TRIGGERED_BY,
         kinds::IMPORTS,
         kinds::MEMBER_OF,
@@ -1920,6 +1920,8 @@ fn emitted_kinds_are_the_published_vocabulary() {
         kinds::VERIFIED_BY,
         kinds::PUBLISHED_FROM,
         kinds::TRANSPORTS,
+        kinds::ACTS_FOR,
+        kinds::GRANTED_VIA,
     ];
     // A merged tree: both example applications plus the CLI flow (commands)
     // and the conformance interaction model (containers, refreshes), so every

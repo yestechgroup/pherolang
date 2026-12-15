@@ -10,11 +10,23 @@ use std::sync::OnceLock;
 use phero_backend_cedar::generate_for_model;
 use phero_driver::compile_str;
 
-/// The conformance model and its committed golden artifacts.
-const MODEL_RELATIVE_PATH: &str = "tests/conformance/models/actors.mox";
-const GOLDENS: &[&str] = &[
-    "tests/conformance/cedar/Support.cedar",
-    "tests/conformance/cedar/Support.cedarschema.json",
+/// The conformance models and their committed golden artifacts: the
+/// support policy, and the data-backed delegation model (pherolang#501).
+const CASES: &[(&str, &[&str])] = &[
+    (
+        "tests/conformance/models/actors.mox",
+        &[
+            "tests/conformance/cedar/Support.cedar",
+            "tests/conformance/cedar/Support.cedarschema.json",
+        ],
+    ),
+    (
+        "tests/conformance/models/delegation.mox",
+        &[
+            "tests/conformance/cedar/Leave.cedar",
+            "tests/conformance/cedar/Leave.cedarschema.json",
+        ],
+    ),
 ];
 
 fn workspace_root() -> &'static Path {
@@ -31,8 +43,8 @@ fn fixture_path(relative: &str) -> PathBuf {
     workspace_root().join(relative)
 }
 
-fn actors_model() -> phero_ir::Model {
-    let path = fixture_path(MODEL_RELATIVE_PATH);
+fn actors_model(model: &str) -> phero_ir::Model {
+    let path = fixture_path(model);
     let source = std::fs::read_to_string(&path).expect("read conformance model");
     let compilation = compile_str(
         path.to_str().expect("utf-8 path"),
@@ -49,8 +61,14 @@ fn actors_model() -> phero_ir::Model {
 
 #[test]
 fn conformance_cedar_output_matches_golden() {
-    let files = generate_for_model(&actors_model()).expect("generate cedar output");
-    for golden in GOLDENS {
+    for (model, goldens) in CASES {
+        check_goldens(model, goldens);
+    }
+}
+
+fn check_goldens(model: &str, goldens: &[&str]) {
+    let files = generate_for_model(&actors_model(model)).expect("generate cedar output");
+    for golden in goldens {
         let file_name = Path::new(golden)
             .file_name()
             .expect("golden file name")

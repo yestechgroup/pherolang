@@ -1,12 +1,15 @@
 //! The Cedar policy-set emitter: one policy paragraph per grant-entry
 //! authority (with obligations joined into one annotation and session kinds
 //! gated on `context.sessionKind`), `never_both` groups as forbids keyed on
-//! `context.performed`, and delegation evidence as comments.
+//! `context.performed`, delegation evidence as comments, and data-backed
+//! delegations (pherolang#501) as permits gated on the host-supplied grant
+//! record.
 use super::banner;
 use super::condition::{cedar_string_literal, condition_text};
+use super::delegation::data_backed;
 use super::mapping::capability_class;
 use super::reach::{actors_inheriting, reaches_capability};
-use phero_ir::{ActorsDef, GrantEffect, Model, SessionKind};
+use phero_ir::{ActorsDef, GrantEffect, GrantEntry, Model, SessionKind, TypeRef};
 
 /// The session-kind gate (pherolang#469, superseding the v1 refusal of
 /// pherolang#181 part B): the Cedar string a `human`/`agent` entry requires
@@ -86,29 +89,13 @@ pub(super) fn policy_set(actors: &ActorsDef, model: &Model) -> anyhow::Result<St
                     // an exact-type match — so every actor type holding the
                     // authority gets its own policy, in declaration order.
                     for principal in actors_inheriting(actors, &grant.actor) {
-                        let mut paragraph = String::new();
-                        // One `@obligation` annotation per policy: Cedar
-                        // annotations carry exactly one string value and
-                        // reject duplicate keys, so multiple obligations on
-                        // one entry join into a single comma-separated value
-                        // (names are identifiers, so no comma can occur).
-                        if !entry.obligations.is_empty() {
-                            let joined = cedar_string_literal(&entry.obligations.join(","));
-                            paragraph.push_str(&format!("@obligation({joined})\n"));
-                        }
-                        paragraph.push_str(&format!(
-                            "{effect}(principal is {namespace}::{actor}, action == \
-                             {namespace}::Action::{capability}, resource is \
-                             {namespace}::{class}){when};",
-                            effect = match entry.effect {
-                                GrantEffect::Permit => "permit",
-                                GrantEffect::Forbid => "forbid",
-                            },
-                            actor = principal.name,
-                            capability = cedar_string_literal(&entry.capability),
-                            class = class.name,
+                        paragraphs.push(effect_policy(
+                            namespace,
+                            entry,
+                            &principal.name,
+                            &class.name,
+                            &when,
                         ));
-                        paragraphs.push(paragraph);
                     }
                 }
             }
@@ -138,6 +125,7 @@ pub(super) fn policy_set(actors: &ActorsDef, model: &Model) -> anyhow::Result<St
     // the number of permit entries — what the gateway would grant. A
     // declared purpose appends ` purpose: <P>`; without one the line ends
     // right after the count.
+    let backed = data_backed(actors, model)?;
     for delegation in &actors.delegations {
         let permits = delegation
             .entries
@@ -166,9 +154,78 @@ pub(super) fn policy_set(actors: &ActorsDef, model: &Model) -> anyhow::Result<St
         if !restricted.is_empty() {
             line.push_str(&format!(" sessions: {}", restricted.join(", ")));
         }
+        // A data-backed delegation (pherolang#501) is enforced, not only
+        // evidence: the comment names the grant record, then one permit per
+        // delegated entry per actor holding the delegate's authority, gated
+        // on the host-supplied grant record (`context.delegations.<Name>`).
+        let Some(backed) = backed
+            .iter()
+            .find(|candidate| candidate.delegation.name == delegation.name)
+        else {
+            paragraphs.push(line);
+            continue;
+        };
+        if let TypeRef::Class { name, .. } = &backed.via.class {
+            line.push_str(&format!(" via: {name}"));
+        }
         paragraphs.push(line);
+        for entry in &delegation.entries {
+            if entry.effect != GrantEffect::Permit {
+                continue;
+            }
+            let class = capability_class(actors, model, &entry.capability)?;
+            let mut gate = backed.gate(&entry.capability)?;
+            if let Some(when) = &entry.when {
+                gate = format!(
+                    "{gate} && ({})",
+                    condition_text(&entry.capability, class, when)?
+                );
+            }
+            let when = when_clause(entry.session_kind, Some(&gate));
+            for principal in actors_inheriting(actors, &delegation.to) {
+                paragraphs.push(effect_policy(
+                    namespace,
+                    entry,
+                    &principal.name,
+                    &class.name,
+                    &when,
+                ));
+            }
+        }
     }
     let mut out = paragraphs.join("\n\n");
     out.push('\n');
     Ok(out)
+}
+
+/// One effect policy paragraph: the optional `@obligation` annotation, then
+/// the `permit`/`forbid` over the principal type, action, and resource type,
+/// with the prepared `when` clause.
+fn effect_policy(
+    namespace: &str,
+    entry: &GrantEntry,
+    actor: &str,
+    class: &str,
+    when: &str,
+) -> String {
+    let mut paragraph = String::new();
+    // One `@obligation` annotation per policy: Cedar annotations carry
+    // exactly one string value and reject duplicate keys, so multiple
+    // obligations on one entry join into a single comma-separated value
+    // (names are identifiers, so no comma can occur).
+    if !entry.obligations.is_empty() {
+        let joined = cedar_string_literal(&entry.obligations.join(","));
+        paragraph.push_str(&format!("@obligation({joined})\n"));
+    }
+    paragraph.push_str(&format!(
+        "{effect}(principal is {namespace}::{actor}, action == \
+         {namespace}::Action::{capability}, resource is \
+         {namespace}::{class}){when};",
+        effect = match entry.effect {
+            GrantEffect::Permit => "permit",
+            GrantEffect::Forbid => "forbid",
+        },
+        capability = cedar_string_literal(&entry.capability),
+    ));
+    paragraph
 }

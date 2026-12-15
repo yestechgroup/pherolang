@@ -634,3 +634,78 @@ fn a_capability_scope_parses_and_formats_inline() {
     );
     assert_eq!(format_actors(&formatted).unwrap(), formatted);
 }
+
+// --- data-backed delegation (pherolang#501) ----------------------------------
+
+const DATA_BACKED: &str = "import \"leave.mox\"\n\nactors Leave {\n    tenant Organization\n    actor Owner\n    actor Advisor member of AdvisorFirm\n    capability ReadLeaveBalance on LeaveBalance\n\n    delegation AdvisorRead {\n        from Owner\n        to Advisor\n        purpose AdvisoryServices\n        via AdvisorAccess\n            grantee advisorFirm\n            grantor clientOrganization\n            while (accessStatus == AccessStatus.Active && expiresOn >= today)\n            scope scope\n        permit ReadLeaveBalance\n    }\n}\n";
+
+#[test]
+fn tenant_membership_and_via_parse() {
+    let result = parse_actors(DATA_BACKED);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let file = result.ast.expect("ast");
+    let block = expect_block(&file, "Leave");
+    assert_eq!(block.tenants.len(), 1);
+    assert_eq!(block.tenants[0].class.name.full_name(), "Organization");
+    let advisor = &block.actors[1];
+    assert_eq!(
+        advisor.member_of.as_ref().map(|t| t.name.full_name()),
+        Some("AdvisorFirm".to_string())
+    );
+    let via = block.delegations[0].via.as_ref().expect("via");
+    assert_eq!(via.class.name.full_name(), "AdvisorAccess");
+    assert_eq!(via.grantee.text, "advisorFirm");
+    assert_eq!(via.grantor.text, "clientOrganization");
+    assert_eq!(
+        span_text(DATA_BACKED, via.while_.expect("while")),
+        "(accessStatus == AccessStatus.Active && expiresOn >= today)"
+    );
+    assert_eq!(via.scope.as_ref().map(|n| n.text.as_str()), Some("scope"));
+    assert_eq!(block.delegations[0].entries.len(), 1);
+}
+
+#[test]
+fn the_via_clause_is_formatted_canonically_and_idempotently() {
+    // Collapsed onto one line, the formatter restores the canonical layout.
+    let squashed = DATA_BACKED.replace("\n            ", " ");
+    let formatted = format_actors(&squashed).expect("format");
+    assert_eq!(formatted, DATA_BACKED);
+    assert_eq!(format_actors(&formatted).expect("format"), formatted);
+}
+
+#[test]
+fn a_misplaced_or_duplicate_via_is_an_error() {
+    let after_entry = DATA_BACKED.replace(
+        "        permit ReadLeaveBalance\n",
+        "        permit ReadLeaveBalance\n        via AdvisorAccess grantee a grantor b\n",
+    );
+    let messages: Vec<String> = parse_actors(&after_entry)
+        .errors
+        .into_iter()
+        .map(|error| error.message)
+        .collect();
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("`via` must precede the delegation's entries")),
+        "{messages:?}"
+    );
+    let duplicate = DATA_BACKED.replace(
+        "            scope scope\n",
+        "            scope scope\n        via AdvisorAccess grantee a grantor b\n",
+    );
+    let messages: Vec<String> = parse_actors(&duplicate)
+        .errors
+        .into_iter()
+        .map(|error| error.message)
+        .collect();
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("duplicate `via` in delegation")),
+        "{messages:?}"
+    );
+    // `grantee` and `grantor` are required, in that order.
+    let missing = DATA_BACKED.replace("            grantee advisorFirm\n", "");
+    assert!(!parse_actors(&missing).errors.is_empty());
+}

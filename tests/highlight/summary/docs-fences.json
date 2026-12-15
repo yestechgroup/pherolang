@@ -570,6 +570,23 @@
       }
     },
     {
+      "file": "docs/LANGUAGE.md",
+      "line": 826,
+      "surface": "mox",
+      "degraded": false,
+      "spans": 57,
+      "classes": {
+        "constant": 2,
+        "function": 4,
+        "keyword": 13,
+        "namespace": 1,
+        "operator": 3,
+        "punctuation": 9,
+        "type": 11,
+        "variable": 14
+      }
+    },
+    {
       "file": "docs/USECASES.md",
       "line": 46,
       "surface": "uc",
