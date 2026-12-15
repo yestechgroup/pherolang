@@ -359,6 +359,10 @@ pub(crate) struct ActorsRecord {
     granted_refs: Vec<(String, Span)>,
     /// Delegations, in declaration order.
     delegations: Vec<DelegationRecord>,
+    /// Each actor's resolved `member of` class (`None` when it failed to
+    /// resolve; that error is already reported), in declaration order. Only
+    /// actors that declare one appear (pherolang#501).
+    members: Vec<(String, Option<(String, String)>)>,
 }
 
 /// A per-delegation record kept alongside the IR for the delegation passes

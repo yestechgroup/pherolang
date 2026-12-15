@@ -318,3 +318,112 @@ fn the_while_condition_is_typed_over_the_grant_record_and_today() {
         "a resource feature is not in the grant record's scope"
     );
 }
+
+// --- the union: `member of` declared in another block ---------------------
+
+/// `BASE`'s classes plus an inline block declaring the advisor's membership.
+fn union_domain(advisor: &str) -> String {
+    let classes = &BASE[..BASE.find("actors Leave").expect("actors block")];
+    format!("{classes}actors Advisors {{\n    {advisor}\n}}\n")
+}
+
+/// An `.actor` file whose delegation targets `Advisor`, declared only in
+/// the imported domain's inline block.
+const UNION_ACTORS: &str = r#"import "leave.mox"
+
+actors Leave {
+    tenant Organization
+    actor Owner
+    capability ReadLeaveBalance on LeaveBalance
+
+    grant Owner {
+        permit ReadLeaveBalance
+    }
+
+    delegation AdvisorRead {
+        from Owner
+        to Advisor
+        via AdvisorAccess
+            grantee advisorFirm
+            grantor clientOrganization
+            while (accessStatus == AccessStatus.Active && expiresOn >= today)
+            scope scope
+        permit ReadLeaveBalance
+    }
+}
+"#;
+
+fn compile_union(advisor: &str, actors: &str) -> phero_driver::ActorCompilation {
+    let domains = vec![("leave.mox".to_string(), union_domain(advisor))];
+    phero_driver::compile_actors_str(
+        "leave.actor",
+        actors,
+        &phero_driver::CompileInputs::from_domains(&domains),
+    )
+}
+
+fn union_errors(compilation: &phero_driver::ActorCompilation) -> Vec<String> {
+    compilation
+        .diagnostics
+        .iter()
+        .filter(|(_, diagnostic)| diagnostic.severity == Severity::Error)
+        .map(|(_, diagnostic)| diagnostic.message.clone())
+        .collect()
+}
+
+#[test]
+fn membership_declared_in_another_block_of_the_union_is_found() {
+    let compilation = compile_union("actor Advisor member of AdvisorFirm", UNION_ACTORS);
+    assert!(
+        union_errors(&compilation).is_empty(),
+        "{:#?}",
+        compilation.diagnostics
+    );
+    let model = compilation.model.expect("actor model");
+    let via = model.blocks[0].delegations[0].via.as_ref().expect("via");
+    assert_eq!(
+        via.tenants,
+        vec![phero_ir::TenantBinding {
+            capability: "ReadLeaveBalance".into(),
+            feature: "organization".into()
+        }]
+    );
+}
+
+#[test]
+fn an_inherited_membership_in_another_block_is_found() {
+    let compilation = compile_union(
+        "actor Firm member of AdvisorFirm\n    actor Advisor extends Firm",
+        UNION_ACTORS,
+    );
+    assert!(
+        union_errors(&compilation).is_empty(),
+        "{:#?}",
+        compilation.diagnostics
+    );
+}
+
+#[test]
+fn the_union_membership_types_the_grantee() {
+    // The grantee is checked against the membership found in the other
+    // block: `clientOrganization` refers to `Organization`, not `AdvisorFirm`.
+    let actors = UNION_ACTORS.replacen("grantee advisorFirm", "grantee clientOrganization", 1);
+    let compilation = compile_union("actor Advisor member of AdvisorFirm", &actors);
+    let errors = union_errors(&compilation);
+    assert!(
+        errors.iter().any(|message| message.starts_with("E0757")),
+        "expected E0757, got {errors:#?}"
+    );
+}
+
+#[test]
+fn e0755_when_no_block_of_the_union_declares_a_membership() {
+    let compilation = compile_union("actor Advisor", UNION_ACTORS);
+    let errors = union_errors(&compilation);
+    let e0755: Vec<&String> = errors
+        .iter()
+        .filter(|message| message.starts_with("E0755"))
+        .collect();
+    assert_eq!(e0755.len(), 1, "exactly one E0755, got {errors:#?}");
+    assert!(compilation.model.is_none());
+}

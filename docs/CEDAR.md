@@ -98,8 +98,13 @@ permit(principal is Leave::Advisor, action == Leave::Action::"ReadLeaveBalance",
 The host's part of the contract:
 
 - **Principal.** An actor with a `member of` class (its own or an
-  ancestor's) has a required `member: String` attribute: the id of the
-  instance the session acts for (the advisor's firm).
+  ancestor's, declared in any actors block in view — the artifact's or the
+  domain's inline ones) has a required `member: String` attribute: the id
+  of the instance the session acts for (the advisor's firm). Cedar entity
+  types are namespaced per block, so the delegation's `to` actor must be
+  declared in the delegation's own block; re-declaring it there pools with
+  its other declarations, and a delegate missing from the block is a
+  generate-time error naming the delegation.
 - **Resource.** A class a data-backed delegation reaches gains its tenant
   reference as a `String` attribute holding the referenced id (here
   `organization`, the `tenants` binding the artifact records).

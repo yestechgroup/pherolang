@@ -148,6 +148,24 @@ pub(super) fn data_backed<'a>(
         let Some(via) = &delegation.via else {
             continue;
         };
+        // Cedar entity types are namespaced per block, so the delegate must
+        // be an actor of this block (re-declaring it pools with its other
+        // declarations); otherwise no principal type could carry the permit.
+        if !actors
+            .actors
+            .iter()
+            .any(|actor| actor.name == delegation.to)
+        {
+            anyhow::bail!(
+                "delegation `{}` is data-backed, but its delegate `{}` is not an actor of \
+                 actors block `{}`: Cedar namespaces entity types per block, so declare \
+                 `actor {}` in this block (it pools with its other declarations)",
+                delegation.name,
+                delegation.to,
+                actors.name,
+                delegation.to
+            );
+        }
         let while_ = match &via.while_ {
             Some(source) => {
                 let features = class_features(model, &via.class)?;
@@ -171,22 +189,25 @@ pub(super) fn data_backed<'a>(
 }
 
 /// Whether `actor` holds a `member of` instance: it, or an `extends`
-/// ancestor, declares one.
-pub(super) fn has_membership(actors: &ActorsDef, actor: &str) -> bool {
+/// ancestor, declares one in any block of the artifact. Same-named actors
+/// pool across blocks (the driver's union semantics), so an actor this
+/// block re-declares without `member of` still carries the membership
+/// another block declares for it.
+pub(super) fn has_membership(blocks: &[ActorsDef], actor: &str) -> bool {
     let mut seen = BTreeSet::new();
     let mut current = Some(actor);
     while let Some(name) = current {
         if !seen.insert(name) {
             return false;
         }
-        if actors
-            .actors
-            .iter()
+        let declared = blocks.iter().flat_map(|block| &block.actors);
+        if declared
+            .clone()
             .any(|candidate| candidate.name == name && candidate.member_of.is_some())
         {
             return true;
         }
-        current = parent_of(actors, name);
+        current = blocks.iter().find_map(|block| parent_of(block, name));
     }
     false
 }

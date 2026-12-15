@@ -37,8 +37,11 @@ pub(crate) struct PendingVia {
     pub(crate) class_span: Span,
     /// The `grantee` feature name and its span.
     pub(crate) grantee: (String, Span),
+    /// The delegation's `to` actor: its membership is looked up again over
+    /// the whole union once every block is lowered.
+    pub(crate) grantee_actor: String,
     /// The `to` actor's resolved `member of` class, when it has one (its
-    /// absence is reported at lowering).
+    /// absence is E0755, reported by the delegation passes).
     pub(crate) grantee_target: Option<(String, String)>,
     /// The `grantor` feature name and its span.
     pub(crate) grantor: (String, Span),

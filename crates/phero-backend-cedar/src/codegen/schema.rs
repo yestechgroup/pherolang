@@ -28,8 +28,13 @@ pub(super) fn performed_schema() -> serde_json::Value {
     serde_json::json!({"type": "Set", "element": {"type": "String"}})
 }
 
-/// Builds the Cedar JSON schema for one actors block.
-pub(super) fn schema_json(actors: &ActorsDef, model: &Model) -> anyhow::Result<String> {
+/// Builds the Cedar JSON schema for one actors block; `blocks` is every
+/// block of the artifact (`member of` pools across them).
+pub(super) fn schema_json(
+    actors: &ActorsDef,
+    blocks: &[ActorsDef],
+    model: &Model,
+) -> anyhow::Result<String> {
     let namespace = &actors.name;
     let backed = data_backed(actors, model)?;
     let mut entity_types = serde_json::Map::new();
@@ -44,7 +49,7 @@ pub(super) fn schema_json(actors: &ActorsDef, model: &Model) -> anyhow::Result<S
         // pherolang#501: an actor holding a `member of` instance (its own or
         // an ancestor's) carries its id as `member`, the grantee side of a
         // data-backed delegation.
-        if has_membership(actors, &actor.name) {
+        if has_membership(blocks, &actor.name) {
             definition.insert(
                 "shape".to_string(),
                 serde_json::json!({

@@ -17,7 +17,7 @@ use crate::diagnostic::Diagnostic;
 use crate::pipeline;
 
 use super::actors::{
-    detect_actor_cycles, lower_actors, validate_actor_delegations,
+    detect_actor_cycles, lower_actors, resolve_via_memberships, validate_actor_delegations,
     validate_actor_delegations_union, validate_actor_never_both, validate_actor_never_both_union,
     validate_actor_obligations, validate_actor_self_narrowing, validate_actor_self_narrowing_union,
     validate_capability_coverage,
@@ -423,6 +423,7 @@ pub(crate) fn compile_multi(
         validate_actor_delegations_union(&actors, &mut tagged);
         validate_actor_obligations(&actors, &mut tagged);
     }
+    resolve_via_memberships(&actors, pending.iter_mut());
 
     let mut model = ir::Model::new();
     model.packages = out_packages;
@@ -887,6 +888,7 @@ pub(crate) fn compile_union_per_file(
         validate_actor_delegations_union(&actors, &mut tagged);
         validate_actor_obligations(&actors, &mut tagged);
     }
+    resolve_via_memberships(&actors, pending.iter_mut().map(|(_, condition)| condition));
     let mut file_by_path: HashMap<&str, usize> = HashMap::new();
     for (index, file) in files.iter().enumerate() {
         file_by_path.insert(file.path, index);
@@ -1438,6 +1440,7 @@ pub(crate) fn compile_actor_file(
         validate_actor_delegations_union(&records, &mut diags);
         validate_actor_obligations(&records, &mut diags);
     }
+    resolve_via_memberships(&records, pending.iter_mut());
     // Capability coverage (pherolang#128): independent of acyclicity, it
     // resolves names, not lineages.
     validate_capability_coverage(&records, designs, &mut diags);

@@ -387,24 +387,13 @@ pub(crate) fn lower_actors(
                     .push(pending_condition(file, source, while_span, class.clone()).into_while());
             }
             ir_delegation = ir_delegation.via(ir_via);
+            // The `to` actor's membership as this block sees it. A missing
+            // one is not reported here: the actor (or the ancestor that
+            // declares `member of`) may live in another block of the union,
+            // so E0755 belongs to the delegation passes, and a union compile
+            // fills `grantee_target` from every block
+            // ([`resolve_via_memberships`]) before the deferred checks run.
             let grantee_target = membership_of(&delegation.to.text, &parents, &members);
-            if !delegation.to.text.is_empty() && grantee_target.is_none() {
-                diags.push(
-                    Diagnostic::error(
-                        format!(
-                            "{} delegation '{}' is data-backed, but actor '{}' declares no 'member of'",
-                            phero_diagnostics::E_VIA_NO_MEMBERSHIP,
-                            delegation.name.text,
-                            delegation.to.text
-                        ),
-                        Some(delegation.to.span),
-                    )
-                    .with_help(format!(
-                        "declare `actor {} member of <Class>`, the class `grantee` refers to",
-                        delegation.to.text
-                    )),
-                );
-            }
             if !declares_tenant {
                 diags.push(
                     Diagnostic::error(
@@ -425,6 +414,7 @@ pub(crate) fn lower_actors(
                     class,
                     class_span: via.class.span,
                     grantee: (via.grantee.text.clone(), via.grantee.span),
+                    grantee_actor: delegation.to.text.clone(),
                     grantee_target: grantee_target.flatten(),
                     grantor: (via.grantor.text.clone(), via.grantor.span),
                     tenant: tenant.clone(),
@@ -567,6 +557,7 @@ pub(crate) fn lower_actors(
             granted_refs,
             never_both,
             delegations,
+            members,
         },
         pending,
     )
@@ -596,6 +587,89 @@ fn membership_of(
             .and_then(|(_, parent)| parent.clone());
     }
     None
+}
+
+/// The `member of` class reaching `actor` over an `extends` map: its own,
+/// else the nearest ancestor's, looking each lineage member up through
+/// `declared` (one block, or every block of the union). Same answer shape
+/// as [`membership_of`]. Cycle-safe.
+fn lineage_membership(
+    actor: &str,
+    parents: &HashMap<&str, &str>,
+    declared: &dyn Fn(&str) -> Option<Option<(String, String)>>,
+) -> Option<Option<(String, String)>> {
+    let mut seen = HashSet::new();
+    let mut current = Some(actor);
+    while let Some(name) = current {
+        if !seen.insert(name) {
+            return None;
+        }
+        if let Some(class) = declared(name) {
+            return Some(class);
+        }
+        current = parents.get(name).copied();
+    }
+    None
+}
+
+/// The first `member of` declaration of `actor` in any block of the union.
+fn union_declared_membership(
+    records: &[ActorsRecord],
+    actor: &str,
+) -> Option<Option<(String, String)>> {
+    records
+        .iter()
+        .find_map(|record| declared_membership(record, actor))
+}
+
+/// `actor`'s own `member of` declaration in one block.
+fn declared_membership(record: &ActorsRecord, actor: &str) -> Option<Option<(String, String)>> {
+    record
+        .members
+        .iter()
+        .find(|(name, _)| name == actor)
+        .map(|(_, class)| class.clone())
+}
+
+/// E0755: a data-backed delegation whose `to` actor has no `member of` on
+/// its lineage (pherolang#501).
+fn delegation_no_membership(delegation: &DelegationRecord) -> Diagnostic {
+    Diagnostic::error(
+        format!(
+            "{} delegation '{}' is data-backed, but actor '{}' declares no 'member of'",
+            phero_diagnostics::E_VIA_NO_MEMBERSHIP,
+            delegation.name,
+            delegation.to
+        ),
+        Some(delegation.to_span),
+    )
+    .with_help(format!(
+        "declare `actor {} member of <Class>`, the class `grantee` refers to",
+        delegation.to
+    ))
+}
+
+/// Fills each pending `via` check's `grantee_target` from the whole union
+/// (pherolang#501): the `to` actor, or the ancestor declaring `member of`,
+/// may live in another block than the delegation. Entries the lowering
+/// already resolved are left alone.
+pub(crate) fn resolve_via_memberships<'a>(
+    records: &[ActorsRecord],
+    pending: impl IntoIterator<Item = &'a mut crate::conditions::PendingCondition>,
+) {
+    let parents = union_parents(records);
+    for condition in pending {
+        let Some(via) = condition.via.as_mut() else {
+            continue;
+        };
+        if via.grantee_target.is_some() {
+            continue;
+        }
+        via.grantee_target = lineage_membership(&via.grantee_actor, &parents, &|name| {
+            union_declared_membership(records, name)
+        })
+        .flatten();
+    }
 }
 
 /// The actor → parent map of one block (only declared parents are edges).
@@ -1134,6 +1208,14 @@ pub(crate) fn validate_actor_delegations(
             let kind = lineage_kind(&delegation.to, &parents, &|name| {
                 declared_kind(record, name)
             });
+            if delegation.data_backed
+                && lineage_membership(&delegation.to, &parents, &|name| {
+                    declared_membership(record, name)
+                })
+                .is_none()
+            {
+                diags.push((record.file.clone(), delegation_no_membership(delegation)));
+            }
             if kind != ir::ActorKind::Agent && !delegation.data_backed {
                 diags.push((
                     record.file.clone(),
@@ -1228,6 +1310,14 @@ pub(crate) fn validate_actor_delegations_union(
             let kind = lineage_kind(&delegation.to, &parents, &|name| {
                 union_declared_kind(records, name)
             });
+            if delegation.data_backed
+                && lineage_membership(&delegation.to, &parents, &|name| {
+                    union_declared_membership(records, name)
+                })
+                .is_none()
+            {
+                diags.push((record.file.clone(), delegation_no_membership(delegation)));
+            }
             if kind != ir::ActorKind::Agent && !delegation.data_backed {
                 diags.push((
                     record.file.clone(),

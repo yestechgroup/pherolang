@@ -88,7 +88,10 @@ struct Block {
 }
 
 fn block() -> Block {
-    let files = generated(LEAVE);
+    block_from(&generated(LEAVE))
+}
+
+fn block_from(files: &BTreeMap<String, String>) -> Block {
     let text = &files["Leave.cedar"];
     let policies = PolicySet::from_str(text).unwrap_or_else(|error| panic!("{error}\n{text}"));
     let schema = Schema::from_json_str(&files["Leave.cedarschema.json"]).expect("schema loads");
@@ -283,5 +286,84 @@ fn the_owner_keeps_its_own_grant_with_an_empty_delegations_record() {
             serde_json::json!({"delegations": {}, "today": datetime("2026-12-15")}),
         ),
         Decision::Allow
+    );
+}
+
+// --- `member of` declared in another block --------------------------------
+
+/// `LEAVE`'s classes plus an inline block that declares the advisor's
+/// membership; the `.actor` file's `Leave` block only re-declares the actor.
+fn union_generated(leave_actors: &str) -> anyhow::Result<BTreeMap<String, String>> {
+    let classes = &LEAVE[..LEAVE.find("actors Leave").expect("actors block")];
+    let domain =
+        format!("{classes}actors Advisors {{\n    actor Advisor member of AdvisorFirm\n}}\n");
+    let domains = vec![("leave.mox".to_string(), domain.clone())];
+    let inputs = phero_driver::CompileInputs::from_domains(&domains);
+    let compilation = phero_driver::compile_actors_str("leave.actor", leave_actors, &inputs);
+    assert!(
+        compilation
+            .diagnostics
+            .iter()
+            .all(|(_, diagnostic)| diagnostic.severity == phero_driver::Severity::Warning),
+        "fixture must compile without errors: {:?}",
+        compilation.diagnostics
+    );
+    let model = compile_str(
+        "leave.mox",
+        &domain,
+        &phero_driver::DomainImports::default(),
+    )
+    .model
+    .expect("domain lowers");
+    phero_backend_cedar::generate(&compilation.model.expect("actor model"), &model)
+}
+
+const UNION_LEAVE: &str = r#"import "leave.mox"
+
+actors Leave {
+    tenant Organization
+    actor Owner
+    actor Advisor
+    capability ReadLeaveBalance on LeaveBalance
+
+    grant Owner {
+        permit ReadLeaveBalance
+    }
+
+    delegation AdvisorRead {
+        from Owner
+        to Advisor
+        via AdvisorAccess
+            grantee advisorFirm
+            grantor clientOrganization
+            while (accessStatus == AccessStatus.Active && expiresOn >= today)
+            scope scope
+        permit ReadLeaveBalance
+    }
+}
+"#;
+
+#[test]
+fn a_membership_declared_in_another_block_carries_into_the_schema() {
+    let files = union_generated(UNION_LEAVE).expect("generate cedar");
+    let block = block_from(&files);
+    assert_eq!(
+        block.advisor_reads("Leave::Advisor", "F1", "C1", grant()),
+        Decision::Allow
+    );
+    assert_eq!(
+        block.advisor_reads("Leave::Advisor", "F2", "C1", grant()),
+        Decision::Deny
+    );
+}
+
+#[test]
+fn a_delegate_missing_from_the_block_is_a_named_rejection() {
+    let actors = UNION_LEAVE.replacen("    actor Advisor\n", "", 1);
+    let error = union_generated(&actors).expect_err("the delegate has no Leave entity type");
+    let message = error.to_string();
+    assert!(
+        message.contains("delegation `AdvisorRead`") && message.contains("`Advisor`"),
+        "{message}"
     );
 }

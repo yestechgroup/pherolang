@@ -896,7 +896,7 @@ name. The pieces:
 | Construct | Meaning | Checked |
 |---|---|---|
 | `tenant <Class>` | the class whose instances own the block's resources; at most one per block (`E0753`) | a class (`E0754`); every delegated capability's class needs exactly one single-valued reference to it — the resource's tenant (`E0761`) |
-| `actor X member of <Class>` | the instance a session of `X` acts for (inherited along `extends`) | a class (`E0754`); the `to` actor of a data-backed delegation must have one (`E0755`) |
+| `actor X member of <Class>` | the instance a session of `X` acts for (inherited along `extends`) | a class (`E0754`); the `to` actor of a data-backed delegation must have one, looked up across every actors block of the application (`E0755`) |
 | `via <Class>` | the grant-record class | a class (`E0754`); the block must declare a `tenant` (`E0756`) |
 | `grantee <feature>` | the grant's reference to the delegate's `member of` class | a single-valued `refers` (or `container`) feature to that class (`E0757`) |
 | `grantor <feature>` | the grant's reference to the tenant | a single-valued reference to the `tenant` class (`E0757`) |
