@@ -824,6 +824,40 @@ binds the delegated permits to a modeled grant record, so they hold only
 while a record the resource's owner controls says so:
 
 ```mox
+package leave
+
+class Organization {
+    id String organizationId
+}
+
+class AdvisorFirm {
+    id String advisorFirmId
+}
+
+enum AdvisorAccessStatus {
+    Active = 0
+    Revoked = 1
+}
+
+enum AdvisoryScope {
+    ReadLeaveBalance = 0
+}
+
+/// The grant record: a client organization admits an advisor firm.
+class AdvisorAccess {
+    id String advisorAccessId
+    refers AdvisorFirm[1] advisorFirm
+    refers Organization[1] clientOrganization
+    AdvisoryScope[] scope { set }
+    AdvisorAccessStatus accessStatus
+    date expiresOn
+}
+
+class LeaveBalance {
+    id String leaveBalanceId
+    refers Organization[1] organization
+}
+
 actors Leave {
     tenant Organization
     actor Owner
@@ -849,8 +883,9 @@ actors Leave {
 }
 ```
 
-(The complete model, classes included, is
-[`tests/conformance/models/delegation.mox`](../tests/conformance/models/delegation.mox).)
+(The conformance model
+[`tests/conformance/models/delegation.mox`](../tests/conformance/models/delegation.mox)
+adds an obligation, a `when` guard, and a second resource.)
 
 The delegated permits hold for a principal `p` on a resource `r` exactly
 when some `AdvisorAccess` record `g` has `g.advisorFirm` equal to the
