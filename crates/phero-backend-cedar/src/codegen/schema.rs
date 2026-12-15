@@ -120,10 +120,11 @@ pub(super) fn schema_json(
             context.insert("performed".to_string(), performed_schema());
         }
         // pherolang#501: an action a data-backed delegation permits reads
-        // the host-supplied grant records: `context.delegations` is
-        // required, each delegation's record optional (present only when
-        // the host found a matching grant), and `context.today` is required
-        // once a `while` condition reads it.
+        // the host-supplied grant records. `context.delegations` and each
+        // delegation's record are optional (present only when the host
+        // found a matching grant), and so is `context.today`, declared once
+        // a `while` condition reads it: the policies test them with `has`,
+        // so a request without them is denied the delegated permits only.
         let delegating: Vec<_> = backed
             .iter()
             .filter(|backed| backed.permits(&capability.name))
@@ -146,13 +147,15 @@ pub(super) fn schema_json(
             }
             context.insert(
                 "delegations".to_string(),
-                serde_json::json!({"type": "Record", "attributes": records}),
+                serde_json::json!({"type": "Record", "required": false, "attributes": records}),
             );
             if delegating
                 .iter()
                 .any(|backed| backed.while_.as_ref().is_some_and(|w| w.reads_today))
             {
-                context.insert("today".to_string(), CedarType::DateTime.schema());
+                let mut today = CedarType::DateTime.schema();
+                today["required"] = serde_json::Value::Bool(false);
+                context.insert("today".to_string(), today);
             }
         }
         actions.insert(

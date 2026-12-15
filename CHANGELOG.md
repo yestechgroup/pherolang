@@ -23,7 +23,9 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
   reference in the artifact (`DelegationVia.tenants`). The Cedar backend
   now enforces it with permits gated on `context.delegations.<Name>`,
   `principal.member`, the resource's tenant attribute, and
-  `context.today` (`datetime`), in place of an evidence comment alone. The
+  the optional `context.today` (`datetime`), in place of an evidence
+  comment alone; requests without delegated authority need no extra
+  context. The
   graph gains `actsFor` and `grantedVia` edges. Blocks without the new
   clauses are byte-identical.
 - **`example` constraint: sample values on attributes.** A constraint

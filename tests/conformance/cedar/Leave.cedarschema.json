@@ -47,10 +47,12 @@
                     "type": "Record"
                   }
                 },
+                "required": false,
                 "type": "Record"
               },
               "today": {
                 "name": "datetime",
+                "required": false,
                 "type": "Extension"
               }
             },
@@ -97,10 +99,12 @@
                     "type": "Record"
                   }
                 },
+                "required": false,
                 "type": "Record"
               },
               "today": {
                 "name": "datetime",
+                "required": false,
                 "type": "Extension"
               }
             },

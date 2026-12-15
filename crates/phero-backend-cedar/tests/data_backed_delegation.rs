@@ -277,15 +277,43 @@ fn only_delegated_capabilities_travel() {
 }
 
 #[test]
-fn the_owner_keeps_its_own_grant_with_an_empty_delegations_record() {
+fn the_owner_needs_no_delegation_context() {
+    // `delegations` and `today` are optional: the owner's request carries
+    // neither, and its own grant still applies.
     assert_eq!(
         block().decide(
             ("Leave::Owner", serde_json::json!({})),
             "ReadLeaveBalance",
             "C1",
-            serde_json::json!({"delegations": {}, "today": datetime("2026-12-15")}),
+            serde_json::json!({}),
         ),
         Decision::Allow
+    );
+}
+
+#[test]
+fn a_request_without_today_or_delegations_fails_closed() {
+    let block = block();
+    let advisor = ("Leave::Advisor", serde_json::json!({"member": "F1"}));
+    // A matching grant, but no `today`: the `while` cannot hold.
+    assert_eq!(
+        block.decide(
+            advisor.clone(),
+            "ReadLeaveBalance",
+            "C1",
+            serde_json::json!({"delegations": {"AdvisorRead": grant()}}),
+        ),
+        Decision::Deny
+    );
+    // No `delegations` at all.
+    assert_eq!(
+        block.decide(
+            advisor,
+            "ReadLeaveBalance",
+            "C1",
+            serde_json::json!({"today": datetime("2026-12-15")}),
+        ),
+        Decision::Deny
     );
 }
 

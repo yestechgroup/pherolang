@@ -42,8 +42,8 @@ validation instead of silently widening or narrowing a grant.
 |---|---|---|---|
 | `sessionKind` | `String` | actions with a `human`/`agent` grant entry | the kind of session the request was authenticated as: `"human"` or `"agent"` |
 | `performed` | `Set<String>` | actions guarded by a `never_both` forbid | the capability names the principal has already exercised — on the resource for an actor-block action, in the case instance for a `Cases` verb |
-| `delegations` | `Record` of optional grant records, one per data-backed delegation | actions a data-backed delegation permits | the grant record the host matched for this request, under the delegation's name — absent (`{}`) when none matches; see [Data-backed delegations](#data-backed-delegations) |
-| `today` | `datetime` extension | actions a data-backed delegation permits whose `while` reads `today` | the current date, e.g. `{"__extn": {"fn": "datetime", "arg": "2026-12-15"}}` |
+| `delegations` | optional `Record` of optional grant records, one per data-backed delegation | actions a data-backed delegation permits | the grant record the host matched for this request, under the delegation's name; omitted (or `{}`) when none matches; see [Data-backed delegations](#data-backed-delegations) |
+| `today` | optional `datetime` extension | actions a data-backed delegation permits whose `while` reads `today` | the current date, e.g. `{"__extn": {"fn": "datetime", "arg": "2026-12-15"}}`; without it the delegated permits do not apply |
 
 The host owns the history behind `performed`: Cedar evaluates one request
 at a time and keeps no state, so separation of duty is exactly as strong as
@@ -89,7 +89,7 @@ the grant record the host supplies:
 // delegation AdvisorRead: Owner -> Advisor (2 capabilities) purpose: AdvisoryServices via: AdvisorAccess
 
 @obligation("audit")
-permit(principal is Leave::Advisor, action == Leave::Action::"ReadLeaveBalance", resource is Leave::LeaveBalance) when { context.delegations has AdvisorRead && context.delegations.AdvisorRead.advisorFirm == principal.member && context.delegations.AdvisorRead.clientOrganization == resource.organization && context.delegations.AdvisorRead.scope.contains("ReadLeaveBalance") && (((context.delegations.AdvisorRead.accessStatus == "Active") && (context.delegations.AdvisorRead.expiresOn >= context.today))) };
+permit(principal is Leave::Advisor, action == Leave::Action::"ReadLeaveBalance", resource is Leave::LeaveBalance) when { context has delegations && context.delegations has AdvisorRead && context.delegations.AdvisorRead.advisorFirm == principal.member && context.delegations.AdvisorRead.clientOrganization == resource.organization && context.delegations.AdvisorRead.scope.contains("ReadLeaveBalance") && context has today && (((context.delegations.AdvisorRead.accessStatus == "Active") && (context.delegations.AdvisorRead.expiresOn >= context.today))) };
 ```
 
 (The full pair is the golden
@@ -108,14 +108,16 @@ The host's part of the contract:
 - **Resource.** A class a data-backed delegation reaches gains its tenant
   reference as a `String` attribute holding the referenced id (here
   `organization`, the `tenants` binding the artifact records).
-- **Context.** `context.delegations` is required on every request for an
-  action a data-backed delegation permits — the owner's requests included,
-  with `{}`. Under the delegation's name the host puts the grant record it
-  found for (the principal's `member`, the resource's tenant), or nothing.
+- **Context.** `context.delegations` is optional: a request that carries
+  no delegated authority (the owner acting on its own grant) omits it.
+  Under the delegation's name the host puts the grant record it found for
+  (the principal's `member`, the resource's tenant), or nothing.
   The record carries the `grantee` and `grantor` ids, the `scope` set
   (`Set<String>` of capability names; an enum scope sends its literal
   names), and every attribute the `while` condition reads. `context.today`
-  is required when a `while` reads `today`.
+  is declared, optional, when a `while` reads `today`; the gate tests it
+  with `has`, so a request without it fails closed — the delegated permits
+  do not apply.
 
 The policy re-checks the host's lookup: the record must bind *this*
 principal's `member` and *this* resource's tenant, so a host that passes the

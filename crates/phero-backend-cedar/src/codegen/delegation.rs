@@ -82,7 +82,11 @@ impl DataBacked<'_> {
     /// resource's tenant, admits the capability, and satisfies `while`.
     pub(super) fn gate(&self, capability: &str) -> anyhow::Result<String> {
         let root = self.root();
+        // `delegations` and `today` are optional context attributes: a
+        // request without them (the owner acting on its own grant) never
+        // reaches the record, and a missing `today` fails closed.
         let mut parts = vec![
+            "context has delegations".to_string(),
             format!("context.delegations has {}", self.delegation.name),
             format!(
                 "{root}.{} == principal.{MEMBER_ATTRIBUTE}",
@@ -101,6 +105,9 @@ impl DataBacked<'_> {
             ));
         }
         if let Some(condition) = &self.while_ {
+            if condition.reads_today {
+                parts.push("context has today".to_string());
+            }
             parts.push(format!("({})", condition.text));
         }
         Ok(parts.join(" && "))
