@@ -563,6 +563,11 @@ pub(crate) fn lower_actors(
     )
 }
 
+/// An actor's `member of` lookup (pherolang#501): `None` when no lineage
+/// member declares one, `Some(None)` when the declaration failed to
+/// resolve (already reported), `Some(Some(class))` otherwise.
+type Membership = Option<Option<(String, String)>>;
+
 /// The `member of` class reaching `actor` (pherolang#501): its own, else
 /// the nearest `extends` ancestor's. `None` when no actor on the lineage
 /// declares one; `Some(None)` when the declaration failed to resolve (that
@@ -571,7 +576,7 @@ fn membership_of(
     actor: &str,
     parents: &[(String, Option<String>)],
     members: &[(String, Option<(String, String)>)],
-) -> Option<Option<(String, String)>> {
+) -> Membership {
     let mut seen = HashSet::new();
     let mut current = Some(actor.to_string());
     while let Some(name) = current {
@@ -596,8 +601,8 @@ fn membership_of(
 fn lineage_membership(
     actor: &str,
     parents: &HashMap<&str, &str>,
-    declared: &dyn Fn(&str) -> Option<Option<(String, String)>>,
-) -> Option<Option<(String, String)>> {
+    declared: &dyn Fn(&str) -> Membership,
+) -> Membership {
     let mut seen = HashSet::new();
     let mut current = Some(actor);
     while let Some(name) = current {
@@ -613,17 +618,14 @@ fn lineage_membership(
 }
 
 /// The first `member of` declaration of `actor` in any block of the union.
-fn union_declared_membership(
-    records: &[ActorsRecord],
-    actor: &str,
-) -> Option<Option<(String, String)>> {
+fn union_declared_membership(records: &[ActorsRecord], actor: &str) -> Membership {
     records
         .iter()
         .find_map(|record| declared_membership(record, actor))
 }
 
 /// `actor`'s own `member of` declaration in one block.
-fn declared_membership(record: &ActorsRecord, actor: &str) -> Option<Option<(String, String)>> {
+fn declared_membership(record: &ActorsRecord, actor: &str) -> Membership {
     record
         .members
         .iter()
