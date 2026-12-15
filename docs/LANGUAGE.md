@@ -926,7 +926,10 @@ g.expires_on >= current_date AND 'ReadLeaveBalance' = ANY(g.scope))`. The
 IR records the resolved tenant reference of each delegated capability
 (`DelegationVia.tenants`) so no consumer re-derives it. In the semantic
 graph, the delegate `actsFor` its member class and is `grantedVia` the grant
-record, and each `delegates` edge names its `via` class.
+record, and each `delegates` edge names its `via` class. In a `pherolang gen
+tools` manifest, an agent's data-backed delegation carries a `via` object —
+`record` (`package::Name`), `grantee`, `grantor`, the verbatim `while`, and
+`scope` — so the agent sees the grant its tools are bound by.
 
 `pherolang fmt` formats `.actor` files with the same canonical layout rules
 (imports first, one per line; then blocks).

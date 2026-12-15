@@ -3,8 +3,8 @@
 
 use phero_driver::manifest::{agent_tool_manifests, AgentToolManifest, ToolManifestDocument};
 use phero_ir::{
-    ActorDef, ActorKind, ActorModel, ActorsDef, CapabilityDef, DelegationDef, GrantDef, GrantEntry,
-    TypeRef,
+    ActorDef, ActorKind, ActorModel, ActorsDef, CapabilityDef, DelegationDef, DelegationVia,
+    GrantDef, GrantEntry, TypeRef,
 };
 
 fn ticket_ref(package: &str) -> TypeRef {
@@ -315,4 +315,60 @@ fn json_document_is_pinned_field_for_field() {
   ]
 }"#
     );
+}
+
+#[test]
+fn a_data_backed_delegation_carries_its_grant_record_binding() {
+    let model = ActorModel::new().block(
+        block("Support")
+            .actor(ActorDef::new("Owner"))
+            .actor(ActorDef::new("Helper").kind(ActorKind::Agent))
+            .capability(CapabilityDef::new("ReadTicket", ticket_ref("s")))
+            .grant(GrantDef::new("Owner").entry(GrantEntry::permit("ReadTicket")))
+            .delegation(
+                DelegationDef::new("HelperRead", "Owner", "Helper")
+                    .entry(GrantEntry::permit("ReadTicket"))
+                    .via(
+                        DelegationVia::new(
+                            TypeRef::Class {
+                                package: "s".into(),
+                                name: "HelperAccess".into(),
+                            },
+                            "helper",
+                            "customer",
+                        )
+                        .while_("active")
+                        .scope("scope"),
+                    ),
+            ),
+    );
+    let document = ToolManifestDocument {
+        agents: agent_tool_manifests(&model),
+    };
+    let json: serde_json::Value =
+        serde_json::from_str(&document.to_json().expect("serializes")).expect("json");
+    assert_eq!(
+        json["agents"][0]["delegations"][0]["via"],
+        serde_json::json!({
+            "record": "s::HelperAccess",
+            "grantee": "helper",
+            "grantor": "customer",
+            "while": "active",
+            "scope": "scope",
+        })
+    );
+}
+
+#[test]
+fn a_static_delegation_has_no_via_key() {
+    let model = ActorModel::new().block(
+        block("Support")
+            .actor(ActorDef::new("Owner"))
+            .actor(ActorDef::new("Helper").kind(ActorKind::Agent))
+            .delegation(DelegationDef::new("HelperRead", "Owner", "Helper")),
+    );
+    let document = ToolManifestDocument {
+        agents: agent_tool_manifests(&model),
+    };
+    assert!(!document.to_json().expect("serializes").contains("\"via\""));
 }
