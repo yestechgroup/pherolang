@@ -803,15 +803,133 @@ The driver enforces a containment invariant: every capability a
 delegation permits must already be an effective permit of the target agent
 — through its own grants, inherited ones included — so a delegation cannot
 confer authority the target does not already hold, and `to` must name an
-agent. `never_both` exclusivity is checked over grant and delegation
-permits combined; in Cedar output each group also lowers to forbids keyed on
-the host-supplied `context.performed` history. Delegations surface only as
-evidence comments (`// delegation Name: from -> to (N capabilities)`, then
+agent (a [data-backed delegation](#data-backed-delegations) is the
+exception: it carries the delegator's authority instead). `never_both`
+exclusivity is checked over grant and delegation permits combined; in Cedar
+output each group also lowers to forbids keyed on the host-supplied
+`context.performed` history. Static delegations surface only as evidence
+comments (`// delegation Name: from -> to (N capabilities)`, then
 ` purpose: <P>`): the driver checks them, and runtime enforcement — of
 permits and purpose alike — belongs to the authorization gateway. `pherolang gen tools`
 projects this authorization model into each agent's tool manifest — the
 agent's effective grant permits plus the delegation bindings scoped to it;
 human actors are omitted.
+
+### Data-backed delegations
+
+A static delegation says which actor *type* may carry another's authority;
+it cannot say *whose rows*. A **data-backed delegation**
+([pherolang#501](https://github.com/yestechgroup/pherolang/issues/501))
+binds the delegated permits to a modeled grant record, so they hold only
+while a record the resource's owner controls says so:
+
+```mox
+package leave
+
+class Organization {
+    id String organizationId
+}
+
+class AdvisorFirm {
+    id String advisorFirmId
+}
+
+enum AdvisorAccessStatus {
+    Active = 0
+    Revoked = 1
+}
+
+enum AdvisoryScope {
+    ReadLeaveBalance = 0
+}
+
+/// The grant record: a client organization admits an advisor firm.
+class AdvisorAccess {
+    id String advisorAccessId
+    refers AdvisorFirm[1] advisorFirm
+    refers Organization[1] clientOrganization
+    AdvisoryScope[] scope { set }
+    AdvisorAccessStatus accessStatus
+    date expiresOn
+}
+
+class LeaveBalance {
+    id String leaveBalanceId
+    refers Organization[1] organization
+}
+
+actors Leave {
+    tenant Organization
+    actor Owner
+    actor Advisor member of AdvisorFirm
+    purpose AdvisoryServices
+    capability ReadLeaveBalance on LeaveBalance
+
+    grant Owner {
+        permit ReadLeaveBalance
+    }
+
+    delegation AdvisorRead {
+        from Owner
+        to Advisor
+        purpose AdvisoryServices
+        via AdvisorAccess
+            grantee advisorFirm
+            grantor clientOrganization
+            while (accessStatus == AdvisorAccessStatus.Active && expiresOn >= today)
+            scope scope
+        permit ReadLeaveBalance
+    }
+}
+```
+
+(The conformance model
+[`tests/conformance/models/delegation.mox`](../tests/conformance/models/delegation.mox)
+adds an obligation, a `when` guard, and a second resource.)
+
+The delegated permits hold for a principal `p` on a resource `r` exactly
+when some `AdvisorAccess` record `g` has `g.advisorFirm` equal to the
+instance `p` acts for, `g.clientOrganization` equal to `r`'s tenant, the
+`while` condition holds over `g`, and `g.scope` contains the capability's
+name. The pieces:
+
+| Construct | Meaning | Checked |
+|---|---|---|
+| `tenant <Class>` | the class whose instances own the block's resources; at most one per block (`E0753`) | a class (`E0754`); every delegated capability's class needs exactly one single-valued reference to it — the resource's tenant (`E0761`) |
+| `actor X member of <Class>` | the instance a session of `X` acts for (inherited along `extends`) | a class (`E0754`); the `to` actor of a data-backed delegation must have one, looked up across every actors block of the application (`E0755`) |
+| `via <Class>` | the grant-record class | a class (`E0754`); the block must declare a `tenant` (`E0756`) |
+| `grantee <feature>` | the grant's reference to the delegate's `member of` class | a single-valued `refers` (or `container`) feature to that class (`E0757`) |
+| `grantor <feature>` | the grant's reference to the tenant | a single-valued reference to the `tenant` class (`E0757`) |
+| `while (<condition>)` | when the grant is in force, optional | typed as a boolean over the grant record's features plus `today: date`, the host-supplied current date; a grant-record feature named `today` is `E0762` |
+| `scope <feature>` | the grant's admitted capability names, optional | a stored many-valued `String` or enum attribute (`E0758`); an enum must have a literal per delegated capability (`E0759`) |
+
+`member`, `of`, `tenant`, `via`, `grantee`, `grantor`, and `while` are
+contextual words. `via` follows `from`/`to`/`purpose` and precedes every
+entry; its sub-clauses are fixed in the order above, and the formatter puts
+each on its own line one level deeper than `via`.
+
+A data-backed delegation **confers** the delegator's authority rather than
+narrowing the delegate's own: its `to` may be any actor (human or agent,
+holding nothing), and every permit must instead be an effective permit of
+the `from` actor. It carries only `permit` entries (`forbid` is `E0760`);
+capabilities it does not list stay denied by default, so advisors that are
+only delegated reads never write. Entries keep their own `when` guards,
+session kinds, and obligations.
+
+Both enforcement points derive from the artifact. The Cedar backend emits a
+real permit per delegated entry, gated on the grant record the host passes
+in the request context ([CEDAR.md](CEDAR.md#data-backed-delegations)). A
+SQL row filter is the same join:
+`EXISTS (SELECT 1 FROM advisor_access g WHERE g.advisor_firm = :member AND
+g.client_organization = r.organization AND g.access_status = 'Active' AND
+g.expires_on >= current_date AND 'ReadLeaveBalance' = ANY(g.scope))`. The
+IR records the resolved tenant reference of each delegated capability
+(`DelegationVia.tenants`) so no consumer re-derives it. In the semantic
+graph, the delegate `actsFor` its member class and is `grantedVia` the grant
+record, and each `delegates` edge names its `via` class. In a `pherolang gen
+tools` manifest, an agent's data-backed delegation carries a `via` object —
+`record` (`package::Name`), `grantee`, `grantor`, the verbatim `while`, and
+`scope` — so the agent sees the grant its tools are bound by.
 
 `pherolang fmt` formats `.actor` files with the same canonical layout rules
 (imports first, one per line; then blocks).

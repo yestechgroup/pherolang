@@ -1,0 +1,169 @@
+{
+  "Leave": {
+    "actions": {
+      "ApproveLeaveRequest": {
+        "appliesTo": {
+          "context": {
+            "attributes": {},
+            "type": "Record"
+          },
+          "principalTypes": [
+            "Leave::Owner"
+          ],
+          "resourceTypes": [
+            "Leave::LeaveRequest"
+          ]
+        }
+      },
+      "ReadLeaveBalance": {
+        "appliesTo": {
+          "context": {
+            "attributes": {
+              "delegations": {
+                "attributes": {
+                  "AdvisorRead": {
+                    "attributes": {
+                      "accessStatus": {
+                        "type": "String"
+                      },
+                      "advisorFirm": {
+                        "type": "String"
+                      },
+                      "clientOrganization": {
+                        "type": "String"
+                      },
+                      "expiresOn": {
+                        "name": "datetime",
+                        "type": "Extension"
+                      },
+                      "scope": {
+                        "element": {
+                          "type": "String"
+                        },
+                        "type": "Set"
+                      }
+                    },
+                    "required": false,
+                    "type": "Record"
+                  }
+                },
+                "required": false,
+                "type": "Record"
+              },
+              "today": {
+                "name": "datetime",
+                "required": false,
+                "type": "Extension"
+              }
+            },
+            "type": "Record"
+          },
+          "principalTypes": [
+            "Leave::Owner",
+            "Leave::Advisor"
+          ],
+          "resourceTypes": [
+            "Leave::LeaveBalance"
+          ]
+        }
+      },
+      "ReadLeaveRequest": {
+        "appliesTo": {
+          "context": {
+            "attributes": {
+              "delegations": {
+                "attributes": {
+                  "AdvisorRead": {
+                    "attributes": {
+                      "accessStatus": {
+                        "type": "String"
+                      },
+                      "advisorFirm": {
+                        "type": "String"
+                      },
+                      "clientOrganization": {
+                        "type": "String"
+                      },
+                      "expiresOn": {
+                        "name": "datetime",
+                        "type": "Extension"
+                      },
+                      "scope": {
+                        "element": {
+                          "type": "String"
+                        },
+                        "type": "Set"
+                      }
+                    },
+                    "required": false,
+                    "type": "Record"
+                  }
+                },
+                "required": false,
+                "type": "Record"
+              },
+              "today": {
+                "name": "datetime",
+                "required": false,
+                "type": "Extension"
+              }
+            },
+            "type": "Record"
+          },
+          "principalTypes": [
+            "Leave::Owner",
+            "Leave::Advisor"
+          ],
+          "resourceTypes": [
+            "Leave::LeaveRequest"
+          ]
+        }
+      }
+    },
+    "entityTypes": {
+      "Advisor": {
+        "shape": {
+          "attributes": {
+            "member": {
+              "type": "String"
+            }
+          },
+          "type": "Record"
+        }
+      },
+      "LeaveBalance": {
+        "shape": {
+          "attributes": {
+            "days": {
+              "type": "Long"
+            },
+            "leaveBalanceId": {
+              "type": "String"
+            },
+            "organization": {
+              "type": "String"
+            }
+          },
+          "type": "Record"
+        }
+      },
+      "LeaveRequest": {
+        "shape": {
+          "attributes": {
+            "days": {
+              "type": "Long"
+            },
+            "leaveRequestId": {
+              "type": "String"
+            },
+            "organization": {
+              "type": "String"
+            }
+          },
+          "type": "Record"
+        }
+      },
+      "Owner": {}
+    }
+  }
+}

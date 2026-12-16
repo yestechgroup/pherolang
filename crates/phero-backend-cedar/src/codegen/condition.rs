@@ -7,9 +7,11 @@
 //! the `lessThan`/`lessThanOrEqual`/`greaterThan`/`greaterThanOrEqual`
 //! methods, float literals render `decimal("…")`, and an integer literal
 //! beside a decimal is promoted to `decimal("N.0")`.
-use super::mapping::{attribute_type, CedarType};
+use std::cell::Cell;
+
+use super::mapping::{attribute_type, grant_attribute_type, CedarType};
 use phero_expr::{BinOp, Expr, ExprKind, UnOp};
-use phero_ir::ClassDef;
+use phero_ir::{ClassDef, Feature, Model};
 
 /// The largest integer part a Cedar `decimal` holds (its range is
 /// `i64::MAX / 10^4`, i.e. `922337203685477.5807`).
@@ -42,7 +44,78 @@ pub(super) fn emit_condition(
     capability: &str,
     class: &ClassDef,
 ) -> anyhow::Result<String> {
-    Ok(Renderer { capability, class }.emit(expr)?.text)
+    let renderer = Renderer {
+        capability,
+        keyword: "when",
+        names: Names::Resource(class),
+        today: Cell::new(false),
+    };
+    Ok(renderer.emit(expr)?.text)
+}
+
+/// A rendered data-backed delegation `while` condition (pherolang#501).
+pub(super) struct WhileCondition {
+    /// The Cedar text, fully parenthesized.
+    pub(super) text: String,
+    /// The grant-record attributes the condition reads, in first-use order.
+    pub(super) attributes: Vec<(String, CedarType)>,
+    /// Whether it reads the host-supplied `today` (`context.today`).
+    pub(super) reads_today: bool,
+}
+
+/// Renders a delegation `while` condition over the grant record held at
+/// `root` (`context.delegations.<Name>`): bare names are the record's
+/// stored single-valued primitive, `date` (Cedar `datetime`), or enum
+/// (Cedar `String`) attributes, `Enum.Literal` renders the literal's name,
+/// and `today` is `context.today`. `delegation` names the error context.
+pub(super) fn while_condition(
+    delegation: &str,
+    root: &str,
+    features: &[Feature],
+    model: &Model,
+    source: &str,
+) -> anyhow::Result<WhileCondition> {
+    let parsed = phero_expr::parse(source);
+    let ast = match parsed.ast {
+        Some(ast) if parsed.errors.is_empty() => ast,
+        _ => anyhow::bail!(
+            "delegation `{delegation}`: `while` condition is not valid pherolang \
+             syntax; the driver must have rejected it"
+        ),
+    };
+    let read = std::cell::RefCell::new(Vec::new());
+    let renderer = Renderer {
+        capability: delegation,
+        keyword: "while",
+        names: Names::Grant {
+            root,
+            features,
+            model,
+            read: &read,
+        },
+        today: Cell::new(false),
+    };
+    let text = renderer.emit(&ast)?.text;
+    let reads_today = renderer.today.get();
+    Ok(WhileCondition {
+        text,
+        attributes: read.into_inner(),
+        reads_today,
+    })
+}
+
+/// What a bare name in a condition denotes.
+enum Names<'a> {
+    /// A grant-entry `when`: the resource's primitive attributes.
+    Resource(&'a ClassDef),
+    /// A delegation `while` (pherolang#501): the grant record's attributes
+    /// under `root`, enum literals, and `today`.
+    Grant {
+        root: &'a str,
+        features: &'a [Feature],
+        model: &'a Model,
+        read: &'a std::cell::RefCell<Vec<(String, CedarType)>>,
+    },
 }
 
 /// The static type of a rendered sub-expression, as far as rendering needs
@@ -56,6 +129,9 @@ enum Ty {
     /// A `decimal`-typed expression; `literal` holds a float literal's
     /// value (possibly negated) so a negation folds into the literal.
     Decimal { literal: Option<f64> },
+    /// A `datetime`-typed expression (a `date` attribute, a date literal,
+    /// or `today`; pherolang#501): Cedar overloads `<`/`<=`/`>`/`>=` for it.
+    DateTime,
     /// Anything else (booleans, strings, records).
     Other,
 }
@@ -76,17 +152,107 @@ impl Rendered {
 }
 
 struct Renderer<'a> {
+    /// The capability (or, for `while`, the delegation) errors name.
     capability: &'a str,
-    class: &'a ClassDef,
+    /// The condition keyword errors name: `when` or `while`.
+    keyword: &'a str,
+    names: Names<'a>,
+    /// Set once the condition reads `today`.
+    today: Cell<bool>,
 }
 
 impl Renderer<'_> {
     fn reject(&self, construct: &str) -> anyhow::Error {
         anyhow::anyhow!(
-            "capability `{}`: `when` condition uses {construct}, which has no \
+            "{} `{}`: `{}` condition uses {construct}, which has no \
              Cedar mapping",
-            self.capability
+            self.subject(),
+            self.capability,
+            self.keyword
         )
+    }
+
+    /// The noun errors name the context by.
+    fn subject(&self) -> &'static str {
+        match self.names {
+            Names::Resource(_) => "capability",
+            Names::Grant { .. } => "delegation",
+        }
+    }
+
+    /// Renders a bare name.
+    fn name(&self, name: &str) -> anyhow::Result<Rendered> {
+        let cedar_type = match &self.names {
+            Names::Resource(class) => match attribute_type(class, name) {
+                Some(cedar_type) => (format!("resource.{name}"), cedar_type),
+                None => anyhow::bail!(
+                    "capability `{}`: `when` condition references `{name}`, \
+                     which is not a primitive attribute of `{}`",
+                    self.capability,
+                    class.name
+                ),
+            },
+            Names::Grant {
+                root,
+                features,
+                model,
+                read,
+            } => {
+                if name == "today" {
+                    self.today.set(true);
+                    ("context.today".to_string(), CedarType::DateTime)
+                } else {
+                    let cedar_type = features
+                        .iter()
+                        .find(|feature| feature.name == name)
+                        .ok_or_else(|| {
+                            anyhow::anyhow!(
+                                "delegation `{}`: `while` condition references `{name}`, \
+                                 which is not a feature of the grant record",
+                                self.capability
+                            )
+                        })
+                        .and_then(|feature| grant_attribute_type(feature, model))
+                        .map_err(|error| {
+                            anyhow::anyhow!("delegation `{}`: {error}", self.capability)
+                        })?;
+                    let mut read = read.borrow_mut();
+                    if !read.iter().any(|(seen, _)| seen == name) {
+                        read.push((name.to_string(), cedar_type));
+                    }
+                    (format!("{root}.{name}"), cedar_type)
+                }
+            }
+        };
+        let (text, cedar_type) = cedar_type;
+        Ok(Rendered {
+            text,
+            ty: match cedar_type {
+                CedarType::Long => Ty::Long { literal: None },
+                CedarType::Decimal => Ty::Decimal { literal: None },
+                CedarType::DateTime => Ty::DateTime,
+                CedarType::String | CedarType::Boolean | CedarType::StringSet => Ty::Other,
+            },
+        })
+    }
+
+    /// `Enum.Literal` inside a `while` condition: the literal's name as a
+    /// Cedar string (enum attributes are Cedar `String`s). `None` when the
+    /// access is not an enum literal of the model.
+    fn enum_literal(&self, receiver: &Expr, member: &str) -> Option<Rendered> {
+        let Names::Grant { model, .. } = &self.names else {
+            return None;
+        };
+        let ExprKind::Name(enum_name) = &receiver.kind else {
+            return None;
+        };
+        model
+            .packages
+            .iter()
+            .flat_map(|package| package.enums.iter())
+            .find(|candidate| candidate.name == *enum_name)
+            .filter(|candidate| candidate.literals.iter().any(|l| l.name == member))
+            .map(|_| Rendered::other(cedar_string_literal(member)))
     }
 
     fn emit(&self, expr: &Expr) -> anyhow::Result<Rendered> {
@@ -112,23 +278,16 @@ impl Renderer<'_> {
             // counterpart, so both the constructor and date-typed
             // attributes (refused at the `Name` arm below) are
             // generate-time errors naming the capability.
-            ExprKind::Date { .. } => Err(self.reject("a date literal")),
-            ExprKind::Name(name) => match attribute_type(self.class, name) {
-                Some(cedar_type) => Ok(Rendered {
-                    text: format!("resource.{name}"),
-                    ty: match cedar_type {
-                        CedarType::Long => Ty::Long { literal: None },
-                        CedarType::Decimal => Ty::Decimal { literal: None },
-                        CedarType::String | CedarType::Boolean => Ty::Other,
-                    },
+            // A `while` condition (pherolang#501) maps dates onto Cedar's
+            // `datetime` extension; a resource `when` has no date attributes.
+            ExprKind::Date { text, .. } => match self.names {
+                Names::Grant { .. } => Ok(Rendered {
+                    text: format!("datetime({})", cedar_string_literal(text)),
+                    ty: Ty::DateTime,
                 }),
-                None => Err(anyhow::anyhow!(
-                    "capability `{}`: `when` condition references `{name}`, \
-                     which is not a primitive attribute of `{}`",
-                    self.capability,
-                    self.class.name
-                )),
+                Names::Resource(_) => Err(self.reject("a date literal")),
             },
+            ExprKind::Name(name) => self.name(name),
             ExprKind::Unary { op, expr } => {
                 let inner = self.emit(expr)?;
                 Ok(match (op, inner.ty) {
@@ -155,6 +314,9 @@ impl Renderer<'_> {
                     (UnOp::Neg, Ty::Decimal { literal: None }) => {
                         return Err(self.reject("negation of a decimal value"));
                     }
+                    (UnOp::Neg, Ty::DateTime) => {
+                        return Err(self.reject("negation of a date"));
+                    }
                     (UnOp::Neg, Ty::Other) => Rendered::other(format!("-({})", inner.text)),
                 })
             }
@@ -166,6 +328,9 @@ impl Renderer<'_> {
             } => {
                 if *optional_safe {
                     return Err(self.reject("`?.`"));
+                }
+                if let Some(literal) = self.enum_literal(receiver, &name.value) {
+                    return Ok(literal);
                 }
                 let receiver = self.emit(receiver)?;
                 Ok(Rendered::other(format!("{}.{}", receiver.text, name.value)))
@@ -191,6 +356,13 @@ impl Renderer<'_> {
         }
         let lhs = self.emit(lhs)?;
         let rhs = self.emit(rhs)?;
+        if matches!(lhs.ty, Ty::DateTime) || matches!(rhs.ty, Ty::DateTime) {
+            if op.is_arithmetic() {
+                return Err(self.reject("date arithmetic"));
+            }
+            // Cedar overloads the comparison operators for `datetime`.
+            return Ok(Rendered::other(format!("({} {op} {})", lhs.text, rhs.text)));
+        }
         let decimal = matches!(lhs.ty, Ty::Decimal { .. }) || matches!(rhs.ty, Ty::Decimal { .. });
         if !decimal {
             let ty = match (op.is_arithmetic(), lhs.ty, rhs.ty) {
@@ -242,7 +414,9 @@ impl Renderer<'_> {
             Ty::Long { literal: None } => {
                 Err(self.reject("a comparison between a decimal and an integer value"))
             }
-            Ty::Other => Err(self.reject("a comparison between a decimal and a non-number")),
+            Ty::Other | Ty::DateTime => {
+                Err(self.reject("a comparison between a decimal and a non-number"))
+            }
         }
     }
 

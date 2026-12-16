@@ -194,7 +194,23 @@ pub struct ActorsDecl {
     pub delegations: Vec<DelegationDecl>,
     /// Declared `never_both` exclusivity constraints, in source order.
     pub never_both: Vec<NeverBothDecl>,
+    /// Declared `tenant <type_ref>` lines, in source order (pherolang#501).
+    /// At most one is valid — a second is a driver error, so the AST keeps
+    /// every one it parsed.
+    pub tenants: Vec<TenantDecl>,
     /// Span of the whole declaration.
+    pub span: Span,
+}
+
+/// A `tenant <type_ref>` member of an [`ActorsDecl`] (pherolang#501): the
+/// class whose instances own the block's resources. A data-backed
+/// delegation's `grantor` is matched against the resource's reference to
+/// this class.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TenantDecl {
+    /// The tenant class.
+    pub class: TypeRef,
+    /// Span of the whole tenant declaration.
     pub span: Span,
 }
 
@@ -219,6 +235,10 @@ pub struct ActorDecl {
     pub kind: ActorKind,
     /// The direct parent actor from the `extends` clause, if any.
     pub extends: Option<Name>,
+    /// The `member of <type_ref>` clause (pherolang#501), if any: the class
+    /// whose instance a session of this actor acts for — its grantee
+    /// identity in a data-backed delegation.
+    pub member_of: Option<TypeRef>,
     /// Span of the whole actor declaration.
     pub span: Span,
 }
@@ -339,9 +359,37 @@ pub struct DelegationDecl {
     /// The optional `purpose` line (the required order is `from` → `to` →
     /// `purpose` → entries).
     pub purpose: Option<Name>,
+    /// The optional `via` clause (pherolang#501): the modeled grant record
+    /// the delegation is backed by.
+    pub via: Option<DelegationViaDecl>,
     /// Delegated effect entries in source order. Zero entries is legal.
     pub entries: Vec<GrantEffectDecl>,
     /// Span of the whole delegation declaration.
+    pub span: Span,
+}
+
+/// The `via <type_ref> grantee <name> grantor <name> ("while" (...))?
+/// ("scope" <name>)?` clause of a [`DelegationDecl`] (pherolang#501): the
+/// delegated permits hold only while a record of the `via` class binds the
+/// acting principal's membership (`grantee`) to the resource's tenant
+/// (`grantor`), satisfies the `while` condition, and admits the capability
+/// through its `scope` set.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DelegationViaDecl {
+    /// The grant-record class.
+    pub class: TypeRef,
+    /// The grant-record feature naming the grantee (matched to the acting
+    /// principal's `member of` instance).
+    pub grantee: Name,
+    /// The grant-record feature naming the grantor (matched to the
+    /// resource's tenant).
+    pub grantor: Name,
+    /// Span of the raw `(...)` `while` condition, parens inclusive (the
+    /// [`GrantEffectDecl::when`] convention).
+    pub while_: Option<Span>,
+    /// The grant-record feature holding the admitted capability names.
+    pub scope: Option<Name>,
+    /// Span of the whole clause.
     pub span: Span,
 }
 

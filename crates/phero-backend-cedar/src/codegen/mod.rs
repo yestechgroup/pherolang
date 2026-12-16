@@ -20,6 +20,7 @@ use phero_ir::{ActorModel, Model};
 
 mod cases;
 mod condition;
+mod delegation;
 mod mapping;
 mod policy;
 mod reach;
@@ -46,6 +47,14 @@ pub use cases::generate_cases;
 /// artifact without blocks yields an empty map.
 pub fn generate(actors: &ActorModel, model: &Model) -> anyhow::Result<BTreeMap<String, String>> {
     let mut files = BTreeMap::new();
+    // Every actors block in view — the artifact's and the domain's inline
+    // ones — for the lookups that pool same-named actors (`member of`).
+    let pool: Vec<phero_ir::ActorsDef> = actors
+        .blocks
+        .iter()
+        .chain(model.packages.iter().flat_map(|package| &package.actors))
+        .cloned()
+        .collect();
     for actors_block in &actors.blocks {
         files.insert(
             format!("{}.cedar", actors_block.name),
@@ -53,7 +62,7 @@ pub fn generate(actors: &ActorModel, model: &Model) -> anyhow::Result<BTreeMap<S
         );
         files.insert(
             format!("{}.cedarschema.json", actors_block.name),
-            schema_json(actors_block, model)?,
+            schema_json(actors_block, &pool, model)?,
         );
     }
     Ok(files)

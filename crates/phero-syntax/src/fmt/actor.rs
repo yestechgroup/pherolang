@@ -29,6 +29,16 @@ impl<'src> Formatter<'src> {
                 if self.take_if(|token| matches!(token, Token::Extends)) {
                     self.take_name();
                 }
+                // `member of <type_ref>` (pherolang#501) stays on the
+                // actor's line.
+                if self.take_if(|token| matches!(token, Token::Ident("member"))) {
+                    self.take_if(|token| matches!(token, Token::Ident("of")));
+                    self.scan_qname();
+                }
+            }
+            Some(Token::Ident("tenant")) => {
+                self.advance();
+                self.scan_qname();
             }
             Some(Token::Capability) => {
                 self.advance();
@@ -98,6 +108,26 @@ impl<'src> Formatter<'src> {
             Some(Token::Purpose) => {
                 self.advance();
                 self.take_name();
+            }
+            // The `via` clause (pherolang#501): `via <Class>` on its own
+            // line, each sub-clause on its own line one level deeper.
+            Some(Token::Ident("via")) => {
+                self.advance();
+                self.scan_qname();
+                self.indent += 1;
+                while let Some(Token::Ident(word @ ("grantee" | "grantor" | "while" | "scope"))) =
+                    self.peek_tok()
+                {
+                    self.flush_line();
+                    self.flush_pending(self.indent);
+                    self.advance();
+                    if word == "while" {
+                        self.scan_raw_parens();
+                    } else {
+                        self.take_name();
+                    }
+                }
+                self.indent -= 1;
             }
             Some(Token::Permit | Token::Forbid | Token::Cedar) => self.scan_grant_entry(),
             _ => self.scan_junk_until(|token| {

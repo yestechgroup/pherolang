@@ -9,6 +9,25 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Added
 
+- **Data-backed delegations: grants that hold only while a modeled record
+  says so** ([pherolang#501](https://github.com/yestechgroup/pherolang/issues/501)).
+  An actors block may declare its `tenant <Class>`, an actor its
+  `member of <Class>`, and a delegation a `via <GrantRecord> grantee <f>
+  grantor <f> while (<condition>) scope <f>` clause. The delegated permits
+  then hold only while a grant record binds the principal's membership to
+  the resource's tenant, satisfies `while` (typed over the record, with the
+  host-supplied `today: date`), and lists the capability in its `scope`
+  set. A data-backed delegation is permit-only, may target any actor, and
+  is contained in the delegator's authority. The driver checks it
+  (`E0753`–`E0762`) and records each delegated capability's tenant
+  reference in the artifact (`DelegationVia.tenants`). The Cedar backend
+  now enforces it with permits gated on `context.delegations.<Name>`,
+  `principal.member`, the resource's tenant attribute, and
+  the optional `context.today` (`datetime`), in place of an evidence
+  comment alone; requests without delegated authority need no extra
+  context. The
+  graph gains `actsFor` and `grantedVia` edges. Blocks without the new
+  clauses are byte-identical.
 - **`example` constraint: sample values on attributes.** A constraint
   block may list sample values, e.g.
   `String jurisdiction { pattern "^[A-Z]{2}(-[A-Z0-9]{1,3})?$" example "NZ-AUK" example "AU" }`.

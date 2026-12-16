@@ -14,8 +14,9 @@ pub(crate) enum ActorsItem {
     Purpose(PurposeDecl),
     Obligation(ObligationDecl),
     Grant(GrantDecl),
-    Delegation(DelegationDecl),
+    Delegation(Box<DelegationDecl>),
     NeverBoth(NeverBothDecl),
+    Tenant(TenantDecl),
 }
 
 /// One body item of a `delegation` declaration.
@@ -23,29 +24,53 @@ pub(crate) enum DelegationItem {
     From(Name),
     To(Name),
     Purpose(Name),
+    Via(DelegationViaDecl),
     Entry(GrantEntryDecl),
+}
+
+/// A contextual word of the actors grammar (pherolang#501: `member`, `of`,
+/// `tenant`, `via`, `grantee`, `grantor`, `while`, `scope`): an unescaped
+/// identifier token spelled exactly `word`.
+fn contextual<'src>(
+    word: &'static str,
+) -> impl Parser<'src, Tokens<'src>, (), MoxExtra<'src>> + Clone {
+    select! { Token::Ident(text) if text == word => () }
 }
 
 /// The `actors <name> { ... }` block grammar, shared verbatim by the inline
 /// `.mox` declaration (see [`actors_decl`]) and standalone `.actor` files.
 pub(crate) fn actors_block<'src>(
 ) -> impl Parser<'src, Tokens<'src>, ActorsDecl, MoxExtra<'src>> + Clone {
+    // `member of <type_ref>` (pherolang#501): both words are contextual.
+    let member_of = contextual("member")
+        .ignore_then(contextual("of"))
+        .ignore_then(tref());
     let actor_decl = kw(Token::Actor)
         .ignore_then(name())
         .then(kw(Token::Extends).ignore_then(name()).or_not())
-        .map_with(|(name, extends), e| ActorDecl {
+        .then(member_of.clone().or_not())
+        .map_with(|((name, extends), member_of), e| ActorDecl {
             kind: ActorKind::Human,
             name,
             extends,
+            member_of,
             span: e.span(),
         });
     let agent_decl = kw(Token::Agent)
         .ignore_then(name())
         .then(kw(Token::Extends).ignore_then(name()).or_not())
-        .map_with(|(name, extends), e| ActorDecl {
+        .then(member_of.or_not())
+        .map_with(|((name, extends), member_of), e| ActorDecl {
             kind: ActorKind::Agent,
             name,
             extends,
+            member_of,
+            span: e.span(),
+        });
+    let tenant_decl = contextual("tenant")
+        .ignore_then(tref())
+        .map_with(|class, e| TenantDecl {
+            class,
             span: e.span(),
         });
     // The optional `{ scope <Scope> }` body (pherolang#371): `scope` is a
@@ -172,10 +197,29 @@ pub(crate) fn actors_block<'src>(
     let purpose_item = kw(Token::Purpose)
         .ignore_then(name())
         .map(DelegationItem::Purpose);
+    let via_item = contextual("via")
+        .ignore_then(tref())
+        .then_ignore(contextual("grantee"))
+        .then(name())
+        .then_ignore(contextual("grantor"))
+        .then(name())
+        .then(contextual("while").ignore_then(raw_parens()).or_not())
+        .then(contextual("scope").ignore_then(name()).or_not())
+        .map_with(|((((class, grantee), grantor), while_), scope), e| {
+            DelegationItem::Via(DelegationViaDecl {
+                class,
+                grantee,
+                grantor,
+                while_,
+                scope,
+                span: e.span(),
+            })
+        });
     let delegation_item = choice((
         from_item,
         to_item,
         purpose_item,
+        via_item,
         entry.map(DelegationItem::Entry),
     ));
     let delegation_decl = kw(Token::Delegation)
@@ -201,8 +245,9 @@ pub(crate) fn actors_block<'src>(
         purpose_decl.map(ActorsItem::Purpose),
         obligation_decl.map(ActorsItem::Obligation),
         grant_decl.map(ActorsItem::Grant),
-        delegation_decl.map(ActorsItem::Delegation),
+        delegation_decl.map(|decl| ActorsItem::Delegation(Box::new(decl))),
         never_both_decl.map(ActorsItem::NeverBoth),
+        tenant_decl.map(ActorsItem::Tenant),
     ));
     kw(Token::Actors)
         .ignore_then(name())
@@ -217,6 +262,7 @@ pub(crate) fn actors_block<'src>(
             let mut grants = Vec::new();
             let mut delegations = Vec::new();
             let mut never_both = Vec::new();
+            let mut tenants = Vec::new();
             for item in items {
                 match item {
                     ActorsItem::Actor(decl) => actors.push(decl),
@@ -224,8 +270,9 @@ pub(crate) fn actors_block<'src>(
                     ActorsItem::Purpose(decl) => purposes.push(decl),
                     ActorsItem::Obligation(decl) => obligations.push(decl),
                     ActorsItem::Grant(decl) => grants.push(decl),
-                    ActorsItem::Delegation(decl) => delegations.push(decl),
+                    ActorsItem::Delegation(decl) => delegations.push(*decl),
                     ActorsItem::NeverBoth(decl) => never_both.push(decl),
+                    ActorsItem::Tenant(decl) => tenants.push(decl),
                 }
             }
             ActorsDecl {
@@ -237,6 +284,7 @@ pub(crate) fn actors_block<'src>(
                 grants,
                 delegations,
                 never_both,
+                tenants,
                 span: e.span(),
             }
         })
@@ -249,8 +297,8 @@ pub(crate) fn actors_decl<'src>() -> impl Parser<'src, Tokens<'src>, Decl, MoxEx
 }
 
 /// Folds the body items of a delegation into a [`DelegationDecl`], enforcing
-/// the required `from` → `to` → `purpose` ordering and rejecting `cedar`
-/// entries. The returned problems are (span, message) pairs the caller emits
+/// the required `from` → `to` → `purpose` → `via` ordering (`purpose` and
+/// `via` optional, each at most once) and rejecting `cedar` entries. The returned problems are (span, message) pairs the caller emits
 /// as errors; the AST recovers as much as possible regardless.
 pub(crate) fn fold_delegation(
     name: Name,
@@ -259,11 +307,16 @@ pub(crate) fn fold_delegation(
     let mut from: Option<Name> = None;
     let mut to: Option<Name> = None;
     let mut purpose: Option<Name> = None;
+    let mut via: Option<DelegationViaDecl> = None;
     let mut entries = Vec::new();
     let mut problems = Vec::new();
     // 0 = expecting `from`, 1 = expecting `to`, 2 = collecting entries,
-    // 3 = collecting entries after the (optional) `purpose` line.
+    // 3 = collecting entries after the (optional) `purpose` line, 4 =
+    // collecting entries after the (optional) `via` clause.
     let mut stage = 0;
+    // Whether an effect entry was already folded: `purpose` and `via` are
+    // header lines and must precede every entry.
+    let mut saw_entry = false;
     for item in items {
         match item {
             DelegationItem::From(actor) => {
@@ -289,7 +342,24 @@ pub(crate) fn fold_delegation(
                 }
                 0 => problems.push((name.span, "delegation requires `from`".to_string())),
                 1 => problems.push((name.span, "delegation requires `to`".to_string())),
-                _ => problems.push((name.span, "duplicate `purpose` in delegation".to_string())),
+                3 => problems.push((name.span, "duplicate `purpose` in delegation".to_string())),
+                _ => problems.push((
+                    name.span,
+                    "`purpose` must precede `via` in delegation".to_string(),
+                )),
+            },
+            DelegationItem::Via(clause) => match stage {
+                2..=4 if saw_entry => problems.push((
+                    clause.span,
+                    "`via` must precede the delegation's entries".to_string(),
+                )),
+                2 | 3 => {
+                    via = Some(clause);
+                    stage = 4;
+                }
+                0 => problems.push((clause.span, "delegation requires `from`".to_string())),
+                1 => problems.push((clause.span, "delegation requires `to`".to_string())),
+                _ => problems.push((clause.span, "duplicate `via` in delegation".to_string())),
             },
             DelegationItem::Entry(GrantEntryDecl::Cedar(body)) => {
                 problems.push((
@@ -303,6 +373,7 @@ pub(crate) fn fold_delegation(
                     1 => problems.push((effect.span, "delegation requires `to`".to_string())),
                     _ => {}
                 }
+                saw_entry = true;
                 entries.push(effect);
             }
         }
@@ -323,6 +394,7 @@ pub(crate) fn fold_delegation(
             from: from.unwrap_or_else(|| missing.clone()),
             to: to.unwrap_or_else(|| missing.clone()),
             purpose,
+            via,
             entries,
             span: (0..0).into(),
         },

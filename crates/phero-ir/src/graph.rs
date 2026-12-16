@@ -416,6 +416,12 @@ pub mod kinds {
     pub const OPAQUE_GRANT: &str = "opaqueGrant";
     /// Edge: receiving actor → capability delegated to it.
     pub const DELEGATES: &str = "delegates";
+    /// Edge: actor → the class whose instance its sessions act for
+    /// (`member of`, pherolang#501).
+    pub const ACTS_FOR: &str = "actsFor";
+    /// Edge: receiving actor → the grant-record class a data-backed
+    /// delegation is backed by (`via`, pherolang#501).
+    pub const GRANTED_VIA: &str = "grantedVia";
     /// Edge: capability → capability (`never_both`, both directions).
     pub const EXCLUDES: &str = "excludes";
     /// Edge: consumer → required capability or actor.
@@ -686,6 +692,8 @@ mod tests {
             (kinds::FORBIDS, "forbids"),
             (kinds::OPAQUE_GRANT, "opaqueGrant"),
             (kinds::DELEGATES, "delegates"),
+            (kinds::ACTS_FOR, "actsFor"),
+            (kinds::GRANTED_VIA, "grantedVia"),
             (kinds::EXCLUDES, "excludes"),
             (kinds::REQUIRES, "requires"),
             (kinds::INVOKES_DECISION, "invokesDecision"),

@@ -41,6 +41,31 @@ pub struct ToolManifestDelegation {
     /// The delegation's permit entries, in source order. A delegation with
     /// no permit entries still appears, with empty entries.
     pub entries: Vec<ToolManifestEntry>,
+    /// The grant record a data-backed delegation is bound by (pherolang#501),
+    /// absent for a static delegation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub via: Option<ToolManifestVia>,
+}
+
+/// The grant-record binding of a data-backed delegation: the entries hold
+/// only while a record of `record` binds the agent's `member of` instance
+/// (`grantee`) to the resource's tenant (`grantor`), satisfies `while`,
+/// and lists the capability in `scope`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolManifestVia {
+    /// The grant-record class, `package::Name`.
+    pub record: String,
+    /// The record's reference to the delegate's `member of` instance.
+    pub grantee: String,
+    /// The record's reference to the resource's tenant.
+    pub grantor: String,
+    /// The verbatim `while (...)` condition source text, if any.
+    #[serde(rename = "while", skip_serializing_if = "Option::is_none")]
+    pub while_: Option<String>,
+    /// The record's capability-name set feature, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
 }
 
 /// The tool surface of one agent: its effective grant permits plus the
@@ -175,6 +200,13 @@ fn agent_delegations(actors: &ActorModel, agent: &str) -> Vec<ToolManifestDelega
                     obligations: entry.obligations.clone(),
                 })
                 .collect(),
+            via: delegation.via.as_ref().map(|via| ToolManifestVia {
+                record: via.class.qualified_name().unwrap_or_default(),
+                grantee: via.grantee.clone(),
+                grantor: via.grantor.clone(),
+                while_: via.while_.clone(),
+                scope: via.scope.clone(),
+            }),
         })
         .collect()
 }

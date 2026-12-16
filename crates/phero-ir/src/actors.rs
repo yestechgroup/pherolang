@@ -31,6 +31,12 @@ pub const ACTOR_MODEL_FORMAT_VERSION: u32 = 2;
 pub struct ActorsDef {
     /// The actors-block name, e.g. `"Support"`.
     pub name: String,
+    /// The resolved `tenant` class (pherolang#501): the class whose
+    /// instances own the block's resources, the grantor side of a
+    /// data-backed delegation. Additive (wire contract rule 9): absent for
+    /// blocks without a `tenant` line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tenant: Option<TypeRef>,
     /// Declared actors, in source order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actors: Vec<ActorDef>,
@@ -69,6 +75,7 @@ impl ActorsDef {
             grants: Vec::new(),
             delegations: Vec::new(),
             never_both: Vec::new(),
+            tenant: None,
         }
     }
 
@@ -113,6 +120,12 @@ impl ActorsDef {
         self.never_both.push(never_both);
         self
     }
+
+    /// Chainable setter for the resolved `tenant` class (pherolang#501).
+    pub fn tenant(mut self, tenant: TypeRef) -> Self {
+        self.tenant = Some(tenant);
+        self
+    }
 }
 
 /// A single `actor` of an [`ActorsDef`]: a principal capabilities can be
@@ -130,6 +143,11 @@ pub struct ActorDef {
     /// Additive (wire contract rule 9): absent for actors without a `kind`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ActorKind>,
+    /// The resolved `member of` class (pherolang#501): the class whose
+    /// instance a session of this actor acts for — its grantee identity in
+    /// a data-backed delegation. Additive (wire contract rule 9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member_of: Option<TypeRef>,
 }
 
 impl ActorDef {
@@ -139,6 +157,7 @@ impl ActorDef {
             name: name.into(),
             extends: None,
             kind: None,
+            member_of: None,
         }
     }
 
@@ -151,6 +170,12 @@ impl ActorDef {
     /// Chainable setter for the actor kind (human or LLM agent).
     pub fn kind(mut self, kind: ActorKind) -> Self {
         self.kind = Some(kind);
+        self
+    }
+
+    /// Chainable setter for the resolved `member of` class (pherolang#501).
+    pub fn member_of(mut self, class: TypeRef) -> Self {
+        self.member_of = Some(class);
         self
     }
 }
@@ -386,6 +411,12 @@ pub struct DelegationDef {
     /// rule 9): absent for delegations without a purpose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub purpose: Option<String>,
+    /// The grant record backing the delegation (pherolang#501), if any. A
+    /// data-backed delegation's permits hold only while a matching record
+    /// exists; one without `via` is the static, type-level delegation.
+    /// Additive (wire contract rule 9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<DelegationVia>,
     /// Delegated grant entries in source order. Empty delegations are
     /// allowed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -400,6 +431,7 @@ impl DelegationDef {
             from: from.into(),
             to: to.into(),
             purpose: None,
+            via: None,
             entries: Vec::new(),
         }
     }
@@ -407,6 +439,12 @@ impl DelegationDef {
     /// Chainable setter for the delegation's purpose.
     pub fn purpose(mut self, purpose: impl Into<String>) -> Self {
         self.purpose = Some(purpose.into());
+        self
+    }
+
+    /// Chainable setter for the backing grant record (pherolang#501).
+    pub fn via(mut self, via: DelegationVia) -> Self {
+        self.via = Some(via);
         self
     }
 
@@ -427,6 +465,88 @@ impl DelegationDef {
         self.entries.push(entry);
         self
     }
+}
+
+/// The grant record backing a data-backed [`DelegationDef`]
+/// (pherolang#501).
+///
+/// The delegated permits hold for principal `p` on resource `r` exactly
+/// when some record `g` of [`class`](Self::class) has `g.<grantee>` equal to
+/// `p`'s `member of` instance, `g.<grantor>` equal to `r`'s tenant (the
+/// resource feature named in [`tenants`](Self::tenants)), the
+/// [`while`](Self::while_) condition holds over `g` (with `today` the
+/// host-supplied current date), and — when [`scope`](Self::scope) is set —
+/// `g.<scope>` contains the capability's name. The SQL row filter and the
+/// Cedar policy are both derived from these fields; the lowering contract is
+/// `docs/CEDAR.md` (data-backed delegations).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DelegationVia {
+    /// The resolved grant-record class.
+    pub class: TypeRef,
+    /// The grant-record reference feature naming the grantee.
+    pub grantee: String,
+    /// The grant-record reference feature naming the grantor (tenant).
+    pub grantor: String,
+    /// The `while` condition source text, strictly inside the parens
+    /// (ends-trimmed), over the grant record's features and `today`.
+    /// Verbatim, like [`GrantEntry::when`].
+    #[serde(rename = "while", default, skip_serializing_if = "Option::is_none")]
+    pub while_: Option<String>,
+    /// The grant-record feature holding the admitted capability names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    /// The resolved tenant reference of every delegated capability's
+    /// class, in entry order, one per distinct capability.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tenants: Vec<TenantBinding>,
+}
+
+impl DelegationVia {
+    /// Creates a `via` binding with no `while`, `scope`, or tenant bindings.
+    pub fn new(class: TypeRef, grantee: impl Into<String>, grantor: impl Into<String>) -> Self {
+        Self {
+            class,
+            grantee: grantee.into(),
+            grantor: grantor.into(),
+            while_: None,
+            scope: None,
+            tenants: Vec::new(),
+        }
+    }
+
+    /// Chainable setter for the `while` condition source text.
+    pub fn while_(mut self, condition: impl Into<String>) -> Self {
+        self.while_ = Some(condition.into());
+        self
+    }
+
+    /// Chainable setter for the `scope` feature.
+    pub fn scope(mut self, feature: impl Into<String>) -> Self {
+        self.scope = Some(feature.into());
+        self
+    }
+
+    /// Chainable setter appending a tenant binding.
+    pub fn tenant(mut self, capability: impl Into<String>, feature: impl Into<String>) -> Self {
+        self.tenants.push(TenantBinding {
+            capability: capability.into(),
+            feature: feature.into(),
+        });
+        self
+    }
+}
+
+/// The resolved tenant reference of one delegated capability's class
+/// (pherolang#501): the single-valued reference feature of the class whose
+/// target is the block's `tenant` class.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TenantBinding {
+    /// The delegated capability.
+    pub capability: String,
+    /// The capability class's reference feature naming the tenant.
+    pub feature: String,
 }
 
 /// A `never_both { <a>, <b> }` exclusivity constraint of an [`ActorsDef`]:

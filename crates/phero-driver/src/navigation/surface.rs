@@ -104,6 +104,15 @@ pub enum ReferenceContext {
     Purpose,
     /// One name of a `never_both { … }` constraint.
     NeverBoth,
+    /// A block's `tenant <Class>` (pherolang#501).
+    Tenant,
+    /// An actor's `member of <Class>` (pherolang#501).
+    MemberOf,
+    /// A data-backed delegation's `via <Class>` grant record (pherolang#501).
+    ViaRecord,
+    /// A `via` clause's `grantee`/`grantor`/`scope` feature of the grant
+    /// record (pherolang#501).
+    ViaFeature,
 
     // --- `.ddd` -----------------------------------------------------------
     /// A `capability <C>` clause on an operation or search.
@@ -272,6 +281,10 @@ impl ReferenceContext {
             Self::DelegationTo => "delegation-to",
             Self::Purpose => "purpose",
             Self::NeverBoth => "never-both",
+            Self::Tenant => "tenant",
+            Self::MemberOf => "member-of",
+            Self::ViaRecord => "via",
+            Self::ViaFeature => "via-feature",
             Self::Capability => "capability",
             Self::Decision => "decision",
             Self::Emits => "emits",

@@ -244,7 +244,8 @@ pub const FORMAT_VERSION: u32 = 2;
 
 pub use actors::{
     ActorDef, ActorKind, ActorModel, ActorsDef, CapabilityDef, CapabilityScope, DelegationDef,
-    GrantDef, GrantEffect, GrantEntry, NeverBothDef, SessionKind, ACTOR_MODEL_FORMAT_VERSION,
+    DelegationVia, GrantDef, GrantEffect, GrantEntry, NeverBothDef, SessionKind, TenantBinding,
+    ACTOR_MODEL_FORMAT_VERSION,
 };
 pub use class::{
     ClassDef, ClassKind, CollectionKind, DatatypeDef, EnumDef, EnumLiteral, Feature,
