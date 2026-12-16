@@ -133,6 +133,30 @@ terms:
   - term: actor
     definition: A party in an actor policy that may hold capabilities.
     aliases: []
+  - term: actor policy
+    definition: One or more actors blocks, in a .actor file or inline in a .mox file, declaring actors, capabilities, grants, and delegations.
+    aliases: []
+  - term: agent
+    definition: An actor declared with agent, an autonomous software agent rather than a human party.
+    aliases: []
+  - term: grant
+    definition: The permit and forbid entries one actor holds in an actor policy.
+    aliases: []
+  - term: delegation
+    definition: A named transfer of authority from one actor to another in an actor policy.
+    aliases: []
+  - term: data-backed delegation
+    definition: A delegation with a via clause, whose permits hold only while a matching grant record exists.
+    aliases: []
+  - term: grant record
+    definition: The domain class a data-backed delegation names with via; each instance admits one organization to another's records.
+    aliases: []
+  - term: tenant
+    definition: The class whose instances own the records of an actors block.
+    aliases: []
+  - term: separation of duty
+    definition: The rule that one principal may not exercise two conflicting capabilities, declared with never_both.
+    aliases: []
   - term: decision model
     definition: A .dmn file: the decision-requirements graph of inputs, knowledge, decisions, and services.
     aliases: [DMN model]

@@ -112,8 +112,8 @@ const PAGE_TYPES: [&str; 6] = [
     "integration",
 ];
 
-const LANGUAGES: [&str; 10] = [
-    "mox", "ddd", "ifml", "dmn", "cmmn", "evt", "deploy", "uc", "intent", "platform",
+const LANGUAGES: [&str; 11] = [
+    "mox", "ddd", "ifml", "dmn", "cmmn", "evt", "deploy", "uc", "intent", "actor", "platform",
 ];
 
 const STATUSES: [&str; 4] = ["experimental", "draft", "stable", "deprecated"];
@@ -1115,7 +1115,7 @@ fn check_fences(root: &Path, path: &Path, structure: &Structure, findings: &mut 
             }
         } else if matches!(
             surface.as_str(),
-            "evt" | "intent" | "uc" | "cmmn" | "deploy"
+            "evt" | "intent" | "uc" | "cmmn" | "deploy" | "actor"
         ) {
             match compile_engine_example(root, &surface, &fence.body, options.fixture.as_deref()) {
                 Ok(outcome) => outcome,
@@ -1462,9 +1462,12 @@ fn format_ifml_diagnostic(
 }
 
 /// Compiles one fence for a driver surface with no dedicated adapter: `.evt`,
-/// `.intent`, `.uc`, `.cmmn`, and `.deploy`. A `.mox` fixture directory is
-/// optional for contracts/intents and required when the example imports a
-/// domain; imports of any other surface fail closed.
+/// `.intent`, `.uc`, `.cmmn`, `.deploy`, and `.actor`. A `.mox` fixture
+/// directory is optional for contracts/intents and required when the example
+/// imports a domain; imports of any other surface fail closed. An `.actor`
+/// policy compiles against its domains only: no designs are provided, so the
+/// design-dependent checks (grant coverage, scoped-capability lifecycles)
+/// stay silent, exactly as for a standalone `pherolang check` of the file.
 fn compile_engine_example(
     root: &Path,
     surface: &str,
@@ -1478,6 +1481,7 @@ fn compile_engine_example(
         "uc" => "uc",
         "cmmn" => "cmmn",
         "deploy" => "deploy",
+        "actor" => "actor",
         other => return Err(format!("unsupported engine surface `{other}`")),
     };
 
@@ -1560,11 +1564,13 @@ fn compile_engine_example(
         "uc" => phero_driver::compile_usecase_str(&design_path, body, &inputs).diagnostics,
         "cmmn" => phero_driver::compile_cmmn_str(&design_path, body, &inputs).diagnostics,
         "deploy" => phero_driver::compile_deploy_str(&design_path, body, &inputs).diagnostics,
+        "actor" => phero_driver::compile_actors_str(&design_path, body, &inputs).diagnostics,
         other => return Err(format!("unsupported engine surface `{other}`")),
     };
 
     // These engines report by message (their codes, where allocated, are not
-    // carried in the record), so rendering the message is the honest report.
+    // carried in the record — the `.actor` band prefixes its code onto the
+    // message instead), so rendering the message is the honest report.
     let rendered = diagnostics
         .iter()
         .map(|(path, diagnostic)| format!("{path}: {}", diagnostic.message))
@@ -2810,6 +2816,18 @@ lastReviewed: 2026-11-21\n\
     fn a_deploy_example_compiles_without_its_companion_surfaces() {
         let body = "# T\n\n```deploy\napplication Svc {\n    component api: api {\n        port: 8080\n    }\n    component db: database {\n        engine: postgres\n    }\n    connects api -> db\n}\n```\n";
         assert!(check_fence_body("docs/guide/deploy/overview.md", body).is_empty());
+    }
+
+    #[test]
+    fn an_actor_example_compiles_against_its_domain_fixture() {
+        let body = "# T\n\n```actor,fixture=examples/support\nimport \"support.mox\"\n\nactors Desk {\n    actor Agent\n    capability ResolveTicket on Ticket\n\n    grant Agent {\n        permit ResolveTicket\n    }\n}\n```\n";
+        assert!(check_fence_body("docs/guide/actor/overview.md", body).is_empty());
+    }
+
+    #[test]
+    fn an_invalid_actor_example_matches_its_band_code() {
+        let body = "# T\n\n```actor,fixture=examples/support,invalid=E0750\nimport \"support.mox\"\n\nactors Desk {\n    actor Agent\n    capability SeeTickets on Ticket { scope Everything }\n}\n```\n";
+        assert!(check_fence_body("docs/guide/actor/overview.md", body).is_empty());
     }
 
     #[test]

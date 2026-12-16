@@ -71,6 +71,7 @@ const rehypeDecorativeTaskCheckboxes = () => (tree) => {
 const GUIDE_LANGUAGES = [
   ['mox', 'Domain models (.mox)'],
   ['ddd', 'Application design (.ddd)'],
+  ['actor', 'Actor policies (.actor)'],
   ['evt', 'Event contracts (.evt)'],
   ['dmn', 'Decision models (.dmn)'],
   ['cmmn', 'Case management (.cmmn)'],

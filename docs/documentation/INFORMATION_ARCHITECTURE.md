@@ -54,6 +54,7 @@ docs/guide/
 ├── deploy/
 ├── uc/
 ├── intent/
+├── actor/
 └── platform/       (installation, editors — no language of their own)
 ```
 
@@ -98,6 +99,7 @@ replacement exists.
 | `docs/DEPLOY.md` | `guide/deploy/**` (landed: overview, concept, reference, how-to) + Engineering contract |
 | `docs/USECASES.md` | `guide/uc/**` (landed: overview, concept, reference) + Engineering contract |
 | `docs/INTENTS.md` | `guide/intent/**` (landed: overview, concept, reference) + Engineering contract |
+| `docs/LANGUAGE.md` (actor sections), `docs/CEDAR.md` | `guide/actor/**` (landed: overview, three concepts, four how-tos, reference) + Engineering contract |
 | `docs/VERSIONING.md` | `guide/platform/reference/compatibility.md` + Engineering policy |
 
 ### Engineering reference (compiler, artifacts, development)

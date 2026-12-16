@@ -607,6 +607,46 @@
       }
     },
     {
+      "file": "docs/guide/actor/concepts/static-and-data-backed-delegations.md",
+      "line": 103,
+      "surface": "mox",
+      "degraded": false,
+      "spans": 132,
+      "classes": {
+        "annotation": 1,
+        "constant": 5,
+        "function": 4,
+        "keyword": 27,
+        "namespace": 2,
+        "number": 6,
+        "operator": 6,
+        "property": 10,
+        "punctuation": 30,
+        "type": 27,
+        "variable": 14
+      }
+    },
+    {
+      "file": "docs/guide/actor/how-to/back-a-delegation-with-a-grant-record.md",
+      "line": 113,
+      "surface": "mox",
+      "degraded": false,
+      "spans": 179,
+      "classes": {
+        "annotation": 1,
+        "constant": 7,
+        "function": 11,
+        "keyword": 40,
+        "namespace": 2,
+        "number": 10,
+        "operator": 9,
+        "property": 14,
+        "punctuation": 36,
+        "type": 34,
+        "variable": 15
+      }
+    },
+    {
       "file": "docs/guide/deploy/concepts/architecture-profiles-and-deployments.md",
       "line": 128,
       "surface": "deploy",

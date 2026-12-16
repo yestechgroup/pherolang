@@ -97,7 +97,7 @@ MUST at all.
 ## 4. Code and examples
 
 - Tag every fence with its surface: `mox`, `ddd`, `ifml`, `dmn`, `cmmn`, `evt`,
-  `deploy`, `uc`, `intent`, `json`, `sh`.
+  `deploy`, `uc`, `intent`, `actor`, `json`, `sh`.
 - A Guide example is complete enough to compile on its own, and small enough to
   read in one screen. No `import` lines (`CONTENT_MODEL.md` CM11).
 - A syntax illustration that is not a working file is labeled

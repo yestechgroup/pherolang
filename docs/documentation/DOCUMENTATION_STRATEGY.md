@@ -85,6 +85,9 @@ This is the bar the five `.mox` exemplar pages are held to.
 6. Breadth pass: `.evt`, `.cmmn` (with its conformance page), `.deploy`,
    `.uc`, and `.intent` — landed (one overview each, plus a concept and
    reference; how-tos where the surface has a task worth teaching).
+7. Actor policies: inline `actors` blocks and standalone `.actor` files,
+   until then documented only in the engineering contracts — landed (an
+   overview, three concepts, four how-tos, and a reference page).
 
 The pilot order is deliberate. `.mox` comes first because it is the entry
 language; `.ddd` is the first *rewrite* because it contains the broadest

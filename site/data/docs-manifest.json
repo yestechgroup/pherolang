@@ -2,6 +2,54 @@
   "formatVersion": 1,
   "generated": [
     {
+      "source": "docs/guide/actor/concepts/actors-capabilities-and-grants.md",
+      "slug": "actor/concepts/actors-capabilities-and-grants",
+      "collection": "guide",
+      "target": "guide/actor/concepts/actors-capabilities-and-grants.md",
+      "url": "/guide/actor/concepts/actors-capabilities-and-grants/",
+      "title": "Actors, capabilities, and grants",
+      "type": "concept",
+      "language": "actor",
+      "section": "concepts",
+      "order": 10
+    },
+    {
+      "source": "docs/guide/actor/how-to/grant-a-capability-with-a-guard.md",
+      "slug": "actor/how-to/grant-a-capability-with-a-guard",
+      "collection": "guide",
+      "target": "guide/actor/how-to/grant-a-capability-with-a-guard.md",
+      "url": "/guide/actor/how-to/grant-a-capability-with-a-guard/",
+      "title": "Grant a capability with a guard",
+      "type": "how-to",
+      "language": "actor",
+      "section": "how-to",
+      "order": 10
+    },
+    {
+      "source": "docs/guide/actor/overview.md",
+      "slug": "actor/overview",
+      "collection": "guide",
+      "target": "guide/actor/overview.md",
+      "url": "/guide/actor/overview/",
+      "title": "Actor policies (.actor)",
+      "type": "overview",
+      "language": "actor",
+      "section": "start",
+      "order": 10
+    },
+    {
+      "source": "docs/guide/actor/reference/actor-policies.md",
+      "slug": "actor/reference/actor-policies",
+      "collection": "guide",
+      "target": "guide/actor/reference/actor-policies.md",
+      "url": "/guide/actor/reference/actor-policies/",
+      "title": "Actor policies",
+      "type": "reference",
+      "language": "actor",
+      "section": "reference",
+      "order": 10
+    },
+    {
       "source": "docs/guide/cmmn/concepts/cases-and-plan-items.md",
       "slug": "cmmn/concepts/cases-and-plan-items",
       "collection": "guide",
@@ -446,6 +494,30 @@
       "order": 10
     },
     {
+      "source": "docs/guide/actor/concepts/separation-of-duty.md",
+      "slug": "actor/concepts/separation-of-duty",
+      "collection": "guide",
+      "target": "guide/actor/concepts/separation-of-duty.md",
+      "url": "/guide/actor/concepts/separation-of-duty/",
+      "title": "Separation of duty",
+      "type": "concept",
+      "language": "actor",
+      "section": "concepts",
+      "order": 20
+    },
+    {
+      "source": "docs/guide/actor/how-to/delegate-to-an-agent.md",
+      "slug": "actor/how-to/delegate-to-an-agent",
+      "collection": "guide",
+      "target": "guide/actor/how-to/delegate-to-an-agent.md",
+      "url": "/guide/actor/how-to/delegate-to-an-agent/",
+      "title": "Delegate to an agent",
+      "type": "how-to",
+      "language": "actor",
+      "section": "how-to",
+      "order": 20
+    },
+    {
       "source": "docs/guide/cmmn/concepts/omg-cmmn-conformance.md",
       "slug": "cmmn/concepts/omg-cmmn-conformance",
       "collection": "guide",
@@ -590,6 +662,30 @@
       "order": 20
     },
     {
+      "source": "docs/guide/actor/concepts/static-and-data-backed-delegations.md",
+      "slug": "actor/concepts/static-and-data-backed-delegations",
+      "collection": "guide",
+      "target": "guide/actor/concepts/static-and-data-backed-delegations.md",
+      "url": "/guide/actor/concepts/static-and-data-backed-delegations/",
+      "title": "Static and data-backed delegations",
+      "type": "concept",
+      "language": "actor",
+      "section": "concepts",
+      "order": 30
+    },
+    {
+      "source": "docs/guide/actor/how-to/back-a-delegation-with-a-grant-record.md",
+      "slug": "actor/how-to/back-a-delegation-with-a-grant-record",
+      "collection": "guide",
+      "target": "guide/actor/how-to/back-a-delegation-with-a-grant-record.md",
+      "url": "/guide/actor/how-to/back-a-delegation-with-a-grant-record/",
+      "title": "Back a delegation with a grant record",
+      "type": "how-to",
+      "language": "actor",
+      "section": "how-to",
+      "order": 30
+    },
+    {
       "source": "docs/guide/ddd/how-to/write-an-operation-body.md",
       "slug": "ddd/how-to/write-an-operation-body",
       "collection": "guide",
@@ -660,6 +756,18 @@
       "language": "mox",
       "section": "reference",
       "order": 30
+    },
+    {
+      "source": "docs/guide/actor/how-to/generate-and-validate-cedar-policies.md",
+      "slug": "actor/how-to/generate-and-validate-cedar-policies",
+      "collection": "guide",
+      "target": "guide/actor/how-to/generate-and-validate-cedar-policies.md",
+      "url": "/guide/actor/how-to/generate-and-validate-cedar-policies/",
+      "title": "Generate and validate Cedar policies",
+      "type": "how-to",
+      "language": "actor",
+      "section": "how-to",
+      "order": 40
     },
     {
       "source": "docs/guide/ddd/reference/state-machines.md",
@@ -1248,6 +1356,30 @@
       "language": null,
       "section": null,
       "order": 25
+    },
+    {
+      "source": "docs/adr/0016-checked-sql-repository-queries.md",
+      "slug": "0016-checked-sql-repository-queries",
+      "collection": "adr",
+      "target": "adr/0016-checked-sql-repository-queries.md",
+      "url": "/adr/0016-checked-sql-repository-queries/",
+      "title": "ADR 0016: Repository read models are checked PostgreSQL, not a Phero query language",
+      "type": null,
+      "language": null,
+      "section": null,
+      "order": 26
+    },
+    {
+      "source": "docs/adr/0017-diagnostics-borrow-miette-ideas-not-the-crate.md",
+      "slug": "0017-diagnostics-borrow-miette-ideas-not-the-crate",
+      "collection": "adr",
+      "target": "adr/0017-diagnostics-borrow-miette-ideas-not-the-crate.md",
+      "url": "/adr/0017-diagnostics-borrow-miette-ideas-not-the-crate/",
+      "title": "ADR 0017: Diagnostics borrow miette's ideas, not the crate",
+      "type": null,
+      "language": null,
+      "section": null,
+      "order": 27
     }
   ]
 }

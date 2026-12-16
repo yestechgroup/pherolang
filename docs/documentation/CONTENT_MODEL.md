@@ -37,7 +37,7 @@ lastReviewed: 2026-11-21
 | `title` | string | yes | Page title. MUST equal the page's `#` heading, character for character. |
 | `description` | string | yes | One sentence, ≤ 160 characters, describing what the page answers. Used for search and link previews. |
 | `type` | enum | yes | `overview`, `tutorial`, `how-to`, `concept`, `reference`, or `integration`. |
-| `language` | enum | yes | `mox`, `ddd`, `ifml`, `dmn`, `cmmn`, `evt`, `deploy`, `uc`, `intent`, or `platform` (tooling that belongs to no single language — installation, editors). |
+| `language` | enum | yes | `mox`, `ddd`, `ifml`, `dmn`, `cmmn`, `evt`, `deploy`, `uc`, `intent`, `actor`, or `platform` (tooling that belongs to no single language — installation, editors). |
 | `section` | string | yes | Kebab-case navigation grouping within the language (for example `language`, `testing`, `migration`). Not free-form prose. |
 | `order` | integer | yes | Reading order within `(language, type)`. Lower sorts first. Gaps of ten leave room to insert. |
 | `status` | enum | yes | The maturity of the documented **language feature**: `experimental`, `draft`, `stable`, or `deprecated`. |
@@ -160,7 +160,7 @@ changing this document in the same pull request.
   | `<surface>` | A complete example. It compiles as a standalone unit. |
   | `<surface>,fragment` | A syntax illustration, not an example. |
   | `<surface>,invalid=<CODE>` | A deliberately invalid example; it must fail with exactly `<CODE>`. |
-  | `<surface>,fixture=<PATH>` | The repository-root-relative source the example is compiled against: a `.mox` file for `.ddd`, a directory for `.ifml` and `.dmn`. |
+  | `<surface>,fixture=<PATH>` | The repository-root-relative source the example is compiled against: a `.mox` file for `.ddd`, a directory for `.ifml`, `.dmn`, and the import-carrying surfaces (`.evt`, `.uc`, `.cmmn`, `.actor`). |
 
   Attributes combine (`mox,invalid=E0300`; `ddd,fixture=examples/support/support.mox`).
   `fragment` cannot combine with `invalid` or `fixture`. An unknown attribute is
@@ -184,6 +184,11 @@ changing this document in the same pull request.
   imports resolve there, and every `logic table "<path>"` markdown file is read
   from that directory and supplied to the compiler keyed by the path as written
   — the same contract a host implements.
+
+  An `.actor` example names the directory its `import "<file>.mox"` lines
+  resolve against, the same way. The gate compiles the policy against those
+  domains only, as a single-file `pherolang check` of the policy does, so the
+  checks that need the application's designs stay silent.
 
   A `.mox` example never carries `fixture` — it is self-contained.
 - **CM11 — Examples are complete and self-contained.** `[CI]` A `mox` fence
