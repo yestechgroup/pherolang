@@ -339,6 +339,7 @@ on a Rune type reaches the lowered class and everything that uses it.
 | `usesModule` | view/command → module | `alias` |
 | `designs` | repository/search/DTO boundary → class | `via=repository\|search\|dto` |
 | `forwardsTo` | serviceOperation → repositoryOperation (or serviceOperation, when the delegation targets another service) | `operation` |
+| `composes` | serviceOperation → serviceOperation (one edge per step of a composite operation, pherolang#525) | `operation`, `step` (0-based step index) |
 | `injects` | service → repository | — |
 | `triggers` | serviceOperation → transition | `ambiguous` |
 | `throws` | serviceOperation/repositoryOperation → error | — (a prelude `throws` reference emits no edge: the prelude is implicit and has no node) |
@@ -644,7 +645,7 @@ routes:
 - **Forward edges** (from a reached node to its target): the deployment and
   binding families `deploys`, `bindsFlow`, `bindsDesign`, `connects`; the
   interaction family `navigates`, `refreshes`, `invokesAction`,
-  `usesModule`, `binds`; the design family `designs`, `forwardsTo`,
+  `usesModule`, `binds`; the design family `designs`, `forwardsTo`, `composes`,
   `injects`, `triggers`, `owns`, `executes`, `invokesDecision`, `provides`;
   and the consequence family `carries`, `requires`, `emits`, `data`,
   `readsFeature`, `typeOf`, `contains`. A consequence-only chain counts: a

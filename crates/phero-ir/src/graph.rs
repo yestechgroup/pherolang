@@ -464,6 +464,10 @@ pub mod kinds {
     pub const DESIGNS: &str = "designs";
     /// Edge: service operation → forwarded repository operation.
     pub const FORWARDS_TO: &str = "forwardsTo";
+    /// Edge: composite service operation → each service operation it runs
+    /// as a step of its one unit of work (pherolang#525); the `step`
+    /// attribute is the 0-based step index.
+    pub const COMPOSES: &str = "composes";
     /// Edge: service → injected repository.
     pub const INJECTS: &str = "injects";
     /// Edge: workflow operation → state-machine transition it triggers.
@@ -715,6 +719,7 @@ mod tests {
             (kinds::USES_MODULE, "usesModule"),
             (kinds::DESIGNS, "designs"),
             (kinds::FORWARDS_TO, "forwardsTo"),
+            (kinds::COMPOSES, "composes"),
             (kinds::INJECTS, "injects"),
             (kinds::TRIGGERS, "triggers"),
             (kinds::ASSIGNED_TO, "assignedTo"),

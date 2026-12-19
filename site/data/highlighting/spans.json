@@ -4662,7 +4662,7 @@
     "0bc23c3b57ca722da26db03862eb0f28e7660eea873a670f4012b4c6343e2933": {
       "surface": "ddd",
       "sourceHash": "sha256:f0887e095dc54b0dba7d746a18f4fb09408133d581f4eff9aa818e4472cce8cf",
-      "degraded": true,
+      "degraded": false,
       "spans": [
         {
           "start": 0,
@@ -4817,7 +4817,7 @@
         {
           "start": 218,
           "end": 227,
-          "class": "variable",
+          "class": "keyword",
           "modifiers": []
         },
         {
@@ -4829,7 +4829,7 @@
         {
           "start": 242,
           "end": 250,
-          "class": "variable",
+          "class": "keyword",
           "modifiers": []
         },
         {
@@ -4847,7 +4847,7 @@
         {
           "start": 269,
           "end": 275,
-          "class": "variable",
+          "class": "keyword",
           "modifiers": []
         },
         {
@@ -4877,7 +4877,7 @@
         {
           "start": 310,
           "end": 320,
-          "class": "variable",
+          "class": "keyword",
           "modifiers": []
         },
         {
@@ -4895,7 +4895,7 @@
         {
           "start": 351,
           "end": 362,
-          "class": "variable",
+          "class": "keyword",
           "modifiers": []
         },
         {
@@ -54724,7 +54724,7 @@
     "a6343f89a0d58e93c4c12269d479ff68ec02125f9e2ff560351cccd90add5cbf": {
       "surface": "mox",
       "sourceHash": "sha256:b09a741bcf489bbc8c143a48a992884b12c5613720833d5b14c565d72e6ffc7d",
-      "degraded": true,
+      "degraded": false,
       "spans": [
         {
           "start": 0,
@@ -55243,8 +55243,10 @@
         {
           "start": 626,
           "end": 631,
-          "class": "type",
-          "modifiers": []
+          "class": "namespace",
+          "modifiers": [
+            "declaration"
+          ]
         },
         {
           "start": 632,
@@ -55274,7 +55276,9 @@
           "start": 668,
           "end": 673,
           "class": "type",
-          "modifiers": []
+          "modifiers": [
+            "declaration"
+          ]
         },
         {
           "start": 678,
@@ -55286,7 +55290,9 @@
           "start": 684,
           "end": 691,
           "class": "type",
-          "modifiers": []
+          "modifiers": [
+            "declaration"
+          ]
         },
         {
           "start": 692,
@@ -55315,8 +55321,10 @@
         {
           "start": 726,
           "end": 742,
-          "class": "type",
-          "modifiers": []
+          "class": "constant",
+          "modifiers": [
+            "declaration"
+          ]
         },
         {
           "start": 747,
@@ -55327,8 +55335,10 @@
         {
           "start": 758,
           "end": 774,
-          "class": "type",
-          "modifiers": []
+          "class": "function",
+          "modifiers": [
+            "declaration"
+          ]
         },
         {
           "start": 775,
@@ -55369,7 +55379,7 @@
         {
           "start": 825,
           "end": 841,
-          "class": "type",
+          "class": "function",
           "modifiers": []
         },
         {
@@ -55387,8 +55397,10 @@
         {
           "start": 864,
           "end": 875,
-          "class": "type",
-          "modifiers": []
+          "class": "function",
+          "modifiers": [
+            "declaration"
+          ]
         },
         {
           "start": 876,
@@ -55429,7 +55441,7 @@
         {
           "start": 932,
           "end": 948,
-          "class": "type",
+          "class": "constant",
           "modifiers": []
         },
         {
@@ -55561,7 +55573,7 @@
         {
           "start": 1170,
           "end": 1186,
-          "class": "type",
+          "class": "function",
           "modifiers": []
         },
         {
@@ -74421,7 +74433,7 @@
     "ef12733fa49ea978bd06c4b8a0ab1e67c65620abb335dd9161e4ce555a6c825a": {
       "surface": "actor",
       "sourceHash": "sha256:fff8f05a9a3a91481d1f0c15c9b33db4bdcef67abcf1864989d30a33f5e046fa",
-      "degraded": true,
+      "degraded": false,
       "spans": [
         {
           "start": 0,
@@ -74444,8 +74456,10 @@
         {
           "start": 56,
           "end": 60,
-          "class": "type",
-          "modifiers": []
+          "class": "namespace",
+          "modifiers": [
+            "declaration"
+          ]
         },
         {
           "start": 61,
@@ -74463,7 +74477,9 @@
           "start": 73,
           "end": 78,
           "class": "type",
-          "modifiers": []
+          "modifiers": [
+            "declaration"
+          ]
         },
         {
           "start": 83,
@@ -74474,8 +74490,10 @@
         {
           "start": 94,
           "end": 110,
-          "class": "type",
-          "modifiers": []
+          "class": "function",
+          "modifiers": [
+            "declaration"
+          ]
         },
         {
           "start": 111,
@@ -74498,7 +74516,7 @@
         {
           "start": 122,
           "end": 127,
-          "class": "variable",
+          "class": "keyword",
           "modifiers": []
         },
         {
@@ -74522,8 +74540,10 @@
         {
           "start": 166,
           "end": 178,
-          "class": "type",
-          "modifiers": []
+          "class": "function",
+          "modifiers": [
+            "declaration"
+          ]
         },
         {
           "start": 179,
@@ -74546,7 +74566,7 @@
         {
           "start": 190,
           "end": 195,
-          "class": "variable",
+          "class": "keyword",
           "modifiers": []
         },
         {
@@ -74570,8 +74590,10 @@
         {
           "start": 221,
           "end": 231,
-          "class": "type",
-          "modifiers": []
+          "class": "function",
+          "modifiers": [
+            "declaration"
+          ]
         },
         {
           "start": 232,
@@ -74594,7 +74616,7 @@
         {
           "start": 243,
           "end": 248,
-          "class": "variable",
+          "class": "keyword",
           "modifiers": []
         },
         {
@@ -74636,7 +74658,7 @@
         {
           "start": 291,
           "end": 307,
-          "class": "type",
+          "class": "function",
           "modifiers": []
         },
         {
@@ -74648,7 +74670,7 @@
         {
           "start": 323,
           "end": 335,
-          "class": "type",
+          "class": "function",
           "modifiers": []
         },
         {

@@ -2303,3 +2303,119 @@ fn a_hand_edited_lifecycle_is_reported_at_its_path() {
         "modules[0].designs[2].lifecycle"
     ));
 }
+
+// --- composite operations (pherolang#525) -----------------------------------
+
+/// The composites fixture compiled with its `.evt` contract.
+fn compiled_composites() -> DddModel {
+    let (design_path, design) = fixture("composites.ddd");
+    let (domain_path, domain) = fixture("composites.mox");
+    let (events_path, events) = fixture("composites.evt");
+    let domains = [(domain_path, domain)];
+    let evt = phero_driver::compile_evt_str(
+        &events_path,
+        &events,
+        &phero_driver::CompileInputs::from_domains(&domains),
+    );
+    assert_clean(&evt.diagnostics);
+    let compilation = compile_ddd_str(
+        &design_path,
+        &design,
+        &phero_driver::CompileInputs::from_domains(&domains)
+            .with_events(vec![(events_path, evt.model.expect("events lower"))]),
+    );
+    assert_clean(&compilation.diagnostics);
+    compilation
+        .model
+        .expect("composites.ddd lowers to a design artifact")
+}
+
+/// The `onboard` composite: `(module, service, operation)` indices.
+fn onboard_index(model: &DddModel) -> (usize, usize, usize) {
+    for (m, module) in model.modules.iter().enumerate() {
+        for (s, service) in module.services.iter().enumerate() {
+            if let Some(o) = service
+                .operations
+                .iter()
+                .position(|operation| operation.name == "onboard")
+            {
+                return (m, s, o);
+            }
+        }
+    }
+    panic!("the onboard composite");
+}
+
+#[test]
+fn a_compiled_composite_design_is_contract_complete() {
+    let violations = check_contract(&compiled_composites());
+    assert!(violations.is_empty(), "{violations:?}");
+}
+
+#[test]
+fn a_tampered_composite_is_refused_from_the_artifact_alone() {
+    let mut model = compiled_composites();
+    let (m, s, o) = onboard_index(&model);
+    {
+        let onboard = &mut model.modules[m].services[s].operations[o];
+        onboard.steps[2].bindings[0].from_step = 2;
+        onboard.steps[2].bindings[1].member = "nope".to_string();
+        onboard.steps[1].service_ref = None;
+        onboard.steps[0].operation = "missing".to_string();
+        onboard.throws.clear();
+        onboard.condition = Some("true".to_string());
+    }
+    let violations = check_contract(&model);
+    let base = format!("modules[{m}].services[{s}].operations[{o}]");
+    for expected in [
+        format!("{base}.steps[2].bindings[0].fromStep"),
+        format!("{base}.steps[2].bindings[1].member"),
+        format!("{base}.steps[1].serviceRef"),
+        format!("{base}.steps[0]"),
+        format!("{base}.throws"),
+        base.clone(),
+    ] {
+        assert!(
+            violations
+                .iter()
+                .any(|violation| violation.path == expected),
+            "expected a violation at {expected}: {violations:?}"
+        );
+    }
+}
+
+#[test]
+fn a_composite_step_must_stay_public_and_flat() {
+    let mut model = compiled_composites();
+    let (m, s, o) = onboard_index(&model);
+    let step = model.modules[m].services[s].operations[o].steps[0].clone();
+    // Make the first step's target protected and composite.
+    for module in &mut model.modules {
+        for service in &mut module.services {
+            if service.name != step.service {
+                continue;
+            }
+            for operation in &mut service.operations {
+                if operation.name == step.operation {
+                    operation.is_protected = true;
+                    operation.bodies.clear();
+                }
+            }
+        }
+    }
+    let violations = check_contract(&model);
+    let path = format!("modules[{m}].services[{s}].operations[{o}].steps[0]");
+    let messages: Vec<&str> = violations
+        .iter()
+        .filter(|violation| violation.path == path)
+        .map(|violation| violation.message.as_str())
+        .collect();
+    assert!(
+        messages.iter().any(|m| m.contains("public")),
+        "{violations:?}"
+    );
+    assert!(
+        messages.iter().any(|m| m.contains("body operation")),
+        "{violations:?}"
+    );
+}

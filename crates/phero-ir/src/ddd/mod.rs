@@ -185,7 +185,7 @@ pub use searches::{
 pub use services::{
     ChildRef, ConditionPath, ConditionScope, DddParam, DddTypeRef, DecisionPin, Delegation,
     DeliveryGuarantee, EmissionContract, FiringPoint, PublicationPolicy, Service, ServiceOperation,
-    TransitionRef,
+    StepBinding, StepRef, TransitionRef,
 };
 
 /// The artifact format version this crate writes and accepts for DDD design
@@ -212,7 +212,12 @@ pub use services::{
 /// but an old reader would drop it and treat a soft-deleting entity as
 /// hard-deleting — exactly the silent drift the field exists to end — so
 /// the bump is the loud break.
-pub const DDD_MODEL_FORMAT_VERSION: u32 = 5;
+///
+/// 6 (pherolang#525): a service operation may be a **composite** — an
+/// ordered `steps` list run as one unit of work. Additive, but an old
+/// reader would drop it and see an operation with no implementation at
+/// all, so the bump is the loud break.
+pub const DDD_MODEL_FORMAT_VERSION: u32 = 6;
 
 /// The root of a DDD design artifact: one application with its modules of
 /// application services, class designs, and search definitions.

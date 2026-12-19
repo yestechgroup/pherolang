@@ -4423,3 +4423,72 @@ fn lifecycle_blocks_format_one_member_per_line_and_are_idempotent() {
     assert_eq!(format_ddd(&formatted).unwrap(), formatted);
     assert!(parse_ddd(&formatted).errors.is_empty());
 }
+
+/// pherolang#525: a composite operation's `[ step, ... ]` list parses
+/// into ordered steps, each split at its last segment, with its explicit
+/// `{ member = step }` bindings; the clauses follow as on a delegation.
+#[test]
+fn composite_operations_parse_their_steps_and_bindings() {
+    let source = "application A { module m { service S {
+        inject T; inject U;
+        onboard => [T.register, U.start { worker = register, manager = T.register, }]
+            capability Onboard emits Hired throws Conflict;
+    } } }\n";
+    let result = parse_ddd(source);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let file = result.ast.expect("an AST");
+    let op = &expect_module(&file, "m").services[0].operations[0];
+    assert!(op.is_composite());
+    assert!(op.delegation.is_none() && op.body.is_none());
+    let steps: Vec<(String, &str)> = op
+        .steps
+        .iter()
+        .map(|step| (step.target.full_name(), step.operation.text.as_str()))
+        .collect();
+    assert_eq!(
+        steps,
+        [("T".to_string(), "register"), ("U".to_string(), "start")]
+    );
+    assert_eq!(
+        span_text(source, op.steps[1].span),
+        "U.start { worker = register, manager = T.register, }"
+    );
+    let bindings: Vec<(&str, String)> = op.steps[1]
+        .bindings
+        .iter()
+        .map(|binding| (binding.member.text.as_str(), binding.from.full_name()))
+        .collect();
+    assert_eq!(
+        bindings,
+        [
+            ("worker", "register".to_string()),
+            ("manager", "T.register".to_string())
+        ]
+    );
+    assert_eq!(op.capabilities[0].text, "Onboard");
+    assert_eq!(op.emits[0].event.text, "Hired");
+    assert_eq!(op.throws[0].text, "Conflict");
+}
+
+/// An empty step list is a parse error: a composite has at least one step.
+#[test]
+fn an_empty_composite_step_list_is_refused() {
+    let result = parse_ddd("application A { module m { service S { x => []; } } }\n");
+    assert!(!result.errors.is_empty());
+}
+
+/// The formatter keeps a composite on its operation's line: no space
+/// inside the brackets, trailing commas dropped, binding blocks inline.
+#[test]
+fn composite_operations_format_canonically() {
+    let source = "application A { module m { service S {
+        x   =>   [ T.a ,U.b{c=a , d = T.a ,} , ]   throws Conflict ;
+    } } }\n";
+    let formatted = format_ddd(source).unwrap();
+    assert!(
+        formatted.contains("x => [T.a, U.b { c = a, d = T.a }] throws Conflict;"),
+        "{formatted}"
+    );
+    assert_eq!(format_ddd(&formatted).unwrap(), formatted);
+    assert!(parse_ddd(&formatted).errors.is_empty());
+}

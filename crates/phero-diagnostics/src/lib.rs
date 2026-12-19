@@ -285,9 +285,9 @@ const BANDS: &[Band] = &[
     Band {
         id: "driver.ddd",
         range: "E0350–E0449",
-        owner: "phero-driver `.ddd` lifecycle checks",
+        owner: "phero-driver `.ddd` design checks",
         severity_note: "error, warning",
-        next_free: "E0433",
+        next_free: "E0441",
     },
     Band {
         id: "driver.intent",

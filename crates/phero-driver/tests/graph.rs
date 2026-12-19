@@ -2675,3 +2675,43 @@ fn transports_and_published_from_edges_emit() {
         &format!("{}:{ORDERS}#orders.OrderRepriced", kinds::EVENT),
     );
 }
+
+/// pherolang#525: a composite operation emits one `composes` edge per step,
+/// in step order, to the step's service operation — across modules.
+#[test]
+fn composite_operations_compose_their_steps() {
+    const DISPLAY: &str = "tests/conformance/ddd/composites.ddd";
+    const DOMAIN: &str = "tests/conformance/ddd/composites.mox";
+    let mut inputs = GraphInputs::default();
+    inputs.domains.push(graph_file(DOMAIN, {
+        let compilation = phero_driver::compile_str(
+            &disk(DOMAIN).display().to_string(),
+            &read(DOMAIN),
+            &phero_driver::DomainImports::default(),
+        );
+        assert_clean(DOMAIN, &compilation.diagnostics);
+        compilation.model.expect("composites.mox must lower")
+    }));
+    inputs
+        .designs
+        .push(graph_file(DISPLAY, ddd_model(DISPLAY, DOMAIN)));
+    let graph = build(&inputs);
+
+    let onboard = service_operation(DISPLAY, "Hiring.staff.OnboardingService.onboard");
+    for (step, target) in [
+        ("0", "Hiring.people.PersonService.enrol"),
+        ("1", "Hiring.staff.WorkerService.register"),
+        ("2", "Hiring.staff.EmploymentService.start"),
+    ] {
+        let composes = edge(
+            &graph,
+            &onboard,
+            kinds::COMPOSES,
+            &service_operation(DISPLAY, target),
+        );
+        assert_eq!(
+            composes.attributes.get("step").map(String::as_str),
+            Some(step)
+        );
+    }
+}

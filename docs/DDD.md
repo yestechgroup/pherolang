@@ -43,8 +43,8 @@ contract — is documented on `phero_driver::compile_ddd_str` /
 docs):
 
 - Versioned independently of the domain-model marker via
-  **`DDD_MODEL_FORMAT_VERSION`** (= 5 since
-  [pherolang#371](https://github.com/yestechgroup/pherolang/issues/371);
+  **`DDD_MODEL_FORMAT_VERSION`** (= 6 since
+  [pherolang#525](https://github.com/yestechgroup/pherolang/issues/525);
   the per-feature notes below record the version each addition landed at),
   the `ActorModel` precedent.
   `DddModel::from_json` rejects absent/wrong versions with
@@ -200,9 +200,17 @@ docs):
   The bump to `formatVersion` 5 is the loud break: an older reader would
   drop the field and treat a soft-deleting entity as hard-deleting. See
   [Persistence lifecycle](#persistence-lifecycle).
+- **Composite operations** (pherolang#525): a service operation may carry a
+  sparse, ordered `steps` list — each `{service, serviceRef?, operation,
+  bindings?}`, a binding `{member, fromStep}` — and then carries no
+  `returnType`, `params`, `delegation`, `bodies`, `transition`, or
+  `condition`. Every other operation omits the key. The bump to
+  `formatVersion` 6 is the loud break: an older reader would drop `steps`
+  and see an operation with no implementation at all. See
+  [Composite operations](#composite-operations-one-unit-of-work).
 
 Minimal artifact: an empty model serializes as exactly
-`{"formatVersion":5,"pheroVersion":"0.3.0"}` — the version marker plus the
+`{"formatVersion":6,"pheroVersion":"0.3.0"}` — the version marker plus the
 provenance line, whose value is the crate version that wrote it (regenerated
 whenever the workspace version bumps).
 
@@ -284,6 +292,10 @@ Lexical and structural rules:
   (`decision` is contextual: special only right after `inject`,
   `^decision` escapes; `invokes` is special only in the clause position,
   `^invokes` escapes).
+- A **composite** operation (`name => [Service.op, ...]`, pherolang#525)
+  delegates to an ordered list of service operations instead of one target;
+  it carries `capability`, `emits`, and `throws` but no body. See
+  [Composite operations](#composite-operations-one-unit-of-work).
 - **Transition binding** (issue
   [#176](https://github.com/yestechgroup/pherolang/issues/176)) — a
   *delegated* operation may carry `transition <Trigger>`, the explicit
@@ -590,7 +602,7 @@ supplied, its pairing happens at the union-integrity layer (`pherolang
 check`). None
 of the pairing needs the `.mox`, `.actor`, `.evt`, or `.dmn` sources.
 
-**Gate.** Accept exactly the current `formatVersion` (5); `DddModel::from_json` and
+**Gate.** Accept exactly the current `formatVersion` (6); `DddModel::from_json` and
 `pherolang artifact check` both gate on it. `pheroVersion` is provenance:
 ignore it for compatibility.
 
@@ -1075,6 +1087,17 @@ classes, nor the DTO member typing, which reads the source class.
     `query` block with `readOnly: true`, and `pherolang artifact check`
     refuses a published query that breaks those invariants. Contract:
     [Typed repository queries](#typed-repository-queries-dd9).
+26. **Composite operations** (pherolang#525) — every step of `name =>
+    [Service.op, ...]` names an operation of a service the composite's
+    service injects, listed once (`E0433`); the operation is public
+    (`E0434`), a body operation — a body-less declaration is an abstract
+    hook and a delegation has no input boundary (`E0435`) — and not a
+    composite itself (`E0436`); its input is exactly one DTO parameter
+    (`E0437`). Explicit bindings name an input member and an earlier step
+    (`E0438`); an implicit match by class that is not unique is `E0439`; a
+    composite carries no `transition`, `when`, or `invokes` (`E0440`); and
+    its `throws` covers every step's (`E0377`). Contract:
+    [Composite operations](#composite-operations-one-unit-of-work).
 
 ## Typed repository queries (DD9)
 
@@ -1375,7 +1398,9 @@ delegations most producers are written as. See
 
 Not yet (deliberately out of scope, not accidental omissions): compensation
 and saga orchestration, retry policies, and compiler-generated error
-hierarchies. A domain error hierarchy is a consumer concern over the flat
+hierarchies. A write that spans aggregates is not a body either: it is a
+[composite operation](#composite-operations-one-unit-of-work), which runs
+several body operations in one unit of work. A domain error hierarchy is a consumer concern over the flat
 declared vocabulary; the body never catches.
 
 ---
@@ -1869,6 +1894,124 @@ decided the boundary or `"derived"` when containment did. A root omits
 removed from the grammar in 0.5 (DF4) — `pherolang fmt` rewrites it to
 `children`.
 
+## Composite operations (one unit of work)
+
+Some operations must save several aggregates or none: hiring creates a
+`Person`, then a `Worker` that refers to it. A body orchestrates one
+aggregate (`self` is the one bound repository), and a child operation stays
+inside one aggregate, so neither can say "these writes go together". A
+**composite** operation can (issue
+[#525](https://github.com/yestechgroup/pherolang/issues/525)): it delegates
+to an ordered list of service operations that run as one unit.
+
+```
+service OnboardingService {
+    inject PersonService;
+    inject WorkerService;
+    inject EmploymentService;
+    hire => [PersonService.enrol, WorkerService.register] capability Onboard emits WorkerOnboarded { workerId = register.id; personId = enrol.id; } throws Conflict;
+    onboard => [PersonService.enrol, WorkerService.register, EmploymentService.start { manager = enrol }] capability Onboard throws Conflict;
+}
+```
+
+### Steps
+
+Each step is `Service.operation`: a public operation of a service the
+composite's service injects. Steps may span modules of one application. A
+step must be a **body operation** — `Worker register(WorkerDraft draft) =>
+WorkerRepository { … }` — whose input is **exactly one DTO parameter**, so
+the composite's request carries one well-defined part per step. A
+`protected` operation, a body-less (abstract) declaration, a delegation, and
+another composite are refused (no nesting in v1).
+
+A composite declares no body and no `transition`, `when`, or `invokes`
+clause: it has no own record, and each step applies its own. Its
+`capability` is checked **in addition to** each step's, never in place of
+it. Its `throws` must cover every step's declared errors (the delegation
+superset rule, `E0377`): any step's failure is the unit's failure.
+
+### Bindings
+
+A later step may consume the record an earlier step returned. A step's
+**returned record** is its single-valued domain class return, or the
+source class of a DTO it returns. A DTO never embeds an entity, so an input
+member holds the record's **identity**:
+
+- **Implicit.** A member *refers to* a class when it selects a reference
+  feature's identity in a projection (`person = person.id;` over `refers
+  Person[1] person`) or is typed as the class. When exactly one member of
+  the step's input refers to a class exactly one earlier step returns, that
+  member binds to the returned record's identity. Any other match — two
+  members (`manager`, `mentor`), or two earlier steps returning the class —
+  is ambiguous (`E0439`, naming the candidates).
+- **Explicit.** Otherwise the step names the binding: `EmploymentService.start
+  { manager = enrol }`. The source names an earlier step by its operation,
+  or `Service.operation` when two steps share the name. The member must
+  refer to the source's class, or — referring to no class — be typed as
+  that class's sole `id` feature (a standalone DTO's `String personId;`).
+  An explicit binding of a class settles it: that class's other members
+  stay request input and are not ambiguous. A forward reference, the step
+  itself, an unknown member, or a class mismatch is `E0438`.
+
+The artifact records every binding resolved — implicit ones included — in
+the input's member order.
+
+### Emissions
+
+`emits` follows the ordinary rules (`E0416` included), with a payload that
+binds against the steps' returned records, each in scope under its step's
+operation name (`register.id`). A composite has no transition, so an `on`
+arm is `E0409`.
+
+### Semantics a consumer may rely on
+
+- **One unit.** All steps commit together or not at all. A failure in any
+  step — a guard, an invariant, a declared raise — rolls back every earlier
+  step.
+- **Each step is itself.** A step applies its own capability, `when` guard,
+  invariants, and `throws`; the composite adds only its own capability.
+- **Effects once.** Events, push deliveries, and case starts are published
+  once, with the commit.
+- **Repeats.** A repeat carrying the same business identities violates the
+  per-tenant uniqueness of the sole `id` feature: the whole unit rolls back
+  and answers a conflict, so nothing is written twice. Replaying the stored
+  records is out of scope.
+- **Placement.** Steps may span modules. A deployment whose components
+  cannot share a transaction (one worker per domain) is the generator's
+  refusal, not a compile error.
+
+### Artifact
+
+```json
+{"name": "onboard", "capabilities": ["Onboard"],
+ "steps": [
+   {"service": "PersonService", "serviceRef": {...}, "operation": "enrol"},
+   {"service": "WorkerService", "serviceRef": {...}, "operation": "register",
+    "bindings": [{"member": "person", "fromStep": 0}]},
+   {"service": "EmploymentService", "serviceRef": {...}, "operation": "start",
+    "bindings": [{"member": "worker", "fromStep": 1}, {"member": "manager", "fromStep": 0}]}]}
+```
+
+`pherolang artifact check` re-checks the contract from the artifact alone:
+no own implementation or signature; every step's `serviceRef` resolves to a
+service whose operation is public, body-bearing, not a composite, and takes
+one declared DTO; every binding names an earlier step and a member of that
+DTO, at most once; and the composite's `throws` covers every step's. The
+semantic graph carries one `composes` edge per step (`step` attribute, the
+0-based index).
+
+### Consumer contract (codegraph)
+
+codegraph lowers a composite to one collection-level action route on the
+first step's entity — `POST …/{entity}/actions/{op}` — whose body carries
+one part per step (`{ "<step operation>": <step input>, … }`) and whose 201
+response carries one record per step. The steps run in one unit of work and
+commit once; a cross-domain composite under the Workers topology is refused
+by name. This retires the client-side "choose ids, look up, retry"
+workaround.
+
+---
+
 ## Domain operations vs service operations
 
 Mox class `op`s and `.ddd` service operations are deliberately different
@@ -1880,7 +2023,9 @@ layers, and the split is the layering heuristic:
 - **Behavior spanning aggregates, needing a transaction, or sitting at an
   entry point is the cue for a `.ddd` service operation.** The service
   operation delegates down to the aggregate-owned ops; it never
-  re-implements them.
+  re-implements them. Writes to several aggregates that must commit
+  together are a [composite operation](#composite-operations-one-unit-of-work)
+  over one body operation per aggregate.
 - **Authorization attaches at the service-operation/capability boundary**
   (the `.actor` dimension). A domain `op` is not an entry point, so ops
   never take `capability` clauses — guarding a domain method would bypass
@@ -2696,6 +2841,16 @@ value invariant. Its committed golden `aggregates.ddd.json` carries
 `crates/phero-driver/tests/ddd/aggregate_override.rs`,
 `crates/phero-driver/tests/ddd/invariants.rs`, and the golden test in
 `crates/phero-driver/tests/ddd_golden.rs`.
+
+The composite pair `composites.mox`/`composites.ddd` (formatter-canonical,
+with `composites.evt`) is the pherolang#525 fixture: a two-step composite
+with an implicit binding, a three-step composite mixing implicit bindings
+with an explicit one, and `emits` on a composite bound from the steps'
+records, the steps spanning two modules. Its committed golden
+`composites.ddd.json` carries the resolved `steps`; the refusals (ambiguous
+binding, protected, nested, abstract and delegation steps, non-DTO input,
+invalid bindings, forbidden clauses, narrowed `throws`) are pinned by
+`crates/phero-driver/tests/ddd_composites.rs`.
 
 The multi-file behavior (DD8, issue pherolang#305) — fragment merging,
 module reopening, fragment-tagged diagnostics, a root imported as a

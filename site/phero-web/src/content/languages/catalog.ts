@@ -263,7 +263,7 @@ const entries: LanguageEntry[] = [
   {
     id: 'ddd',
     problem: [
-      'The `.mox` domain says what the data is. The `.ddd` design says what the application makes of it: the application, its modules, the services and their use-case operations, and per-class design decisions — stereotype, flags, repository, state machine, search projection, delegation.',
+      'The `.mox` domain says what the data is. The `.ddd` design says what the application makes of it: the application, its modules, the services and their use-case operations, and per-class design decisions — stereotype, flags, repository, state machine, search projection, delegation, composite operation.',
       'A design never declares classes or features; it references the classes the imported domains declare. Design references and operation signatures type-check against those domains, so a misspelt class or a mismatched parameter is a compile error rather than a mismatch that surfaces in generated code. Resolution is validation-only: the artifact keeps every name exactly as authored.',
     ],
     concepts: [
@@ -304,6 +304,11 @@ const entries: LanguageEntry[] = [
         term: 'operation body',
         definition:
           'A declared service or repository operation may carry an executable statement body (`let`, `guard`, `return`) that the driver checks at compile time.',
+      },
+      {
+        term: 'composite operation',
+        definition:
+          'A service operation over an ordered list of injected body operations, `=> [A.x, B.y { member = x }]`, run as one unit of work: several aggregates are saved together or not at all. Later steps bind earlier records by identity.',
       },
     ],
     relations:

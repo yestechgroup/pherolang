@@ -306,6 +306,78 @@ pub struct ServiceOperation {
     /// absent from every operation without a body receiver.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body_receiver: Option<String>,
+    /// The ordered steps of a **composite** operation (pherolang#525):
+    /// `onboard => [WorkerService.register, EmploymentService.start]` runs
+    /// every step in one unit of work — all commit together or none does.
+    /// Each step is a public, body-bearing operation of an injected service
+    /// whose input is one DTO boundary; the bindings are resolved, implicit
+    /// ones included. A composite carries no return type, parameters,
+    /// delegation, body, transition, or condition. Additive; empty (and
+    /// omitted) for every other operation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<StepRef>,
+}
+
+/// One step of a composite [`ServiceOperation`] (pherolang#525): a public
+/// operation of an injected service, run in the composite's unit of work.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StepRef {
+    /// The injected service running the step, as written.
+    pub service: String,
+    /// The resolved identity of [`Self::service`] (DD1, pherolang#298).
+    /// Additive; absent when unresolved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_ref: Option<TargetRef>,
+    /// The step's public operation on that service.
+    pub operation: String,
+    /// The step's input members bound to records earlier steps returned,
+    /// resolved — explicit `{ member = step }` bindings and implicit ones
+    /// alike, in the input DTO's member order. Each bound member carries
+    /// the identity of the earlier step's returned record. Omitted when the
+    /// step binds nothing (the first step never does).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bindings: Vec<StepBinding>,
+}
+
+impl StepRef {
+    /// Creates a step with no resolved service identity and no bindings.
+    pub fn new(service: impl Into<String>, operation: impl Into<String>) -> Self {
+        Self {
+            service: service.into(),
+            service_ref: None,
+            operation: operation.into(),
+            bindings: Vec::new(),
+        }
+    }
+
+    /// Chainable setter for the resolved bindings.
+    pub fn with_bindings(mut self, bindings: Vec<StepBinding>) -> Self {
+        self.bindings = bindings;
+        self
+    }
+}
+
+/// One resolved binding of a [`StepRef`] (pherolang#525): the step's input
+/// member receives the identity of the record step `from_step` returned.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StepBinding {
+    /// The bound member of the step's input DTO boundary.
+    pub member: String,
+    /// The 0-based index of the earlier step whose returned record the
+    /// member refers to; always less than the bound step's own index.
+    pub from_step: usize,
+}
+
+impl StepBinding {
+    /// Creates a binding.
+    pub fn new(member: impl Into<String>, from_step: usize) -> Self {
+        Self {
+            member: member.into(),
+            from_step,
+        }
+    }
 }
 
 impl ServiceOperation {
@@ -335,7 +407,20 @@ impl ServiceOperation {
             throws: Vec::new(),
             bodies: BTreeMap::new(),
             body_receiver: None,
+            steps: Vec::new(),
         }
+    }
+
+    /// `true` for a composite operation (a non-empty step list,
+    /// pherolang#525).
+    pub fn is_composite(&self) -> bool {
+        !self.steps.is_empty()
+    }
+
+    /// Chainable setter for the composite steps (pherolang#525).
+    pub fn with_steps(mut self, steps: Vec<StepRef>) -> Self {
+        self.steps = steps;
+        self
     }
 
     /// Chainable setter for the declared return cardinality.

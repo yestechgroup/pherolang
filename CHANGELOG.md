@@ -9,6 +9,20 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Added
 
+- **Composite service operations: several aggregates, one unit of work**
+  ([pherolang#525](https://github.com/yestechgroup/pherolang/issues/525)).
+  A `.ddd` service operation may delegate to an ordered list of injected
+  service operations, `onboard => [WorkerService.register,
+  EmploymentService.start { manager = enrol }] capability Onboard;`, which a
+  consumer runs as one transaction. Each step must be a public body
+  operation with one DTO input; a step's input members that hold the
+  identity of an earlier step's record bind implicitly, and `{ member =
+  step }` binds them explicitly. The driver checks steps, bindings,
+  clauses, and the `throws` superset (`E0433`–`E0440`, `E0377`); `emits`
+  payloads read the steps' records. The artifact carries the resolved
+  `steps` (`StepRef`/`StepBinding`, `serviceRef` companion), so the DDD
+  `formatVersion` is now 6; `phero-backend-ddd` re-checks the composite
+  contract from the artifact alone, and the graph gains `composes` edges.
 - **Data-backed delegations: grants that hold only while a modeled record
   says so** ([pherolang#501](https://github.com/yestechgroup/pherolang/issues/501)).
   An actors block may declare its `tenant <Class>`, an actor its

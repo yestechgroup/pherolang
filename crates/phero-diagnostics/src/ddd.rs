@@ -31,7 +31,12 @@
 //! is the compile-time unknown-capability check (rule 10); E0420–E0427 are
 //! the checked-SQL repository-query checks (DD10, issue pherolang#505: an
 //! unprovided file, syntax, read-only, placeholders, an unbound parameter,
-//! the DTO return type, the projection, and the column-to-member binding).
+//! the DTO return type, the projection, and the column-to-member binding);
+//! E0428–E0432 are the persistence-lifecycle checks (pherolang#371); E0433–
+//! E0440 are the composite-operation checks (pherolang#525: an unknown step,
+//! a protected step, a step without a body, a nested composite, a step input
+//! that is not one DTO, an invalid explicit binding, an ambiguous implicit
+//! binding, and a clause a composite cannot carry).
 //! Claim a new code by adding a documented constant plus an `Entry` to
 //! `ENTRIES`.
 
@@ -387,8 +392,104 @@ pub const E_LIFECYCLE_MARKER: &str = "E0431";
 /// strategy: soft deletion without a marker, hard deletion with a marker or
 /// a visibility, `SoftCascade` under hard deletion (pherolang#371).
 pub const E_LIFECYCLE_CONFLICT: &str = "E0432";
+/// `step '<Service.op>' of composite operation '<op>' of service
+/// '<service>' …` — the step names a service the composite's service does
+/// not inject, an operation that service does not declare, or a step
+/// already listed (pherolang#525).
+pub const E_COMPOSITE_UNKNOWN_STEP: &str = "E0433";
+/// `step '<Service.op>' of composite operation '<op>' … is protected` — a
+/// step must be a public operation (pherolang#525).
+pub const E_COMPOSITE_PROTECTED_STEP: &str = "E0434";
+/// `step '<Service.op>' of composite operation '<op>' … has no body` — a
+/// step must be an executable body operation: a body-less (abstract)
+/// declaration or a delegation has nothing for the unit to run
+/// (pherolang#525).
+pub const E_COMPOSITE_STEP_NOT_EXECUTABLE: &str = "E0435";
+/// `step '<Service.op>' of composite operation '<op>' … is itself a
+/// composite` — composites do not nest in v1 (pherolang#525).
+pub const E_COMPOSITE_NESTED: &str = "E0436";
+/// `step '<Service.op>' of composite operation '<op>' … takes …` — a step's
+/// input must be exactly one DTO-typed parameter, which keeps the unit's
+/// request body well defined (pherolang#525).
+pub const E_COMPOSITE_STEP_INPUT: &str = "E0437";
+/// `binding '<member>' of step '<Service.op>' …` — an explicit binding
+/// names a member the step's input does not declare, a source that is not
+/// an earlier step, or a record whose class is not the member's; or a
+/// member is bound twice (pherolang#525).
+pub const E_COMPOSITE_BINDING: &str = "E0438";
+/// `ambiguous implicit binding …` — more than one input member, or more
+/// than one earlier step, matches by class; the step must name the binding
+/// (pherolang#525).
+pub const E_COMPOSITE_AMBIGUOUS_BINDING: &str = "E0439";
+/// `composite operation '<op>' … cannot carry …` — a composite takes no
+/// `transition`, `when` guard, or `invokes` clause (pherolang#525).
+pub const E_COMPOSITE_CLAUSE: &str = "E0440";
 
 pub(crate) const ENTRIES: &[Entry] = &[
+    Entry {
+        code: E_COMPOSITE_UNKNOWN_STEP,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Unknown composite step",
+        meaning: "`step '<Service.op>' of composite operation '<op>' of service '<service>' …` — the step names a service its service does not `inject`, an operation the service does not declare, or a step the list already holds.",
+        fix: "Inject the step's service into the composite's service, fix the operation name, or drop the repeated step.",
+    },
+    Entry {
+        code: E_COMPOSITE_PROTECTED_STEP,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Protected composite step",
+        meaning: "`step '<Service.op>' of composite operation '<op>' … is protected` — a composite runs public operations only; a `protected` operation stays off the service interface.",
+        fix: "Drop `protected` from the step's operation, or compose a public operation instead.",
+    },
+    Entry {
+        code: E_COMPOSITE_STEP_NOT_EXECUTABLE,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Composite step has no body",
+        meaning: "`step '<Service.op>' of composite operation '<op>' … has no body` — a step must be a body operation (`Type name(Dto input) => Repository { … }`): a body-less declaration is an abstract hook and a delegation has no input boundary, so neither gives the unit a step to run.",
+        fix: "Give the step's operation a statement body, or compose a body operation instead.",
+    },
+    Entry {
+        code: E_COMPOSITE_NESTED,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Nested composite",
+        meaning: "`step '<Service.op>' of composite operation '<op>' … is itself a composite` — composites do not nest.",
+        fix: "List the inner composite's steps in the outer composite directly.",
+    },
+    Entry {
+        code: E_COMPOSITE_STEP_INPUT,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Composite step input is not one DTO",
+        meaning: "`step '<Service.op>' of composite operation '<op>' … takes …` — a step's input must be exactly one DTO-typed parameter, so the composite's request body has one well-defined part per step.",
+        fix: "Give the step's operation a single DTO parameter (`Worker register(WorkerDraft draft) => …`).",
+    },
+    Entry {
+        code: E_COMPOSITE_BINDING,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Invalid composite step binding",
+        meaning: "`binding '<member>' of step '<Service.op>' …` — the binding names a member the step's input DTO does not declare, a source that is not an earlier step (unknown, the step itself, a later step, or an operation name two steps share), a source that returns no record, or a record whose class is not the member's; or the member is bound twice.",
+        fix: "Bind an input member typed as the class an earlier step returns, naming that step by its operation (or `Service.operation` when two steps share it).",
+    },
+    Entry {
+        code: E_COMPOSITE_AMBIGUOUS_BINDING,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Ambiguous implicit composite binding",
+        meaning: "`ambiguous implicit binding …` — an earlier step returns a class that more than one unbound input member carries, or more than one earlier step returns a member's class, so the compiler cannot choose.",
+        fix: "Name the binding on the step: `Service.op { member = step }`.",
+    },
+    Entry {
+        code: E_COMPOSITE_CLAUSE,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Clause not allowed on a composite",
+        meaning: "`composite operation '<op>' … cannot carry …` — a composite has no own record, so it takes no `transition` binding and no `when` guard, and no `invokes` clause; each step applies its own.",
+        fix: "Move the clause onto the step operation it belongs to.",
+    },
     Entry {
         code: E_LIFECYCLE_NOT_ENTITY,
         band: DDD_BAND,

@@ -688,6 +688,21 @@ fn operation_edges(
             &[("operation", &delegation.operation)],
         );
     }
+    // A composite's steps (pherolang#525): one `composes` edge per step,
+    // resolved by the `Service.operation` suffix like a delegation.
+    for (index, step) in operation.steps.iter().enumerate() {
+        let suffix = ids::qualify(&[&step.service, &step.operation]);
+        let mut targets = symbols.by_suffix(kinds::SERVICE_OPERATION, &suffix, application);
+        targets.retain(|target| target.id != operation_id);
+        let position = index.to_string();
+        pooled_with(
+            edges,
+            operation_id,
+            kinds::COMPOSES,
+            targets,
+            &[("operation", &step.operation), ("step", &position)],
+        );
+    }
 }
 
 /// Emits an operation's `throws` edges (DD7): each resolved reference names

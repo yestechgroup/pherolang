@@ -206,29 +206,42 @@ const TIMESHEET_EVENTS_KEY: &str = "timesheet.evt";
 /// pherolang#381) — the host's events bucket, keyed by the import as
 /// written.
 fn compile_timesheet_with_events() -> phero_ir::ddd::DddModel {
-    let domain_absolute = fixture_path(TIMESHEET_DOMAIN_PATH);
-    let domain = std::fs::read_to_string(&domain_absolute).expect("read timesheet.mox");
+    compile_with_events(
+        TIMESHEET_DESIGN_PATH,
+        TIMESHEET_DOMAIN_PATH,
+        "tests/conformance/ddd/timesheet.evt",
+        TIMESHEET_EVENTS_KEY,
+    )
+}
+
+/// A design compiled with its one `.evt` contract, provided under `key`
+/// (the import as written).
+fn compile_with_events(
+    design_path: &str,
+    domain_path: &str,
+    events_path: &str,
+    key: &str,
+) -> phero_ir::ddd::DddModel {
+    let domain_absolute = fixture_path(domain_path);
+    let domain = std::fs::read_to_string(&domain_absolute).expect("read the domain");
     let domain_key = domain_absolute.to_str().expect("utf-8 path").to_string();
     let events_source =
-        std::fs::read_to_string(fixture_path("tests/conformance/ddd/timesheet.evt"))
-            .expect("read timesheet.evt");
+        std::fs::read_to_string(fixture_path(events_path)).expect("read the events");
     let evt = phero_driver::compile_evt_str(
-        fixture_path("tests/conformance/ddd/timesheet.evt")
-            .to_str()
-            .expect("utf-8 path"),
+        fixture_path(events_path).to_str().expect("utf-8 path"),
         &events_source,
         &phero_driver::CompileInputs::from_domains(&[(domain_key.clone(), domain.clone())]),
     );
     let events = evt
         .model
-        .unwrap_or_else(|| panic!("timesheet.evt must compile: {:?}", evt.diagnostics));
-    let design_absolute = fixture_path(TIMESHEET_DESIGN_PATH);
-    let source = std::fs::read_to_string(&design_absolute).expect("read timesheet.ddd");
+        .unwrap_or_else(|| panic!("{events_path} must compile: {:?}", evt.diagnostics));
+    let design_absolute = fixture_path(design_path);
+    let source = std::fs::read_to_string(&design_absolute).expect("read the design");
     let compilation = compile_ddd_str(
         design_absolute.to_str().expect("utf-8 path"),
         &source,
         &phero_driver::CompileInputs::from_domains(&[(domain_key, domain)])
-            .with_events(vec![(TIMESHEET_EVENTS_KEY.to_string(), events)]),
+            .with_events(vec![(key.to_string(), events)]),
     );
     assert!(
         compilation.diagnostics.is_empty(),
@@ -625,4 +638,61 @@ fn conformance_lifecycle_matches_golden_artifact() {
     assert_eq!(session.deletion, DeletionStrategy::Hard);
     assert!(session.marker.is_none() && session.visibility.is_none());
     assert_golden_artifact(model, LIFECYCLE_ARTIFACT_PATH, LIFECYCLE_DESIGN_PATH);
+}
+
+const COMPOSITES_DESIGN_PATH: &str = "tests/conformance/ddd/composites.ddd";
+const COMPOSITES_DOMAIN_PATH: &str = "tests/conformance/ddd/composites.mox";
+const COMPOSITES_ARTIFACT_PATH: &str = "tests/conformance/ddd/composites.ddd.json";
+
+/// The pherolang#525 composite fixture: a two-step composite whose second
+/// step binds the first step's record implicitly, a three-step composite
+/// mixing implicit bindings with an explicit one (the explicit binding
+/// names the class two members share, so the other stays request input),
+/// and `emits` on a composite with a payload bound from the steps' records.
+/// The steps span two modules of one application.
+#[test]
+fn conformance_composites_matches_golden_artifact() {
+    use phero_ir::ddd::StepBinding;
+
+    let model = compile_with_events(
+        COMPOSITES_DESIGN_PATH,
+        COMPOSITES_DOMAIN_PATH,
+        "tests/conformance/ddd/composites.evt",
+        "composites.evt",
+    );
+    let onboarding = model
+        .modules
+        .iter()
+        .flat_map(|module| module.services.iter())
+        .find(|service| service.name == "OnboardingService")
+        .expect("the onboarding service");
+    let hire = &onboarding.operations[0];
+    let names: Vec<(&str, &str)> = hire
+        .steps
+        .iter()
+        .map(|step| (step.service.as_str(), step.operation.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        [("PersonService", "enrol"), ("WorkerService", "register")]
+    );
+    assert!(hire.steps[0].bindings.is_empty());
+    assert_eq!(hire.steps[1].bindings, [StepBinding::new("person", 0)]);
+    assert!(hire.steps.iter().all(|step| step.service_ref.is_some()));
+    assert!(hire.delegation.is_none() && hire.params.is_empty());
+    assert_eq!(hire.emitted_refs[0].payload.len(), 2);
+    assert_eq!(
+        hire.emitted_refs[0].contract.as_deref(),
+        Some("composites.evt")
+    );
+    let onboard = &onboarding.operations[1];
+    assert_eq!(onboard.steps[1].bindings, [StepBinding::new("person", 0)]);
+    assert_eq!(
+        onboard.steps[2].bindings,
+        [
+            StepBinding::new("worker", 1),
+            StepBinding::new("manager", 0)
+        ]
+    );
+    assert_golden_artifact(model, COMPOSITES_ARTIFACT_PATH, COMPOSITES_DESIGN_PATH);
 }
