@@ -340,9 +340,14 @@ impl<'src> Formatter<'src> {
                 }
                 self.scan_qname();
                 if self.take_if(|token| matches!(token, Token::FatArrow)) {
-                    // Delegated: the `Target.operation` pair (one dotted
-                    // reference).
-                    self.scan_qname();
+                    if matches!(self.peek_tok(), Some(Token::LBracket)) {
+                        // Composite (pherolang#525): the step list.
+                        self.scan_ddd_steps();
+                    } else {
+                        // Delegated: the `Target.operation` pair (one dotted
+                        // reference).
+                        self.scan_qname();
+                    }
                 } else {
                     // Declared: multiplicity, operation name, parameters.
                     self.scan_multiplicity();
@@ -379,6 +384,80 @@ impl<'src> Formatter<'src> {
                 // closing `}` (or the stream ended), which the loop breaks
                 // on; a drained trailing comment may have just revealed it.
                 if !matches!(self.peek_tok(), Some(Token::RBrace) | None) {
+                    self.advance();
+                    self.scan_junk_until(|token| {
+                        matches!(
+                            token,
+                            Token::RBrace | Token::Ident(_) | Token::IdentEscaped(_)
+                        )
+                    });
+                }
+            }
+        }
+    }
+
+    /// Consumes and emits a composite operation's `[ step, ... ]` list
+    /// (pherolang#525), kept on the operation's line: `=> [A.b, C.d { x = b }]`
+    /// — no space inside the brackets, `, ` between steps, and each step's
+    /// optional binding block inline with one space inside the braces. A
+    /// trailing comma is dropped.
+    fn scan_ddd_steps(&mut self) {
+        self.bump_token();
+        self.push_text("[", false);
+        self.glue_next = true;
+        loop {
+            match self.peek_tok() {
+                None => break,
+                Some(Token::RBracket) => {
+                    self.advance();
+                    break;
+                }
+                Some(Token::Comma) => {
+                    if matches!(self.peek_tok_nth(1), Some(Token::RBracket)) {
+                        self.bump_token();
+                    } else {
+                        self.advance();
+                    }
+                }
+                Some(Token::Ident(_) | Token::IdentEscaped(_)) => {
+                    self.scan_qname();
+                    if self.take_if(|token| matches!(token, Token::LBrace)) {
+                        self.scan_ddd_step_bindings();
+                    }
+                }
+                Some(_) => {
+                    self.advance();
+                    self.scan_junk_until(|token| {
+                        matches!(
+                            token,
+                            Token::RBracket | Token::Ident(_) | Token::IdentEscaped(_)
+                        )
+                    });
+                }
+            }
+        }
+    }
+
+    /// The `{ member = step, ... }` binding block of one composite step,
+    /// after its `{`: a trailing comma is dropped.
+    fn scan_ddd_step_bindings(&mut self) {
+        loop {
+            match self.peek_tok() {
+                None => break,
+                Some(Token::RBrace) => {
+                    self.advance();
+                    break;
+                }
+                Some(Token::Comma) => {
+                    if matches!(self.peek_tok_nth(1), Some(Token::RBrace)) {
+                        self.bump_token();
+                    } else {
+                        self.advance();
+                    }
+                }
+                Some(Token::Eq) => self.advance(),
+                Some(Token::Ident(_) | Token::IdentEscaped(_)) => self.scan_qname(),
+                Some(_) => {
                     self.advance();
                     self.scan_junk_until(|token| {
                         matches!(

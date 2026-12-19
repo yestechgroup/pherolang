@@ -26,6 +26,7 @@ use crate::pipeline;
 
 mod bodies;
 mod child_ops;
+mod composites;
 mod conditions;
 mod designs;
 mod dtos;
@@ -99,6 +100,9 @@ struct ServiceEntry {
     /// The operation names' resolved `throws` sets (DD7), for the
     /// delegation-superset check (rule 8).
     op_throws: Vec<(String, Vec<String>)>,
+    /// The operations' authored shapes, for the composite step checks
+    /// (pherolang#525).
+    op_shapes: Vec<(String, composites::OpShape)>,
 }
 /// A repository declared anywhere in the application, for cross-reference
 /// validation (delegations, injects).
@@ -252,6 +256,9 @@ struct Registries<'a> {
     /// The `invokes` entries awaiting the provided `.dmn` models for their
     /// per-call checks (pherolang#512).
     invocations: Vec<invocations::Invocation<'a>>,
+    /// The composite operations awaiting the completed service registry
+    /// and every lowered signature (pherolang#525).
+    composite_checks: Vec<composites::CompositeCheck<'a>>,
 }
 /// Lowers and validates one parsed `.ddd` file against its imported domain
 /// models. Returns the design artifact (or `None` when any error-severity
@@ -348,6 +355,7 @@ pub(crate) fn compile_ddd_file(
         sql_texts,
         sql_column_checks: Vec::new(),
         invocations: Vec::new(),
+        composite_checks: Vec::new(),
     };
 
     // The design pre-pass (DD3, pherolang#300): services lower before
@@ -538,6 +546,21 @@ pub(crate) fn compile_ddd_file(
         &registries.repositories,
         &registries.searches,
         &error_table,
+    ));
+    // The composite operations (pherolang#525): steps, bindings, the throws
+    // superset, and the emissions bound against the steps' records — after
+    // rule 8, reading every lowered signature and DTO shape.
+    local.extend(composites::check_composites(
+        &registries.composite_checks,
+        &registries.services,
+        &mut model,
+        &composites::CompositeScope {
+            source: design_source,
+            error_table: &error_table,
+            union: union.as_ref(),
+            context: expr_context.as_ref(),
+            events,
+        },
     ));
     local.extend(rule_10_validate_capabilities(
         &registries.capability_checks,
@@ -832,6 +855,10 @@ fn check_service_condition_scope(
     }
     for service in &module.services {
         for op in &service.operations {
+            // A composite's guard is refused by name (E0440, pherolang#525).
+            if op.is_composite() {
+                continue;
+            }
             if let Some(condition) = op.condition {
                 local.push(
                     Diagnostic::error(

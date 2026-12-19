@@ -194,6 +194,16 @@ fn module_index(index: &mut SurfaceIndex, application: &str, module: &DddModule)
                     ReferenceContext::DelegationForward,
                 );
             }
+            // A composite's steps (pherolang#525): each `Service.op` pair
+            // names a service operation, resolved by that suffix.
+            for step in &operation.steps {
+                index.push_reference(
+                    &[kinds::SERVICE_OPERATION],
+                    format!("{}.{}", step.target.full_name(), step.operation.text),
+                    phero_syntax::ast::Span::from(step.target.span.start..step.operation.span.end),
+                    ReferenceContext::CompositeStep,
+                );
+            }
         }
         for dependency in &service.dependencies {
             index.push_reference(
@@ -608,6 +618,25 @@ application Payroll {
             .expect("the machine's state enum");
         assert_eq!(state_enum.name, "PayRunStatus");
         assert_eq!(state_enum.target_kinds, &[kinds::ENUM]);
+    }
+
+    /// pherolang#525: each composite step's `Service.operation` pair is a
+    /// service-operation reference spanning exactly the written pair.
+    #[test]
+    fn composite_steps_are_service_operation_references() {
+        let source = "application A { module m { service S {
+            inject T;
+            x => [T.go { a = b }];
+        } } }\n";
+        let index = ddd_index(source);
+        let step = index
+            .references
+            .iter()
+            .find(|reference| reference.context == ReferenceContext::CompositeStep)
+            .expect("the composite step");
+        assert_eq!(step.name, "T.go");
+        assert_eq!(&source[step.span.start..step.span.end], "T.go");
+        assert_eq!(step.target_kinds, &[kinds::SERVICE_OPERATION]);
     }
 
     #[test]

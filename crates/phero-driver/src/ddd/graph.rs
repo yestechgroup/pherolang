@@ -842,7 +842,7 @@ mod tests {
         };
         phero_ir::ddd::DddModel::from_json(&format!(
             r#"{{
-  "formatVersion": 5,
+  "formatVersion": 6,
   {provenance}
   "application": {{ "name": "App" }},
   "modules": [{{ "name": "m", "designs": [{designs}] }}]

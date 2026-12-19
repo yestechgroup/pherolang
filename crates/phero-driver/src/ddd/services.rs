@@ -994,7 +994,35 @@ pub(crate) fn lower_module_services<'a>(
                 })
                 .collect();
 
-            if let Some(delegation) = &op.delegation {
+            if op.is_composite() {
+                // A composite (pherolang#525): the steps lower by name here;
+                // their resolution, the bindings, the throws superset, and
+                // the emissions (bound against the steps' returned records)
+                // need every service's lowered signature, so the deferred
+                // pass (`ddd::composites`) completes them.
+                super::composites::refuse_composite_clauses(op, &op_context, &mut local);
+                let mut lowered = ServiceOperation::new(op.name.text.clone())
+                    .with_protected(op.is_protected)
+                    .with_emits(emits)
+                    .with_throws(throws.clone())
+                    .with_steps(super::composites::authored_steps(op));
+                lowered.capabilities = capabilities;
+                lowered.emission = emission;
+                operations.push(lowered);
+                registries
+                    .composite_checks
+                    .push(super::composites::CompositeCheck {
+                        module: module.name.text.clone(),
+                        service: service.name.text.clone(),
+                        op,
+                        context: op_context,
+                        injected: dependency_names.clone(),
+                        throws: throws
+                            .iter()
+                            .map(|reference| reference.name.clone())
+                            .collect(),
+                    });
+            } else if let Some(delegation) = &op.delegation {
                 // Delegated operations copy the target's signature
                 // conceptually; consumers resolve it through
                 // `delegation`, so no return type or parameters lower.
@@ -1113,6 +1141,7 @@ pub(crate) fn lower_module_services<'a>(
                     throws: throws.clone(),
                     bodies: Default::default(),
                     body_receiver: None,
+                    steps: Vec::new(),
                 });
                 registries.delegation_checks.push(DelegationCheck {
                     module: module.name.text.clone(),
@@ -1289,6 +1318,7 @@ pub(crate) fn lower_module_services<'a>(
                     throws,
                     bodies: Default::default(),
                     body_receiver: None,
+                    steps: Vec::new(),
                 });
             }
         }
@@ -1327,6 +1357,11 @@ pub(crate) fn lower_module_services<'a>(
                                     .collect(),
                             )
                         })
+                        .collect(),
+                    op_shapes: service
+                        .operations
+                        .iter()
+                        .map(|op| (op.name.text.clone(), super::composites::OpShape::of(op)))
                         .collect(),
                 },
             ));

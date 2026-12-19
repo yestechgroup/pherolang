@@ -464,6 +464,9 @@ struct Registry<'a> {
     /// operation, keyed by `(owner name, operation name)` — the delegation
     /// superset check reads them.
     service_throws: BTreeMap<(&'a str, &'a str), &'a [ErrorRef]>,
+    /// Every service operation, keyed by `(service name, operation name)` —
+    /// the composite step checks read them (pherolang#525).
+    service_operations: BTreeMap<(&'a str, &'a str), &'a ServiceOperation>,
     repository_throws: BTreeMap<(&'a str, &'a str), &'a [ErrorRef]>,
 }
 
@@ -489,6 +492,10 @@ impl<'a> Registry<'a> {
                         (service.name.as_str(), operation.name.as_str()),
                         &operation.throws,
                     );
+                    registry
+                        .service_operations
+                        .entry((service.name.as_str(), operation.name.as_str()))
+                        .or_insert(operation);
                 }
             }
             for design in &module.designs {
@@ -1734,6 +1741,9 @@ fn validate_operation(
     is_child: bool,
     violations: &mut Vec<Violation>,
 ) {
+    if operation.is_composite() {
+        validate_composite(operation, path, registry, application, violations);
+    }
     if operation.return_multiplicity.is_some() && operation.return_type.is_none() {
         violations.push(Violation::new(
             format!("{path}.returnMultiplicity"),
@@ -1970,6 +1980,154 @@ fn validate_operation(
 /// vocabulary (DD7): an application-scoped reference names an error declared
 /// at the root, a module-scoped reference names an error declared in exactly
 /// the named module, and a prelude reference names a prelude error.
+/// The composite contract (pherolang#525), from the artifact alone: a
+/// composite carries no own implementation or signature, and every step
+/// names a public, body-bearing, non-composite operation of a resolved
+/// service whose input is one DTO; every binding reads an earlier step and
+/// names a member of that DTO, at most once; and the composite's `throws`
+/// covers every step's.
+fn validate_composite(
+    operation: &ServiceOperation,
+    path: &str,
+    registry: &Registry<'_>,
+    application: Option<&str>,
+    violations: &mut Vec<Violation>,
+) {
+    if operation.delegation.is_some()
+        || !operation.bodies.is_empty()
+        || operation.body_receiver.is_some()
+        || operation.transition.is_some()
+        || operation.condition.is_some()
+        || operation.return_type.is_some()
+        || !operation.params.is_empty()
+        || operation.child_scope.is_some()
+        || !operation.invokes.is_empty()
+    {
+        violations.push(Violation::new(
+            path,
+            "a composite carries no delegation, body, transition, condition, invokes, \
+             return type, or parameters",
+        ));
+    }
+    for (index, step) in operation.steps.iter().enumerate() {
+        let step_path = format!("{path}.steps[{index}]");
+        match &step.service_ref {
+            Some(target) => {
+                check_target_ref(
+                    violations,
+                    &format!("{step_path}.serviceRef"),
+                    &step.service,
+                    target,
+                    registry,
+                    application,
+                );
+                if target.kind != TargetKind::Service {
+                    violations.push(Violation::new(
+                        format!("{step_path}.serviceRef"),
+                        "a composite step runs a service operation",
+                    ));
+                }
+            }
+            None => violations.push(Violation::new(
+                format!("{step_path}.serviceRef"),
+                format!("missing resolved service for the step '{}'", step.service),
+            )),
+        }
+        let service = last_segment(&step.service);
+        let Some(target) = registry
+            .service_operations
+            .get(&(service, step.operation.as_str()))
+        else {
+            violations.push(Violation::new(
+                step_path,
+                format!(
+                    "'{service}.{}' is not a service operation of this artifact",
+                    step.operation
+                ),
+            ));
+            continue;
+        };
+        if target.is_protected {
+            violations.push(Violation::new(
+                step_path.clone(),
+                "a composite step must be a public operation",
+            ));
+        }
+        if target.is_composite() {
+            violations.push(Violation::new(
+                step_path.clone(),
+                "a composite step cannot itself be a composite",
+            ));
+        }
+        if !target.bodies.contains_key("stmt") {
+            violations.push(Violation::new(
+                step_path.clone(),
+                "a composite step must be a body operation",
+            ));
+        }
+        let input = match target.params.as_slice() {
+            [param] if param.multiplicity.is_none() => {
+                param.type_.dto_name().and_then(|name| registry.dto(name))
+            }
+            _ => None,
+        };
+        if input.is_none() {
+            violations.push(Violation::new(
+                step_path.clone(),
+                "a composite step's input must be exactly one declared DTO parameter",
+            ));
+        }
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for (binding_index, binding) in step.bindings.iter().enumerate() {
+            let binding_path = format!("{step_path}.bindings[{binding_index}]");
+            if binding.from_step >= index {
+                violations.push(Violation::new(
+                    format!("{binding_path}.fromStep"),
+                    format!(
+                        "step {} is not earlier than step {index}",
+                        binding.from_step
+                    ),
+                ));
+            }
+            if !seen.insert(binding.member.as_str()) {
+                violations.push(Violation::new(
+                    format!("{binding_path}.member"),
+                    format!("member '{}' is bound twice", binding.member),
+                ));
+            }
+            if let Some(input) = input {
+                if !input
+                    .members
+                    .iter()
+                    .any(|member| member.name == binding.member)
+                {
+                    violations.push(Violation::new(
+                        format!("{binding_path}.member"),
+                        format!(
+                            "'{}' is not a member of the step's input '{}'",
+                            binding.member, input.name
+                        ),
+                    ));
+                }
+            }
+        }
+        for missing in target.throws.iter().filter(|error| {
+            !operation
+                .throws
+                .iter()
+                .any(|declared| declared.name == error.name)
+        }) {
+            violations.push(Violation::new(
+                format!("{path}.throws"),
+                format!(
+                    "narrows the throws of step '{service}.{}': missing '{}'",
+                    step.operation, missing.name
+                ),
+            ));
+        }
+    }
+}
+
 fn validate_throws(
     throws: &[ErrorRef],
     module: &str,

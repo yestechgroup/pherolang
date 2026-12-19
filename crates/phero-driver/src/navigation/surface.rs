@@ -134,6 +134,8 @@ pub enum ReferenceContext {
     SearchEntity,
     /// A delegation's `=> <Repository>.<operation>` target.
     DelegationForward,
+    /// A composite operation's `Service.operation` step (pherolang#525).
+    CompositeStep,
     /// A machine transition's `via <Trigger>` (or an operation's
     /// `transition <Trigger>` binding).
     Transition,
@@ -293,6 +295,7 @@ impl ReferenceContext {
             Self::DesignClass => "design-class",
             Self::SearchEntity => "search-entity",
             Self::DelegationForward => "delegation-forward",
+            Self::CompositeStep => "composite-step",
             Self::Transition => "transition",
             Self::MachineField => "machine-field",
             Self::StateEnum => "state-enum",

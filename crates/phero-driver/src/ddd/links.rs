@@ -108,6 +108,10 @@ fn fill_operation(
     if let Some(delegation) = &mut operation.delegation {
         delegation.target_ref = targets.lookup(&delegation.target);
     }
+    // A composite's steps (pherolang#525) resolve their services the same way.
+    for step in &mut operation.steps {
+        step.service_ref = targets.lookup(&step.service);
+    }
     operation.capability_refs = capability_refs(&operation.capabilities, declared);
     // The emitted-event companions (pherolang#382): the name rides along,
     // and the provided `.evt` contract declaring it — when one was

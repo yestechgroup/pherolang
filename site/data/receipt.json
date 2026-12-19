@@ -13,10 +13,10 @@
       "sha256": "c1b04f5f842411ee2846b84dcd07354f292da0fb9a5dfb793616a5cb4c608641"
     },
     {
-      "formatVersion": 5,
+      "formatVersion": 6,
       "kind": "dddDesign",
       "path": "support.ddd.json",
-      "sha256": "3fd6f366f760843708445b34e9a98cf9492c14f3d9e29512073f21c26f35cc30"
+      "sha256": "728e78b9e11bf06aca9d7755f03d1f59a6afc45f783a6c14cf4d11adbd690020"
     },
     {
       "formatVersion": 2,

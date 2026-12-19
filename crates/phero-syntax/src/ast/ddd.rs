@@ -153,7 +153,51 @@ pub struct DddServiceOp {
     /// (issue pherolang#178). `None` for declared/delegated operations and for
     /// repository bodies (which bind their own design's repository).
     pub body_receiver: Option<Name>,
+    /// The ordered steps of a **composite** operation (pherolang#525):
+    /// `onboard => [WorkerService.register, EmploymentService.start];` runs
+    /// the listed service operations as one unit of work. Empty for every
+    /// other operation form.
+    pub steps: Vec<DddStep>,
     /// Span of the whole operation, `;` included (or the closing body `}`).
+    pub span: Span,
+}
+
+impl DddServiceOp {
+    /// `true` for a composite operation (a non-empty step list).
+    pub fn is_composite(&self) -> bool {
+        !self.steps.is_empty()
+    }
+}
+
+/// One step of a composite [`DddServiceOp`] (pherolang#525):
+/// `EmploymentService.start { worker = register }` — a public operation of
+/// an injected service, with the explicit bindings of its input members to
+/// records earlier steps returned.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DddStep {
+    /// The injected service running the step.
+    pub target: QualifiedName,
+    /// The step's operation on that service.
+    pub operation: Name,
+    /// The explicit `{ member = step }` bindings, in source order (empty
+    /// when the source wrote no block — implicit bindings are the driver's).
+    pub bindings: Vec<DddStepBinding>,
+    /// Span of the whole step, the binding block included.
+    pub span: Span,
+}
+
+/// One explicit `member = step` binding of a [`DddStep`] (pherolang#525):
+/// the step's input member bound to the identity of the record an earlier
+/// step returned. The source names the earlier step by its operation
+/// (`register`) or, when two steps share an operation name, qualified by
+/// its service (`WorkerService.register`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DddStepBinding {
+    /// The bound input member of the step's DTO boundary.
+    pub member: Name,
+    /// The earlier step the record comes from.
+    pub from: QualifiedName,
+    /// Span of the whole binding.
     pub span: Span,
 }
 

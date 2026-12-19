@@ -17,7 +17,7 @@
       ],
       "artifact": "artifacts/mox.json",
       "counts": {
-        "conformanceFiles": 21
+        "conformanceFiles": 22
       }
     },
     {
@@ -32,7 +32,7 @@
       "backends": [],
       "artifact": "artifacts/ddd.json",
       "counts": {
-        "conformanceFiles": 35
+        "conformanceFiles": 38
       }
     },
     {
@@ -49,7 +49,7 @@
       ],
       "artifact": "artifacts/actor.json",
       "counts": {
-        "conformanceFiles": 21
+        "conformanceFiles": 22
       }
     },
     {

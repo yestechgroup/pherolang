@@ -11,7 +11,7 @@ const PHERO_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The canonical bytes of an empty design artifact: the version marker
 /// plus the provenance line (the [`crate::Model`] precedent).
 fn empty_model_json() -> String {
-    format!(r#"{{"formatVersion":5,"pheroVersion":"{PHERO_VERSION}"}}"#)
+    format!(r#"{{"formatVersion":6,"pheroVersion":"{PHERO_VERSION}"}}"#)
 }
 
 fn class_ref(name: &str) -> TypeRef {
@@ -73,6 +73,7 @@ fn sample_model() -> DddModel {
                         throws: Vec::new(),
                         bodies: BTreeMap::new(),
                         body_receiver: None,
+                        steps: Vec::new(),
                     },
                     ServiceOperation {
                         name: "renew".to_string(),
@@ -104,6 +105,7 @@ fn sample_model() -> DddModel {
                         throws: Vec::new(),
                         bodies: BTreeMap::new(),
                         body_receiver: None,
+                        steps: Vec::new(),
                     },
                 ],
                 dependencies: vec![
@@ -220,7 +222,7 @@ fn sample_model() -> DddModel {
 fn new_and_default_stamp_format_version() {
     assert_eq!(sample_model().format_version, DDD_MODEL_FORMAT_VERSION);
     assert_eq!(DddModel::default().format_version, DDD_MODEL_FORMAT_VERSION);
-    assert_eq!(DDD_MODEL_FORMAT_VERSION, 5);
+    assert_eq!(DDD_MODEL_FORMAT_VERSION, 6);
 }
 
 /// The shared wire-contract characterization (see
@@ -237,7 +239,7 @@ fn empty_model_serializes_as_exactly_format_version() {
 #[test]
 fn wire_format_is_camel_case_with_no_snake_case_keys() {
     let json = sample_model().to_json().expect("serialize");
-    assert!(json.contains("\"formatVersion\":5"), "{json}");
+    assert!(json.contains("\"formatVersion\":6"), "{json}");
     assert!(json.contains("\"returnType\""), "{json}");
     assert!(json.contains("\"isAbstract\":true"), "{json}");
     assert!(json.contains("\"optimisticLocking\":true"), "{json}");
@@ -508,13 +510,13 @@ fn resolved_identity_fields_serialize_as_advertised() {
 /// alone).
 #[test]
 fn artifacts_without_phero_version_still_deserialize() {
-    let model = DddModel::from_json(r#"{"formatVersion":5}"#).expect("no provenance needed");
+    let model = DddModel::from_json(r#"{"formatVersion":6}"#).expect("no provenance needed");
     assert_eq!(model.format_version, DDD_MODEL_FORMAT_VERSION);
     assert!(model.phero_version.is_none());
     assert!(model.modules.is_empty());
     assert_eq!(
         model.to_json().expect("serialize"),
-        r#"{"formatVersion":5}"#,
+        r#"{"formatVersion":6}"#,
         "an unprovenanced artifact stays unprovenanced"
     );
 
@@ -731,10 +733,10 @@ fn semantics_round_trips_and_stays_additive() {
 
 #[test]
 fn from_json_rejects_wrong_format_version() {
-    let json = r#"{"formatVersion": 6, "modules": []}"#;
+    let json = r#"{"formatVersion": 7, "modules": []}"#;
     match DddModel::from_json(json) {
         Err(IrError::UnsupportedFormatVersion { found, expected }) => {
-            assert_eq!(found, 6);
+            assert_eq!(found, 7);
             assert_eq!(expected, DDD_MODEL_FORMAT_VERSION);
         }
         other => panic!("expected UnsupportedFormatVersion, got {other:?}"),
@@ -757,7 +759,7 @@ fn from_json_rejects_zero_and_missing_format_version() {
 #[test]
 fn from_json_tolerates_unknown_fields() {
     let json = r#"{
-        "formatVersion": 5,
+        "formatVersion": 6,
         "nobodyKnowsMe": {"nested": [1, 2, 3]},
         "application": {"name": "Library", "base": "nz.example.library"}
     }"#;
@@ -1377,7 +1379,7 @@ fn empty_model_bytes_are_unchanged_by_dd3() {
         DddModel::new().to_json().expect("serialize"),
         empty_model_json()
     );
-    assert_eq!(DDD_MODEL_FORMAT_VERSION, 5);
+    assert_eq!(DDD_MODEL_FORMAT_VERSION, 6);
 }
 
 /// DF1 (issue pherolang#324): the pairing block round-trips, and a hand-built
@@ -1907,4 +1909,27 @@ fn lifecycle_round_trips_and_stays_additive() {
     // A lifecycle-less design omits the key entirely.
     let plain = serde_json::to_string(&Design::new("Order", Stereotype::Entity)).expect("json");
     assert!(!plain.contains("lifecycle"), "{plain}");
+}
+
+/// pherolang#525: a composite operation's steps serialize sparse — no
+/// `bindings` on a step that binds nothing, no `serviceRef` when
+/// unresolved — and round-trip; an operation without steps omits the key.
+#[test]
+fn composite_steps_serialize_sparse_and_round_trip() {
+    let op = ServiceOperation::new("onboard").with_steps(vec![
+        StepRef::new("WorkerService", "register"),
+        StepRef::new("EmploymentService", "start")
+            .with_bindings(vec![StepBinding::new("worker", 0)]),
+    ]);
+    assert!(op.is_composite());
+    let json = serde_json::to_string(&op).expect("serialize");
+    assert_eq!(
+        json,
+        r#"{"name":"onboard","steps":[{"service":"WorkerService","operation":"register"},{"service":"EmploymentService","operation":"start","bindings":[{"member":"worker","fromStep":0}]}]}"#
+    );
+    let back: ServiceOperation = serde_json::from_str(&json).expect("deserialize");
+    assert_eq!(back, op);
+    let plain = serde_json::to_string(&ServiceOperation::new("plain")).expect("serialize");
+    assert!(!plain.contains("steps"), "{plain}");
+    assert!(!ServiceOperation::new("plain").is_composite());
 }

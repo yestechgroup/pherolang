@@ -1248,6 +1248,30 @@
       "language": null,
       "section": null,
       "order": 25
+    },
+    {
+      "source": "docs/adr/0016-checked-sql-repository-queries.md",
+      "slug": "0016-checked-sql-repository-queries",
+      "collection": "adr",
+      "target": "adr/0016-checked-sql-repository-queries.md",
+      "url": "/adr/0016-checked-sql-repository-queries/",
+      "title": "ADR 0016: Repository read models are checked PostgreSQL, not a Phero query language",
+      "type": null,
+      "language": null,
+      "section": null,
+      "order": 26
+    },
+    {
+      "source": "docs/adr/0017-diagnostics-borrow-miette-ideas-not-the-crate.md",
+      "slug": "0017-diagnostics-borrow-miette-ideas-not-the-crate",
+      "collection": "adr",
+      "target": "adr/0017-diagnostics-borrow-miette-ideas-not-the-crate.md",
+      "url": "/adr/0017-diagnostics-borrow-miette-ideas-not-the-crate/",
+      "title": "ADR 0017: Diagnostics borrow miette's ideas, not the crate",
+      "type": null,
+      "language": null,
+      "section": null,
+      "order": 27
     }
   ]
 }

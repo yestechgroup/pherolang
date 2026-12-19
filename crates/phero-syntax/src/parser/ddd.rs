@@ -1126,6 +1126,7 @@ pub(crate) fn ddd_service_op<'src>(
                     condition,
                     body: None,
                     body_receiver: None,
+                    steps: Vec::new(),
                     span: e.span(),
                 }
             },
@@ -1161,6 +1162,7 @@ pub(crate) fn ddd_service_op<'src>(
                     condition,
                     body: None,
                     body_receiver: None,
+                    steps: Vec::new(),
                     span: e.span(),
                 }
             },
@@ -1211,6 +1213,7 @@ pub(crate) fn ddd_service_op<'src>(
                         condition,
                         body: Some(body),
                         body_receiver,
+                        steps: Vec::new(),
                         span: e.span(),
                     },
                     receiver_span,
@@ -1228,15 +1231,91 @@ pub(crate) fn ddd_service_op<'src>(
             }
             operation
         });
+    // The composite form (pherolang#525): `name => [Service.op, ...]` runs
+    // the listed operations as one unit of work. The `[` after `=>` is what
+    // distinguishes it from a delegation. Every clause still parses so the
+    // driver can refuse the ones a composite may not carry by name.
+    let composite = name()
+        .then_ignore(kw(Token::FatArrow))
+        .then(ddd_steps())
+        .then(ddd_capabilities().or_not())
+        .then(ddd_invokes().or_not())
+        .then(ddd_emits().or_not())
+        .then(ddd_transition_clause().or_not())
+        .then(ddd_throws().or_not())
+        .then(ddd_guard_clause().or_not())
+        .then_ignore(kw(Token::Other(';')))
+        .map_with(
+            |(
+                ((((((name, steps), capabilities), invokes), emits), transition), throws),
+                condition,
+            ),
+             e| {
+                DddServiceOp {
+                    name,
+                    return_type: None,
+                    multiplicity: None,
+                    params: Vec::new(),
+                    delegation: None,
+                    is_protected: false,
+                    capabilities: capabilities.unwrap_or_default(),
+                    invokes: invokes.unwrap_or_default(),
+                    emits: emits.unwrap_or_default(),
+                    transition,
+                    throws: throws.unwrap_or_default(),
+                    condition,
+                    body: None,
+                    body_receiver: None,
+                    steps,
+                    span: e.span(),
+                }
+            },
+        );
     ddd_keyword(ddd::PROTECTED)
         .or_not()
-        .then(body.or(delegated).or(declared))
+        .then(body.or(composite).or(delegated).or(declared))
         .map_with(|(protected, mut op), e| {
             op.is_protected = protected.is_some();
             // The span covers the whole operation, modifier included.
             op.span = e.span();
             op
         })
+}
+
+/// The `[ <step>, ... ]` step list of a composite service operation
+/// (pherolang#525): a non-empty, comma-separated list with an optional
+/// trailing comma. Each step is a `Service.operation` pair (split at its
+/// last segment, the [`ddd_delegation`] rule) with an optional `{ member =
+/// step, ... }` binding block.
+pub(crate) fn ddd_steps<'src>(
+) -> impl Parser<'src, Tokens<'src>, Vec<DddStep>, MoxExtra<'src>> + Clone {
+    let binding = name()
+        .then_ignore(kw(Token::Eq))
+        .then(qname())
+        .map_with(|(member, from), e| DddStepBinding {
+            member,
+            from,
+            span: e.span(),
+        });
+    let bindings = binding
+        .separated_by(kw(Token::Comma))
+        .allow_trailing()
+        .at_least(1)
+        .collect::<Vec<_>>()
+        .delimited_by(kw(Token::LBrace), kw(Token::RBrace));
+    let step = ddd_delegation()
+        .then(bindings.or_not())
+        .map_with(|(target, bindings), e| DddStep {
+            target: target.target,
+            operation: target.operation,
+            bindings: bindings.unwrap_or_default(),
+            span: e.span(),
+        });
+    step.separated_by(kw(Token::Comma))
+        .allow_trailing()
+        .at_least(1)
+        .collect::<Vec<_>>()
+        .delimited_by(kw(Token::LBracket), kw(Token::RBracket))
 }
 
 /// The `{ <output> as <feature>, <input> <- <feature> }` mapping block of an

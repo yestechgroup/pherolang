@@ -263,6 +263,12 @@
 //!                    | "protected"? name "=>" qualified_name
 //!                      capability_clause? invokes_clause? emits_clause?
 //!                      transition_clause? throws_clause? guard_clause? ";"
+//!                    | "protected"? name "=>" "[" step ("," step)* ","? "]"
+//!                      capability_clause? invokes_clause? emits_clause?
+//!                      transition_clause? throws_clause? guard_clause? ";"
+//! step              := qualified_name step_bindings?
+//! step_bindings     := "{" step_binding ("," step_binding)* ","? "}"
+//! step_binding      := name "=" qualified_name
 //! inject_decl       := "inject" name ";"
 //!                    | "inject" "decision" qualified_name version_pin? ";"
 //! signature         := type_ref multiplicity? name
@@ -430,6 +436,14 @@
 //!   raw parenthesized condition behind the contextual `refuse` word.
 //!   `effective` and `refuse` are contextual words, ordinary identifiers
 //!   everywhere else; the `inject decision` line takes none of the parts.
+//! * A **composite** service operation (pherolang#525) delegates to an
+//!   ordered, non-empty `[ step, ... ]` list instead of one target: each
+//!   `step` is `Service.operation` (split at its last segment, the
+//!   delegation rule) and may carry a `{ member = step }` binding block whose
+//!   source names an earlier step by its operation (or `Service.operation`).
+//!   The `[` after `=>` distinguishes it from a delegation; no new keyword.
+//!   A composite takes no body; the clauses it may not carry (`transition`,
+//!   `when`, `invokes`) parse and are refused by the driver.
 //! * A `dto_suffix` (issue pherolang#300) is the `dto` stereotype's member
 //!   block, written after the design flags: `dto Name from Source { ... }`
 //!   is a **projection** over the `Source` class (its members are `name;`

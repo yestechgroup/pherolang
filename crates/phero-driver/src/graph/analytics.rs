@@ -1320,6 +1320,7 @@ fn route_kind(kind: &str) -> bool {
             | kinds::BINDS
             | kinds::DESIGNS
             | kinds::FORWARDS_TO
+            | kinds::COMPOSES
             | kinds::INJECTS
             | kinds::TRIGGERS
             | kinds::OWNS
