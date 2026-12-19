@@ -1,6 +1,6 @@
 ---
 title: Services and operations
-description: Declare an application service, inject repositories, write operation signatures and delegations, and use the checked statement body.
+description: Declare an application service, inject repositories, write operation signatures, delegations and composite operations, and use the checked statement body.
 type: reference
 language: ddd
 section: reference
@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/ddd/overview.md, docs/guide/ddd/reference/designs.md]
 related: [docs/guide/ddd/how-to/write-an-operation-body.md, docs/guide/ddd/reference/state-machines.md]
-lastReviewed: 2026-12-06
+lastReviewed: 2026-12-19
 ---
 
 # Services and operations
@@ -28,6 +28,7 @@ service <Name> {
 
     <Type> <name>(<params>) <clauses>;    // declared
     <name> => <Target>.<operation> <clauses>;   // delegated
+    <name> => [<Service>.<op> ({ <member> = <step>, … })?, …] <clauses>;  // composite
     protected <either form>;
 
     <Type>? <name>(<params>) <clauses> => <Repository> {
@@ -69,6 +70,22 @@ optional payload block:
 - **Delegated operations declare no signature.** `save => TicketRepository.save`
   copies the callee's signature. The delegation target must be in the same
   module.
+- **A composite operation runs several operations as one unit of work.**
+  `onboard => [PersonService.enrol, WorkerService.register]` lists operations
+  of injected services in order. A consumer runs the steps in one
+  transaction: every aggregate the steps save is written, or none is. Each
+  step behaves exactly as when it is called alone, including its own
+  capabilities, guards, and events.
+- **A step's input reads the records earlier steps returned.** Each step takes
+  one DTO input. An input member that holds the identity of a class an earlier
+  step returned binds to that step's record implicitly; `{ manager = enrol }`
+  binds a member explicitly to the step named by its operation (or
+  `Service.operation` when two steps share a name). The caller supplies every
+  member no step fills.
+- **A composite's clauses cover its steps.** Its `capability` is required in
+  addition to the steps' own, its `throws` must include every error the steps
+  throw, and an `emits` payload reads each step's returned record under the
+  step's operation name.
 - **`throws` is the error vocabulary.** The application and module error
   declarations plus the `NotFound`/`Conflict` prelude. A body raise outside it
   is an error, never inferred.
@@ -133,6 +150,14 @@ optional payload block:
 - An `effective` selector must be a `date` feature of the record class
   (`E0259`), and every provided version of the model must declare a distinct
   ISO `effective` date (`E0260`, `E0261`).
+- A composite step must be a public operation of a service the composite's
+  service injects (`E0433`, `E0434`), with a statement body (`E0435`), not
+  itself a composite (`E0436`), and with exactly one DTO parameter (`E0437`).
+- A binding must name a member of the step's input and an earlier step whose
+  record that member refers to (`E0438`); when an implicit binding has more
+  than one candidate, name it explicitly (`E0439`).
+- A composite takes no `transition`, `when`, or `invokes` clause and no body
+  (`E0440`); its `throws` cannot narrow a step's set (`E0377`).
 - `protected` keeps an operation off the public surface; it is a leading
   modifier only. A protected operation that emits warns (`E0415`): no
   exposed path reaches its events.
@@ -183,6 +208,60 @@ delegation and the lifecycle cannot drift apart. Its `TicketResolved` event
 fires only on that edge, and its `ticketNo` and `state` entries bind to the
 saved ticket's features of the same names.
 
+A composite operation saves several aggregates together:
+
+```ddd,fixture=tests/conformance/ddd/composites.mox
+import "composites.mox";
+
+application Hiring {
+    base nz.example.hiring
+
+    module staff {
+        service PersonService {
+            inject PersonRepository;
+            Person enrol(PersonDraft draft) => PersonRepository {
+                return self.create(draft);
+            }
+        }
+
+        service WorkerService {
+            inject WorkerRepository;
+            Worker register(WorkerDraft draft) => WorkerRepository {
+                return self.create(draft);
+            }
+        }
+
+        service OnboardingService {
+            inject PersonService;
+            inject WorkerService;
+            hire => [PersonService.enrol, WorkerService.register] capability Onboard;
+        }
+
+        entity Person repository PersonRepository {
+            Person create(PersonDraft draft);
+        }
+
+        entity Worker repository WorkerRepository {
+            Worker create(WorkerDraft draft);
+        }
+
+        dto PersonDraft {
+            String name;
+        }
+
+        dto WorkerDraft from Worker {
+            person = person.id;
+            role;
+        }
+    }
+}
+```
+
+`hire` enrols the person and registers the worker in one unit of work.
+`WorkerDraft.person` holds a `Person` identity and `enrol` returns a
+`Person`, so the member binds to the enrolled person implicitly; the caller
+supplies `name` and `role`.
+
 ## Diagnostics
 
 | Code | Meaning |
@@ -199,16 +278,27 @@ saved ticket's features of the same names.
 | `E0359` | A body names a receiver the service does not inject. |
 | `E0360` | A statement outside the orchestration subset, or a body that does not type. |
 | `E0373` | A raised or thrown error is not in the visible vocabulary. |
-| `E0377` | A delegation throws a narrower set than its target. |
+| `E0377` | A delegation or composite throws a narrower set than its target or steps. |
 | `E0409`, `E0410` | An `on` arm on an operation without a transition, or naming a trigger the operation does not fire. |
 | `E0411`–`E0414` | A payload binding names an unknown entry, binds one twice, leaves one without a source, or has the wrong type. |
 | `E0415` | (warning) A protected operation emits events. |
 | `E0416` | The same event appears twice in one `emits` clause. |
+| `E0433` | A composite step names an operation of a service that is not injected, or one that does not exist, or the same step twice. |
+| `E0434` | A composite step is protected. |
+| `E0435` | A composite step has no statement body, or is a delegation. |
+| `E0436` | A composite step is itself a composite. |
+| `E0437` | A composite step does not take exactly one DTO input. |
+| `E0438` | A step binding names an unknown member, a source that is not an earlier step, or a record the member does not refer to. |
+| `E0439` | An implicit step binding has more than one candidate. |
+| `E0440` | A composite carries a `transition`, `when`, or `invokes` clause. |
 
 ## Compatibility
 
 - A delegation's target is resolved in the design model; consumers never
   re-resolve a name.
+- A composite carries its ordered steps, each with its resolved service and
+  its bindings by step index, so a consumer lowers it to one transaction
+  without re-deriving a binding.
 - A body compiles into a checked statement list; the artifact carries the
   error vocabulary and the transition binding alongside it.
 - Every emitting operation carries the producer contract in the artifact:
