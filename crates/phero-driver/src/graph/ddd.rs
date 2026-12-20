@@ -582,11 +582,16 @@ fn operation_binds_transition(
             return false;
         }
     }
-    if let Some(delegation) = &operation.delegation {
-        if let Some(repository) = &design.repository {
-            if ids::last_segment(&delegation.target) != repository.name {
-                return false;
-            }
+    // The bound record's repository: a delegation's target, else a body
+    // operation's receiver (pherolang#527).
+    let bound = operation
+        .delegation
+        .as_ref()
+        .map(|delegation| ids::last_segment(&delegation.target))
+        .or(operation.body_receiver.as_deref());
+    if let (Some(bound), Some(repository)) = (bound, &design.repository) {
+        if bound != repository.name {
+            return false;
         }
     }
     true

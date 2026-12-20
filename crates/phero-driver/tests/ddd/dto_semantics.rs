@@ -544,27 +544,31 @@ fn a_dto_carrying_a_repository_machine_or_entity_flag_is_rejected() {
 }
 
 #[test]
-fn a_dto_value_is_opaque_to_statement_bodies() {
-    let source = concat!(
-        "application Catalog { module m {\n",
-        "    service CatalogService {\n",
-        "        inject BookRepository;\n",
-        "        String titleOf(CreateBookRequest request) => BookRepository {\n",
-        "            return request.title;\n",
-        "        }\n",
-        "    }\n",
-        "    entity Book repository BookRepository { save; }\n",
-        "    dto CreateBookRequest { String title; }\n",
-        "} }\n",
-    );
-    let compilation = compile_dto(source);
+fn a_statement_body_reads_its_dto_input() {
+    // pherolang#527: a DTO parameter exposes its readable members; an
+    // unknown member is the clear unknown-feature error naming the DTO.
+    let body = |member: &str| {
+        format!(
+            "application Catalog {{ module m {{\n\
+             \x20   service CatalogService {{\n\
+             \x20       inject BookRepository;\n\
+             \x20       String titleOf(CreateBookRequest request) => BookRepository {{\n\
+             \x20           return request.{member};\n\
+             \x20       }}\n\
+             \x20   }}\n\
+             \x20   entity Book repository BookRepository {{ save; }}\n\
+             \x20   dto CreateBookRequest {{ String title; }}\n\
+             }} }}\n"
+        )
+    };
+    assert_clean(&compile_dto(&body("title")));
+    let compilation = compile_dto(&body("nope"));
     let diagnostic = error(&compilation, "E0360");
     assert!(
         diagnostic
             .message
-            .contains("unknown feature `title` on class `CreateBookRequest`"),
-        "a DTO is opaque: its field access is a clear unknown-feature error, not an \
-         unknown-class one — {}",
+            .contains("unknown feature `nope` on class `CreateBookRequest`"),
+        "{}",
         diagnostic.message
     );
 }

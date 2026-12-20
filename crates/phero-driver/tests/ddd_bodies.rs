@@ -503,14 +503,24 @@ fn unsupported_statement_is_named() {
     );
 }
 
-/// A `transition` binding on a body operation is refused with the existing
-/// E0351 semantics (the body form counts as declaring its own signature).
+/// A `transition` binding on a body operation binds its `=>` receiver's
+/// machine (pherolang#527: the record the body saves); a body-less declared
+/// operation still carries none (E0351).
 #[test]
-fn transition_on_a_body_op_is_e0351() {
+fn transition_on_a_body_op_binds_the_receivers_machine() {
     let op = r#"boolean submit() transition Approve => RunRepository {
     return true;
 }"#;
-    assert_error(&design_with_op(op), "E0351");
+    let model = model(&design_with_op(op));
+    let submit = &model.modules[0].services[0].operations[0];
+    assert_eq!(
+        submit.transition.as_ref().map(|binding| binding.trigger.as_str()),
+        Some("Approve")
+    );
+    assert_error(
+        &design_with_op("boolean submit() transition Approve;"),
+        "E0351",
+    );
 }
 
 // --- the orchestration-only posture (DD7, issue pherolang#304) ---------------

@@ -462,23 +462,6 @@ pub(crate) fn compile_ddd_file(
         local.extend(stage_diags);
         module_out.designs = designs;
 
-        // Stage 5c — the module's executable operation bodies (issue
-        // pherolang#178), after services and designs lowered (their signatures
-        // and repositories are the body scope) and before the deferred
-        // passes.
-        local.extend(lower_module_bodies(
-            module,
-            design_source,
-            &packages,
-            base.as_deref(),
-            union.as_ref(),
-            expr_context.as_ref(),
-            &design_prep,
-            &error_table,
-            &mut module_out.services,
-            &mut module_out.designs,
-        ));
-
         // Stage 6 — the module's search projections (rule 11).
         let (searches, stage_diags) = lower_module_searches(
             module,
@@ -493,6 +476,34 @@ pub(crate) fn compile_ddd_file(
         module_out.searches = searches;
 
         model.modules.push(module_out);
+    }
+
+    // Stage 6.4 — every module's executable operation bodies (issue
+    // pherolang#178), after every module's services and designs lowered:
+    // the signatures and repositories are the body scope, and a body reads
+    // its DTO input's members (pherolang#527), so every DTO shape of the
+    // application must exist — a DTO may be declared in a later module.
+    let dto_shapes: Vec<phero_ir::ddd::DtoShape> = model
+        .modules
+        .iter()
+        .flat_map(|module| module.designs.iter())
+        .filter_map(|design| design.dto_shape.clone())
+        .collect();
+    let dto_shapes: Vec<&phero_ir::ddd::DtoShape> = dto_shapes.iter().collect();
+    for (module, module_out) in application.modules.iter().zip(model.modules.iter_mut()) {
+        local.extend(lower_module_bodies(
+            module,
+            design_source,
+            &packages,
+            base.as_deref(),
+            union.as_ref(),
+            expr_context.as_ref(),
+            &design_prep,
+            &dto_shapes,
+            &error_table,
+            &mut module_out.services,
+            &mut module_out.designs,
+        ));
     }
 
     // Stage 6.5 — the DTO input-capability check (DD3): a DTO with derived

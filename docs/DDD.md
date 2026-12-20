@@ -319,8 +319,11 @@ Lexical and structural rules:
   machine declarations are field-named (`machine status: PayRunStatus`) so
   a machine-name qualifier does not exist as authored. A module carrying
   more than one machine-bearing design **requires** the qualifier (E0352);
-  a binding on a declared operation, or on a delegation that is not a
-  repository `save`, is refused (E0351); an unknown trigger is E0350 with
+  a binding on a body-less declared operation, or on a delegation that is
+  not a repository `save`, is refused (E0351). A **body operation** may
+  carry one (pherolang#527): it binds the machine of its `=> <Repository>`
+  receiver's designed class — the record the body saves — under the same
+  trigger and qualifier rules; an unknown trigger is E0350 with
   the declared trigger vocabulary (did-you-mean included). The artifact
   carries the binding as authored — `TransitionRef { trigger, machine }`
   on the operation (issue [#143](https://github.com/yestechgroup/pherolang/issues/143)'s
@@ -1364,7 +1367,10 @@ behaviour; it does not implement algorithms.
 What a body may do:
 
 - load the primary aggregate (`self.findById`/`self.findAll` on the `=>`
-  receiver, or the operation's own repository for a repository body);
+  receiver, or the operation's own repository for a repository body), and
+  delete it (`self.delete(key)`);
+- read its **DTO input** (pherolang#527, see
+  [DTO members in a body](#dto-members-in-a-body));
 - validate with `guard`/`let … else error` and raise a declared error;
 - bind values with `let`, branch with `if`/`else`, and return;
 - assign an aggregate **feature path** (`run.total = units;`); and
@@ -1402,6 +1408,41 @@ hierarchies. A write that spans aggregates is not a body either: it is a
 [composite operation](#composite-operations-one-unit-of-work), which runs
 several body operations in one unit of work. A domain error hierarchy is a consumer concern over the flat
 declared vocabulary; the body never catches.
+
+### DTO members in a body
+
+A DTO-typed parameter exposes its members (pherolang#527), so a body can
+say which existing record it acts on — a composite step has no URL id to
+fall back on:
+
+```
+Worker activate(WorkerRef ref) transition Activate throws NotFound => WorkerRepository {
+    let worker = self.findById(ref.worker.id) else error NotFound("Worker", ref.worker.id);
+    let saved = self.save(worker);
+    return saved;
+}
+dto WorkerRef from Worker {
+    worker = id;
+}
+```
+
+- A member that **refers to a record** has the record's class type, so
+  `.id` reads the key: a reference-id selection (`person = person.id;`), a
+  **renamed** selection of the source class's own identity (`worker = id;`
+  over `from Worker`), or a member typed as a domain class. This is the
+  same "refers to" rule the [composite bindings](#bindings) read, so a
+  member a step binds is the member its body loads by.
+- Any other `select` member has the source feature's type (`role;` is a
+  `String`; an unrenamed `id;` stays the plain key), and a declared member
+  has its declared type (a nested DTO reads through to its own members).
+- A `derive` member is output-only: reading one is `E0360` naming the DTO
+  and the member, as is an unknown member. Members are read-only — a body
+  assigns only a loaded local's feature path.
+
+`self.findById(…)` and `self.delete(…)` take the member key against their
+synthesized `(key)` signatures; nothing about the signatures or the IR
+changes — the checked body's expressions simply carry member paths over the
+parameter (`ref.worker.id`), so `DDD_MODEL_FORMAT_VERSION` is unchanged.
 
 ---
 
@@ -1925,7 +1966,19 @@ the composite's request carries one well-defined part per step. A
 another composite are refused (no nesting in v1).
 
 A composite declares no body and no `transition`, `when`, or `invokes`
-clause: it has no own record, and each step applies its own. Its
+clause: it has no own record, and each step applies its own — a step may
+carry its own `transition` binding (`activate … transition Activate`). A
+step reads its DTO input in its body ([DTO members in a
+body](#dto-members-in-a-body)), so a step can create, update, transition,
+delete, or read a record:
+
+```
+appoint => [WorkerService.register, WorkerService.activate, PersonService.rename] capability Onboard throws Conflict, NotFound;
+```
+
+`activate`'s `WorkerRef.worker` binds implicitly to the `Worker`
+`register` returns; `rename`'s `PersonRename.person` has no earlier
+`Person` and stays request input. Its
 `capability` is checked **in addition to** each step's, never in place of
 it. Its `throws` must cover every step's declared errors (the delegation
 superset rule, `E0377`): any step's failure is the unit's failure.
@@ -1939,7 +1992,9 @@ member holds the record's **identity**:
 
 - **Implicit.** A member *refers to* a class when it selects a reference
   feature's identity in a projection (`person = person.id;` over `refers
-  Person[1] person`) or is typed as the class. When exactly one member of
+  Person[1] person`), renames the source class's own identity (`worker =
+  id;` over `from Worker` refers to `Worker`; pherolang#527), or is typed
+  as the class. When exactly one member of
   the step's input refers to a class exactly one earlier step returns, that
   member binds to the returned record's identity. Any other match — two
   members (`manager`, `mentor`), or two earlier steps returning the class —
@@ -2846,7 +2901,12 @@ The composite pair `composites.mox`/`composites.ddd` (formatter-canonical,
 with `composites.evt`) is the pherolang#525 fixture: a two-step composite
 with an implicit binding, a three-step composite mixing implicit bindings
 with an explicit one, and `emits` on a composite bound from the steps'
-records, the steps spanning two modules. Its committed golden
+records, the steps spanning two modules. Since pherolang#527 it also
+carries one step of each kind over an existing record — an update
+(`rename`), a transition (`activate`), a delete (`end`), and a read
+(`lookup`) — loaded by the id their DTO input carries, and a composite over
+a create, a transition, and an update (`appoint`); the body typing rules
+and refusals are pinned by `crates/phero-driver/tests/ddd_dto_bodies.rs`. Its committed golden
 `composites.ddd.json` carries the resolved `steps`; the refusals (ambiguous
 binding, protected, nested, abstract and delegation steps, non-DTO input,
 invalid bindings, forbidden clauses, narrowed `throws`) are pinned by
