@@ -194,7 +194,9 @@ fn a_renamed_identity_selection_refers_to_the_source_record() {
              return worker;
          }",
     );
-    assert!(operation(&compilation, "activate").bodies.contains_key("stmt"));
+    assert!(operation(&compilation, "activate")
+        .bodies
+        .contains_key("stmt"));
 }
 
 #[test]
@@ -229,7 +231,9 @@ fn a_declared_member_has_its_declared_type() {
              return saved;
          }",
     );
-    assert!(operation(&compilation, "change").bodies.contains_key("stmt"));
+    assert!(operation(&compilation, "change")
+        .bodies
+        .contains_key("stmt"));
 }
 
 #[test]
@@ -283,7 +287,9 @@ fn a_dto_declared_in_a_later_module_is_readable() {
              name;
          }",
     );
-    assert!(operation(&compilation, "rename").bodies.contains_key("stmt"));
+    assert!(operation(&compilation, "rename")
+        .bodies
+        .contains_key("stmt"));
 }
 
 #[test]

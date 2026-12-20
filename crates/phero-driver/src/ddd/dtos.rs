@@ -698,7 +698,8 @@ pub(crate) fn body_features(shape: &DtoShape, union: &phero_ir::Model) -> Vec<ph
                     body_type_ref(&member.type_),
                 ),
             };
-            let mut feature = phero_ir::Feature::new(member.name.clone(), kind, type_, multiplicity);
+            let mut feature =
+                phero_ir::Feature::new(member.name.clone(), kind, type_, multiplicity);
             feature.is_read_only = true;
             feature
         })

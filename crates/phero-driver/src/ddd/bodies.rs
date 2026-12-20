@@ -513,8 +513,8 @@ fn attach_body(
                 .slots
                 .span_for(&error.slot, &error.message)
                 .unwrap_or(operation_span);
-            let message = dtos::derived_member_message(&error.message, dto_shapes)
-                .unwrap_or(error.message);
+            let message =
+                dtos::derived_member_message(&error.message, dto_shapes).unwrap_or(error.message);
             local.push(Diagnostic::error(
                 format!(
                     "{E_INVALID_OPERATION_BODY} {label}: {}: {message}",

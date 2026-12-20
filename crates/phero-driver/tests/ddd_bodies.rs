@@ -514,7 +514,10 @@ fn transition_on_a_body_op_binds_the_receivers_machine() {
     let model = model(&design_with_op(op));
     let submit = &model.modules[0].services[0].operations[0];
     assert_eq!(
-        submit.transition.as_ref().map(|binding| binding.trigger.as_str()),
+        submit
+            .transition
+            .as_ref()
+            .map(|binding| binding.trigger.as_str()),
         Some("Approve")
     );
     assert_error(
