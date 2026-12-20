@@ -558,8 +558,8 @@ pub(crate) const ENTRIES: &[Entry] = &[
         band: DDD_BAND,
         severity: Severity::Error,
         title: "Transition on a non-save delegation",
-        meaning: "`transition on operation '<op>' of service '<service>', which declares its own signature` or `… which delegates to <target>`.`<operation>`; only a `save` delegation carries a transition` — the transition binding fires the machine-bound transition of the aggregate a repository `save` persists, so a declared operation or a delegation to anything else has no machine to bind.",
-        fix: "Delegate with `name => <Repository>.save` and bind the transition there, or drop the clause.",
+        meaning: "`transition on operation '<op>' of service '<service>', which declares its own signature and no body` or `… which delegates to <target>`.`<operation>`; only a `save` delegation carries a transition` — the transition binding fires the machine-bound transition of the aggregate a repository `save` persists (a delegation to `save`, or a body operation whose `=>` receiver saves the record — pherolang#527), so a body-less declared operation or a delegation to anything else has no machine to bind.",
+        fix: "Delegate with `name => <Repository>.save`, or give the operation a body (`=> <Repository> { … }`), and bind the transition there; or drop the clause.",
     },
     Entry {
         code: E_TRANSITION_QUALIFIER_REQUIRED,

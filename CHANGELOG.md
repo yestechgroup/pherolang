@@ -24,6 +24,22 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
   operations as action carriers (`X0005`/`X0006`, the child labelled
   `'<Root>.<op>'`) and as capability carriers, and `phero-backend-ddd`
   refuses a root-scoped path outside a child operation.
+- **Statement bodies read their DTO input**
+  ([pherolang#527](https://github.com/yestechgroup/pherolang/issues/527)).
+  A DTO-typed parameter of a `.ddd` body exposes its non-`derive` members,
+  so a composite step can update, transition, delete, or read an existing
+  record by the id its DTO carries: `let worker =
+  self.findById(ref.worker.id) else error NotFound("Worker",
+  ref.worker.id);`. A member that refers to a record — `person =
+  person.id;`, a renamed `worker = id;` over the source class, or a
+  class-typed member — is typed as that record's class (the same rule the
+  composite bindings read, which now also binds the renamed self-identity
+  form); any other member has its declared type. Reading a `derive` member
+  or an unknown one is `E0360` naming the DTO and the member. A body
+  operation may carry its own `transition` binding, resolved against its
+  `=>` receiver's machine (`E0351` now refuses only body-less declared
+  operations). No IR change: the checked body's expressions carry member
+  paths, so the DDD `formatVersion` stays 6.
 - **Composite service operations: several aggregates, one unit of work**
   ([pherolang#525](https://github.com/yestechgroup/pherolang/issues/525)).
   A `.ddd` service operation may delegate to an ordered list of injected

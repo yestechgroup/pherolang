@@ -648,7 +648,10 @@ fn available_versions(candidates: &[ServiceCandidate<'_>]) -> Vec<String> {
 /// Issue pherolang#176 — the explicit transition binding of a delegated
 /// service operation. The binding is legal only on a delegation to a
 /// repository `save` **of this module** (rule 8's own errors cover the
-/// rest, and this check stays silent there — no cascade), the machine is
+/// rest, and this check stays silent there — no cascade), or on a body
+/// operation, whose `=> <Repository>` receiver is the record it saves
+/// (pherolang#527: a composite's step moves its record through the
+/// machine; `delegated` is `None` there). The machine is
 /// the one bound to the repository's designed class, the trigger must be
 /// one the machine declares (an explicit `via` name or a bare arrow's
 /// derived name; a name both explicit and derived is ambiguous), and a
@@ -662,7 +665,8 @@ fn lower_transition<'a>(
     op: &dsl::DddServiceOp,
     service: &dsl::DddService,
     module: &dsl::DddModule,
-    delegation: &dsl::DddDelegation,
+    target: &str,
+    delegated: Option<&str>,
     machines: &'a MachineScopes,
     repository_scopes: &'a [RepositoryScope],
     local: &mut Vec<Diagnostic>,
@@ -671,21 +675,20 @@ fn lower_transition<'a>(
         "operation '{}' of service '{}'",
         op.name.text, service.name.text
     );
-    let target = delegation.target.full_name();
     // The binding's machine is the one bound to the target repository's
     // designed class; anything else the delegation gets wrong is rule 8's
-    // finding (unknown target, cross-module repository) — stay silent.
+    // finding (unknown target, cross-module repository) — and an unknown
+    // body receiver is E0359's — stay silent.
     let Some(scope) = repository_scopes.iter().find(|scope| scope.name == target) else {
         return (None, None);
     };
-    if delegation.operation.text != "save" {
+    if let Some(operation) = delegated.filter(|operation| *operation != "save") {
         local.push(
             Diagnostic::error(
                 format!(
                     "{E_TRANSITION_NOT_SAVE} transition on {context}, which delegates to \
-                     repository '{target}.{}'; only a `save` delegation carries a \
-                     transition",
-                    delegation.operation.text
+                     repository '{target}.{operation}'; only a `save` delegation carries a \
+                     transition"
                 ),
                 Some(binding.span),
             )
@@ -1037,7 +1040,8 @@ pub(crate) fn lower_module_services<'a>(
                         op,
                         service,
                         module,
-                        delegation,
+                        &delegation.target.full_name(),
+                        Some(&delegation.operation.text),
                         machines,
                         repository_scopes,
                         &mut local,
@@ -1225,22 +1229,40 @@ pub(crate) fn lower_module_services<'a>(
                     })
                     .unwrap_or_default();
                 // Issue pherolang#176 — a transition binding is legal only on
-                // a delegation to a repository `save`; a declared operation
-                // carries none.
-                if let Some(binding) = &op.transition {
+                // a delegation to a repository `save`, or (pherolang#527) on
+                // a body operation, bound to its `=>` receiver repository's
+                // machine; a body-less declared operation carries none.
+                let mut transition = None;
+                if let (Some(binding), Some(receiver), true) =
+                    (&op.transition, &op.body_receiver, op.body.is_some())
+                {
+                    transition = lower_transition(
+                        binding,
+                        op,
+                        service,
+                        module,
+                        &receiver.text,
+                        None,
+                        machines,
+                        repository_scopes,
+                        &mut local,
+                    )
+                    .0;
+                } else if let Some(binding) = &op.transition {
                     local.push(
                         Diagnostic::error(
                             format!(
                                 "{E_TRANSITION_NOT_SAVE} transition on operation '{}' of \
-                                 service '{}', which declares its own signature; a \
-                                 transition binds a delegation to a repository `save`",
+                                 service '{}', which declares its own signature and no \
+                                 body; a transition binds a delegation to a repository \
+                                 `save`, or a body operation to its `=>` receiver's machine",
                                 op.name.text, service.name.text
                             ),
                             Some(binding.span),
                         )
                         .with_help(
-                            "delegate with `name => <Repository>.save` and bind the \
-                             transition there",
+                            "delegate with `name => <Repository>.save`, or give the operation \
+                             a body (`=> <Repository> { … }`), and bind the transition there",
                         ),
                     );
                 }
@@ -1315,7 +1337,7 @@ pub(crate) fn lower_module_services<'a>(
                     decision_pins,
                     condition: condition_text_out,
                     condition_paths,
-                    transition: None,
+                    transition,
                     child_scope: None,
                     throws,
                     bodies: Default::default(),

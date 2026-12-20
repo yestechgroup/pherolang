@@ -3,7 +3,7 @@
   "pheroVersion": "0.5.0",
   "domainFingerprint": {
     "algorithm": "sha256",
-    "value": "64a57889acfd0e468caf3bc1dfc20048158ea27d2976b770b5186fd6c517ded5",
+    "value": "b387e26e16da724aa1ff4f4facb7ea2912d9ef9d8f0ae14b866663b52cd0f182",
     "packages": [
       "nz.example.hiring"
     ]
@@ -38,6 +38,62 @@
               ],
               "bodies": {
                 "stmt": "{\"stmts\":[{\"kind\":\"let\",\"name\":\"person\",\"expr\":\"self.create(draft)\"},{\"kind\":\"return\",\"expr\":\"person\"}]}"
+              },
+              "bodyReceiver": "PersonRepository"
+            },
+            {
+              "name": "rename",
+              "returnType": {
+                "type": "class",
+                "value": {
+                  "package": "nz.example.hiring",
+                  "name": "Person"
+                }
+              },
+              "params": [
+                {
+                  "name": "change",
+                  "type": {
+                    "dto": "PersonRename"
+                  }
+                }
+              ],
+              "throws": [
+                {
+                  "name": "NotFound",
+                  "scope": "prelude"
+                }
+              ],
+              "bodies": {
+                "stmt": "{\"stmts\":[{\"kind\":\"letElse\",\"name\":\"person\",\"expr\":\"self.findById(change.person.id)\",\"error\":{\"variant\":\"NotFound\",\"args\":[\"\\\"Person\\\"\",\"change.person.id\"]}},{\"kind\":\"assign\",\"path\":[\"person\",\"name\"],\"expr\":\"change.name\"},{\"kind\":\"let\",\"name\":\"saved\",\"expr\":\"self.save(person)\"},{\"kind\":\"return\",\"expr\":\"saved\"}]}"
+              },
+              "bodyReceiver": "PersonRepository"
+            },
+            {
+              "name": "lookup",
+              "returnType": {
+                "type": "class",
+                "value": {
+                  "package": "nz.example.hiring",
+                  "name": "Person"
+                }
+              },
+              "params": [
+                {
+                  "name": "ref",
+                  "type": {
+                    "dto": "PersonRef"
+                  }
+                }
+              ],
+              "throws": [
+                {
+                  "name": "NotFound",
+                  "scope": "prelude"
+                }
+              ],
+              "bodies": {
+                "stmt": "{\"stmts\":[{\"kind\":\"letElse\",\"name\":\"person\",\"expr\":\"self.findById(ref.person.id)\",\"error\":{\"variant\":\"NotFound\",\"args\":[\"\\\"Person\\\"\",\"ref.person.id\"]}},{\"kind\":\"return\",\"expr\":\"person\"}]}"
               },
               "bodyReceiver": "PersonRepository"
             }
@@ -118,6 +174,105 @@
               }
             ]
           }
+        },
+        {
+          "class": "Person",
+          "typeRef": {
+            "type": "class",
+            "value": {
+              "package": "nz.example.hiring",
+              "name": "Person"
+            }
+          },
+          "stereotype": "dto",
+          "dtoShape": {
+            "name": "PersonRename",
+            "source": {
+              "type": "class",
+              "value": {
+                "package": "nz.example.hiring",
+                "name": "Person"
+              }
+            },
+            "direction": "input",
+            "members": [
+              {
+                "name": "person",
+                "kind": "select",
+                "type": {
+                  "type": "primitive",
+                  "value": "string"
+                },
+                "multiplicity": {
+                  "lower": 1,
+                  "upper": {
+                    "finite": 1
+                  }
+                },
+                "path": [
+                  "id"
+                ]
+              },
+              {
+                "name": "name",
+                "kind": "select",
+                "type": {
+                  "type": "primitive",
+                  "value": "string"
+                },
+                "multiplicity": {
+                  "lower": 1,
+                  "upper": {
+                    "finite": 1
+                  }
+                },
+                "path": [
+                  "name"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "class": "Person",
+          "typeRef": {
+            "type": "class",
+            "value": {
+              "package": "nz.example.hiring",
+              "name": "Person"
+            }
+          },
+          "stereotype": "dto",
+          "dtoShape": {
+            "name": "PersonRef",
+            "source": {
+              "type": "class",
+              "value": {
+                "package": "nz.example.hiring",
+                "name": "Person"
+              }
+            },
+            "direction": "input",
+            "members": [
+              {
+                "name": "person",
+                "kind": "select",
+                "type": {
+                  "type": "primitive",
+                  "value": "string"
+                },
+                "multiplicity": {
+                  "lower": 1,
+                  "upper": {
+                    "finite": 1
+                  }
+                },
+                "path": [
+                  "id"
+                ]
+              }
+            ]
+          }
         }
       ]
     },
@@ -152,6 +307,37 @@
               ],
               "bodies": {
                 "stmt": "{\"stmts\":[{\"kind\":\"let\",\"name\":\"worker\",\"expr\":\"self.create(draft)\"},{\"kind\":\"return\",\"expr\":\"worker\"}]}"
+              },
+              "bodyReceiver": "WorkerRepository"
+            },
+            {
+              "name": "activate",
+              "returnType": {
+                "type": "class",
+                "value": {
+                  "package": "nz.example.hiring",
+                  "name": "Worker"
+                }
+              },
+              "params": [
+                {
+                  "name": "ref",
+                  "type": {
+                    "dto": "WorkerRef"
+                  }
+                }
+              ],
+              "transition": {
+                "trigger": "Activate"
+              },
+              "throws": [
+                {
+                  "name": "NotFound",
+                  "scope": "prelude"
+                }
+              ],
+              "bodies": {
+                "stmt": "{\"stmts\":[{\"kind\":\"letElse\",\"name\":\"worker\",\"expr\":\"self.findById(ref.worker.id)\",\"error\":{\"variant\":\"NotFound\",\"args\":[\"\\\"Worker\\\"\",\"ref.worker.id\"]}},{\"kind\":\"let\",\"name\":\"saved\",\"expr\":\"self.save(worker)\"},{\"kind\":\"return\",\"expr\":\"saved\"}]}"
               },
               "bodyReceiver": "WorkerRepository"
             }
@@ -189,6 +375,34 @@
               ],
               "bodies": {
                 "stmt": "{\"stmts\":[{\"kind\":\"let\",\"name\":\"employment\",\"expr\":\"self.create(draft)\"},{\"kind\":\"return\",\"expr\":\"employment\"}]}"
+              },
+              "bodyReceiver": "EmploymentRepository"
+            },
+            {
+              "name": "end",
+              "returnType": {
+                "type": "class",
+                "value": {
+                  "package": "nz.example.hiring",
+                  "name": "Employment"
+                }
+              },
+              "params": [
+                {
+                  "name": "ref",
+                  "type": {
+                    "dto": "EmploymentRef"
+                  }
+                }
+              ],
+              "throws": [
+                {
+                  "name": "NotFound",
+                  "scope": "prelude"
+                }
+              ],
+              "bodies": {
+                "stmt": "{\"stmts\":[{\"kind\":\"letElse\",\"name\":\"employment\",\"expr\":\"self.findById(ref.employment.id)\",\"error\":{\"variant\":\"NotFound\",\"args\":[\"\\\"Employment\\\"\",\"ref.employment.id\"]}},{\"kind\":\"let\",\"name\":\"deleted\",\"expr\":\"self.delete(ref.employment.id)\"},{\"kind\":\"return\",\"expr\":\"employment\"}]}"
               },
               "bodyReceiver": "EmploymentRepository"
             }
@@ -337,6 +551,62 @@
                   ]
                 }
               ]
+            },
+            {
+              "name": "appoint",
+              "capabilities": [
+                "Onboard"
+              ],
+              "capabilityRefs": [
+                {
+                  "name": "Onboard"
+                }
+              ],
+              "throws": [
+                {
+                  "name": "Conflict",
+                  "scope": "prelude"
+                },
+                {
+                  "name": "NotFound",
+                  "scope": "prelude"
+                }
+              ],
+              "steps": [
+                {
+                  "service": "WorkerService",
+                  "serviceRef": {
+                    "kind": "service",
+                    "qualifiedName": "Hiring.staff.WorkerService",
+                    "module": "staff"
+                  },
+                  "operation": "register"
+                },
+                {
+                  "service": "WorkerService",
+                  "serviceRef": {
+                    "kind": "service",
+                    "qualifiedName": "Hiring.staff.WorkerService",
+                    "module": "staff"
+                  },
+                  "operation": "activate",
+                  "bindings": [
+                    {
+                      "member": "worker",
+                      "fromStep": 0
+                    }
+                  ]
+                },
+                {
+                  "service": "PersonService",
+                  "serviceRef": {
+                    "kind": "service",
+                    "qualifiedName": "Hiring.people.PersonService",
+                    "module": "people"
+                  },
+                  "operation": "rename"
+                }
+              ]
             }
           ],
           "dependencies": [
@@ -409,6 +679,27 @@
                 ]
               }
             ]
+          },
+          "machine": {
+            "field": "status",
+            "enumType": {
+              "type": "enum",
+              "value": {
+                "package": "nz.example.hiring",
+                "name": "WorkerStatus"
+              }
+            },
+            "initial": "Pending",
+            "terminals": [
+              "Active"
+            ],
+            "transitions": [
+              {
+                "from": "Pending",
+                "to": "Active",
+                "trigger": "Activate"
+              }
+            ]
           }
         },
         {
@@ -436,6 +727,10 @@
               {
                 "name": "save",
                 "builtin": "save"
+              },
+              {
+                "name": "delete",
+                "builtin": "delete"
               },
               {
                 "name": "create",
@@ -607,6 +902,88 @@
                 },
                 "path": [
                   "startDate"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "class": "Worker",
+          "typeRef": {
+            "type": "class",
+            "value": {
+              "package": "nz.example.hiring",
+              "name": "Worker"
+            }
+          },
+          "stereotype": "dto",
+          "dtoShape": {
+            "name": "WorkerRef",
+            "source": {
+              "type": "class",
+              "value": {
+                "package": "nz.example.hiring",
+                "name": "Worker"
+              }
+            },
+            "direction": "input",
+            "members": [
+              {
+                "name": "worker",
+                "kind": "select",
+                "type": {
+                  "type": "primitive",
+                  "value": "string"
+                },
+                "multiplicity": {
+                  "lower": 1,
+                  "upper": {
+                    "finite": 1
+                  }
+                },
+                "path": [
+                  "id"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "class": "Employment",
+          "typeRef": {
+            "type": "class",
+            "value": {
+              "package": "nz.example.hiring",
+              "name": "Employment"
+            }
+          },
+          "stereotype": "dto",
+          "dtoShape": {
+            "name": "EmploymentRef",
+            "source": {
+              "type": "class",
+              "value": {
+                "package": "nz.example.hiring",
+                "name": "Employment"
+              }
+            },
+            "direction": "input",
+            "members": [
+              {
+                "name": "employment",
+                "kind": "select",
+                "type": {
+                  "type": "primitive",
+                  "value": "string"
+                },
+                "multiplicity": {
+                  "lower": 1,
+                  "upper": {
+                    "finite": 1
+                  }
+                },
+                "path": [
+                  "id"
                 ]
               }
             ]

@@ -570,9 +570,9 @@ pub(crate) fn check_dto_parameters(
 
 /// The array of a DTO parameter's declared member types, converted for the
 /// statement-body checker: a DTO-typed slot becomes the synthetic
-/// `<dto>.<Name>` class (registered member-less), so passing and returning
-/// DTO values type-check while field access reports a clear unknown feature
-/// rather than an unknown class.
+/// `<dto>.<Name>` class (registered with its [`body_features`]), so passing
+/// and returning DTO values type-check and a body reads the readable
+/// members (pherolang#527).
 pub(crate) fn body_params(params: &[DddParam]) -> Vec<phero_ir::OperationParam> {
     params
         .iter()
@@ -594,6 +594,136 @@ pub(crate) fn body_type_ref(type_: &DddTypeRef) -> TypeRef {
             name: dto.clone(),
         },
     }
+}
+
+/// The class a DTO member refers to by identity — the one notion both the
+/// statement-body scope and the composite step bindings (pherolang#525,
+/// pherolang#527) read:
+///
+/// - a single-valued member typed as a domain class;
+/// - a selected member whose path is a single-valued reference feature of
+///   the DTO's source class followed by the referenced class's sole `id`
+///   feature (`person = person.id;`) — the spelling a DTO uses, because a
+///   transport shape never embeds an entity;
+/// - a **renamed** selection of the source class's own sole `id` feature
+///   (`worker = id;` in `dto WorkerRef from Worker`), which refers to the
+///   source class. An unrenamed `id;` stays the plain key.
+pub(crate) fn member_class(
+    member: &DtoMember,
+    input: &DtoShape,
+    union: Option<&phero_ir::Model>,
+) -> Option<(String, String)> {
+    if member
+        .multiplicity
+        .as_ref()
+        .is_some_and(|multiplicity| multiplicity.is_many())
+    {
+        return None;
+    }
+    if let Some(class) = member.type_.as_domain().and_then(class_key) {
+        return Some(class);
+    }
+    if member.kind != DtoMemberKind::Select {
+        return None;
+    }
+    let union = union?;
+    let source = class_key(input.source.as_ref()?)?;
+    match member.path.as_slice() {
+        [identity] if *identity != member.name => {
+            let id = identity_feature(union, &source)?;
+            (id.name == *identity).then_some(source)
+        }
+        [reference, identity] => {
+            let feature = class_features(union, &source.0, &source.1)?
+                .into_iter()
+                .find(|feature| feature.name == *reference)?;
+            if feature.multiplicity.is_many() {
+                return None;
+            }
+            let target = class_key(&feature.type_)?;
+            let id = identity_feature(union, &target)?;
+            (id.name == *identity).then_some(target)
+        }
+        _ => None,
+    }
+}
+
+/// The sole identity feature of `class`: the one `id`-modified feature,
+/// else (none declared) the feature named `id` — the body scope's rule.
+pub(crate) fn identity_feature<'u>(
+    union: &'u phero_ir::Model,
+    (package, class): &(String, String),
+) -> Option<&'u phero_ir::Feature> {
+    let features = class_features(union, package, class)?;
+    let ids: Vec<&phero_ir::Feature> = features
+        .iter()
+        .copied()
+        .filter(|feature| feature.is_id)
+        .collect();
+    match ids.as_slice() {
+        [id] => Some(id),
+        [] => features.into_iter().find(|feature| feature.name == "id"),
+        _ => None,
+    }
+}
+
+fn class_key(type_ref: &TypeRef) -> Option<(String, String)> {
+    match type_ref {
+        TypeRef::Class { package, name } => Some((package.clone(), name.clone())),
+        _ => None,
+    }
+}
+
+/// The readable features of one DTO boundary in a statement body
+/// (pherolang#527): every non-`derive` member, read-only, typed as the
+/// class it refers to by identity ([`member_class`] — so `.id` reads the
+/// key), else as its declared type (a nested DTO is the synthetic
+/// `<dto>.<Name>` class). A `derive` member is output-only and stays
+/// unreadable — its access is the unknown-feature error
+/// [`derived_member_message`] rewords.
+pub(crate) fn body_features(shape: &DtoShape, union: &phero_ir::Model) -> Vec<phero_ir::Feature> {
+    shape
+        .members
+        .iter()
+        .filter(|member| member.kind != DtoMemberKind::Derive)
+        .map(|member| {
+            let multiplicity = member.multiplicity.unwrap_or(Multiplicity::REQUIRED);
+            let (kind, type_) = match member_class(member, shape, Some(union)) {
+                Some((package, name)) => (
+                    phero_ir::FeatureKind::CrossReference,
+                    TypeRef::Class { package, name },
+                ),
+                None => (
+                    phero_ir::FeatureKind::Attribute,
+                    body_type_ref(&member.type_),
+                ),
+            };
+            let mut feature =
+                phero_ir::Feature::new(member.name.clone(), kind, type_, multiplicity);
+            feature.is_read_only = true;
+            feature
+        })
+        .collect()
+}
+
+/// Rewords a statement-body checker message that reads a `derive` member
+/// of a DTO boundary (`unknown feature `m` on class `D``): the member
+/// exists but is output-only. `None` leaves any other message as written.
+pub(crate) fn derived_member_message(message: &str, shapes: &[&DtoShape]) -> Option<String> {
+    let rest = message.strip_prefix("unknown feature `")?;
+    let (member, rest) = rest.split_once('`')?;
+    let dto = rest.strip_prefix(" on class `")?.strip_suffix('`')?;
+    let shape = shapes.iter().find(|shape| shape.name == dto)?;
+    shape
+        .members
+        .iter()
+        .any(|candidate| candidate.name == member && candidate.kind == DtoMemberKind::Derive)
+        .then(|| {
+            format!(
+                "dto member `{member}` of `{dto}` is derived: a `derive` member is \
+                 output-only and cannot be read in a body"
+            )
+        })
 }
 
 /// The expression-language type of a signature slot; used by the condition
