@@ -87,14 +87,16 @@ fn coded(code: &str, message: impl std::fmt::Display) -> String {
 ///    a reference) and is never read as one. Fires when any design
 ///    artifacts are provided.
 /// 3. **Action bindings** (`X0005` unbound, `X0006` ambiguous): every
-///    `.ifml` action declaration must bind to a service operation —
+///    `.ifml` action declaration must bind to a service operation or a
+///    child-scoped operation of an aggregate root (pherolang#528) —
 ///    ASCII-case-insensitive name equality, the two layers' naming
 ///    conventions being PascalCase labels over camelCase verbs
 ///    (`ApproveRefund` ↔ `approveRefund`): `action 'X' does not bind to
 ///    any service operation`, help listing the declared operations. An
 ///    action whose case-insensitive mirror **several** operations share
 ///    names no unique backend and is an error: `action 'X' binds
-///    ambiguously to 'S1.op1' and 'S2.op2'` (every carrier listed). This
+///    ambiguously to 'S1.op1' and 'Root.op2'` (every carrier listed, a
+///    child operation under its root class). This
 ///    closes the chain the `.ifml` checker opened — invocation →
 ///    declaration resolves there (E0104); declaration → operation
 ///    resolves here. Fires when any design artifacts are provided.
@@ -390,6 +392,32 @@ fn check_capability_existence(
                     }
                 }
             }
+            // pherolang#528: a child operation's `capability` clause guards it
+            // like a service operation's.
+            for design in &module.designs {
+                for operation in &design.child_operations {
+                    for capability in &operation.capabilities {
+                        if !declared.contains(capability) {
+                            diagnostics.push((
+                                path.clone(),
+                                Diagnostic::warning(
+                                    coded(
+                                        X_UNKNOWN_OP_CAPABILITY,
+                                        format!(
+                                            "unknown capability '{capability}' on child \
+                                             operation '{}' of children '{}'",
+                                            operation.name,
+                                            design.class.as_deref().unwrap_or_default()
+                                        ),
+                                    ),
+                                    None,
+                                )
+                                .with_help(help.clone()),
+                            ));
+                        }
+                    }
+                }
+            }
             // DD9: a query's `capability` clause is a read authorization and
             // participates in coverage like any other carrier.
             for design in &module.designs {
@@ -464,6 +492,13 @@ fn check_capability_coverage(
                 .services
                 .iter()
                 .flat_map(|service| service.operations.iter())
+                // pherolang#528: a child operation's guard is a carrier too.
+                .chain(
+                    module
+                        .designs
+                        .iter()
+                        .flat_map(|design| design.child_operations.iter()),
+                )
                 .flat_map(|operation| &operation.capabilities)
                 .chain(
                     module
@@ -644,13 +679,41 @@ fn check_emission_coverage(
 /// Every service operation name across the designs, pooled (the carrier set
 /// for action bindings and capability coverage).
 fn operation_names(designs: &[(String, DddModel)]) -> BTreeSet<String> {
-    designs
-        .iter()
-        .flat_map(|(_, design)| design.modules.iter())
-        .flat_map(|module| module.services.iter())
-        .flat_map(|service| service.operations.iter())
-        .map(|operation| operation.name.clone())
+    action_carriers(designs)
+        .into_iter()
+        .map(|(operation, _)| operation)
         .collect()
+}
+
+/// Every operation an `.ifml` action may bind to, in design order: each
+/// service operation (`'<service>.<op>'`) and each child-scoped operation of
+/// an aggregate root (`'<Root>.<op>'`, pherolang#528 — the `children` block's
+/// target class as written). Returns `(operation name, carrier label)`.
+fn action_carriers(designs: &[(String, DddModel)]) -> Vec<(String, String)> {
+    let mut carriers = Vec::new();
+    for (_, design) in designs {
+        for module in &design.modules {
+            for service in &module.services {
+                for operation in &service.operations {
+                    carriers.push((
+                        operation.name.clone(),
+                        format!("'{}.{}'", service.name, operation.name),
+                    ));
+                }
+            }
+            for design in &module.designs {
+                let class = design.class.as_deref().unwrap_or_default();
+                let class = class.rsplit('.').next().unwrap_or(class);
+                for operation in &design.child_operations {
+                    carriers.push((
+                        operation.name.clone(),
+                        format!("'{class}.{}'", operation.name),
+                    ));
+                }
+            }
+        }
+    }
+    carriers
 }
 
 /// Every `.ifml` action declaration must bind to a service operation across
@@ -664,7 +727,10 @@ fn operation_names(designs: &[(String, DddModel)]) -> BTreeSet<String> {
 /// whose backend does not exist (`X0005`); an action whose case-insensitive
 /// mirror **several** operations across the designs share names no unique
 /// backend and binds ambiguously (`X0006`, every `'service.operation'`
-/// carrier listed). With no design artifacts the check is silent.
+/// carrier listed). A design's child operations (pherolang#528) are carriers
+/// under the same rule, labelled `'Root.operation'`, so a service operation
+/// and a child operation sharing a name are `X0006` too. With no design
+/// artifacts the check is silent.
 fn check_action_bindings(
     designs: &[(String, DddModel)],
     flows: &[(String, IfmlModel)],
@@ -673,20 +739,16 @@ fn check_action_bindings(
         return Vec::new();
     }
     let declared = operation_names(designs);
-    // Lowercase operation name → every `'service.operation'` carrier, in
-    // design order. One carrier is the binding; several are the ambiguity.
+    // Lowercase operation name → every `'service.operation'` (or child
+    // operation's `'Root.operation'`) carrier, in design order. One carrier
+    // is the binding; several are the ambiguity — across service and child
+    // operations alike (pherolang#528).
     let mut carriers: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (_, design) in designs {
-        for module in &design.modules {
-            for service in &module.services {
-                for operation in &service.operations {
-                    carriers
-                        .entry(operation.name.to_ascii_lowercase())
-                        .or_default()
-                        .push(format!("'{}.{}'", service.name, operation.name));
-                }
-            }
-        }
+    for (operation, label) in action_carriers(designs) {
+        carriers
+            .entry(operation.to_ascii_lowercase())
+            .or_default()
+            .push(label);
     }
     let mut diagnostics = Vec::new();
     for (path, flow) in flows {
@@ -697,7 +759,8 @@ fn check_action_bindings(
                 Some([_]) => {}
                 Some(many) => {
                     let help = "rename the colliding operations so each action's \
-                                case-insensitive mirror names exactly one service operation";
+                                case-insensitive mirror names exactly one service or child \
+                                operation";
                     diagnostics.push((
                         path.clone(),
                         Diagnostic::error(

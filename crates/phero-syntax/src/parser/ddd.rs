@@ -2708,7 +2708,8 @@ pub(crate) fn ddd_search_decl<'src>(
 /// One child operation of a `children` block (issue pherolang#179; the block
 /// was named `extend` before DD4, issue pherolang#301):
 /// `("protected")? signature "=>" child_feature "." child_action
-/// guard_clause? ";"`. The signature is the shared [`ddd_signature`]
+/// capability_clause? guard_clause? ";"` (the `capability` clause since
+/// issue pherolang#528, in the service-operation clause order). The signature is the shared [`ddd_signature`]
 /// production; the dotted pair is exactly two names — the root's child
 /// feature and the action word. `protected` is the optional modifier the
 /// service/repository operations take. The action's closed vocabulary
@@ -2736,10 +2737,11 @@ pub(crate) fn ddd_child_op<'src>(
         .then(ddd_signature())
         .then_ignore(kw(Token::FatArrow))
         .then(target)
+        .then(ddd_capabilities().or_not())
         .then(ddd_guard_clause().or_not())
         .then_ignore(kw(Token::Other(';')))
         .map_with(
-            |(((protected, signature), (feature, action)), condition), e| {
+            |((((protected, signature), (feature, action)), capabilities), condition), e| {
                 let (type_ref, multiplicity, name, params) = signature;
                 DddChildOp {
                     name,
@@ -2749,6 +2751,7 @@ pub(crate) fn ddd_child_op<'src>(
                     feature,
                     action,
                     is_protected: protected.is_some(),
+                    capabilities: capabilities.unwrap_or_default(),
                     condition,
                     span: e.span(),
                 }

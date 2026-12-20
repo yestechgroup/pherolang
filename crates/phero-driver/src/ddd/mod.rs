@@ -1051,7 +1051,16 @@ pub(crate) struct ConditionCheck<'a> {
     /// parameter binds its synthetic `<dto>.<Name>` class (a DTO is opaque to
     /// expressions, so field access is an unknown-feature error).
     pub(crate) params: &'a [phero_ir::ddd::DddParam],
+    /// The aggregate root a child-scoped operation acts through (issue
+    /// pherolang#528), bound under [`ROOT_QUALIFIER`] as a class-typed name;
+    /// its `root.<field>` paths lower as `ConditionScope::Root` rows.
+    /// `None` everywhere else, which keeps those conditions byte-identical.
+    pub(crate) root: Option<&'a (String, String)>,
 }
+/// The qualifier a child-scoped operation's `when` guard names its
+/// aggregate root by (issue pherolang#528): `root.status` reads the root's
+/// feature, while bare names stay the child's (the `self` class).
+pub(crate) const ROOT_QUALIFIER: &str = "root";
 /// Type-checks one sliced condition and resolves its field paths. The
 /// machine states of the module bind as enum-typed names (acceptance:
 /// guards bind to declared states, never magic strings); in a multi
@@ -1077,7 +1086,7 @@ fn check_condition(
     // typing phases: its diagnostics emit first, and its resolved spans
     // suppress the checker's duplicate unknown-name/unknown-feature
     // errors (one root cause, one diagnostic).
-    let mut walker_fn = (!check.dependencies.is_empty())
+    let mut walker_fn = (!check.dependencies.is_empty() || check.root.is_some())
         .then_some(check.union)
         .flatten()
         .map(|union| {
@@ -1088,6 +1097,8 @@ fn check_condition(
                 self_class: check.self_class,
                 injections: check.injections,
                 dependencies: check.dependencies,
+                params: check.params,
+                root: check.root,
                 union,
             };
             // The walker's resolved rows land in the caller's `paths`
@@ -1147,6 +1158,16 @@ fn check_condition(
         }
         for (name, (package, class)) in check.injections {
             checker = checker.with_binding(name.clone(), phero_expr::Ty::class(package, class));
+        }
+        // A child operation's aggregate root (issue pherolang#528), bound as
+        // a class-typed name so `root.<feature>` types through ordinary
+        // feature access. Bound before the parameters, which the child-op
+        // stage refuses to name `root` (E0441), so nothing shadows it.
+        if let Some((package, class)) = check.root {
+            checker = checker.with_binding(
+                ROOT_QUALIFIER.to_string(),
+                phero_expr::Ty::class(package, class),
+            );
         }
         // The operation's declared parameters (issue pherolang#179): child
         // operations' guards read them (`line.quantity`), and they shadow

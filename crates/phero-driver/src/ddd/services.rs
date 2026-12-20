@@ -1107,6 +1107,7 @@ pub(crate) fn lower_module_services<'a>(
                                 union,
                                 context: expr_context,
                                 params: &[],
+                                root: None,
                             },
                             &mut local,
                         )
@@ -1221,6 +1222,7 @@ pub(crate) fn lower_module_services<'a>(
                                 union,
                                 context: expr_context,
                                 params: &[],
+                                root: None,
                             },
                             &mut local,
                         )

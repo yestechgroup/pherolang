@@ -388,6 +388,7 @@ pub(crate) fn lower_module_designs<'a>(
         packages,
         base,
         union,
+        machines,
         expr_context,
         prep,
         &design_index,
@@ -946,6 +947,7 @@ fn lower_repository_ops<'a>(
                         union: None,
                         context,
                         params: &[],
+                        root: None,
                     },
                     local,
                 );

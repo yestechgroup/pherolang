@@ -269,7 +269,10 @@ pub struct ServiceOperation {
     /// binding is design knowledge), own-record paths only in a module with
     /// several machine-bearing designs (where the owning machine is not a
     /// priori derivable). A single-machine module's own-record guard lowers
-    /// none. Resolved form, so consumers never re-parse [`Self::condition`].
+    /// none. A child-scoped operation's guard lowers one
+    /// [`ConditionScope::Root`] row per `root.<field>` path it reads (issue
+    /// pherolang#528) and nothing else. Resolved form, so consumers never
+    /// re-parse [`Self::condition`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_paths: Vec<ConditionPath>,
     /// The declared transition binding of a delegated operation (issue
@@ -642,7 +645,11 @@ impl ChildRef {
 /// entity, `{"type":"injected","value":{"repository":...,"class":...}}` for
 /// a field reached through an injected repository (the path's first segment
 /// is the injection name as declared; `class` is the repository design's
-/// class).
+/// class), `{"type":"root","value":{"class":...}}` for a field of the
+/// aggregate root a child-scoped operation acts through (issue
+/// pherolang#528: the guard wrote `root.<field>`; `class` is the root's full
+/// name, the [`ChildRef::class`] convention — the record a consumer loads
+/// to evaluate the guard).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "camelCase")]
 pub enum ConditionScope {
@@ -654,6 +661,16 @@ pub enum ConditionScope {
         /// The injection name exactly as declared (`inject TimecardRepository;`).
         repository: String,
         /// The class the repository design binds.
+        class: String,
+    },
+    /// A field of the aggregate root a child-scoped operation acts through
+    /// (issue pherolang#528). Only a [`Design::child_operations`] row
+    /// carries it.
+    ///
+    /// [`Design::child_operations`]: crate::ddd::Design::child_operations
+    #[serde(rename_all = "camelCase")]
+    Root {
+        /// The root class's full name (`<package>.<Class>`).
         class: String,
     },
 }

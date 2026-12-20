@@ -98,7 +98,11 @@ docs):
   operation's `childScope` (`ChildRef { feature, class, action }` — the
   root's child feature, the child class's full name, the `Delegation.target`
   convention, and the validated action `"add" | "remove" | "save"`) appear
-  only when authored.
+  only when authored. A child operation's `capabilities`/`capabilityRefs`
+  and its root-scoped `conditionPaths` (`{"type":"root",…}`, issue
+  [#528](https://github.com/yestechgroup/pherolang/issues/528)) follow the
+  same rule; the `root` scope tag is new, so a reader that predates it
+  refuses such an artifact at deserialization rather than dropping the row.
 - **Resolved identities** (issue
   [#298](https://github.com/yestechgroup/pherolang/issues/298)): every
   reference a consumer acts on carries a resolved companion alongside the
@@ -364,11 +368,13 @@ Lexical and structural rules:
       boolean addLine(PayRunLineDraft line) => lines.add;
       boolean removeLine(String lineId) => lines.remove;
       boolean saveLine(PayRunLineDraft line) => lines.save when (line.quantity > 0);
+      boolean addOpenLine(PayRunLineDraft line) => lines.add
+          capability RecordPayRunLines when (root.status == Draft);
   }
   ```
 
   Each child operation is `protected? signature "=>" <feature>.<action>
-  when? ;` — the `signature` is the service-operation production (its
+  capability? when? ;` — the `signature` is the service-operation production (its
   return type is required, as for a declared service operation), and the
   dotted pair is exactly two names: the root class's child feature and the
   action. The actions are the closed set `add`, `remove`, and `save`;
@@ -377,7 +383,11 @@ Lexical and structural rules:
   several blocks — they merge in source order — and child-operation names
   must be unique per target. `children` is a contextual word like the
   rest, and the block stays in the module holding the root's design (the
-  same-module coupling rule searches follow).
+  same-module coupling rule searches follow). The optional `capability`
+  clause (issue
+  [#528](https://github.com/yestechgroup/pherolang/issues/528)) is the
+  service operation's, in the same clause position; a `when` guard reads
+  the aggregate root through the `root` qualifier (rule 23).
 - **Executable operation bodies** (issue
   [#178](https://github.com/yestechgroup/pherolang/issues/178)) — a service
   operation may replace its signature-only body with a closed procedural
@@ -1053,13 +1063,28 @@ classes, nor the DTO member typing, which reads the source class.
     gone from the grammar (DF4): it is a parse error in 0.5, and
     `pherolang fmt` rewrites it to `children`. A child
     operation's `when` guard is
-    typed with the operation's declared parameters in scope **and** the
-    child feature's target class as `self` — `line.quantity` reads a
-    parameter, a bare `quantity` reads the child's feature, and the root's
-    own features are out of scope. A resolved guard lowers verbatim as
-    `condition` and carries no `conditionPaths` (the resolved-path lowering
-    belongs to service operations). The lowered operation rides the target
-    design's `childOperations` with its `childScope`.
+    typed with the operation's declared parameters in scope, the
+    child feature's target class as `self`, **and** the aggregate root
+    under the `root` qualifier (issue
+    [#528](https://github.com/yestechgroup/pherolang/issues/528)) —
+    `line.quantity` reads a parameter, a bare `quantity` reads the child's
+    feature, and `root.status` reads the root's. The root's own features are
+    reachable **only** through the qualifier, so a bare root name stays an
+    unknown name and can never clash with a child feature. The states of the
+    root's machine bind as enum literals (`root.status == Open`); other
+    machines of the module do not, and `TimecardStatus.Open` always works.
+    An unknown field after `root.` is `E0353`, naming the root class with a
+    did-you-mean; a guarded operation whose parameter is named `root` is
+    `E0441` (the parameter would shadow the qualifier). The guard lowers
+    verbatim as `condition`, and each `root.<field>` path it reads lowers
+    one `conditionPaths` row with the root scope
+    `{"type":"root","value":{"class":"<package>.<Root>"}}` — the record a
+    consumer loads to evaluate the guard. Parameter and child paths lower
+    no row. A `capability` clause is checked like a service operation's
+    (rule 10, `E0419` when actor models are provided) and lowers
+    `capabilities` plus the `capabilityRefs` companion. The lowered
+    operation rides the target design's `childOperations` with its
+    `childScope`.
 24. **Invariants** (DD5, issue
     [#302](https://github.com/yestechgroup/pherolang/issues/302)) —
     `invariant <expr>;` is legal on an **entity** or
@@ -1553,7 +1578,9 @@ the module's machine count:
 
 **Resolved condition paths.** The artifact carries the guard's resolution
 as `conditionPaths` on the operation — `ConditionPath { scope, field,
-fieldType }` rows, scope adjacently tagged `{"type":"ownRecord"}` or
+fieldType }` rows, scope adjacently tagged `{"type":"ownRecord"}`,
+`{"type":"root","value":{"class":…}}` (a child operation's `root.<field>`,
+rule 23 — the class is the root's full name), or
 `{"type":"injected","value":{"repository":…,"class":…}}` (the `repository`
 is the injection name as declared, the `class` the repository design's
 class; `field` is the dotted remainder, `fieldType` the field's declared
@@ -2102,7 +2129,13 @@ contained child through the root — no outside cross reference to a
 non-root member (rule 13) is needed. The child's own behavior stays a
 domain `op` on the child class; the `children` operation is the root-owned
 entry point over it, and the aggregate boundary stays intact. The pre-DD4
-`extend` spelling was removed from the grammar in 0.5 (DF4).
+`extend` spelling was removed from the grammar in 0.5 (DF4). A child
+operation may carry a `capability` clause and a `when` guard over the root
+(`root.status == Draft`, rule 23), so "add a line only while the run is a
+draft, and only for this role" stays on the root-owned entry point. An
+`.ifml` action binds to a child operation like a service operation (the
+union integrity pass's `X0005`/`X0006`, with the child carrier named
+`'<Root>.<op>'`).
 
 ## The lowering contract (issue #143)
 
@@ -2146,7 +2179,10 @@ the gap.
 
 ## Capabilities and the actor dimension
 
-A service operation's `capability` clause names actor capabilities. Only a
+A service operation's `capability` clause names actor capabilities (a
+child operation's clause, issue
+[#528](https://github.com/yestechgroup/pherolang/issues/528), is the same
+clause with the same checks and counts as a carrier for coverage). Only a
 compile whose `phero_driver::CompileInputs` bundle carries a **non-empty**
 actor set validates the names against those caller-provided models;
 capability names pool across every model, so a host passes all of the
@@ -2879,8 +2915,9 @@ The child-operation pair `childops.mox`/`childops.ddd` (formatter-canonical)
 is the pherolang#179 fixture: a `PayRun` aggregate root with a contained
 `PayRunLine[] lines` collection and a single-valued `PayRunNote` child, a
 `dto PayRunLineDraft` parameter type, and a `children PayRun` block with
-`add`/`remove`/`save` child operations (one guarded by a parameter field and
-one by a child feature). Its committed golden `childops.ddd.json` carries
+`add`/`remove`/`save` child operations (one guarded by a parameter field,
+one by a child feature, and one — capability-gated — by the root's
+`root.status`, pherolang#528). Its committed golden `childops.ddd.json` carries
 the design's `childOperations` with each operation's `childScope`, and the
 mirror DTO's `dtoShape` (its source class, `input` direction, and selected
 members); the acceptance rules are pinned by

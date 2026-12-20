@@ -9,6 +9,21 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Added
 
+- **Child operations take a capability, a root-state guard, and an IFML
+  action** ([pherolang#528](https://github.com/yestechgroup/pherolang/issues/528)).
+  A `children` operation may carry the service operation's `capability`
+  clause, `TimecardItem appendItem(TimecardItem item) => items.add
+  capability RecordTimecardItems when (root.timecardStatus == Open);`, with
+  the same compile-time check (`E0419`) and the same `capabilities` /
+  `capabilityRefs` fields. Its `when` guard reads the aggregate root through
+  the `root` qualifier, binds the root machine's states, and lowers each
+  `root.<field>` path as a `conditionPaths` row with the new
+  `{"type":"root","value":{"class":…}}` scope, so a consumer knows which
+  record to load. An unknown root field is `E0353`; a guarded operation's
+  parameter named `root` is `E0441`. The union integrity pass counts child
+  operations as action carriers (`X0005`/`X0006`, the child labelled
+  `'<Root>.<op>'`) and as capability carriers, and `phero-backend-ddd`
+  refuses a root-scoped path outside a child operation.
 - **Statement bodies read their DTO input**
   ([pherolang#527](https://github.com/yestechgroup/pherolang/issues/527)).
   A DTO-typed parameter of a `.ddd` body exposes its non-`derive` members,

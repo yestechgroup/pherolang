@@ -339,6 +339,14 @@ fn module_index(index: &mut SurfaceIndex, application: &str, module: &DddModule)
                 operation.name.span,
                 operation.span,
             );
+            for capability in &operation.capabilities {
+                index.push_reference(
+                    &[kinds::CAPABILITY],
+                    capability.text.clone(),
+                    capability.span,
+                    ReferenceContext::Capability,
+                );
+            }
         }
     }
 

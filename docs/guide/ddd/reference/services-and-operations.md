@@ -300,6 +300,7 @@ supplies `name` and `role`.
 | `E0438` | A step binding names an unknown member, a source that is not an earlier step, or a record the member does not refer to. |
 | `E0439` | An implicit step binding has more than one candidate. |
 | `E0440` | A composite carries a `transition`, `when`, or `invokes` clause. |
+| `E0441` | A guarded `children` operation has a parameter named `root`, which would shadow the guard's root qualifier. |
 
 ## Compatibility
 

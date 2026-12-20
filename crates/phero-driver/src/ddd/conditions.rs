@@ -1,6 +1,7 @@
 //! Condition-path resolution for `.ddd` service-operation `when` guards
-//! (issue pherolang#180): the driver-side walker over the parsed phero-expr AST
-//! that resolves every field path a guard references, lowers the resolved
+//! (issue pherolang#180) and child-operation guards that read their
+//! aggregate root (`root.<field>`, issue pherolang#528): the driver-side
+//! walker over the parsed phero-expr AST that resolves every field path a guard references, lowers the resolved
 //! form into the artifact (`conditionPaths`), and diagnoses the unresolvable
 //! ones (`E0353`, `E0354`).
 //!
@@ -50,6 +51,13 @@ pub(crate) struct PathScan<'a> {
     /// injection has no class to resolve, and the ordinary unknown-name
     /// error says so.
     pub(crate) dependencies: &'a [String],
+    /// The operation's declared parameters (a child operation's; empty for
+    /// service operations): bound names, never unknown path roots.
+    pub(crate) params: &'a [phero_ir::ddd::DddParam],
+    /// A child operation's aggregate root (issue pherolang#528): a path
+    /// rooted at [`super::ROOT_QUALIFIER`] resolves against this class and
+    /// lowers a `ConditionScope::Root` row.
+    pub(crate) root: Option<&'a (String, String)>,
     /// The fully lowered domain union (feature tables, enum namespace).
     pub(crate) union: &'a phero_ir::Model,
 }
@@ -73,7 +81,9 @@ pub(crate) fn resolve_condition_paths(ast: &Expr, scan: &PathScan<'_>) -> ScanOu
         suppressed: Vec::new(),
         diagnostics: Vec::new(),
     };
-    let mut local: Vec<String> = Vec::new();
+    // The declared parameters are bound for the whole guard (a child
+    // operation's `item.quantity`); service operations declare none here.
+    let mut local: Vec<String> = scan.params.iter().map(|param| param.name.clone()).collect();
     walk(ast, &mut local, scan, &mut out);
     out
 }
@@ -284,6 +294,16 @@ fn resolve_path(
     scan: &PathScan<'_>,
     out: &mut ScanOutcome,
 ) {
+    // A child operation's `root.<field>` (issue pherolang#528): the chain
+    // resolves against the aggregate root's class. A parameter named like
+    // the qualifier is refused upstream (E0441), so the name is never local.
+    if let Some(root_class) = scan.root.filter(|_| root == super::ROOT_QUALIFIER) {
+        let scope = ConditionScope::Root {
+            class: format!("{}.{}", root_class.0, root_class.1),
+        };
+        resolve_field_chain(members, root_class, scope, scan, out);
+        return;
+    }
     // First segment must match an injected repository exactly as declared
     // (case-sensitive; the did-you-mean covers the typo).
     let Some((_, class)) = scan.injections.iter().find(|(name, _)| name == root) else {
@@ -293,14 +313,22 @@ fn resolve_path(
         // error — the checker's duplicate is suppressed by span.
         let declared = scan.dependencies.iter().any(|dep| dep == root);
         if !declared && !bound_elsewhere(root, local, scan) {
-            let candidates: BTreeSet<String> = scan
+            let mut candidates: BTreeSet<String> = scan
                 .dependencies
                 .iter()
                 .cloned()
                 .collect::<BTreeSet<String>>();
+            if scan.root.is_some() {
+                candidates.insert(super::ROOT_QUALIFIER.to_string());
+            }
             let suggestion = phero_diagnostics::did_you_mean_adaptive(root, &candidates);
             let help = match &suggestion {
                 Some(suggestion) => format!("did you mean '{suggestion}'?"),
+                None if scan.root.is_some() => format!(
+                    "a child operation's guard reads its parameters, the child's own \
+                     features, and the aggregate root as `{}.<field>`",
+                    super::ROOT_QUALIFIER
+                ),
                 None if candidates.is_empty() => "the service declares no injections".to_string(),
                 None => format!(
                     "the service injects: {}",
@@ -321,7 +349,11 @@ fn resolve_path(
         }
         return;
     };
-    resolve_field_chain(root, members, class, scan, out);
+    let scope = ConditionScope::Injected {
+        repository: root.to_string(),
+        class: class.1.clone(),
+    };
+    resolve_field_chain(members, class, scope, scan, out);
 }
 
 /// Whether the path root binds through any other scope mechanism: a unique
@@ -352,14 +384,15 @@ fn bound_elsewhere(root: &str, local: &[String], scan: &PathScan<'_>) -> bool {
         })
 }
 
-/// Resolves the dotted remainder of an injected path against the designed
-/// class: every segment must name a feature of the class reached so far,
-/// and the row carries the final segment's declared type. A deeper chain
-/// flattens into the dotted field path (`holder.name`).
+/// Resolves the dotted remainder of an injected (or root-qualified) path
+/// against the designed class: every segment must name a feature of the
+/// class reached so far, and the row — under `scope` — carries the final
+/// segment's declared type. A deeper chain flattens into the dotted field
+/// path (`holder.name`).
 fn resolve_field_chain(
-    root: &str,
     members: &[&Spanned<String>],
     class: &(String, String),
+    scope: ConditionScope,
     scan: &PathScan<'_>,
     out: &mut ScanOutcome,
 ) {
@@ -424,14 +457,7 @@ fn resolve_field_chain(
     let Some(field_type) = field_type else {
         return;
     };
-    let candidate = ConditionPath::new(
-        ConditionScope::Injected {
-            repository: root.to_string(),
-            class: class.1.clone(),
-        },
-        field_path.join("."),
-        field_type,
-    );
+    let candidate = ConditionPath::new(scope, field_path.join("."), field_type);
     if !out.paths.contains(&candidate) {
         out.paths.push(candidate);
     }

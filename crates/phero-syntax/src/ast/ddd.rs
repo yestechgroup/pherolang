@@ -478,8 +478,8 @@ pub struct DddExtend {
     pub span: Span,
 }
 
-/// One `("protected")? signature => feature.action guard_clause? ";"` child
-/// operation of a [`DddExtend`]. The signature reuses the service-operation
+/// One `("protected")? signature => feature.action capability_clause?
+/// guard_clause? ";"` child operation of a [`DddExtend`]. The signature reuses the service-operation
 /// production; the dotted pair names the root's child feature and the
 /// action to perform on it (`add`, `remove`, `save` — a closed set the
 /// driver validates against the feature's multiplicity).
@@ -501,10 +501,15 @@ pub struct DddChildOp {
     /// `true` for the `protected` modifier: the operation stays off the
     /// public interface (Sculptor's visibility).
     pub is_protected: bool,
+    /// The `capability A, B` clause (issue pherolang#528): the capabilities
+    /// guarding the operation, checked and lowered exactly like a service
+    /// operation's. Empty when no clause is written.
+    pub capabilities: Vec<Name>,
     /// The `when ( ... )` guard condition: a `raw_parens` span (parens
     /// included, expression inside deliberately unparsed — slicing and
     /// type-checking it is the driver's job, against the declared
-    /// parameters and the child class as `self`).
+    /// parameters, the child class as `self`, and the aggregate root under
+    /// the `root` qualifier — issue pherolang#528).
     pub condition: Option<Span>,
     /// Span of the whole operation, `;` included.
     pub span: Span,

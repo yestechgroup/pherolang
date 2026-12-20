@@ -19,7 +19,11 @@
 //! - child-operation names are unique per `children` target, across every
 //!   block (blocks merge in source order);
 //! - a `when` guard types against the op's declared parameters **and** the
-//!   child feature's target class as `self`.
+//!   child feature's target class as `self`, with the aggregate root under
+//!   the `root` qualifier (pherolang#528) — `root.<field>` paths lower as
+//!   root-scoped `conditionPaths`;
+//! - a `capability` clause is checked and lowered like a service
+//!   operation's (pherolang#528).
 //!
 //! The fixture domain (`childops.mox`) is a PayRun aggregate: a root with a
 //! contained `PayRunLine[] lines` collection, a contained scalar
@@ -182,7 +186,7 @@ fn children_lowers_child_scope_signatures_and_condition() {
     assert!(add.condition.is_none());
 
     // The guard is carried verbatim (the service-op convention) and lowers
-    // no resolved paths (child guards are not the injected-path surface).
+    // no resolved paths: only `root.<field>` paths lower (pherolang#528).
     let save = &operations[2];
     assert_eq!(save.condition.as_deref(), Some("line.quantity > 0"));
     assert!(save.condition_paths.is_empty());
@@ -513,4 +517,246 @@ fn a_reference_escaping_its_aggregate_is_still_refused() {
         "expected the rule-13 finding, got: {:?}",
         compilation.diagnostics
     );
+}
+
+// --- capabilities and root-scoped guards (pherolang#528) ----------------------
+
+/// The root design with a machine over `status`, so the guard can bind the
+/// root's machine states.
+const ROOT_WITH_MACHINE: &str = "\
+        entity PayRun repository PayRunRepository {\n\
+            findById;\n\
+            save;\n\
+        }\n\
+        machine status: PayRunStatus {\n\
+            initial Draft;\n\
+            Draft -> Calculated via Calculate;\n\
+            Calculated -> Posted via Post;\n\
+            terminal Posted;\n\
+        }\n";
+
+/// An actor model declaring (and granting) `capabilities` on `PayRunLine`.
+fn actors(capabilities: &[&str]) -> (String, phero_ir::ActorModel) {
+    let mut block = phero_ir::ActorsDef::new("Payroll").actor(phero_ir::ActorDef::new("Clerk"));
+    let mut grant = phero_ir::GrantDef::new("Clerk");
+    for capability in capabilities {
+        block = block.capability(phero_ir::CapabilityDef::new(
+            capability.to_string(),
+            phero_ir::TypeRef::Class {
+                package: "nz.example.payroll".to_string(),
+                name: "PayRunLine".to_string(),
+            },
+        ));
+        grant = grant.entry(phero_ir::GrantEntry::permit(capability.to_string()));
+    }
+    let model = phero_ir::ActorModel {
+        format_version: phero_ir::ACTOR_MODEL_FORMAT_VERSION,
+        blocks: vec![block.grant(grant)],
+    };
+    ("tests/conformance/ddd/payroll.actor".to_string(), model)
+}
+
+/// Compiles a design against the fixture domain and an actor model.
+fn compile_with_actors(design: &str, capabilities: &[&str]) -> DddCompilation {
+    compile_ddd_str(
+        "tests/conformance/ddd/test.ddd",
+        design,
+        &phero_driver::CompileInputs::from_domains(&[(
+            DOMAIN_PATH.to_string(),
+            CHILD_DOMAIN.to_string(),
+        )])
+        .with_actors([actors(capabilities)]),
+    )
+}
+
+#[test]
+fn a_child_operation_capability_lowers_with_its_resolved_companion() {
+    let design = payroll(&format!(
+        "{ROOT}\
+         \x20       children PayRun {{\n\
+         \x20           boolean addLine(PayRunLineDraft line) => lines.add capability RecordLines, AuditLines;\n\
+         \x20       }}\n"
+    ));
+    let compilation = compile_with_actors(&design, &["RecordLines", "AuditLines"]);
+    assert!(
+        compilation
+            .diagnostics
+            .iter()
+            .all(|(_, diagnostic)| diagnostic.severity != Severity::Error),
+        "{:?}",
+        compilation.diagnostics
+    );
+    let model = compilation.model.expect("the design lowered");
+    let operation = &model.modules[0].designs[0].child_operations[0];
+    assert_eq!(operation.capabilities, ["RecordLines", "AuditLines"]);
+    assert_eq!(
+        operation
+            .capability_refs
+            .iter()
+            .map(|reference| (
+                reference.name.as_str(),
+                reference.declared_in.as_deref().is_some()
+            ))
+            .collect::<Vec<_>>(),
+        [("RecordLines", true), ("AuditLines", true)],
+    );
+}
+
+#[test]
+fn an_unknown_child_operation_capability_is_e0419() {
+    let design = payroll(&format!(
+        "{ROOT}\
+         \x20       children PayRun {{\n\
+         \x20           boolean addLine(PayRunLineDraft line) => lines.add capability RecordLine;\n\
+         \x20       }}\n"
+    ));
+    let compilation = compile_with_actors(&design, &["RecordLines"]);
+    assert!(
+        compilation.diagnostics.iter().any(|(_, diagnostic)| {
+            diagnostic.severity == Severity::Error
+                && diagnostic.message
+                    == "E0419 unknown capability 'RecordLine' on child operation 'addLine' of \
+                        children 'PayRun'"
+                && diagnostic.help.as_deref() == Some("did you mean 'RecordLines'?")
+        }),
+        "{:?}",
+        compilation.diagnostics
+    );
+    assert!(compilation.model.is_none());
+}
+
+#[test]
+fn a_child_guard_reads_the_root_through_the_root_qualifier() {
+    let design = payroll(&format!(
+        "{ROOT_WITH_MACHINE}\
+         \x20       children PayRun {{\n\
+         \x20           boolean addLine(PayRunLineDraft line) => lines.add capability RecordLines when (root.status == Draft && root.total >= 0 && line.quantity > 0);\n\
+         \x20       }}\n"
+    ));
+    let operations = child_operations(&design);
+    let add = &operations[0];
+    assert_eq!(add.capabilities, ["RecordLines"]);
+    assert_eq!(
+        add.condition.as_deref(),
+        Some("root.status == Draft && root.total >= 0 && line.quantity > 0")
+    );
+    // One root-scoped row per root path, in source order; the parameter
+    // path lowers none.
+    let root = phero_ir::ddd::ConditionScope::Root {
+        class: "nz.example.payroll.PayRun".to_string(),
+    };
+    assert_eq!(
+        add.condition_paths,
+        [
+            phero_ir::ddd::ConditionPath::new(
+                root.clone(),
+                "status",
+                phero_ir::TypeRef::Enum {
+                    package: "nz.example.payroll".to_string(),
+                    name: "PayRunStatus".to_string(),
+                },
+            ),
+            phero_ir::ddd::ConditionPath::new(
+                root,
+                "total",
+                phero_ir::TypeRef::Primitive(phero_ir::PrimitiveType::Int),
+            ),
+        ],
+    );
+    let json = serde_json::to_string(&add.condition_paths[0]).unwrap();
+    assert_eq!(
+        json,
+        r#"{"scope":{"type":"root","value":{"class":"nz.example.payroll.PayRun"}},"field":"status","fieldType":{"type":"enum","value":{"package":"nz.example.payroll","name":"PayRunStatus"}}}"#
+    );
+}
+
+#[test]
+fn a_child_guard_still_types_bare_names_against_the_child() {
+    // The qualifier is opt-in: a bare name is the child's feature, and the
+    // guard lowers no root path.
+    let design = payroll(&format!(
+        "{ROOT_WITH_MACHINE}\
+         \x20       children PayRun {{\n\
+         \x20           boolean saveLine(PayRunLineDraft line) => lines.save when (unitCost > 0);\n\
+         \x20       }}\n"
+    ));
+    assert!(child_operations(&design)[0].condition_paths.is_empty());
+}
+
+#[test]
+fn an_unknown_root_feature_in_a_child_guard_is_e0353() {
+    let diagnostics = diagnose(&payroll(&format!(
+        "{ROOT_WITH_MACHINE}\
+         \x20       children PayRun {{\n\
+         \x20           boolean addLine(PayRunLineDraft line) => lines.add when (root.stauts == Draft);\n\
+         \x20       }}\n"
+    )));
+    let errors: Vec<&Diagnostic> = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity == Severity::Error)
+        .collect();
+    assert_eq!(errors.len(), 1, "one root cause, one error: {errors:?}");
+    assert_eq!(
+        errors[0].message,
+        "E0353 unknown field 'stauts' on 'PayRun' in child operation 'addLine' in children \
+         'PayRun'"
+    );
+    assert_eq!(errors[0].help.as_deref(), Some("did you mean 'status'?"));
+}
+
+#[test]
+fn an_unknown_state_in_a_child_guard_is_still_refused() {
+    assert_error(
+        &payroll(&format!(
+            "{ROOT_WITH_MACHINE}\
+             \x20       children PayRun {{\n\
+             \x20           boolean addLine(PayRunLineDraft line) => lines.add when (root.status == Open);\n\
+             \x20       }}\n"
+        )),
+        "unknown name `Open`",
+    );
+}
+
+#[test]
+fn an_unknown_qualifier_in_a_child_guard_is_e0353() {
+    assert_error(
+        &payroll(&format!(
+            "{ROOT}\
+             \x20       children PayRun {{\n\
+             \x20           boolean addLine(PayRunLineDraft line) => lines.add when (rot.total > 0);\n\
+             \x20       }}\n"
+        )),
+        "E0353 unknown condition path 'rot' in child operation 'addLine' in children 'PayRun'",
+    );
+}
+
+#[test]
+fn a_parameter_named_root_on_a_guarded_child_operation_is_e0441() {
+    let errors: Vec<Diagnostic> = diagnose(&payroll(&format!(
+        "{ROOT}\
+         \x20       children PayRun {{\n\
+         \x20           boolean addLine(PayRunLineDraft root) => lines.add when (root.quantity > 0);\n\
+         \x20       }}\n"
+    )))
+    .into_iter()
+    .filter(|diagnostic| diagnostic.severity == Severity::Error)
+    .collect();
+    // One root cause, one error: the shadowed guard types without the root.
+    assert_eq!(
+        errors
+            .iter()
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "E0441 parameter 'root' of child operation 'addLine' in children 'PayRun' shadows the \
+          root qualifier"
+        ],
+    );
+    // Without a guard the name is harmless.
+    assert_clean(&payroll(&format!(
+        "{ROOT}\
+         \x20       children PayRun {{\n\
+         \x20           boolean addLine(PayRunLineDraft root) => lines.add;\n\
+         \x20       }}\n"
+    )));
 }

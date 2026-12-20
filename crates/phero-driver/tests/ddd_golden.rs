@@ -253,7 +253,8 @@ fn compile_with_events(
 
 /// The pherolang#179 child-operation fixture: the `children PayRun` blocks lower
 /// onto the root's design as `childOperations`, each naming the child
-/// feature and its resolved class; ordinary service operations stay
+/// feature and its resolved class (one carrying a capability and a
+/// root-scoped guard, pherolang#528); ordinary service operations stay
 /// untouched.
 #[test]
 fn conformance_childops_matches_golden_artifact() {
@@ -273,6 +274,7 @@ fn conformance_childops_matches_golden_artifact() {
             "addLine",
             "removeLine",
             "recalculateLine",
+            "guardedLine",
             "describeLine",
             "annotate"
         ],
@@ -283,6 +285,23 @@ fn conformance_childops_matches_golden_artifact() {
             .as_ref()
             .map(|scope| (scope.feature.as_str(), scope.class.as_str())),
         Some(("lines", "nz.example.payroll.PayRunLine")),
+    );
+    // pherolang#528: the capability-gated child operation reads the root's
+    // state through `root.` and lowers one root-scoped condition path.
+    let guarded = &design.child_operations[3];
+    assert_eq!(guarded.capabilities, ["RecordPayRunLines"]);
+    assert_eq!(
+        guarded
+            .condition_paths
+            .iter()
+            .map(|path| (&path.scope, path.field.as_str()))
+            .collect::<Vec<_>>(),
+        [(
+            &phero_ir::ddd::ConditionScope::Root {
+                class: "nz.example.payroll.PayRun".to_string()
+            },
+            "status"
+        )],
     );
     assert_golden_artifact(model, CHILDOPS_ARTIFACT_PATH, CHILDOPS_DESIGN_PATH);
 }

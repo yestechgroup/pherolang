@@ -18,11 +18,11 @@ use std::fmt;
 
 use phero_evidence::sha256_hex;
 use phero_ir::ddd::{
-    BindingSource, DddModel, DddParam, DddTypeRef, DecisionRef, Delegation, DeletionPropagation,
-    DeletionStrategy, Design, DomainFingerprint, DtoDirection, DtoMember, DtoMemberKind, DtoShape,
-    EmissionContract, EqualityPolicy, ErrorDecl, ErrorRef, ErrorScope, EventRef, IdentityPolicy,
-    MarkerKind, Repository, RepositoryOperation, SearchDef, Service, ServiceOperation,
-    SqlQuerySpec, Stereotype, TargetKind, TargetRef, DDD_MODEL_FORMAT_VERSION,
+    BindingSource, ConditionScope, DddModel, DddParam, DddTypeRef, DecisionRef, Delegation,
+    DeletionPropagation, DeletionStrategy, Design, DomainFingerprint, DtoDirection, DtoMember,
+    DtoMemberKind, DtoShape, EmissionContract, EqualityPolicy, ErrorDecl, ErrorRef, ErrorScope,
+    EventRef, IdentityPolicy, MarkerKind, Repository, RepositoryOperation, SearchDef, Service,
+    ServiceOperation, SqlQuerySpec, Stereotype, TargetKind, TargetRef, DDD_MODEL_FORMAT_VERSION,
 };
 use phero_ir::TypeRef;
 
@@ -1840,6 +1840,30 @@ fn validate_operation(
             "a service operation cannot carry a child scope",
         )),
         _ => {}
+    }
+    // pherolang#528: a root-scoped guard path reads the aggregate root a
+    // child operation acts through — only a child operation has one, and it
+    // reads no injected repository and no own-record machine field.
+    for (index, condition_path) in operation.condition_paths.iter().enumerate() {
+        let is_root = matches!(condition_path.scope, ConditionScope::Root { .. });
+        if is_root != is_child {
+            violations.push(Violation::new(
+                format!("{path}.conditionPaths[{index}].scope"),
+                if is_child {
+                    "a child-scoped operation's condition paths are root-scoped"
+                } else {
+                    "a root-scoped condition path belongs to a child-scoped operation"
+                },
+            ));
+        }
+        if let ConditionScope::Root { class } = &condition_path.scope {
+            if class.trim().is_empty() {
+                violations.push(Violation::new(
+                    format!("{path}.conditionPaths[{index}].scope.class"),
+                    "a root-scoped condition path must name its root class",
+                ));
+            }
+        }
     }
     if operation.body_receiver.is_some() && operation.bodies.is_empty() {
         violations.push(Violation::new(
