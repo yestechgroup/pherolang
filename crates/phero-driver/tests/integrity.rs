@@ -14,7 +14,7 @@
 //! artifact level with exact diagnostic text.
 
 use phero_driver::{check_integrity, Severity};
-use phero_ir::ddd::{DddModel, Module, Service, ServiceOperation};
+use phero_ir::ddd::{ChildRef, DddModel, Design, Module, Service, ServiceOperation, Stereotype};
 use phero_ir::deploy::{ComponentKind, DeployApplication, DeployComponent, DeployModel};
 use phero_ir::events::{EventModel, SubscriptionDef};
 use phero_ir::ifml::{ActionDeclaration, IfmlModel};
@@ -529,6 +529,96 @@ fn action_matching_two_operations_errors_ambiguously() {
          'WorkerService.submit'"
     );
     assert!(diagnostic.help.is_some());
+}
+
+/// One design artifact: `path` → a single module whose `Timecard` entity
+/// design carries one child-scoped operation `op` (pherolang#528) guarded by
+/// `capabilities`.
+fn design_with_child_op(path: &str, op: &str, capabilities: &[&str]) -> (String, DddModel) {
+    let mut operation = ServiceOperation::new(op).with_child_scope(Some(ChildRef::new(
+        "items",
+        "core.TimecardItem",
+        "add",
+    )));
+    operation.capabilities = capabilities.iter().map(|c| c.to_string()).collect();
+    let design = Design::new("Timecard", Stereotype::Entity).with_child_operations(vec![operation]);
+    let mut module = Module::new("core");
+    module.designs.push(design);
+    (path.to_string(), DddModel::new().module(module))
+}
+
+#[test]
+fn action_bound_to_a_child_operation_passes() {
+    // pherolang#528: a `children` operation is a carrier like a service
+    // operation, so an action mirroring it binds.
+    let designs = vec![design_with_child_op("model/time.ddd", "appendItem", &[])];
+    let flows = vec![flow_with_actions("model/time.ifml", &["AppendItem"])];
+    let diagnostics = check_integrity(&designs, &[], &[], &[], &flows, &[]);
+    assert!(
+        diagnostics.is_empty(),
+        "the action binds to the child operation: {diagnostics:?}"
+    );
+}
+
+#[test]
+fn action_matching_a_service_and_a_child_operation_errors_ambiguously() {
+    // pherolang#528: the X0006 rule spans service and child operations — the
+    // child carrier is named under its root class.
+    let designs = vec![
+        design_with_op("model/time.ddd", "ItemService", "appendItem", &[]),
+        design_with_child_op("model/core.ddd", "appendItem", &[]),
+    ];
+    let flows = vec![flow_with_actions("model/ui.ifml", &["AppendItem"])];
+    let diagnostics = check_integrity(&designs, &[], &[], &[], &flows, &[]);
+    assert_eq!(
+        diagnostics.len(),
+        1,
+        "exactly the ambiguity: {diagnostics:?}"
+    );
+    assert_eq!(diagnostics[0].0, "model/ui.ifml");
+    assert_eq!(
+        diagnostics[0].1.message,
+        "X0006 action 'AppendItem' binds ambiguously to 'ItemService.appendItem' and \
+         'Timecard.appendItem'"
+    );
+}
+
+#[test]
+fn unknown_child_operation_capability_warns_on_the_design() {
+    let designs = vec![design_with_child_op(
+        "model/time.ddd",
+        "appendItem",
+        &["RecordItems"],
+    )];
+    let actors = vec![actors_model("model/time.actor", &["ApproveTimecard"], &[])];
+    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[], &[]);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(diagnostics[0].0, "model/time.ddd");
+    assert_eq!(diagnostics[0].1.severity, Severity::Warning);
+    assert_eq!(
+        diagnostics[0].1.message,
+        "X0001 unknown capability 'RecordItems' on child operation 'appendItem' of \
+         children 'Timecard'"
+    );
+}
+
+#[test]
+fn granted_capability_carried_by_a_child_operation_passes() {
+    let designs = vec![design_with_child_op(
+        "model/time.ddd",
+        "appendItem",
+        &["RecordItems"],
+    )];
+    let actors = vec![actors_model(
+        "model/time.actor",
+        &["RecordItems"],
+        &["RecordItems"],
+    )];
+    let diagnostics = check_integrity(&designs, &actors, &[], &[], &[], &[]);
+    assert!(
+        diagnostics.is_empty(),
+        "the child operation carries the grant: {diagnostics:?}"
+    );
 }
 
 #[test]

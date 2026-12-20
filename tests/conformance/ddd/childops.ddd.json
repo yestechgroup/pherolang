@@ -168,6 +168,57 @@
               }
             },
             {
+              "name": "guardedLine",
+              "returnType": {
+                "type": "primitive",
+                "value": "boolean"
+              },
+              "params": [
+                {
+                  "name": "line",
+                  "type": {
+                    "type": "class",
+                    "value": {
+                      "package": "nz.example.payroll",
+                      "name": "PayRunLineDraft"
+                    }
+                  }
+                }
+              ],
+              "capabilities": [
+                "RecordPayRunLines"
+              ],
+              "capabilityRefs": [
+                {
+                  "name": "RecordPayRunLines"
+                }
+              ],
+              "condition": "root.status == PayRunStatus.Draft && line.quantity > 0",
+              "conditionPaths": [
+                {
+                  "scope": {
+                    "type": "root",
+                    "value": {
+                      "class": "nz.example.payroll.PayRun"
+                    }
+                  },
+                  "field": "status",
+                  "fieldType": {
+                    "type": "enum",
+                    "value": {
+                      "package": "nz.example.payroll",
+                      "name": "PayRunStatus"
+                    }
+                  }
+                }
+              ],
+              "childScope": {
+                "feature": "lines",
+                "class": "nz.example.payroll.PayRunLine",
+                "action": "add"
+              }
+            },
+            {
               "name": "describeLine",
               "returnType": {
                 "type": "primitive",

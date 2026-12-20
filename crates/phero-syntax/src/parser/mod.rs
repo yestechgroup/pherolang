@@ -359,7 +359,7 @@
 //! children_decl     := "children" name "{" child_op* "}"
 //!                      (* "extend": the removed 0.4 alias, fmt-only *)
 //! child_op          := "protected"? signature "=>" name "." name
-//!                      guard_clause? ";"
+//!                      capability_clause? guard_clause? ";"
 //! ```
 //!
 //! * Every `.ddd` word above is a **contextual identifier** (the `id`/
@@ -527,7 +527,9 @@
 //!   in 0.5 (DF4, issue pherolang#327); `pherolang fmt` still rewrites it,
 //!   which is the mechanical migration path for 0.4 sources. A
 //!   `child_op`'s `when` guard types against the operation's
-//!   parameters and the child feature's target class as `self`.
+//!   parameters, the child feature's target class as `self`, and the
+//!   aggregate root under the `root` qualifier (`root.status`, issue
+//!   pherolang#528); its `capability_clause` is the service operation's.
 //! * Executable operation bodies (issue pherolang#178) are the `statement_body`
 //!   forms: a service operation writes `Type? name(params) clauses? =>
 //!   <Repository> { ... }` (the `=>` name is the primary repository bound as

@@ -1080,7 +1080,7 @@ impl<'src> Formatter<'src> {
 
     /// One child operation of a `children` body:
     /// `protected? type_ref multiplicity? name(params) "=>"
-    /// feature.action when? ";"` — the declared-service-operation layout
+    /// feature.action capability? when? ";"` — the declared-service-operation layout
     /// followed by the dotted child target.
     pub(crate) fn scan_ddd_child_op_item(&mut self) {
         match self.peek_tok() {
@@ -1101,6 +1101,9 @@ impl<'src> Formatter<'src> {
                     // The `<feature>.<action>` pair, re-emitted as written.
                     self.scan_qname();
                 }
+                // The `capability` clause (issue pherolang#528), kept on the
+                // operation's line in the service-operation clause order.
+                self.scan_ddd_capabilities();
                 if self.take_if(|token| matches!(token, Token::When)) {
                     self.scan_raw_parens();
                 }

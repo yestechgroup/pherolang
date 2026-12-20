@@ -36,7 +36,9 @@
 //! E0440 are the composite-operation checks (pherolang#525: an unknown step,
 //! a protected step, a step without a body, a nested composite, a step input
 //! that is not one DTO, an invalid explicit binding, an ambiguous implicit
-//! binding, and a clause a composite cannot carry).
+//! binding, and a clause a composite cannot carry); E0441 is the
+//! child-operation root-qualifier check (pherolang#528: a parameter that
+//! would shadow the guard's `root` qualifier).
 //! Claim a new code by adding a documented constant plus an `Entry` to
 //! `ENTRIES`.
 
@@ -424,6 +426,11 @@ pub const E_COMPOSITE_AMBIGUOUS_BINDING: &str = "E0439";
 /// `composite operation '<op>' … cannot carry …` — a composite takes no
 /// `transition`, `when` guard, or `invokes` clause (pherolang#525).
 pub const E_COMPOSITE_CLAUSE: &str = "E0440";
+/// `parameter 'root' of child operation '<op>' in children '<Class>'
+/// shadows the root qualifier` — a guarded child operation names its
+/// aggregate root `root` (`root.status`), so a parameter of that name would
+/// make the guard ambiguous (pherolang#528).
+pub const E_CHILD_ROOT_SHADOWED: &str = "E0441";
 
 pub(crate) const ENTRIES: &[Entry] = &[
     Entry {
@@ -489,6 +496,14 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Clause not allowed on a composite",
         meaning: "`composite operation '<op>' … cannot carry …` — a composite has no own record, so it takes no `transition` binding and no `when` guard, and no `invokes` clause; each step applies its own.",
         fix: "Move the clause onto the step operation it belongs to.",
+    },
+    Entry {
+        code: E_CHILD_ROOT_SHADOWED,
+        band: DDD_BAND,
+        severity: Severity::Error,
+        title: "Child-operation parameter shadows `root`",
+        meaning: "`parameter 'root' of child operation '<op>' in children '<Class>' shadows the root qualifier` — a child operation's `when` guard reads its aggregate root as `root.<field>`, so a parameter named `root` would leave the guard ambiguous. The compiler never picks one silently.",
+        fix: "Rename the parameter.",
     },
     Entry {
         code: E_LIFECYCLE_NOT_ENTITY,

@@ -1091,35 +1091,40 @@ pub(crate) fn validate_capability_coverage(
     if designs.is_empty() {
         return;
     }
-    let carriers: HashSet<&str> = designs
-        .iter()
-        .flat_map(|design| design.modules.iter())
-        .flat_map(|module| {
-            module
-                .services
-                .iter()
-                .flat_map(|service| service.operations.iter().map(|op| &op.capabilities))
-                .chain(module.searches.iter().map(|search| &search.capabilities))
-        })
-        .flatten()
-        .map(String::as_str)
-        .chain(
-            designs
-                .iter()
-                .flat_map(|design| {
-                    design.modules.iter().flat_map(move |module| {
-                        module.designs.iter().flat_map(move |design| {
-                            design
-                                .repository
-                                .iter()
-                                .flat_map(move |repository| &repository.operations)
-                                .flat_map(move |operation| operation.capabilities.iter())
+    let carriers: HashSet<&str> =
+        designs
+            .iter()
+            .flat_map(|design| design.modules.iter())
+            .flat_map(|module| {
+                module
+                    .services
+                    .iter()
+                    .flat_map(|service| service.operations.iter().map(|op| &op.capabilities))
+                    // pherolang#528: a child operation's guard carries too.
+                    .chain(module.designs.iter().flat_map(|design| {
+                        design.child_operations.iter().map(|op| &op.capabilities)
+                    }))
+                    .chain(module.searches.iter().map(|search| &search.capabilities))
+            })
+            .flatten()
+            .map(String::as_str)
+            .chain(
+                designs
+                    .iter()
+                    .flat_map(|design| {
+                        design.modules.iter().flat_map(move |module| {
+                            module.designs.iter().flat_map(move |design| {
+                                design
+                                    .repository
+                                    .iter()
+                                    .flat_map(move |repository| &repository.operations)
+                                    .flat_map(move |operation| operation.capabilities.iter())
+                            })
                         })
                     })
-                })
-                .map(|capability| capability.name.as_str()),
-        )
-        .collect();
+                    .map(|capability| capability.name.as_str()),
+            )
+            .collect();
     for record in records {
         // One diagnostic per capability: first reference wins the span.
         let mut granted: Vec<(&str, Span)> = Vec::new();

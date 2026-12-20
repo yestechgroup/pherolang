@@ -68,8 +68,9 @@ pub(crate) fn fill_resolved_links(
             }
         }
         for design in &mut module.designs {
-            // Child-scoped operations carry no capability/event/decision
-            // clauses and no delegation, so this only fills what exists.
+            // Child-scoped operations carry a `capability` clause
+            // (pherolang#528) but no event/decision clause and no
+            // delegation, so this only fills what exists.
             for operation in &mut design.child_operations {
                 fill_operation(operation, &targets, &declared, decisions, events);
             }

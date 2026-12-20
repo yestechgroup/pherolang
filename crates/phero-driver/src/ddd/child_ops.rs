@@ -21,16 +21,23 @@
 //!   `remove` requiring a many-valued feature (`E0356`);
 //! - child-operation names are unique per `children` target across every
 //!   block (blocks merge in source order; the rule-2 duplicate convention);
-//! - a `when` guard types against the operation's declared parameters and
-//!   the child feature's target class as `self`.
+//! - a `when` guard types against the operation's declared parameters, the
+//!   child feature's target class as `self`, and the aggregate root under
+//!   the `root` qualifier (issue pherolang#528): `root.<field>` resolves
+//!   against the root class (an unknown field is `E0353`) and lowers a
+//!   `ConditionScope::Root` row in `conditionPaths`, and the root's machine
+//!   states bind as enum literals; a parameter named `root` on a guarded
+//!   operation is `E0441`;
+//! - a `capability` clause is checked and lowered exactly like a service
+//!   operation's (rule 10, `E0419` when actor models are provided).
 //!
 //! Feature-level checks run only against a fully lowered union (a failed
 //! domain may hide features and containments; its diagnostics already block
 //! the artifact), and no child scope lowers then.
 
 use phero_diagnostics::ddd::{
-    E_CHILD_ACTION_NEEDS_COLLECTION, E_UNKNOWN_CHILD_ACTION, E_UNKNOWN_CHILD_FEATURE,
-    E_UNKNOWN_EXTEND_TARGET,
+    E_CHILD_ACTION_NEEDS_COLLECTION, E_CHILD_ROOT_SHADOWED, E_UNKNOWN_CHILD_ACTION,
+    E_UNKNOWN_CHILD_FEATURE, E_UNKNOWN_EXTEND_TARGET,
 };
 use phero_ir::ddd::{ChildRef, Design, ServiceOperation, Stereotype};
 use phero_syntax::ast as dsl;
@@ -51,17 +58,18 @@ pub(crate) const CHILD_ACTIONS: [&str; 3] = ["add", "remove", "save"];
 /// in declaration order (the first design of a class wins, the rule-2
 /// convention). Returns the stage's diagnostics.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn lower_module_child_operations(
-    module: &dsl::DddModule,
+pub(crate) fn lower_module_child_operations<'a>(
+    module: &'a dsl::DddModule,
     design_source: &str,
     packages: &[DomainPackage],
     base: Option<&str>,
     union: Option<&phero_ir::Model>,
+    machines: &MachineScopes,
     expr_context: Option<&phero_expr::TypeContext>,
     prep: &DesignPrep,
     design_index: &[((String, String), usize)],
     designs: &mut [Design],
-    registries: &mut Registries<'_>,
+    registries: &mut Registries<'a>,
 ) -> Vec<Diagnostic> {
     let mut local: Vec<Diagnostic> = Vec::new();
     // The merged child-operation names per `children` target: duplicate
@@ -155,6 +163,20 @@ pub(crate) fn lower_module_child_operations(
             continue;
         }
 
+        // The guard scope's machine states (issue pherolang#528): only the
+        // root's own machine, so `Open` reads the root's state without the
+        // module's other machines leaking in. No machine fields bind bare —
+        // the root's field is `root.<field>`.
+        let root_scopes = MachineScopes {
+            machines: machines
+                .machine_of_class(&target)
+                .cloned()
+                .into_iter()
+                .collect(),
+            fields: Vec::new(),
+            ambiguous_states: Vec::new(),
+        };
+
         // The target's merged child-operation names.
         let merged = match declared.iter().position(|(key, _)| *key == target) {
             Some(position) => position,
@@ -182,6 +204,49 @@ pub(crate) fn lower_module_child_operations(
                 );
             } else {
                 declared[merged].1.push(op.name.text.clone());
+            }
+
+            // Rule 10 — the guarding capabilities (issue pherolang#528):
+            // checked against the provided actor models like a service
+            // operation's, independent of the domain union.
+            for capability in &op.capabilities {
+                registries.capability_checks.push(CapabilityCheck {
+                    context: format!(
+                        "child operation '{}' of children '{}'",
+                        op.name.text, extend.class.text
+                    ),
+                    capability,
+                });
+            }
+            // The guard names the aggregate root `root`; a parameter of that
+            // name would shadow it, and the compiler never picks silently.
+            // The shadowed guard then types without the root scope, so the
+            // E0441 is its one root-cause diagnostic.
+            let root_shadowed = op
+                .params
+                .iter()
+                .any(|param| param.name.text == ROOT_QUALIFIER);
+            if op.condition.is_some() {
+                for param in op
+                    .params
+                    .iter()
+                    .filter(|param| param.name.text == ROOT_QUALIFIER)
+                {
+                    local.push(
+                        Diagnostic::error(
+                            format!(
+                                "{E_CHILD_ROOT_SHADOWED} parameter '{ROOT_QUALIFIER}' of child \
+                                 operation '{}' in children '{}' shadows the root qualifier",
+                                op.name.text, extend.class.text
+                            ),
+                            Some(param.name.span),
+                        )
+                        .with_help(format!(
+                            "the guard reads the aggregate root as `{ROOT_QUALIFIER}.<field>`; \
+                             rename the parameter"
+                        )),
+                    );
+                }
             }
 
             // Rule 7 — the declared signature type-checks against the
@@ -329,20 +394,17 @@ pub(crate) fn lower_module_child_operations(
                 }
             }
 
-            // The guard types against the declared parameters and the child
-            // class as `self` (the child-op scope); it lowers verbatim, and
-            // child guards carry no resolved paths (the injected-path
-            // surface is the service-operation one).
+            // The guard types against the declared parameters, the child
+            // class as `self` (the child-op scope), and the aggregate root
+            // as `root` (issue pherolang#528); it lowers verbatim, and every
+            // `root.<field>` path lowers as a root-scoped condition path so
+            // a consumer knows which record to load.
             let condition = op
                 .condition
                 .map(|span| crate::conditions::when_interior(design_source, span).to_string());
+            let mut condition_paths = Vec::new();
             if let Some(span) = op.condition {
-                let no_scopes = MachineScopes {
-                    machines: Vec::new(),
-                    fields: Vec::new(),
-                    ambiguous_states: Vec::new(),
-                };
-                check_condition(
+                condition_paths = check_condition(
                     design_source,
                     span,
                     ConditionCheck {
@@ -352,12 +414,13 @@ pub(crate) fn lower_module_child_operations(
                         ),
                         module: &module.name.text,
                         self_class: Some(&child_class),
-                        scopes: &no_scopes,
+                        scopes: &root_scopes,
                         injections: &[],
                         dependencies: &[],
                         union: Some(union),
                         context: expr_context,
                         params: &params,
+                        root: (!root_shadowed).then_some(&target),
                     },
                     &mut local,
                 );
@@ -374,6 +437,12 @@ pub(crate) fn lower_module_child_operations(
             operation.return_type = Some(return_type);
             operation.params = params;
             operation.condition = condition;
+            operation.condition_paths = condition_paths;
+            operation.capabilities = op
+                .capabilities
+                .iter()
+                .map(|capability| capability.text.clone())
+                .collect();
             designs[index].child_operations.push(operation);
         }
     }

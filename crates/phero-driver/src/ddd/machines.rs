@@ -790,6 +790,7 @@ pub(crate) fn lower_design_machine(
                     union: None,
                     context,
                     params: &[],
+                    root: None,
                 },
                 local,
             );

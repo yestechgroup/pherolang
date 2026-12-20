@@ -2419,3 +2419,55 @@ fn a_composite_step_must_stay_public_and_flat() {
         "{violations:?}"
     );
 }
+
+#[test]
+fn a_root_scoped_condition_path_belongs_to_a_child_operation() {
+    // pherolang#528: `childops.ddd` lowers a `root.status` guard as a
+    // root-scoped path; the compiled artifact is contract-complete, and the
+    // same row on a service operation is a violation.
+    let mut model = childops();
+    assert_eq!(check_contract(&model), Vec::new());
+    let (index, design) = model.modules[0]
+        .designs
+        .iter()
+        .enumerate()
+        .find(|(_, design)| !design.child_operations.is_empty())
+        .expect("the PayRun design carries child operations");
+    let (op_index, guarded) = design
+        .child_operations
+        .iter()
+        .enumerate()
+        .find(|(_, operation)| !operation.condition_paths.is_empty())
+        .expect("the guarded child operation lowers a root path");
+    assert!(matches!(
+        guarded.condition_paths[0].scope,
+        phero_ir::ddd::ConditionScope::Root { .. }
+    ));
+    let path = guarded.condition_paths[0].clone();
+
+    model.modules[0].services[0].operations[0]
+        .condition_paths
+        .push(path);
+    let violations = check_contract(&model);
+    assert!(
+        has(
+            &violations,
+            "modules[0].services[0].operations[0].conditionPaths[0].scope"
+        ),
+        "{violations:?}"
+    );
+
+    let mut model = childops();
+    model.modules[0].designs[index].child_operations[op_index].condition_paths[0].scope =
+        phero_ir::ddd::ConditionScope::OwnRecord;
+    let violations = check_contract(&model);
+    assert!(
+        has(
+            &violations,
+            &format!(
+                "modules[0].designs[{index}].childOperations[{op_index}].conditionPaths[0].scope"
+            )
+        ),
+        "{violations:?}"
+    );
+}
