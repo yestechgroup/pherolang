@@ -12,7 +12,13 @@
 //!   operations, with the four body-callable builtins synthesized
 //!   (`findById`, `findAll`, `save`, `delete`; `findByExample`/`findByKeys`
 //!   are deliberately absent so a call is the named unknown-operation
-//!   error).
+//!   error),
+//! - synthetic `<dto>` classes for the application's DTO boundaries, each
+//!   carrying its readable members (pherolang#527 — a member that refers to
+//!   a record is typed as that record's class, so `ref.worker.id` is a load
+//!   key; a `derive` member is output-only and unreadable). The stage runs
+//!   after every module's designs lowered, so a DTO declared in a later
+//!   module is readable too.
 //!
 //! Receiver bindings: a service body's `=> <Repository>` is the primary
 //! repository bound as `self`; every *other* repository the service injects
@@ -33,7 +39,7 @@ use phero_diagnostics::ddd::{E_INVALID_OPERATION_BODY, E_UNKNOWN_BODY_RECEIVER};
 use phero_expr::body::BodyOutput;
 use phero_expr::stmt::{check_stmt_body, BodyRaise, RaiseSignature, Stmt, StmtBody, StmtReceiver};
 use phero_expr::DomainTypes;
-use phero_ir::ddd::{DddParam, DddTypeRef, Design, Repository, ServiceOperation};
+use phero_ir::ddd::{DddParam, DddTypeRef, Design, DtoShape, Repository, ServiceOperation};
 use phero_ir::{Multiplicity, Operation, OperationParam, PrimitiveType, TypeRef};
 use phero_syntax::ast as dsl;
 use phero_syntax::Span;
@@ -84,6 +90,7 @@ pub(crate) fn lower_module_bodies(
     union: Option<&phero_ir::Model>,
     expr_context: Option<&phero_expr::TypeContext>,
     prep: &DesignPrep,
+    dto_shapes: &[&DtoShape],
     error_table: &ErrorTable,
     services: &mut [phero_ir::ddd::Service],
     designs: &mut [Design],
@@ -109,9 +116,11 @@ pub(crate) fn lower_module_bodies(
 
     // The synthetic repository classes register into a clone of the shared
     // union context; the union itself is never mutated. DTO boundaries
-    // register member-less so a DTO-typed parameter/return is a known class
-    // (passing and returning works; field access is the clear
-    // unknown-feature error rather than an unknown-class one).
+    // register with their readable members (pherolang#527): a body reads
+    // its DTO input — `ref.worker.id` is the key of the record the step
+    // acts on — while a `derive` member stays output-only. A boundary whose
+    // shape did not lower registers member-less, so it is still a known
+    // class.
     let mut context = expr_context.clone();
     for repository in &repositories {
         context.insert_class(
@@ -123,14 +132,25 @@ pub(crate) fn lower_module_bodies(
         );
     }
     for dto in &prep.dto_names {
+        let features = dto_shapes
+            .iter()
+            .find(|shape| shape.name == *dto)
+            .map(|shape| dtos::body_features(shape, union))
+            .unwrap_or_default();
         context.insert_class(
             dtos::DTO_BINDING_PACKAGE,
             dto,
             Vec::new(),
-            Vec::new(),
+            features,
             Vec::new(),
         );
     }
+    let scope = BodyScope {
+        context: &context,
+        raises: &raises,
+        dto_shapes,
+        source,
+    };
 
     // Stage 5c-1 — service bodies. The IR services and AST services are in
     // declaration order (one lowered service per declaration), so the zip
@@ -220,14 +240,12 @@ pub(crate) fn lower_module_bodies(
                 .collect();
             let throw_names: Vec<&str> = throws.iter().map(String::as_str).collect();
             attach_body(
-                &context,
+                &scope,
                 &receivers,
-                &raises,
                 Some(&throw_names),
                 operation_out,
                 body,
                 operation.span,
-                source,
                 "service",
                 Some(&receiver.text),
                 &mut local,
@@ -268,14 +286,12 @@ pub(crate) fn lower_module_bodies(
                 .collect();
             let throw_names: Vec<&str> = throws.iter().map(String::as_str).collect();
             attach_body(
-                &context,
+                &scope,
                 &receivers,
-                &raises,
                 Some(&throw_names),
                 operation_out,
                 body,
                 operation.span,
-                source,
                 "repository",
                 None,
                 &mut local,
@@ -446,18 +462,22 @@ fn synthetic_operation(
 /// records its `bodyReceiver`).
 #[allow(clippy::too_many_arguments)]
 fn attach_body(
-    context: &DomainTypes,
+    scope: &BodyScope<'_>,
     receivers: &[StmtReceiver<'_>],
-    raises: &[RaiseSignature],
     throws: Option<&[&str]>,
     operation: &mut impl BodyOperation,
     body: &dsl::DddBody,
     operation_span: Span,
-    source: &str,
     kind: &str,
     body_receiver: Option<&str>,
     local: &mut Vec<Diagnostic>,
 ) {
+    let BodyScope {
+        context,
+        raises,
+        dto_shapes,
+        source,
+    } = *scope;
     let mut lowered = lower_body(source, body, operation_span);
     let label = format!("invalid {kind} body in operation '{}'", operation.name());
     if !lowered.parse_errors.is_empty() {
@@ -493,10 +513,12 @@ fn attach_body(
                 .slots
                 .span_for(&error.slot, &error.message)
                 .unwrap_or(operation_span);
+            let message =
+                dtos::derived_member_message(&error.message, dto_shapes).unwrap_or(error.message);
             local.push(Diagnostic::error(
                 format!(
-                    "{E_INVALID_OPERATION_BODY} {label}: {}: {}",
-                    error.slot, error.message
+                    "{E_INVALID_OPERATION_BODY} {label}: {}: {message}",
+                    error.slot
                 ),
                 Some(span),
             ));
@@ -509,6 +531,17 @@ fn attach_body(
         serde_json::to_string(&lowered.body).expect("serialize body"),
     );
     operation.set_body_receiver(body_receiver.map(str::to_string));
+}
+
+/// What every body of one module is checked against: the body type index
+/// (union + synthetic repository and DTO classes), the module's raise
+/// vocabulary, the application's DTO shapes, and the design source.
+#[derive(Clone, Copy)]
+struct BodyScope<'a> {
+    context: &'a DomainTypes,
+    raises: &'a [RaiseSignature],
+    dto_shapes: &'a [&'a DtoShape],
+    source: &'a str,
 }
 
 /// The slice of an operation the body stage reads and writes: service and

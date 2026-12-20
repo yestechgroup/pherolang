@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/ddd/overview.md, docs/guide/ddd/tutorials/your-first-application-design.md]
 related: [docs/guide/ddd/reference/services-and-operations.md]
-lastReviewed: 2026-11-21
+lastReviewed: 2026-12-20
 ---
 
 # Write an operation body
@@ -146,6 +146,45 @@ application SupportDesk {
     }
 }
 ```
+
+To load by the id a DTO carries, read its members. A body reads the members of its DTO input.
+A member that refers to a record has that record's class type, so `.id` reads
+the key:
+
+```ddd,fixture=tests/conformance/ddd/composites.mox
+import "composites.mox";
+
+application Hiring {
+    base nz.example.hiring
+    module staff {
+        service WorkerService {
+            inject WorkerRepository;
+            Worker activate(WorkerRef input) transition Activate throws NotFound => WorkerRepository {
+                let worker = self.findById(input.worker.id) else error NotFound("Worker", input.worker.id);
+                let saved = self.save(worker);
+                return saved;
+            }
+        }
+        entity Worker repository WorkerRepository {
+            findById;
+            save;
+        }
+        machine status: WorkerStatus {
+            initial Pending;
+            Pending -> Active via Activate;
+            terminal Active;
+        }
+        dto WorkerRef from Worker {
+            worker = id;
+        }
+    }
+}
+```
+
+`worker = id;` renames the class's own identity, so the member refers to a
+`Worker`. The `transition` clause moves the record the body saves through its
+machine. `self.delete(input.worker.id)` deletes by the same key. A `derive`
+member is output-only and cannot be read.
 
 ## Related reference
 

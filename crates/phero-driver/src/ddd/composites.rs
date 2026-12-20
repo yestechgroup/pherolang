@@ -43,6 +43,7 @@ use phero_syntax::ast as dsl;
 
 use crate::diagnostic::Diagnostic;
 
+use super::dtos;
 use super::emissions::{lower_emissions, EmissionScope};
 use super::errors::ErrorTable;
 use super::ServiceEntry;
@@ -425,63 +426,8 @@ fn class_key(type_ref: &TypeRef) -> Option<(String, String)> {
     }
 }
 
-/// The class an input member refers to, by identity: a single-valued
-/// member typed as the class, or a selected member whose path is a
-/// single-valued reference feature of the DTO's source class followed by
-/// the referenced class's sole `id` feature (`person = person.id;`) — the
-/// spelling a DTO uses, because a transport shape never embeds an entity.
-fn member_class(
-    member: &phero_ir::ddd::DtoMember,
-    input: &DtoShape,
-    union: Option<&phero_ir::Model>,
-) -> Option<(String, String)> {
-    if member
-        .multiplicity
-        .as_ref()
-        .is_some_and(|multiplicity| multiplicity.is_many())
-    {
-        return None;
-    }
-    if let Some(class) = member.type_.as_domain().and_then(class_key) {
-        return Some(class);
-    }
-    let union = union?;
-    let [reference, identity] = member.path.as_slice() else {
-        return None;
-    };
-    let (package, class) = class_key(input.source.as_ref()?)?;
-    let feature = super::class_features(union, &package, &class)?
-        .into_iter()
-        .find(|feature| feature.name == *reference)?;
-    if feature.multiplicity.is_many() {
-        return None;
-    }
-    let target = class_key(&feature.type_)?;
-    let id = identity_feature(union, &target)?;
-    (id.name == *identity).then_some(target)
-}
-
-/// The sole identity feature of `class`: the one `id`-modified feature,
-/// else (none declared) the feature named `id` — the body scope's rule.
-fn identity_feature<'u>(
-    union: &'u phero_ir::Model,
-    (package, class): &(String, String),
-) -> Option<&'u phero_ir::Feature> {
-    let features = super::class_features(union, package, class)?;
-    let ids: Vec<&phero_ir::Feature> = features
-        .iter()
-        .copied()
-        .filter(|feature| feature.is_id)
-        .collect();
-    match ids.as_slice() {
-        [id] => Some(id),
-        [] => features.into_iter().find(|feature| feature.name == "id"),
-        _ => None,
-    }
-}
-
 /// `true` when `member` can hold the identity of a `class` record: it
-/// refers to the class ([`member_class`]), or — referring to no class at
+/// refers to the class ([`dtos::member_class`]), or — referring to no class at
 /// all — it is a single-valued member typed as the class's sole `id`
 /// feature (the explicit-binding spelling for a standalone DTO's `String
 /// personId;`).
@@ -491,7 +437,7 @@ fn holds_identity_of(
     class: &(String, String),
     union: Option<&phero_ir::Model>,
 ) -> bool {
-    if let Some(referred) = member_class(member, input, union) {
+    if let Some(referred) = dtos::member_class(member, input, union) {
         return referred == *class;
     }
     if member
@@ -504,7 +450,7 @@ fn holds_identity_of(
     let (Some(union), Some(type_)) = (union, member.type_.as_domain()) else {
         return false;
     };
-    identity_feature(union, class).is_some_and(|id| id.type_ == *type_)
+    dtos::identity_feature(union, class).is_some_and(|id| id.type_ == *type_)
 }
 
 /// Resolves one step's bindings (E0438/E0439), in the input's member order.
@@ -599,7 +545,7 @@ fn bind_step(
         if bound.iter().any(|(name, _)| *name == member.name) {
             continue;
         }
-        let Some(class) = member_class(member, input, union) else {
+        let Some(class) = dtos::member_class(member, input, union) else {
             continue;
         };
         if explicit_classes.contains(&class) {
@@ -619,7 +565,9 @@ fn bind_step(
         let members: Vec<&str> = input
             .members
             .iter()
-            .filter(|candidate| member_class(candidate, input, union).as_ref() == Some(&class))
+            .filter(|candidate| {
+                dtos::member_class(candidate, input, union).as_ref() == Some(&class)
+            })
             .map(|candidate| candidate.name.as_str())
             .collect();
         if sources.len() == 1 && members.len() == 1 {

@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/ddd/overview.md, docs/guide/ddd/reference/designs.md]
 related: [docs/guide/ddd/how-to/write-an-operation-body.md, docs/guide/ddd/reference/state-machines.md]
-lastReviewed: 2026-12-19
+lastReviewed: 2026-12-20
 ---
 
 # Services and operations
@@ -92,9 +92,15 @@ optional payload block:
 - **`when` is a boolean guard.** With one machine-bearing design in the module,
   bare feature names and machine states bind; in a multi-machine module, names
   must resolve uniquely or carry the `EnumType.State` qualifier.
-- **`transition` fires a machine edge.** Only a delegation to a repository's
-  `save` may carry it, and the trigger must belong to the machine bound to that
-  repository's design.
+- **`transition` fires a machine edge.** A delegation to a repository's
+  `save` may carry it, and so may an operation with a statement body, which
+  binds the machine of its `=>` repository's design — the record the body
+  saves. The trigger must belong to that machine.
+- **A body reads its DTO input.** A DTO parameter exposes every member except
+  a `derive` member. A member that refers to a record — `person = person.id;`,
+  a renamed `worker = id;` over the DTO's own class, or a member typed as a
+  class — has that record's class type, so `input.worker.id` is the key the body
+  loads or deletes by. Any other member has its own type.
 - **An `invokes` mapping renames one call's bindings.** Inputs and outputs
   bind to the operation's record features by name; `<output> as <feature>`
   writes an output to a differently named feature, and `<input> <- <feature>`
@@ -157,7 +163,10 @@ optional payload block:
   record that member refers to (`E0438`); when an implicit binding has more
   than one candidate, name it explicitly (`E0439`).
 - A composite takes no `transition`, `when`, or `invokes` clause and no body
-  (`E0440`); its `throws` cannot narrow a step's set (`E0377`).
+  (`E0440`); its `throws` cannot narrow a step's set (`E0377`). A step keeps
+  its own clauses, `transition` included.
+- A body may not read a `derive` member of its DTO input, nor a member the
+  DTO does not declare (`E0360`, naming the DTO and the member).
 - `protected` keeps an operation off the public surface; it is a leading
   modifier only. A protected operation that emits warns (`E0415`): no
   exposed path reaches its events.
@@ -271,7 +280,7 @@ supplies `name` and `role`.
 | `E0259` | An `effective` selector is not a `date` feature of the record class. |
 | `E0260`, `E0261` | A model version selected by date has no ISO `effective` date, or shares one with another version. |
 | `E0350` | A `transition` names no trigger of the bound machine. |
-| `E0351` | A transition binding on a declared operation, or on a delegation that is not a repository `save`. |
+| `E0351` | A transition binding on a declared operation without a body, or on a delegation that is not a repository `save`. |
 | `E0352` | A multi-machine module requires the qualifier on a transition binding. |
 | `E0353`, `E0354` | A condition path is unknown, or a name is ambiguous across the module's machines. |
 | `E0355`–`E0358` | A `children` block names an unknown feature, needs a collection, names an unknown action, or targets a non-root class. |

@@ -1,5 +1,7 @@
 // Composite service operations (pherolang#525): several aggregates, one
-// unit of work. Steps span two modules of one application.
+// unit of work. Steps span two modules of one application. A step body
+// reads its DTO input (pherolang#527), so a step may update, transition,
+// delete, or read an existing record by the id the DTO carries.
 import "composites.mox";
 import "composites.evt";
 
@@ -12,6 +14,16 @@ application Hiring {
                 let person = self.create(draft);
                 return person;
             }
+            Person rename(PersonRename change) throws NotFound => PersonRepository {
+                let person = self.findById(change.person.id) else error NotFound("Person", change.person.id);
+                person.name = change.name;
+                let saved = self.save(person);
+                return saved;
+            }
+            Person lookup(PersonRef ref) throws NotFound => PersonRepository {
+                let person = self.findById(ref.person.id) else error NotFound("Person", ref.person.id);
+                return person;
+            }
         }
         entity Person repository PersonRepository {
             findById;
@@ -21,6 +33,15 @@ application Hiring {
         dto PersonDraft {
             String name;
         }
+
+        dto PersonRename from Person {
+            person = id;
+            name;
+        }
+
+        dto PersonRef from Person {
+            person = id;
+        }
     }
     module staff {
         service WorkerService {
@@ -29,11 +50,21 @@ application Hiring {
                 let worker = self.create(draft);
                 return worker;
             }
+            Worker activate(WorkerRef ref) transition Activate throws NotFound => WorkerRepository {
+                let worker = self.findById(ref.worker.id) else error NotFound("Worker", ref.worker.id);
+                let saved = self.save(worker);
+                return saved;
+            }
         }
         service EmploymentService {
             inject EmploymentRepository;
             Employment start(EmploymentDraft draft) => EmploymentRepository {
                 let employment = self.create(draft);
+                return employment;
+            }
+            Employment end(EmploymentRef ref) throws NotFound => EmploymentRepository {
+                let employment = self.findById(ref.employment.id) else error NotFound("Employment", ref.employment.id);
+                let deleted = self.delete(ref.employment.id);
                 return employment;
             }
         }
@@ -43,15 +74,22 @@ application Hiring {
             inject EmploymentService;
             hire => [PersonService.enrol, WorkerService.register] capability Onboard emits WorkerOnboarded { workerId = register.id; personId = enrol.id; } throws Conflict;
             onboard => [PersonService.enrol, WorkerService.register, EmploymentService.start { manager = enrol }] capability Onboard throws Conflict;
+            appoint => [WorkerService.register, WorkerService.activate, PersonService.rename] capability Onboard throws Conflict, NotFound;
         }
         entity Worker repository WorkerRepository {
             findById;
             save;
             Worker create(WorkerDraft draft);
         }
+        machine status: WorkerStatus {
+            initial Pending;
+            Pending -> Active via Activate;
+            terminal Active;
+        }
         entity Employment repository EmploymentRepository {
             findById;
             save;
+            delete;
             Employment create(EmploymentDraft draft);
         }
         dto WorkerDraft from Worker {
@@ -64,6 +102,14 @@ application Hiring {
             manager = manager.id;
             mentor = mentor.id;
             startDate;
+        }
+
+        dto WorkerRef from Worker {
+            worker = id;
+        }
+
+        dto EmploymentRef from Employment {
+            employment = id;
         }
     }
 }

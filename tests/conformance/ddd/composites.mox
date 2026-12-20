@@ -5,10 +5,16 @@ class Person {
     String name
 }
 
+enum WorkerStatus {
+    Pending = 0
+    Active = 1
+}
+
 class Worker {
     id String id
     refers Person[1] person
     String role
+    WorkerStatus status
 }
 
 class Employment {

@@ -1807,10 +1807,15 @@ fn validate_operation(
             ));
         }
     }
-    if operation.transition.is_some() && operation.delegation.is_none() {
+    // A transition binds a `save` delegation, or (pherolang#527) a body
+    // operation through its receiver repository — the record its body saves.
+    if operation.transition.is_some()
+        && operation.delegation.is_none()
+        && (operation.body_receiver.is_none() || !operation.bodies.contains_key("stmt"))
+    {
         violations.push(Violation::new(
             format!("{path}.transition"),
-            "a transition requires a delegation",
+            "a transition requires a delegation or a body operation's receiver",
         ));
     }
     if let Some(transition) = &operation.transition {
