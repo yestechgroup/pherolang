@@ -17,6 +17,16 @@
 
 use std::collections::{HashMap, HashSet};
 
+use phero_diagnostics::domain::{
+    E_AMBIGUOUS_TYPE_NAME, E_INVALID_CONDITION, E_NON_BOOLEAN_CONDITION, E_UNKNOWN_TYPE_NAME,
+};
+use phero_diagnostics::usecase::{
+    E_CAPABILITY_NOT_HELD, E_DUPLICATE_USE_CASE_NAME, E_INVALID_REALIZATION,
+    E_INVALID_STEP_PERFORMER, E_MESSAGE_END_BINDING, E_SUCCESSION_CYCLE,
+    E_UNKNOWN_MESSAGE_ENDPOINT, E_UNKNOWN_REQUIRED_CAPABILITY, E_UNKNOWN_STEP_OPERATION,
+    E_UNKNOWN_SUCCESSION_NODE, E_UNKNOWN_USE_CASE_ACTOR, E_UNKNOWN_USE_CASE_MESSAGE,
+    E_UNREACHABLE_SUCCESSION, E_USE_CASE_NEVER_BOTH,
+};
 use phero_ir::ddd::DddModel;
 use phero_ir::events::EventModel;
 use phero_ir::usecases::{
@@ -165,6 +175,7 @@ pub(crate) fn compile_usecase_file(
         // Rule 9 — usecase names are unique within the file.
         engine_common::register_unique_declared(
             &mut use_case_names,
+            E_DUPLICATE_USE_CASE_NAME,
             &decl.name,
             decl.span,
             "use case",
@@ -196,6 +207,7 @@ pub(crate) fn compile_usecase_file(
             if !participant_ast.name.is_empty() {
                 engine_common::register_unique(
                     &mut namespace,
+                    E_DUPLICATE_USE_CASE_NAME,
                     &participant_ast.name,
                     participant_ast.span,
                     format!(
@@ -233,6 +245,7 @@ pub(crate) fn compile_usecase_file(
                                 ),
                                 Some(participant_ast.span),
                             )
+                            .numbered(E_UNKNOWN_USE_CASE_ACTOR)
                             .with_help(if actors.is_empty() {
                                 "no `.actor` models were provided"
                             } else {
@@ -254,6 +267,7 @@ pub(crate) fn compile_usecase_file(
                     dsl::UcOccurrence::Named(name) => {
                         engine_common::register_unique(
                             &mut occurrence_names,
+                            E_DUPLICATE_USE_CASE_NAME,
                             name,
                             participant_ast.span,
                             format!(
@@ -275,6 +289,7 @@ pub(crate) fn compile_usecase_file(
                                     ),
                                     Some(participant_ast.span),
                                 )
+                                .numbered(E_UNKNOWN_USE_CASE_MESSAGE)
                                 .with_help(
                                     "an end occurrence must name a message of the same use case",
                                 )
@@ -306,6 +321,7 @@ pub(crate) fn compile_usecase_file(
                         ),
                         Some(step.span),
                     )
+                    .numbered(E_INVALID_STEP_PERFORMER)
                     .with_help("move the step to the `subject` participant"),
                 );
             }
@@ -315,6 +331,7 @@ pub(crate) fn compile_usecase_file(
                 if !step.name.is_empty() {
                     engine_common::register_unique(
                         &mut namespace,
+                        E_DUPLICATE_USE_CASE_NAME,
                         &step.name,
                         step.span,
                         format!("duplicate name '{}' in use case '{}'", step.name, decl.name),
@@ -385,6 +402,7 @@ pub(crate) fn compile_usecase_file(
             if !message.name.is_empty() {
                 engine_common::register_unique(
                     &mut namespace,
+                    E_DUPLICATE_USE_CASE_NAME,
                     &message.name,
                     message.span,
                     format!(
@@ -520,6 +538,7 @@ pub(crate) fn compile_usecase_file(
                         ),
                         Some(realizes.span),
                     )
+                    .numbered(E_INVALID_REALIZATION)
                     .with_help(format!(
                         "add `import \"<design>.ddd\" as {}` to the imports",
                         realizes.alias
@@ -551,6 +570,7 @@ pub(crate) fn compile_usecase_file(
                             ),
                             Some(realizes.span),
                         )
+                        .numbered(E_INVALID_REALIZATION)
                         .with_suggestion(&realizes.service, engine_common::service_names(design)),
                     );
                 }
@@ -567,17 +587,21 @@ pub(crate) fn compile_usecase_file(
                             ),
                             Some(realizes.span),
                         )
+                        .numbered(E_INVALID_REALIZATION)
                         .with_suggestion(&realizes.operation, services[0].operations.iter().map(|operation| &operation.name)));
                     }
                 }
                 _ => {
-                    local.push(Diagnostic::error(
-                        format!(
-                            "ambiguous service '{}' in design '{}' (use case '{}')",
-                            realizes.service, realizes.alias, decl.name
-                        ),
-                        Some(realizes.span),
-                    ));
+                    local.push(
+                        Diagnostic::error(
+                            format!(
+                                "ambiguous service '{}' in design '{}' (use case '{}')",
+                                realizes.service, realizes.alias, decl.name
+                            ),
+                            Some(realizes.span),
+                        )
+                        .numbered(E_INVALID_REALIZATION),
+                    );
                 }
             }
             out.realizes.push(format!(
@@ -620,6 +644,7 @@ fn check_step_operation(
                 ),
                 Some(step.span),
             )
+            .numbered(E_INVALID_STEP_PERFORMER)
             .with_help("steps invoke operations, which only classes declare"),
         );
         return;
@@ -641,7 +666,7 @@ fn check_step_operation(
                     decl.name
                 ),
                 Some(step.span),
-            ));
+            ).numbered(E_UNKNOWN_STEP_OPERATION));
             return;
         };
         if class
@@ -672,6 +697,7 @@ fn check_step_operation(
             ),
             Some(step.span),
         )
+        .numbered(E_UNKNOWN_STEP_OPERATION)
         .with_suggestion(&step.operation, declared),
     );
 }
@@ -708,6 +734,8 @@ fn check_step_guard(
     let checker = phero_expr::TypeChecker::new(types.clone()).with_self(package, name);
     let wording = ConditionWording {
         parse_errors: ParseErrorPolicy::Emit,
+        invalid_code: E_INVALID_CONDITION,
+        boolean_code: E_NON_BOOLEAN_CONDITION,
         parse_prefix: "invalid step guard condition: ".to_string(),
         type_errors_raw: true,
         boolean_prefix: "step guard condition ".to_string(),
@@ -763,6 +791,7 @@ fn lower_endpoint(
                 ),
                 Some(message.span),
             )
+            .numbered(E_MESSAGE_END_BINDING)
             .with_help(format!(
                 "anchor the end with a `{side}` endpoint or declare `occurrence {}.{side}` on a participant",
                 message.name
@@ -777,6 +806,7 @@ fn lower_endpoint(
                 ),
                 Some(message.span),
             )
+            .numbered(E_MESSAGE_END_BINDING)
             .with_help(format!(
                 "one inline endpoint or one `occurrence {}.{side}` declaration — not both, and not twice",
                 message.name
@@ -797,6 +827,7 @@ fn lower_endpoint(
                         ),
                         Some(endpoint.span),
                     )
+                    .numbered(E_UNKNOWN_MESSAGE_ENDPOINT)
                     .with_suggestion(
                         &endpoint.participant,
                         participants.iter().map(|participant| &participant.ast.name),
@@ -825,6 +856,7 @@ fn lower_endpoint(
                             ),
                             Some(endpoint.span),
                         )
+                        .numbered(E_UNKNOWN_MESSAGE_ENDPOINT)
                         .with_suggestion(&endpoint.anchor, anchor_names(participant.ast)),
                     );
                     Endpoint {
@@ -906,6 +938,7 @@ fn resolve_node_ref(
                             format!("unknown node '{name}' in use case '{}'", decl.name),
                             Some(span),
                         )
+                        .numbered(E_UNKNOWN_SUCCESSION_NODE)
                         .with_help("name a step, a message, an occurrence, `start`, or `done`")
                         .with_suggestion(
                             name,
@@ -934,6 +967,7 @@ fn resolve_node_ref(
                             ),
                             Some(span),
                         )
+                        .numbered(E_UNKNOWN_SUCCESSION_NODE)
                         .with_help(format!("declaring participants: {}", declaring.join(", "))),
                     );
                     None
@@ -948,6 +982,7 @@ fn resolve_node_ref(
                             format!("unknown message '{qualified}' in use case '{}'", decl.name),
                             Some(span),
                         )
+                        .numbered(E_UNKNOWN_USE_CASE_MESSAGE)
                         .with_help("a `message.source`/`message.target` reference names a declared message")
                         .with_suggestion(qualified, names.messages),
                     );
@@ -968,6 +1003,7 @@ fn resolve_node_ref(
                         ),
                         Some(span),
                     )
+                    .numbered(E_UNKNOWN_SUCCESSION_NODE)
                     .with_suggestion(
                         qualified,
                         names
@@ -992,6 +1028,7 @@ fn resolve_node_ref(
                     ),
                     Some(span),
                 )
+                .numbered(E_UNKNOWN_SUCCESSION_NODE)
                 .with_suggestion(tail, anchor_names(participant.ast)));
                 None
             }
@@ -1037,6 +1074,7 @@ fn check_graph(
                                 ),
                                 Some(span),
                             )
+                            .numbered(E_SUCCESSION_CYCLE)
                             .with_help("every `first ... then ...` pair must order distinct nodes"),
                         );
                         return;
@@ -1069,10 +1107,13 @@ fn check_graph(
         }
     }
     if !reachable.contains(&nodes[1]) {
-        local.push(Diagnostic::error(
-            format!("use case '{use_case}': 'done' is not reachable from 'start'"),
-            Some(span),
-        ));
+        local.push(
+            Diagnostic::error(
+                format!("use case '{use_case}': 'done' is not reachable from 'start'"),
+                Some(span),
+            )
+            .numbered(E_UNREACHABLE_SUCCESSION),
+        );
     }
     let mut unreachable: Vec<String> = nodes
         .iter()
@@ -1092,6 +1133,7 @@ fn check_graph(
                 ),
                 Some(span),
             )
+            .numbered(E_UNREACHABLE_SUCCESSION)
             .with_help("order every step and message end with `first ... then ...` successions"),
         );
     }
@@ -1112,7 +1154,9 @@ fn check_capability_coverage(
     local: &mut Vec<Diagnostic>,
 ) {
     let mut forbidden_only = |message: &str| {
-        local.push(Diagnostic::error(message.to_string(), Some(decl.span)));
+        local.push(
+            Diagnostic::error(message.to_string(), Some(decl.span)).numbered(E_CAPABILITY_NOT_HELD),
+        );
     };
     if !capability_known(capability, actors) {
         local.push(
@@ -1123,6 +1167,7 @@ fn check_capability_coverage(
                 ),
                 Some(decl.span),
             )
+            .numbered(E_UNKNOWN_REQUIRED_CAPABILITY)
             .with_help(if actors.is_empty() {
                 "no `.actor` models were provided"
             } else {
@@ -1159,6 +1204,7 @@ fn check_capability_coverage(
                     ),
                     Some(decl.span),
                 )
+                .numbered(E_CAPABILITY_NOT_HELD)
                 .with_help(
                     "grant the capability to a bare actor of the use case, or delegate it to one",
                 ),
@@ -1201,6 +1247,7 @@ fn check_never_both(
                             ),
                             Some(decl.span),
                         )
+                        .numbered(E_USE_CASE_NEVER_BOTH)
                         .with_help("drop one of the two `requires` entries"),
                     );
                 }
@@ -1256,6 +1303,7 @@ fn resolve_payload(
         0 => {
             local.push(
                 Diagnostic::error(format!("unknown type '{full_name}'"), Some(payload.span))
+                    .numbered(E_UNKNOWN_TYPE_NAME)
                     .with_help(
                         "payloads name a domain type of the imported models or an event of an imported `.evt` contract",
                     )
@@ -1274,6 +1322,7 @@ fn resolve_payload(
                     format!("ambiguous payload '{full_name}' in use case '{use_case}'"),
                     Some(payload.span),
                 )
+                .numbered(E_AMBIGUOUS_TYPE_NAME)
                 .with_help(format!(
                     "declared by the event models: {}",
                     declaring.join(", ")

@@ -127,6 +127,8 @@ application SupportDesk {
 | `E0379`–`E0386` | Aggregate boundary contradictions: both clauses, non-entity designs, unknown or cross-module roots, contained roots, a root that is its own member. |
 | `E0385` | Warning: the aggregate boundary cannot be decided from the model. |
 | `E0388`, `E0389` | An invariant is invalid, or placed on a shape that cannot carry one. |
+| `E0851`–`E0857` | A design targets something that is not a class, a value is mutable, a status has no machine, or a member or flag does not suit the stereotype. |
+| `E0858`, `E0859` | A non-root entity declares a repository, or a reference reaches into another aggregate. |
 
 ## Compatibility
 

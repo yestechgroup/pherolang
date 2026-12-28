@@ -452,7 +452,7 @@ fn int_default_on_vocabulary_attribute_is_rejected() {
     let diagnostic = compilation
         .diagnostics
         .iter()
-        .find(|d| d.message == "int default '5' on vocabulary-typed attribute 'ccy'")
+        .find(|d| d.message == "E0317 int default '5' on vocabulary-typed attribute 'ccy'")
         .expect("int default on vocabulary attribute is rejected");
     assert!(diagnostic.is_error());
 }
@@ -476,10 +476,9 @@ fn boolean_default_on_vocabulary_attribute_is_rejected() {
     let compilation = compile_str(&path, source, &phero_driver::DomainImports::default());
     assert!(compilation.model.is_none(), "errors block lowering");
     assert!(
-        compilation
-            .diagnostics
-            .iter()
-            .any(|d| d.message == "boolean default 'true' on vocabulary-typed attribute 'ccy'"),
+        compilation.diagnostics.iter().any(
+            |d| d.message == "E0317 boolean default 'true' on vocabulary-typed attribute 'ccy'"
+        ),
         "diagnostics: {:?}",
         compilation.diagnostics
     );
@@ -501,7 +500,7 @@ fn unknown_type_diagnostic_is_unchanged() {
         compilation
             .diagnostics
             .iter()
-            .any(|d| d.message == "unknown type 'Crypto'"),
+            .any(|d| d.message == "E0303 unknown type 'Crypto'"),
         "diagnostics: {:?}",
         compilation.diagnostics
     );

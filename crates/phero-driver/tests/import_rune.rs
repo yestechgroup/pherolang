@@ -643,7 +643,7 @@ fn missing_content_is_an_error_with_the_schema_wording() {
     );
     assert_eq!(
         diagnostic.message,
-        "imported rune 'oracle/trade.rosetta' was not provided"
+        "E0328 imported rune 'oracle/trade.rosetta' was not provided"
     );
 }
 
@@ -681,7 +681,7 @@ fn compile_str_and_compile_files_error_without_imports() {
             .rune_diagnostics
             .iter()
             .any(|(path, diagnostic)| path == MOX
-                && diagnostic.message == "imported rune 'x.rosetta' was not provided"),
+                && diagnostic.message == "E0328 imported rune 'x.rosetta' was not provided"),
         "{:?}",
         compilation.rune_diagnostics
     );
@@ -920,7 +920,8 @@ fn a_domain_with_a_rune_import_errors_cleanly_in_the_actor_path() {
             .diagnostics
             .iter()
             .any(|(path, diagnostic)| path == "demo.mox"
-                && diagnostic.message == "imported rune 'oracle/trade.rosetta' was not provided"),
+                && diagnostic.message
+                    == "E0328 imported rune 'oracle/trade.rosetta' was not provided"),
         "{:?}",
         compilation.diagnostics
     );

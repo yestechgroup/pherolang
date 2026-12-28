@@ -20,6 +20,9 @@
 //! into the skeleton between parsing and typing), the events lint dedup
 //! set, and the `.deploy` policy evaluation.
 
+use phero_diagnostics::domain::{
+    E_INVALID_CONDITION, E_NON_BOOLEAN_CONDITION, E_STRING_STATUS_GUARD,
+};
 use phero_expr::TypeChecker;
 use phero_syntax::Span;
 
@@ -226,6 +229,10 @@ pub(crate) enum LintWording {
 pub(crate) struct ConditionWording {
     /// How parse errors surface.
     pub(crate) parse_errors: ParseErrorPolicy,
+    /// The code of a condition that does not parse or does not type-check.
+    pub(crate) invalid_code: &'static str,
+    /// The code of a condition that types but is not boolean.
+    pub(crate) boolean_code: &'static str,
     /// The prefix before a parser/checker error message (and, on the
     /// surfaces that prefix type errors, before those too).
     pub(crate) parse_prefix: String,
@@ -316,7 +323,8 @@ pub(crate) fn check_condition(
                     Diagnostic::error(
                         format!("{}{}", wording.parse_prefix, error.message),
                         Some(spanning.error_span(&error.span)),
-                    ),
+                    )
+                    .numbered(wording.invalid_code),
                     wording.parse_help.as_deref(),
                 ));
             }
@@ -368,6 +376,7 @@ pub(crate) fn check_condition(
                 };
                 emit.push(with_help(
                     Diagnostic::error(message, Some(spanning.error_span(&error.span)))
+                        .numbered(wording.invalid_code)
                         .with_rename(error.rename),
                     wording.typed_help.as_deref(),
                 ));
@@ -385,7 +394,8 @@ pub(crate) fn check_condition(
                 Diagnostic::error(
                     format!("{}must be boolean, found {ty}", wording.boolean_prefix),
                     Some(spanning.interior_span()),
-                ),
+                )
+                .numbered(wording.boolean_code),
                 wording.typed_help.as_deref(),
             ));
             ConditionOutcome {
@@ -415,7 +425,8 @@ pub(crate) fn check_condition(
                             LintWording::Skip => unreachable!("filtered above"),
                         };
                         with_help(
-                            Diagnostic::warning(message, Some(spanning.error_span(&lint.span))),
+                            Diagnostic::warning(message, Some(spanning.error_span(&lint.span)))
+                                .numbered(E_STRING_STATUS_GUARD),
                             wording.typed_help.as_deref(),
                         )
                     })
@@ -453,6 +464,8 @@ pub(crate) fn check_keyword_syntax(
     let base = when_span.start + 1 + (raw.len() - raw.trim_start().len());
     let wording = ConditionWording {
         parse_errors: ParseErrorPolicy::Emit,
+        invalid_code: E_INVALID_CONDITION,
+        boolean_code: E_NON_BOOLEAN_CONDITION,
         parse_prefix: format!("invalid `{keyword}` condition: "),
         type_errors_raw: false,
         boolean_prefix: String::new(),
@@ -495,6 +508,8 @@ pub(crate) fn check_pending_conditions(
         let keyword = condition.keyword;
         let wording = ConditionWording {
             parse_errors: ParseErrorPolicy::AlreadyReported,
+            invalid_code: E_INVALID_CONDITION,
+            boolean_code: E_NON_BOOLEAN_CONDITION,
             parse_prefix: format!("invalid `{keyword}` condition: "),
             type_errors_raw: false,
             boolean_prefix: format!("invalid `{keyword}` condition: condition "),

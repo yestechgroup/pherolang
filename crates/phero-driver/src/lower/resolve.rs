@@ -7,6 +7,10 @@
 
 use std::collections::HashMap;
 
+use phero_diagnostics::design::E_DESIGN_TARGET_NOT_CLASS;
+use phero_diagnostics::domain::{
+    E_AMBIGUOUS_TYPE_NAME, E_CROSS_PACKAGE_REFERENCE, E_UNKNOWN_TYPE_NAME,
+};
 use phero_ir as ir;
 use phero_syntax::ast as mox;
 
@@ -28,10 +32,13 @@ pub(crate) fn resolve_single(
         1 => &segments[0].text,
         2 if segments[0].text == *package => &segments[1].text,
         _ => {
-            diags.push(Diagnostic::error(
-                "cross-package type references are not supported yet",
-                Some(type_ref.span),
-            ));
+            diags.push(
+                Diagnostic::error(
+                    "cross-package type references are not supported yet",
+                    Some(type_ref.span),
+                )
+                .numbered(E_CROSS_PACKAGE_REFERENCE),
+            );
             return None;
         }
     };
@@ -152,6 +159,7 @@ pub(crate) fn resolve_domains(
         }
         diags.push(
             Diagnostic::error(format!("unknown type '{full_name}'"), Some(type_ref.span))
+                .numbered(E_UNKNOWN_TYPE_NAME)
                 .with_suggestion(&full_name, qualified_names(packages)),
         );
         return None;
@@ -175,6 +183,7 @@ pub(crate) fn resolve_domains(
             }
             diags.push(
                 Diagnostic::error(format!("unknown type '{full_name}'"), Some(type_ref.span))
+                    .numbered(E_UNKNOWN_TYPE_NAME)
                     .with_suggestion(&full_name, bare_names(packages)),
             );
             None
@@ -208,6 +217,7 @@ pub(crate) fn resolve_domains(
                     ),
                     Some(type_ref.span),
                 )
+                .numbered(E_AMBIGUOUS_TYPE_NAME)
                 .with_help(format!(
                     "matching types: {}",
                     names
@@ -357,6 +367,7 @@ pub(crate) fn resolve_ddd_class(
             ),
             Some(type_ref.span),
         )
+        .numbered(E_DESIGN_TARGET_NOT_CLASS)
         .with_help(design_help),
     );
     None

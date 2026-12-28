@@ -1,15 +1,19 @@
 //! Search lowering and the rule-11 binding subchecks: text fields,
 //! filter/sort, and document fields.
 
+use phero_diagnostics::ddd::{
+    E_DOCUMENT_FORM_CONFLICT, E_DOCUMENT_REF, E_DOCUMENT_SOURCE_MISMATCH,
+};
+use phero_diagnostics::design::{
+    E_DUPLICATE_DESIGN_NAME, E_ENTITY_DESIGN_REQUIRED, E_INVALID_DOCUMENT_EXPRESSION,
+    E_INVALID_SEARCH_FIELD, E_INVALID_SEARCH_OPTION, E_INVALID_SEARCH_PAGINATION,
+    E_SEARCH_WITHOUT_ENTITY,
+};
 use phero_ir::ddd::{
     Boost, DocumentField, Pagination, RankingStrategy, SearchDef, SearchField, SearchFilter,
     SearchSort,
 };
 use phero_syntax::ast as dsl;
-
-use phero_diagnostics::ddd::{
-    E_DOCUMENT_FORM_CONFLICT, E_DOCUMENT_REF, E_DOCUMENT_SOURCE_MISMATCH,
-};
 
 use crate::diagnostic::Diagnostic;
 use crate::lower::{self, DomainPackage};
@@ -56,6 +60,7 @@ pub(crate) fn rule_11_bind_searches(
                 ),
                 Some(check.entity.span),
             )
+            .numbered(E_ENTITY_DESIGN_REQUIRED)
             .with_help(help),
         );
     }
@@ -91,6 +96,7 @@ pub(crate) fn lower_module_searches<'a>(
                     format!("duplicate search '{}'", search.name.text),
                     Some(search.name.span),
                 )
+                .numbered(E_DUPLICATE_DESIGN_NAME)
                 .with_help(format!(
                     "'{}' is already declared in this application",
                     search.name.text
@@ -107,6 +113,7 @@ pub(crate) fn lower_module_searches<'a>(
                     format!("search '{}' does not declare an entity", search.name.text),
                     Some(search.span),
                 )
+                .numbered(E_SEARCH_WITHOUT_ENTITY)
                 .with_help("add `entity <Class>` to the search body"),
             ),
             Some(entity) => {
@@ -297,18 +304,24 @@ pub(crate) fn lower_module_searches<'a>(
         if let Some(pagination) = &search.pagination {
             for (value, label) in [(pagination.limit, "limit"), (pagination.max, "max")] {
                 if value.is_some_and(|value| value < 1) {
-                    local.push(Diagnostic::error(
-                        format!("pagination {label} must be at least 1"),
-                        Some(pagination.span),
-                    ));
+                    local.push(
+                        Diagnostic::error(
+                            format!("pagination {label} must be at least 1"),
+                            Some(pagination.span),
+                        )
+                        .numbered(E_INVALID_SEARCH_PAGINATION),
+                    );
                 }
             }
             if let (Some(limit), Some(max)) = (pagination.limit, pagination.max) {
                 if limit > max {
-                    local.push(Diagnostic::error(
-                        format!("pagination limit {limit} exceeds the max {max}"),
-                        Some(pagination.span),
-                    ));
+                    local.push(
+                        Diagnostic::error(
+                            format!("pagination limit {limit} exceeds the max {max}"),
+                            Some(pagination.span),
+                        )
+                        .numbered(E_INVALID_SEARCH_PAGINATION),
+                    );
                 }
             }
             search_out.pagination = Some(Pagination {
@@ -356,6 +369,7 @@ fn rule_11_search_text_fields(
                     ),
                     Some(field.property.span),
                 )
+                .numbered(E_INVALID_SEARCH_FIELD)
                 .with_help("path projections are not carried by the artifact"),
             );
             continue;
@@ -366,27 +380,34 @@ fn rule_11_search_text_fields(
                     format!("unknown text field '{name}' on '{entity}'"),
                     Some(field.property.span),
                 )
+                .numbered(E_INVALID_SEARCH_FIELD)
                 .with_help(format!("'{entity}' declares: {}", feature_list(features)))
                 .with_suggestion(name, features.iter().map(|feature| &feature.name)),
             );
             continue;
         };
         if !text_indexable(&feature.type_, union) {
-            local.push(Diagnostic::error(
-                format!(
-                    "text field '{name}' is not text-like; only string, \
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "text field '{name}' is not text-like; only string, \
                      enum, datatype, and text-keyed vocabulary features may \
                      be indexed"
-                ),
-                Some(field.property.span),
-            ));
+                    ),
+                    Some(field.property.span),
+                )
+                .numbered(E_INVALID_SEARCH_FIELD),
+            );
         }
         if let Some(boost) = field.boost {
             if boost < 1 {
-                local.push(Diagnostic::error(
-                    format!("boost of text field '{name}' must be at least 1"),
-                    Some(field.property.span),
-                ));
+                local.push(
+                    Diagnostic::error(
+                        format!("boost of text field '{name}' must be at least 1"),
+                        Some(field.property.span),
+                    )
+                    .numbered(E_INVALID_SEARCH_OPTION),
+                );
             }
         }
         if field
@@ -394,10 +415,13 @@ fn rule_11_search_text_fields(
             .as_ref()
             .is_some_and(|analyzer| analyzer.is_empty())
         {
-            local.push(Diagnostic::error(
-                format!("analyzer of text field '{name}' must not be empty"),
-                Some(field.property.span),
-            ));
+            local.push(
+                Diagnostic::error(
+                    format!("analyzer of text field '{name}' must not be empty"),
+                    Some(field.property.span),
+                )
+                .numbered(E_INVALID_SEARCH_OPTION),
+            );
         }
         let mut field_out = SearchField::new(field.property.full_name());
         // The resolved companion (DD1): the indexed feature's declared type.
@@ -432,6 +456,7 @@ fn rule_11_search_filter_sort(
                         ),
                         Some(property.span),
                     )
+                    .numbered(E_INVALID_SEARCH_FIELD)
                     .with_help("path projections are not carried by the artifact"),
                 );
                 continue;
@@ -442,6 +467,7 @@ fn rule_11_search_filter_sort(
                         format!("unknown {label} '{name}' on '{entity}'"),
                         Some(property.span),
                     )
+                    .numbered(E_INVALID_SEARCH_FIELD)
                     .with_suggestion(name, features.iter().map(|feature| &feature.name)),
                 );
                 continue;
@@ -450,13 +476,16 @@ fn rule_11_search_filter_sort(
                 feature.type_,
                 phero_ir::TypeRef::Class { .. } | phero_ir::TypeRef::Interface { .. }
             ) {
-                local.push(Diagnostic::error(
-                    format!(
-                        "{kind} '{name}' is a class reference; only value \
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{kind} '{name}' is a class reference; only value \
                          features may {kind}"
-                    ),
-                    Some(property.span),
-                ));
+                        ),
+                        Some(property.span),
+                    )
+                    .numbered(E_INVALID_SEARCH_FIELD),
+                );
                 continue;
             }
             // The resolved companion (DD1): the filter/sort key's declared
@@ -505,6 +534,7 @@ fn rule_11_search_document_fields(
                     ),
                     Some(name.span),
                 )
+                .numbered(E_DUPLICATE_DESIGN_NAME)
                 .with_help("a document field is declared once per search"),
             );
         } else {
@@ -518,13 +548,16 @@ fn rule_11_search_document_fields(
                 .start
                 .saturating_add(error.span.end)
                 .clamp(start, expr.end);
-            local.push(Diagnostic::error(
-                format!(
-                    "invalid document expression in field '{}': {}",
-                    name.text, error.message
-                ),
-                Some((start..end).into()),
-            ));
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "invalid document expression in field '{}': {}",
+                        name.text, error.message
+                    ),
+                    Some((start..end).into()),
+                )
+                .numbered(E_INVALID_DOCUMENT_EXPRESSION),
+            );
         }
         if let (Some(ast), Some((package, class))) = (&parsed.ast, resolved_entity) {
             let types = phero_expr::DomainTypes::from_model(union);
@@ -544,6 +577,7 @@ fn rule_11_search_document_fields(
                             ),
                             Some((start..end).into()),
                         )
+                        .numbered(E_INVALID_DOCUMENT_EXPRESSION)
                         .with_rename(error.rename),
                     );
                 }

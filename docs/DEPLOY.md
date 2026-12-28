@@ -247,7 +247,9 @@ compiles them exactly like `pherolang check` on those surfaces). The driver
 stays filesystem-free.
 
 Validation rules (any error-severity diagnostic drops the artifact;
-warnings do not):
+warnings do not). Each message leads with its code: the `driver.deploy` band
+(`E0700`–`E0749`), or a shared `driver.domain` one
+([DIAGNOSTICS.md](DIAGNOSTICS.md)):
 
 1. **Syntax** — parse errors are reported against the `.deploy` file.
 2. **Imports** — every import must name a provided `.ddd` design,

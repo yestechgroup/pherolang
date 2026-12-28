@@ -282,7 +282,7 @@ fn the_decisions_entry_provision_checks_dmn_imports() {
     assert_eq!(
         messages,
         vec![
-            "imported decision model \"decisions.dmn\" was not provided",
+            "E0328 imported decision model \"decisions.dmn\" was not provided",
             "E0250 unknown decision service 'RiskScore' invoked by operation \
              'approve' of service 'LoanService'",
             "E0251 unknown decision service 'RiskScore' injected by service 'LoanService'",
@@ -321,7 +321,7 @@ fn an_unrelated_dmn_import_is_still_provision_checked() {
     let (_, diagnostic) = single(&compilation);
     assert_eq!(
         diagnostic.message,
-        "imported decision model \"extra.dmn\" was not provided"
+        "E0328 imported decision model \"extra.dmn\" was not provided"
     );
     assert!(compilation.model.is_none());
 }

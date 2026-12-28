@@ -7,6 +7,9 @@ use phero_diagnostics::ddd::{
     E_NARROWED_DELEGATION_THROWS, E_TRANSITION_NOT_SAVE, E_TRANSITION_QUALIFIER_REQUIRED,
     E_UNKNOWN_TRANSITION_TRIGGER,
 };
+use phero_diagnostics::design::{
+    E_DUPLICATE_DESIGN_NAME, E_UNKNOWN_DELEGATION_TARGET, E_UNKNOWN_DEPENDENCY,
+};
 use phero_diagnostics::dmn::{
     E_AMBIGUOUS_SERVICE_VERSION, E_NO_USABLE_SERVICE_VERSION, E_PINNED_VERSION_NOT_AVAILABLE,
     E_UNKNOWN_INJECTED_SERVICE, E_UNKNOWN_INVOKED_SERVICE, E_UNKNOWN_OPERATION_EMITTED_EVENT,
@@ -65,6 +68,7 @@ pub(crate) fn rule_9_resolve_injects(
                     format!("unknown dependency '{}'", check.dependency.text),
                     Some(check.dependency.span),
                 )
+                .numbered(E_UNKNOWN_DEPENDENCY)
                 .with_help(format!(
                     "'{}' is not a service, repository, or search declared in this \
                      application",
@@ -100,6 +104,7 @@ pub(crate) fn rule_8_resolve_delegations(
                         format!("service '{target}' has no operation '{operation}'"),
                         Some(check.delegation.span),
                     )
+                    .numbered(E_UNKNOWN_DELEGATION_TARGET)
                     .with_suggestion(operation, &entry.ops),
                 );
             } else {
@@ -129,6 +134,7 @@ pub(crate) fn rule_8_resolve_delegations(
                         format!("repository '{target}' has no operation '{operation}'"),
                         Some(check.delegation.span),
                     )
+                    .numbered(E_UNKNOWN_DELEGATION_TARGET)
                     .with_suggestion(operation, &entry.ops),
                 );
             } else {
@@ -155,10 +161,13 @@ pub(crate) fn rule_8_resolve_delegations(
                 ));
             }
             if operation != "search" {
-                local.push(Diagnostic::error(
-                    format!("search '{target}' exposes only the virtual operation 'search'"),
-                    Some(check.delegation.span),
-                ));
+                local.push(
+                    Diagnostic::error(
+                        format!("search '{target}' exposes only the virtual operation 'search'"),
+                        Some(check.delegation.span),
+                    )
+                    .numbered(E_UNKNOWN_DELEGATION_TARGET),
+                );
             }
         } else {
             local.push(
@@ -166,6 +175,7 @@ pub(crate) fn rule_8_resolve_delegations(
                     format!("unknown delegation target '{target}'"),
                     Some(check.delegation.span),
                 )
+                .numbered(E_UNKNOWN_DELEGATION_TARGET)
                 .with_help(
                     "delegate to an injected dependency: a service, repository, or \
                      search declared in this application",
@@ -461,8 +471,8 @@ pub(crate) fn available_versions_help(available: &[String]) -> String {
 /// The outcome of resolving one decision-service reference against a
 /// `(path, DmnModel)` bucket (pherolang#154): rule 17 and the `.cmmn`
 /// decision-task check map the variants to their own diagnostics (the
-/// `E0250`-shaped codes on the design side; exact messages on the case
-/// side, which carries no numeric codes).
+/// `E0250`-shaped codes on the design side, the `driver.cmmn` band on the
+/// case side).
 pub(crate) enum DecisionResolution<'a> {
     /// The reference resolved to one model's service.
     Resolved {
@@ -891,6 +901,7 @@ pub(crate) fn lower_module_services<'a>(
                     format!("duplicate service '{}'", service.name.text),
                     Some(service.name.span),
                 )
+                .numbered(E_DUPLICATE_DESIGN_NAME)
                 .with_help(format!(
                     "'{}' is already declared in this application",
                     service.name.text
@@ -929,6 +940,7 @@ pub(crate) fn lower_module_services<'a>(
                         ),
                         Some(op.name.span),
                     )
+                    .numbered(E_DUPLICATE_DESIGN_NAME)
                     .with_help(format!(
                         "'{}' is already declared in this service",
                         op.name.text

@@ -121,9 +121,11 @@ canonical JSON stores `"Draft"`.
 
 | Situation | Report |
 |---|---|
-| A literal has no `= <integer>` | A parse error at the literal: an explicit value is required. |
+| A literal has no `= <integer>` | `E0312` at the literal: an explicit value is required. |
 | A stripped name collides with another declaration | `E0300` — enums share the class module-name rule. |
-| A constraint family does not fit the type | The constraint error naming the family and the feature (see [Classes and features](classes.md)). |
+| Two literals of one enum share a name | `E0311` |
+| A vocabulary has no key, no version, or no valid snapshot | `E0330`–`E0336` |
+| A constraint family does not fit the type | `E0322`, naming the family and the feature (see [Classes and features](classes.md)). |
 
 ## Compatibility
 

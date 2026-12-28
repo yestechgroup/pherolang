@@ -380,7 +380,7 @@ fn unprovided_import_is_an_error() {
     let compilation = compile_uc(source, &[], &[], &[], &[]);
     expect_diagnostic(
         &compilation,
-        "imported file \"nowhere.mox\" was not provided",
+        "E0328 imported file \"nowhere.mox\" was not provided",
     );
 }
 
@@ -390,7 +390,7 @@ fn alias_on_a_non_design_import_is_an_error() {
     let compilation = compile_uc(source, &[], &[], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "import \"domain.mox\" is not a design; only design imports take an alias",
+        "E0340 import \"domain.mox\" is not a design; only design imports take an alias",
     );
 }
 
@@ -398,7 +398,7 @@ fn alias_on_a_non_design_import_is_an_error() {
 fn unknown_participant_type_is_an_error() {
     let source = "usecase U {\n    subject D: Mystery\n}\n";
     let compilation = compile_uc(source, &[], &[], &[], &[domain_pair()]);
-    expect_diagnostic(&compilation, "unknown type 'Mystery'");
+    expect_diagnostic(&compilation, "E0303 unknown type 'Mystery'");
 }
 
 #[test]
@@ -406,11 +406,11 @@ fn unknown_bare_actor_is_an_error() {
     let source = "usecase U {\n    actor Ghost\n}\n";
     let actors = actors_model("    actor Outsider\n");
     let compilation = compile_uc(source, &[], &[actors], &[], &[domain_pair()]);
-    expect_diagnostic(&compilation, "unknown actor 'Ghost' in use case 'U'");
+    expect_diagnostic(&compilation, "E0801 unknown actor 'Ghost' in use case 'U'");
 
     // With no actor models provided the match is always an error.
     let compilation = compile_uc(source, &[], &[], &[], &[]);
-    expect_diagnostic(&compilation, "unknown actor 'Ghost' in use case 'U'");
+    expect_diagnostic(&compilation, "E0801 unknown actor 'Ghost' in use case 'U'");
 }
 
 #[test]
@@ -427,7 +427,7 @@ fn unknown_step_operation_is_an_error() {
     let compilation = compile_uc(source, &[], &[], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "unknown operation 'nope' on class 'Drone' in use case 'U'",
+        "E0805 unknown operation 'nope' on class 'Drone' in use case 'U'",
     );
 }
 
@@ -515,7 +515,7 @@ fn a_non_boolean_guard_is_an_error() {
     assert!(compilation.model.is_none(), "the artifact must be dropped");
     let message = guard_diagnostic_message(&compilation, &guard_help("x"));
     assert!(
-        message.starts_with("step guard condition must be boolean, found "),
+        message.starts_with("E0338 step guard condition must be boolean, found "),
         "got {message:?}"
     );
     assert!(
@@ -559,7 +559,7 @@ fn an_unparseable_guard_is_an_error() {
     assert!(compilation.model.is_none(), "the artifact must be dropped");
     let message = guard_diagnostic_message(&compilation, &guard_help("x"));
     assert!(
-        message.starts_with("invalid step guard condition:"),
+        message.starts_with("E0337 invalid step guard condition:"),
         "got {message:?}"
     );
 }
@@ -590,7 +590,7 @@ fn guard_diagnostics_follow_the_operation_checks_in_step_order() {
         .expect("the step 1 operation diagnostic");
     let guard = messages
         .iter()
-        .position(|m| m.starts_with("step guard condition must be boolean"))
+        .position(|m| m.starts_with("E0338 step guard condition must be boolean"))
         .expect("the step 2 guard diagnostic");
     let operation_worse = messages
         .iter()
@@ -637,7 +637,7 @@ fn a_guard_on_a_rune_typed_subject_still_errors_on_the_step_only() {
     );
     expect_diagnostic(
         &compilation,
-        "subject 'R' in use case 'U' must be class-typed to perform steps",
+        "E0803 subject 'R' in use case 'U' must be class-typed to perform steps",
     );
     assert!(
         !compilation
@@ -686,7 +686,7 @@ fn a_step_on_a_rune_typed_subject_still_errors_with_the_documented_help() {
     );
     expect_diagnostic(
         &compilation,
-        "subject 'R' in use case 'U' must be class-typed to perform steps",
+        "E0803 subject 'R' in use case 'U' must be class-typed to perform steps",
     );
     let diagnostic = compilation
         .diagnostics
@@ -713,7 +713,7 @@ fn a_step_on_an_actor_is_an_error() {
     let compilation = compile_uc(source, &[], &[actors], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "step 'x' on actor 'A' in use case 'U': only the subject performs steps",
+        "E0803 step 'x' on actor 'A' in use case 'U': only the subject performs steps",
     );
 }
 
@@ -728,11 +728,11 @@ fn an_unbound_message_end_is_an_error() {
     let compilation = compile_uc(source, &[], &[], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "unbound source end on message 'm' in use case 'U'",
+        "E0806 unbound source end on message 'm' in use case 'U'",
     );
     expect_diagnostic(
         &compilation,
-        "unbound target end on message 'm' in use case 'U'",
+        "E0806 unbound target end on message 'm' in use case 'U'",
     );
 }
 
@@ -750,7 +750,7 @@ fn a_doubly_bound_message_end_is_an_error() {
     let compilation = compile_uc(source, &[], &[], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "source end of message 'm' is bound more than once in use case 'U'",
+        "E0806 source end of message 'm' is bound more than once in use case 'U'",
     );
 }
 
@@ -767,7 +767,7 @@ fn an_unknown_anchor_is_an_error() {
     let compilation = compile_uc(source, &[], &[], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "unknown anchor 'D.ghost' for message 'm' in use case 'U'",
+        "E0807 unknown anchor 'D.ghost' for message 'm' in use case 'U'",
     );
 }
 
@@ -789,7 +789,10 @@ fn an_ambiguous_event_payload_is_an_error() {
     );
     let second = (second_path, second.model.expect("event artifact"));
     let compilation = compile_uc(source, &[], &[], &[first, second], &[domain_pair()]);
-    expect_diagnostic(&compilation, "ambiguous payload 'Ping' in use case 'U'");
+    expect_diagnostic(
+        &compilation,
+        "E0304 ambiguous payload 'Ping' in use case 'U'",
+    );
 }
 
 #[test]
@@ -801,7 +804,7 @@ fn an_unresolved_payload_is_an_error() {
         "}\n",
     );
     let compilation = compile_uc(source, &[], &[], &[], &[domain_pair()]);
-    expect_diagnostic(&compilation, "unknown type 'Nope'");
+    expect_diagnostic(&compilation, "E0303 unknown type 'Nope'");
 }
 
 #[test]
@@ -813,7 +816,7 @@ fn an_unresolved_succession_reference_is_an_error() {
         "}\n",
     );
     let compilation = compile_uc(source, &[], &[], &[], &[domain_pair()]);
-    expect_diagnostic(&compilation, "unknown node 'ghost' in use case 'U'");
+    expect_diagnostic(&compilation, "E0808 unknown node 'ghost' in use case 'U'");
 }
 
 #[test]
@@ -832,7 +835,7 @@ fn an_ambiguous_bare_occurrence_is_an_error() {
     let compilation = compile_uc(source, &[], &[], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "ambiguous occurrence 'x' in use case 'U'; qualify as 'D.x'",
+        "E0808 ambiguous occurrence 'x' in use case 'U'; qualify as 'D.x'",
     );
 }
 
@@ -848,7 +851,7 @@ fn a_succession_cycle_is_an_error() {
     let compilation = compile_uc(source, &[], &[], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "use case 'U': the successions contain a cycle through 'start'",
+        "E0809 use case 'U': the successions contain a cycle through 'start'",
     );
 }
 
@@ -866,7 +869,7 @@ fn an_unreachable_node_is_an_error() {
     let compilation = compile_uc(source, &[], &[], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "use case 'U': nodes unreachable from 'start': m.source, m.target",
+        "E0810 use case 'U': nodes unreachable from 'start': m.source, m.target",
     );
 }
 
@@ -883,7 +886,7 @@ fn an_unreachable_done_is_an_error() {
     let compilation = compile_uc(source, &[], &[], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "use case 'U': 'done' is not reachable from 'start'",
+        "E0810 use case 'U': 'done' is not reachable from 'start'",
     );
 }
 
@@ -900,11 +903,17 @@ fn an_unknown_capability_is_an_error() {
     );
     let actors = actors_model("    actor Courier\n");
     let compilation = compile_uc(source, &[], &[actors], &[], &[domain_pair()]);
-    expect_diagnostic(&compilation, "unknown capability 'Mystery' in use case 'U'");
+    expect_diagnostic(
+        &compilation,
+        "E0811 unknown capability 'Mystery' in use case 'U'",
+    );
 
     // With no actor models provided the existence check always errors.
     let compilation = compile_uc(source, &[], &[], &[], &[domain_pair()]);
-    expect_diagnostic(&compilation, "unknown capability 'Mystery' in use case 'U'");
+    expect_diagnostic(
+        &compilation,
+        "E0811 unknown capability 'Mystery' in use case 'U'",
+    );
 }
 
 #[test]
@@ -931,7 +940,7 @@ fn an_uncovered_capability_is_an_error() {
     let compilation = compile_uc(source, &[], &[actors], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "capability 'ReleaseParcel' is not held by any participating actor in use case 'U'",
+        "E0812 capability 'ReleaseParcel' is not held by any participating actor in use case 'U'",
     );
 }
 
@@ -962,7 +971,7 @@ fn extends_alone_does_not_cover_a_capability() {
     let compilation = compile_uc(source, &[], &[actors], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "capability 'ReleaseParcel' is not held by any participating actor in use case 'U'",
+        "E0812 capability 'ReleaseParcel' is not held by any participating actor in use case 'U'",
     );
 }
 
@@ -989,7 +998,7 @@ fn a_forbid_only_capability_is_an_error() {
     let compilation = compile_uc(source, &[], &[actors], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "capability 'ReleaseParcel' only forbidden for participating actors in use case 'U'",
+        "E0812 capability 'ReleaseParcel' only forbidden for participating actors in use case 'U'",
     );
 }
 
@@ -1025,7 +1034,7 @@ fn a_never_both_violation_is_an_error() {
     let compilation = compile_uc(source, &[], &[actors], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "capabilities 'Alpha' and 'Beta' are never_both but use case 'U' requires both",
+        "E0813 capabilities 'Alpha' and 'Beta' are never_both but use case 'U' requires both",
     );
 }
 
@@ -1042,7 +1051,7 @@ fn realizes_unknown_alias_is_an_error() {
     let compilation = compile_uc(source, &[design], &[], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "unknown design alias 'nowhere' in use case 'U'",
+        "E0804 unknown design alias 'nowhere' in use case 'U'",
     );
 }
 
@@ -1059,7 +1068,7 @@ fn realizes_unknown_service_is_an_error() {
     let compilation = compile_uc(source, &[design], &[], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "unknown service 'Nope' in design 'd' (use case 'U')",
+        "E0804 unknown service 'Nope' in design 'd' (use case 'U')",
     );
 }
 
@@ -1076,7 +1085,7 @@ fn realizes_unknown_operation_is_an_error() {
     let compilation = compile_uc(source, &[design], &[], &[], &[domain_pair()]);
     expect_diagnostic(
         &compilation,
-        "unknown operation 'nope' on service 'Svc' in design 'd' (use case 'U')",
+        "E0804 unknown operation 'nope' on service 'Svc' in design 'd' (use case 'U')",
     );
 }
 

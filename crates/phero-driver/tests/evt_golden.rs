@@ -221,7 +221,7 @@ fn publish_to_unknown_event_is_an_error() {
         })
         .expect("an unknown-event diagnostic naming OrderDeleted");
     assert_eq!(
-        diagnostic.message, "unknown event 'OrderDeleted' on channel 'orders'",
+        diagnostic.message, "E0657 unknown event 'OrderDeleted' on channel 'orders'",
         "diagnostic: {diagnostic:?}"
     );
 }
@@ -244,7 +244,7 @@ fn unresolvable_field_type_is_an_error() {
         .find(|(path, diagnostic)| path == "bad-type.evt" && diagnostic.message.contains("Mystery"))
         .expect("an unknown-type diagnostic naming Mystery");
     assert_eq!(
-        diagnostic.message, "unknown type 'Mystery'",
+        diagnostic.message, "E0303 unknown type 'Mystery'",
         "diagnostic: {diagnostic:?}"
     );
 }
@@ -281,7 +281,10 @@ fn empty_cloud_events_type_or_source_is_an_error() {
         ),
         "cloudEvents",
     );
-    assert_eq!(message, "cloudEvents type on event 'E' must not be empty");
+    assert_eq!(
+        message,
+        "E0659 cloudEvents type on event 'E' must not be empty"
+    );
     let message = expect_single_error(
         &evt_with_domain(
             "bad-ce-source.evt",
@@ -289,7 +292,10 @@ fn empty_cloud_events_type_or_source_is_an_error() {
         ),
         "cloudEvents",
     );
-    assert_eq!(message, "cloudEvents source on event 'E' must not be empty");
+    assert_eq!(
+        message,
+        "E0659 cloudEvents source on event 'E' must not be empty"
+    );
 }
 
 #[test]
@@ -301,7 +307,10 @@ fn pii_naming_an_undeclared_payload_field_is_an_error() {
         ),
         "pii",
     );
-    assert_eq!(message, "unknown payload field 'bogum' in pii of event 'E'");
+    assert_eq!(
+        message,
+        "E0658 unknown payload field 'bogum' in pii of event 'E'"
+    );
 }
 
 #[test]
@@ -318,7 +327,7 @@ fn unknown_delivery_mode_is_an_error() {
     );
     assert_eq!(
         message,
-        "unknown delivery mode 'exactly_once' on subscription 's'"
+        "E0661 unknown delivery mode 'exactly_once' on subscription 's'"
     );
 }
 
@@ -336,7 +345,7 @@ fn dead_letter_naming_an_undeclared_channel_is_an_error() {
     );
     assert_eq!(
         message,
-        "unknown dead-letter channel 'nowhere' on subscription 's'"
+        "E0661 unknown dead-letter channel 'nowhere' on subscription 's'"
     );
 }
 
@@ -354,7 +363,7 @@ fn non_positive_delivery_numbers_are_errors() {
     );
     assert_eq!(
         message,
-        "'maxAttempts' on subscription 's' must be positive"
+        "E0661 'maxAttempts' on subscription 's' must be positive"
     );
     let message = expect_single_error(
         &evt_with_domain(
@@ -368,7 +377,7 @@ fn non_positive_delivery_numbers_are_errors() {
     );
     assert_eq!(
         message,
-        "'backoffSeconds' on subscription 's' must be positive"
+        "E0661 'backoffSeconds' on subscription 's' must be positive"
     );
     let message = expect_single_error(
         &evt_with_domain(
@@ -382,7 +391,7 @@ fn non_positive_delivery_numbers_are_errors() {
     );
     assert_eq!(
         message,
-        "'timeoutSeconds' on subscription 's' must be positive"
+        "E0661 'timeoutSeconds' on subscription 's' must be positive"
     );
 }
 
@@ -398,7 +407,7 @@ fn non_boolean_when_is_an_error() {
     );
     let message = expect_single_error(&compilation, "when");
     assert_eq!(
-        message, "when filter must be boolean, found string",
+        message, "E0338 when filter must be boolean, found string",
         "diagnostics: {:?}",
         compilation.diagnostics
     );

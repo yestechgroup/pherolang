@@ -124,7 +124,7 @@
     },
     {
       "file": "docs/DDD.md",
-      "line": 1137,
+      "line": 1142,
       "surface": "ddd",
       "degraded": false,
       "spans": 118,
@@ -145,7 +145,7 @@
     },
     {
       "file": "docs/DDD.md",
-      "line": 1703,
+      "line": 1708,
       "surface": "ddd",
       "degraded": false,
       "spans": 42,
@@ -161,7 +161,7 @@
     },
     {
       "file": "docs/DDD.md",
-      "line": 2768,
+      "line": 2773,
       "surface": "ddd",
       "degraded": false,
       "spans": 270,
@@ -204,7 +204,7 @@
     },
     {
       "file": "docs/DEPLOY.md",
-      "line": 348,
+      "line": 350,
       "surface": "deploy",
       "degraded": false,
       "spans": 32,

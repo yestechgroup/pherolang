@@ -4,9 +4,9 @@
 //! The band opened with pherolang#371, capability scopes
 //! (`capability X on T { scope <Name> }`); `E0753`–`E0762` are the
 //! data-backed delegation checks (pherolang#501: `tenant`, `member of`, and
-//! the delegation `via` clause). The pre-registry actor
-//! diagnostics (duplicates, unknown actors/capabilities, cycles, `never_both`)
-//! keep their uncoded wording. Claim a new code by adding a documented
+//! the delegation `via` clause). `E0763` on are the
+//! block's own names and rules (duplicates, unknown names, cycles,
+//! `never_both`, static delegations). Claim a new code by adding a documented
 //! constant plus an `Entry` to `ENTRIES`.
 
 use crate::{Entry, Severity};
@@ -58,6 +58,33 @@ pub const E_VIA_NO_TENANT_REFERENCE: &str = "E0761";
 /// `grant record '<G>' declares a feature named 'today'` — the `while`
 /// condition binds `today` to the host-supplied date (pherolang#501).
 pub const E_VIA_TODAY_SHADOWED: &str = "E0762";
+
+/// Duplicate name in an actors block.
+pub const E_DUPLICATE_ACTOR_NAME: &str = "E0763";
+/// Unknown actor.
+pub const E_UNKNOWN_ACTOR: &str = "E0764";
+/// Unknown capability in a policy.
+pub const E_UNKNOWN_POLICY_CAPABILITY: &str = "E0765";
+/// Capability on a non-class.
+pub const E_CAPABILITY_NOT_ON_CLASS: &str = "E0766";
+/// Capability on a non-root member.
+pub const E_CAPABILITY_ON_MEMBER: &str = "E0767";
+/// Malformed never_both.
+pub const E_NEVER_BOTH_ARITY: &str = "E0768";
+/// Actor inheritance cycle.
+pub const E_ACTOR_CYCLE: &str = "E0769";
+/// Separation of duty violated.
+pub const E_NEVER_BOTH_VIOLATED: &str = "E0770";
+/// Forbid overrides a permit.
+pub const E_FORBID_OVERRIDES_PERMIT: &str = "E0771";
+/// Unknown obligation.
+pub const E_UNKNOWN_OBLIGATION: &str = "E0772";
+/// Unknown purpose.
+pub const E_UNKNOWN_PURPOSE: &str = "E0773";
+/// Delegation to a non-agent.
+pub const E_DELEGATION_NOT_AGENT: &str = "E0774";
+/// Delegated permit without backing.
+pub const E_DELEGATION_UNBACKED: &str = "E0775";
 
 pub(crate) const ENTRIES: &[Entry] = &[
     Entry {
@@ -163,5 +190,109 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Grant record shadows `today`",
         meaning: "`grant record '<G>' declares a feature named 'today'` — a `while` condition binds `today` to the host-supplied current date, so a grant-record feature of that name would be silently shadowed (pherolang#501).",
         fix: "Rename the grant record's `today` feature.",
+    },
+    Entry {
+        code: E_DUPLICATE_ACTOR_NAME,
+        band: ACTOR_BAND,
+        severity: Severity::Error,
+        title: "Duplicate name in an actors block",
+        meaning: "`duplicate actor`, `capability`, `purpose`, `obligation`, or `` delegation `<n>` ``, or `` duplicate actors block `<n>` ``.",
+        fix: "Rename or remove one of the declarations.",
+    },
+    Entry {
+        code: E_UNKNOWN_ACTOR,
+        band: ACTOR_BAND,
+        severity: Severity::Error,
+        title: "Unknown actor",
+        meaning: "`` grant names unknown actor `<a>` ``, `` actor `<b>` extends unknown actor `<a>` ``, or a delegation whose `from` or `to` names no actor.",
+        fix: "Correct the name (the help suggests a close one), or declare `actor <a>`.",
+    },
+    Entry {
+        code: E_UNKNOWN_POLICY_CAPABILITY,
+        band: ACTOR_BAND,
+        severity: Severity::Error,
+        title: "Unknown capability in a policy",
+        meaning: "`` grant names unknown capability `<c>` `` (or `` delegation `<d>` names … ``) — `permit`, `forbid`, and `never_both` name capabilities of the block.",
+        fix: "Correct the name (the help suggests a close one), or declare `capability <c> on <Class>`.",
+    },
+    Entry {
+        code: E_CAPABILITY_NOT_ON_CLASS,
+        band: ACTOR_BAND,
+        severity: Severity::Error,
+        title: "Capability on a non-class",
+        meaning: "`` capability `<c>` must be granted on a class, but `<T>` is not a class ``.",
+        fix: "Name the class whose instances the capability acts on.",
+    },
+    Entry {
+        code: E_CAPABILITY_ON_MEMBER,
+        band: ACTOR_BAND,
+        severity: Severity::Warning,
+        title: "Capability on a non-root member",
+        meaning: "`` capability `<c>` is granted on `<T>`, a non-root aggregate member `` — an aggregate is loaded and saved through its root, so authority on a member has nothing to check against.",
+        fix: "Grant the capability on the aggregate root the help names.",
+    },
+    Entry {
+        code: E_NEVER_BOTH_ARITY,
+        band: ACTOR_BAND,
+        severity: Severity::Error,
+        title: "Malformed never_both",
+        meaning: "`never_both expects exactly two capabilities`.",
+        fix: "List two capabilities; write one constraint per pair.",
+    },
+    Entry {
+        code: E_ACTOR_CYCLE,
+        band: ACTOR_BAND,
+        severity: Severity::Error,
+        title: "Actor inheritance cycle",
+        meaning: "`actor inheritance cycle: <a> -> <b> -> <a>`.",
+        fix: "Remove one `extends` of the ring.",
+    },
+    Entry {
+        code: E_NEVER_BOTH_VIOLATED,
+        band: ACTOR_BAND,
+        severity: Severity::Error,
+        title: "Separation of duty violated",
+        meaning: "`` actor `<a>` is granted both `<x>` and `<y>` (never_both) `` — inherited grants count.",
+        fix: "Remove one of the grants, or split the actor in two.",
+    },
+    Entry {
+        code: E_FORBID_OVERRIDES_PERMIT,
+        band: ACTOR_BAND,
+        severity: Severity::Warning,
+        title: "Forbid overrides a permit",
+        meaning: "`` actor `<a>` forbids `<c>` but inherits or declares a permit for it `` — the forbid wins, so the permit has no effect.",
+        fix: "Remove the permit or the forbid.",
+    },
+    Entry {
+        code: E_UNKNOWN_OBLIGATION,
+        band: ACTOR_BAND,
+        severity: Severity::Error,
+        title: "Unknown obligation",
+        meaning: "`` <entry> names unknown obligation `<o>` `` — obligations are a declared vocabulary.",
+        fix: "Correct the name (the help suggests a close one), or declare `obligation <o>`.",
+    },
+    Entry {
+        code: E_UNKNOWN_PURPOSE,
+        band: ACTOR_BAND,
+        severity: Severity::Error,
+        title: "Unknown purpose",
+        meaning: "A delegation's `purpose` names none the policy declares.",
+        fix: "Correct the name (the help suggests a close one), or declare `purpose <p>`.",
+    },
+    Entry {
+        code: E_DELEGATION_NOT_AGENT,
+        band: ACTOR_BAND,
+        severity: Severity::Error,
+        title: "Delegation to a non-agent",
+        meaning: "A static delegation's `to` actor is not an `agent` — it hands an actor's authority to an agent acting for them.",
+        fix: "Delegate to an `agent`, or add a `via` clause for a data-backed delegation.",
+    },
+    Entry {
+        code: E_DELEGATION_UNBACKED,
+        band: ACTOR_BAND,
+        severity: Severity::Error,
+        title: "Delegated permit without backing",
+        meaning: "A delegation permits a capability its holder has no permit for — delegation narrows authority and never creates it.",
+        fix: "Grant the capability to the holder, or drop the delegated permit.",
     },
 ];

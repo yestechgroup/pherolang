@@ -335,7 +335,9 @@ Any error-severity diagnostic anywhere (the `.uc` file or an imported
 domain) drops the artifact; warnings do not. The authoritative, numbered
 contract — one rule per concern, with the exact diagnostic wording — is
 the *Validation rules* section of `compile_usecase_str`
-(`crates/phero-driver/src/lib.rs`); the same thirteen in brief:
+(`crates/phero-driver/src/lib.rs`). Each message leads with its code: the
+`driver.usecase` band (`E0800`–`E0849`), or a shared `driver.domain` one
+([DIAGNOSTICS.md](DIAGNOSTICS.md)). The same thirteen in brief:
 
 1. **Imports** — every import names a provided entry in one of the four
    buckets; aliases are design-only.

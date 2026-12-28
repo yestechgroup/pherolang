@@ -184,7 +184,7 @@ fn missing_content_is_an_error_tagged_with_the_importing_file() {
     assert_eq!(path, &MOX, "the diagnostic is tagged with the .mox file");
     assert_eq!(
         diagnostic.message,
-        "imported schema 'gone.json' was not provided"
+        "E0328 imported schema 'gone.json' was not provided"
     );
 }
 

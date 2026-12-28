@@ -39,6 +39,7 @@ use phero_diagnostics::ddd::{
     E_CHILD_ACTION_NEEDS_COLLECTION, E_CHILD_ROOT_SHADOWED, E_UNKNOWN_CHILD_ACTION,
     E_UNKNOWN_CHILD_FEATURE, E_UNKNOWN_EXTEND_TARGET,
 };
+use phero_diagnostics::design::E_DUPLICATE_DESIGN_NAME;
 use phero_ir::ddd::{ChildRef, Design, ServiceOperation, Stereotype};
 use phero_syntax::ast as dsl;
 
@@ -198,6 +199,7 @@ pub(crate) fn lower_module_child_operations<'a>(
                         ),
                         Some(op.name.span),
                     )
+                    .numbered(E_DUPLICATE_DESIGN_NAME)
                     .with_help(format!(
                         "'{}' is already declared for this target",
                         op.name.text

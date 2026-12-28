@@ -12,8 +12,10 @@
 //! # Two code schemes, one registry
 //!
 //! Numeric bands (`E####` errors, `W####` warnings, `X####` cross-surface
-//! integrity) are **surface-local, human-facing codes**: the CLI prefixes
-//! them onto messages and humans quote them in issues. The driver's
+//! integrity) are **human-facing codes**: the driver leads its messages
+//! with them ([`Diagnostic::numbered`]) and humans quote them in issues.
+//! Most are surface-local; `driver.domain` also holds the codes every
+//! surface shares (syntax, imports, type names, conditions). The driver's
 //! camelCase names (`attributeWithClassType` and friends) are
 //! **payload-carrying LSP codes**: they travel as
 //! `phero_driver::DiagnosticCode` values whose serialization is pinned by
@@ -51,6 +53,7 @@ pub mod actor;
 pub mod cmmn;
 pub mod ddd;
 pub mod deploy;
+pub mod design;
 pub mod dmn;
 pub mod domain;
 pub mod driver;
@@ -63,11 +66,13 @@ pub mod intents;
 pub mod record;
 pub mod rune;
 pub mod suggest;
+pub mod usecase;
 
 pub use actor::*;
 pub use cmmn::*;
 pub use ddd::*;
 pub use deploy::*;
+pub use design::*;
 pub use dmn::*;
 pub use domain::*;
 pub use driver::*;
@@ -79,6 +84,7 @@ pub use integrity::*;
 pub use record::{Diagnostic, Label};
 pub use rune::*;
 pub use suggest::*;
+pub use usecase::*;
 
 /// How severe a diagnostic is — each registry entry's severity class.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,6 +212,8 @@ const BAND_ENTRIES: &[&[Entry]] = &[
     evt::ENTRIES,
     deploy::ENTRIES,
     actor::ENTRIES,
+    usecase::ENTRIES,
+    design::ENTRIES,
 ];
 
 /// All registered entries, flattened once.
@@ -290,9 +298,9 @@ const BANDS: &[Band] = &[
     Band {
         id: "driver.domain",
         range: "E0300–E0349",
-        owner: "phero-driver .mox domain-surface checks",
-        severity_note: "error",
-        next_free: "E0302",
+        owner: "phero-driver `.mox` checks and the checks every surface shares",
+        severity_note: "error, warning",
+        next_free: "E0343",
     },
     Band {
         id: "driver.ddd",
@@ -341,21 +349,35 @@ const BANDS: &[Band] = &[
         range: "E0650–E0699",
         owner: "phero-driver `.evt` event-contract checks",
         severity_note: "error",
-        next_free: "E0656",
+        next_free: "E0662",
     },
     Band {
         id: "driver.deploy",
         range: "E0700–E0749",
-        owner: "phero-driver `.deploy` transport-binding checks",
+        owner: "phero-driver `.deploy` checks",
         severity_note: "error, warning",
-        next_free: "E0704",
+        next_free: "E0722",
     },
     Band {
         id: "driver.actor",
         range: "E0750–E0799",
-        owner: "phero-driver `.actor` capability-scope and data-backed delegation checks",
+        owner: "phero-driver `.actor` policy checks",
+        severity_note: "error, warning",
+        next_free: "E0776",
+    },
+    Band {
+        id: "driver.usecase",
+        range: "E0800–E0849",
+        owner: "phero-driver `.uc` use case checks",
         severity_note: "error",
-        next_free: "E0763",
+        next_free: "E0814",
+    },
+    Band {
+        id: "driver.design",
+        range: "E0850–E0899",
+        owner: "phero-driver structural `.ddd` checks",
+        severity_note: "error",
+        next_free: "E0880",
     },
 ];
 

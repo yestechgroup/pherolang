@@ -746,6 +746,11 @@ classes, nor the DTO member typing, which reads the source class.
 
 ## Validation rules
 
+Every message leads with its code: the `driver.design` band
+(`E0850`–`E0899`) for modules, designs, machines, searches, and wiring,
+`driver.ddd` (`E0350`–`E0449`) for the rest, or a shared `driver.domain` one
+([DIAGNOSTICS.md](DIAGNOSTICS.md)).
+
 1. **base** — an unknown base package is an error naming it.
 2. **Uniqueness** (application-wide unless noted) — module names; service
    names; design class references (one design per class per application,

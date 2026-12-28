@@ -286,7 +286,7 @@ actors Support {
     assert!(diagnostic.is_error());
     assert_eq!(
         diagnostic.message,
-        "capability `ReadTicket` must be granted on a class, but `Kind` is not a class"
+        "E0766 capability `ReadTicket` must be granted on a class, but `Kind` is not a class"
     );
     assert_eq!(
         diagnostic.span,
@@ -840,7 +840,7 @@ actors Support {
     assert!(diagnostic.is_error());
     assert_eq!(
         diagnostic.message,
-        "invalid `when` condition: condition must be boolean, found int"
+        "E0338 invalid `when` condition: condition must be boolean, found int"
     );
 }
 
@@ -866,7 +866,7 @@ actors Support {
     let diagnostic = single_diagnostic(&compilation, "invalid `when` condition:");
     assert_eq!(
         diagnostic.message,
-        "invalid `when` condition: unknown name `internal`"
+        "E0337 invalid `when` condition: unknown name `internal`"
     );
     assert_eq!(diagnostic.span, Some(span_of(source, "internal", 0)));
 }
@@ -1016,7 +1016,11 @@ actors Support {
     let when_errors: Vec<&Diagnostic> = compilation
         .diagnostics
         .iter()
-        .filter(|diagnostic| diagnostic.message.starts_with("invalid `when` condition:"))
+        .filter(|diagnostic| {
+            diagnostic
+                .message
+                .starts_with("E0337 invalid `when` condition:")
+        })
         .collect();
     assert_eq!(
         when_errors.len(),

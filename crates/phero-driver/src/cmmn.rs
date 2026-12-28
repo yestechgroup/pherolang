@@ -20,24 +20,11 @@
 
 use std::collections::BTreeSet;
 
-use phero_ir::cmmn::{
-    CaseDef, CaseFileItem, CaseFileTransition, CmmnModel, ControlRules, Criterion,
-    DecisionTaskBinding, OnPart, OperationRef, ParameterSource, PlanItem, PlanItemKind,
-    PlanItemTransition, PlanningMode, Role, ServiceDef, StageBody, TaskDef, TimerDef,
-};
-use phero_ir::ddd::DddModel;
-use phero_ir::dmn::DmnModel;
-use phero_ir::events::EventModel;
-use phero_ir::{ActorModel, Multiplicity, TypeRef};
-use phero_syntax::ast as dsl;
-use phero_syntax::Span;
-
-use phero_diagnostics::cmmn::E_EXECUTE_ABSTRACT_OPERATION;
 use phero_diagnostics::cmmn::{
     E_AMBIGUOUS_CASE_EVENT, E_AMBIGUOUS_EXECUTE_SERVICE, E_CASE_EMITS_UNKNOWN_EVENT,
     E_CASE_FILE_NON_ROOT, E_DECISION_INPUT_UNSUPPLIED, E_DECISION_OUTPUT_UNMATCHED,
-    E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE, E_INVALID_CASE_START,
-    E_INVALID_CASE_VERSION, E_INVALID_CRITERION_CONDITION, E_INVALID_TIMER,
+    E_DUPLICATE_CASE, E_DUPLICATE_CASE_NAME, E_DUPLICATE_ROLE, E_EXECUTE_ABSTRACT_OPERATION,
+    E_INVALID_CASE_START, E_INVALID_CASE_VERSION, E_INVALID_CRITERION_CONDITION, E_INVALID_TIMER,
     E_MILESTONE_EXIT_CRITERIA, E_MISPLACED_CLAUSE, E_MISPLACED_EMITS, E_MISPLACED_REQUIRES,
     E_MISSING_EXECUTE, E_MISSING_INVOKES, E_NON_BOOLEAN_CRITERION_CONDITION,
     E_PERFORMER_NOT_GRANTED, E_SERVICE_CAPABILITY_UNREACHABLE, E_TIMER_FORBIDDEN_MEMBER,
@@ -49,6 +36,17 @@ use phero_diagnostics::cmmn::{
 use phero_diagnostics::dmn::{
     E_AMBIGUOUS_SERVICE_VERSION, E_NO_USABLE_SERVICE_VERSION, E_PINNED_VERSION_NOT_AVAILABLE,
 };
+use phero_ir::cmmn::{
+    CaseDef, CaseFileItem, CaseFileTransition, CmmnModel, ControlRules, Criterion,
+    DecisionTaskBinding, OnPart, OperationRef, ParameterSource, PlanItem, PlanItemKind,
+    PlanItemTransition, PlanningMode, Role, ServiceDef, StageBody, TaskDef, TimerDef,
+};
+use phero_ir::ddd::DddModel;
+use phero_ir::dmn::DmnModel;
+use phero_ir::events::EventModel;
+use phero_ir::{ActorModel, Multiplicity, TypeRef};
+use phero_syntax::ast as dsl;
+use phero_syntax::Span;
 
 use crate::conditions::{
     check_condition, when_interior, ConditionSpanning, ConditionTriage, ConditionWording,
@@ -1086,12 +1084,10 @@ fn lower_plan_item(
     // Rule 5 — plan-item names join the shared namespace exactly once.
     engine_common::register_unique(
         seen,
+        E_DUPLICATE_CASE_NAME,
         &item.name,
         item.span,
-        format!(
-            "{E_DUPLICATE_CASE_NAME} duplicate name '{}' in case '{}'",
-            item.name, case
-        ),
+        format!("duplicate name '{}' in case '{}'", item.name, case),
         None,
         local,
     );
@@ -2138,9 +2134,11 @@ fn check_when(
     let when_help = format!("in the `when` of plan item '{item}' in case '{case}'");
     let wording = ConditionWording {
         parse_errors: ParseErrorPolicy::Emit,
-        parse_prefix: format!("{E_INVALID_CRITERION_CONDITION} invalid criterion condition: "),
+        invalid_code: E_INVALID_CRITERION_CONDITION,
+        boolean_code: E_NON_BOOLEAN_CRITERION_CONDITION,
+        parse_prefix: "invalid criterion condition: ".to_string(),
         type_errors_raw: true,
-        boolean_prefix: format!("{E_NON_BOOLEAN_CRITERION_CONDITION} criterion condition "),
+        boolean_prefix: "criterion condition ".to_string(),
         lint: LintWording::Raw,
         parse_help: Some(when_help.clone()),
         typed_help: Some(when_help),

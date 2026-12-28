@@ -5,7 +5,7 @@
 //! event …`); the text after the code is the pre-registry message,
 //! unchanged.
 //!
-//! Three `.cmmn` diagnostic families deliberately carry no code from this
+//! Two `.cmmn` diagnostic families deliberately carry a code from another
 //! band:
 //!
 //! - a decision task's **version-pin** failures reuse the shared
@@ -13,9 +13,8 @@
 //!   shape, one code, whichever surface carries the reference;
 //! - diagnostics a shared helper emits for every artifact surface — the
 //!   five-bucket import provision, case-file type resolution through the
-//!   domain namespace, and the checker's raw type errors and guard lints
-//!   inside a `when` — keep the shared wording of every surface that
-//!   calls them.
+//!   domain namespace, and the guard lint inside a `when` — carry the
+//!   shared codes of `driver.domain`.
 //!
 //! Claim a new code by adding a documented constant plus an `Entry` to
 //! `ENTRIES`.
@@ -292,7 +291,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         band: CMMN_BAND,
         severity: Severity::Error,
         title: "Invalid criterion condition",
-        meaning: "`invalid criterion condition: <error>` — a criterion's `when (...)` if-part does not parse as a phero-expr expression (rule 10). The help names the plan item and case.",
+        meaning: "`invalid criterion condition: <error>` — a criterion's `when (...)` if-part does not parse or does not type-check as a phero-expr expression (rule 10). The help names the plan item and case.",
         fix: "Fix the expression syntax (see docs/EXPRESSIONS.md).",
     },
     Entry {

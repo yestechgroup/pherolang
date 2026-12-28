@@ -656,8 +656,8 @@ fn a_deploy_over_a_cased_design_needs_no_deploy_change() {
     assert_eq!(
         messages,
         [
-            "component 'api' requires capability 'durableState', which target 'cloudflareWorkers' does not provide",
-            "component 'api' requires capability 'timers', which target 'cloudflareWorkers' does not provide",
+            "E0713 component 'api' requires capability 'durableState', which target 'cloudflareWorkers' does not provide",
+            "E0713 component 'api' requires capability 'timers', which target 'cloudflareWorkers' does not provide",
         ],
         "the edge outcome without the mapping is pinned"
     );

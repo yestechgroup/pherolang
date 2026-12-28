@@ -8,6 +8,7 @@ use phero_diagnostics::ddd::{
     E_AGGREGATE_BOUNDARY_UNKNOWN, E_AGGREGATE_CONTAINED_ROOT, E_AGGREGATE_CONTAINED_TARGET,
     E_AGGREGATE_CROSS_MODULE, E_AGGREGATE_ROOT_NOT_ROOT, E_AGGREGATE_UNKNOWN_ROOT,
 };
+use phero_diagnostics::design::{E_REFERENCE_ESCAPES_AGGREGATE, E_REPOSITORY_NOT_ON_ROOT};
 use phero_ir::ddd::AggregateOrigin;
 
 use crate::diagnostic::Diagnostic;
@@ -334,6 +335,7 @@ pub(crate) fn rule_6_aggregate_boundary(
                     ),
                     Some(candidate.repository_span),
                 )
+                .numbered(E_REPOSITORY_NOT_ON_ROOT)
                 .with_help(format!(
                     "remove the repository from design '{0}', or add an operation on \
                      '{1}'s repository instead",
@@ -390,6 +392,7 @@ pub(crate) fn rule_13_aggregate_references(
                     ),
                     None,
                 )
+                .numbered(E_REFERENCE_ESCAPES_AGGREGATE)
                 .with_help(
                     "an outside class may hold references only to the aggregate root; \
                      move the reference inside the aggregate or target the root",

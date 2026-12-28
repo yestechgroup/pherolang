@@ -109,44 +109,44 @@ fn the_diagnostic_emission_order_is_stable() {
         // Stage 1 — imports.
         (
             Severity::Error,
-            "imported file \"missing.ddd\" was not provided".to_string(),
+            "E0328 imported file \"missing.ddd\" was not provided".to_string(),
             Some("imports must name a .ddd design, an .ifml flow, or an .evt contract the host provides".to_string()),
         ),
         (
             Severity::Error,
-            "imported file \"missing.ifml\" was not provided".to_string(),
+            "E0328 imported file \"missing.ifml\" was not provided".to_string(),
             Some("imports must name a .ddd design, an .ifml flow, or an .evt contract the host provides".to_string()),
         ),
         // Stage 2 — applications: the duplicate setting fires; the duplicate
-        // skips value validation, so no "setting 'port' expects a string"
+        // skips value validation, so no "E0718 setting 'port' expects a string"
         // error may follow it.
         (
             Severity::Error,
-            "duplicate setting 'port' on component 'api'".to_string(),
+            "E0705 duplicate setting 'port' on component 'api'".to_string(),
             Some("a setting is declared once per level".to_string()),
         ),
         (
             Severity::Error,
-            "duplicate env 'LOG' on component 'api'".to_string(),
+            "E0705 duplicate env 'LOG' on component 'api'".to_string(),
             Some("an env name is declared once per component".to_string()),
         ),
         (
             Severity::Error,
-            "unknown component 'ghost' in connection from 'api' to 'ghost'".to_string(),
+            "E0709 unknown component 'ghost' in connection from 'api' to 'ghost'".to_string(),
             Some("connections must reference components of application 'A'".to_string()),
         ),
         // The duplicate application's name fires after all of application
         // `A`'s own diagnostics; the duplicate's body stays clean.
         (
             Severity::Error,
-            "duplicate application 'A'".to_string(),
+            "E0705 duplicate application 'A'".to_string(),
             Some("'A' is already declared in this file".to_string()),
         ),
         // Stage 3 — profiles: the unknown target fires at profile time;
         // `local` is shape-valid here (its default names no component yet).
         (
             Severity::Error,
-            "unknown deployment target 'prometheus'".to_string(),
+            "E0710 unknown deployment target 'prometheus'".to_string(),
             Some(
                 "known targets: standalone, dockerCompose, kubernetes, cloudflareWorkers"
                     .to_string(),
@@ -157,7 +157,7 @@ fn the_diagnostic_emission_order_is_stable() {
         // one holds silently, the ill-typed one is diagnosed.
         (
             Severity::Error,
-            "default of profile 'local' names unknown component 'nosuch' — application 'A' has no such component".to_string(),
+            "E0709 default of profile 'local' names unknown component 'nosuch' — application 'A' has no such component".to_string(),
             Some(
                 "defaults and overrides must name components of the deployed application"
                     .to_string(),
@@ -165,7 +165,7 @@ fn the_diagnostic_emission_order_is_stable() {
         ),
         (
             Severity::Error,
-            "override of deployment 'dev' names unknown component 'alsonot' — application 'A' has no such component".to_string(),
+            "E0709 override of deployment 'dev' names unknown component 'alsonot' — application 'A' has no such component".to_string(),
             Some(
                 "defaults and overrides must name components of the deployed application"
                     .to_string(),
@@ -173,7 +173,7 @@ fn the_diagnostic_emission_order_is_stable() {
         ),
         (
             Severity::Error,
-            "invalid policy condition: unknown name `nosuch`".to_string(),
+            "E0337 invalid policy condition: unknown name `nosuch`".to_string(),
             Some("in `require (nosuch.thing == 1)`".to_string()),
         ),
     ];

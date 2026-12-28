@@ -124,7 +124,7 @@ fn a_provided_directory_wins_over_the_disk() {
     assert!(
         messages
             .iter()
-            .any(|message| message.starts_with("missing snapshot file '")),
+            .any(|message| message.starts_with("E0333 missing snapshot file '")),
         "{messages:?}"
     );
 }
@@ -148,9 +148,8 @@ fn a_digest_mismatch_is_reported_from_provided_bytes() {
     );
     let messages = messages(&compilation);
     assert!(
-        messages.iter().any(
-            |message| message.starts_with("snapshot digest mismatch for vocabulary 'Currency'")
-        ),
+        messages.iter().any(|message| message
+            .starts_with("E0334 snapshot digest mismatch for vocabulary 'Currency'")),
         "{messages:?}"
     );
 }
@@ -171,7 +170,7 @@ fn an_invalid_lockfile_keeps_its_message() {
     );
     assert!(
         messages(&compilation)
-            .contains(&"cannot read model.lock: invalid lockfile /m/model.lock".to_string()),
+            .contains(&"E0336 cannot read model.lock: invalid lockfile /m/model.lock".to_string()),
         "{:?}",
         messages(&compilation)
     );

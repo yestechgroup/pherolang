@@ -205,7 +205,7 @@ fn an_evt_import_is_a_supported_deploy_import() {
             .iter()
             .map(|(_, diagnostic)| diagnostic.message.as_str())
             .collect::<Vec<_>>(),
-        ["imported file \"orders.evt\" was not provided"]
+        ["E0328 imported file \"orders.evt\" was not provided"]
     );
     assert_eq!(
         compilation.diagnostics[0].1.help.as_deref(),

@@ -3,9 +3,9 @@
 //! `phero_driver::compile_evt_str`). Every check prefixes its code onto
 //! the diagnostic message (`E0650 invalid version …`). The band opened
 //! with pherolang#462: event versions (E0650) and the integration-event
-//! mapping `publish X as Y` (E0651–E0655). The pre-registry `.evt`
-//! diagnostics — import provision, type resolution, duplicates, delivery
-//! policy, filters — keep their uncoded wording. Claim a new code by
+//! mapping `publish X as Y` (E0651–E0655). `E0656` on are the
+//! contract's own names and delivery policy; imports, types, and filters
+//! use the shared codes of `driver.domain`. Claim a new code by
 //! adding a documented constant plus an `Entry` to `ENTRIES`.
 
 use crate::{Entry, Severity};
@@ -40,6 +40,19 @@ pub const E_MAPPING_BINDING_TYPE: &str = "E0654";
 /// leaves the boundary itself; its integration event is the published
 /// shape.
 pub const E_INTERNAL_EVENT_PUBLISHED: &str = "E0655";
+
+/// Duplicate name in an event contract.
+pub const E_DUPLICATE_CONTRACT_NAME: &str = "E0656";
+/// Unknown event.
+pub const E_UNKNOWN_CONTRACT_EVENT: &str = "E0657";
+/// Unknown pii field.
+pub const E_UNKNOWN_PII_FIELD: &str = "E0658";
+/// Empty CloudEvents attribute.
+pub const E_EMPTY_CLOUDEVENTS_ATTRIBUTE: &str = "E0659";
+/// Incomplete subscription.
+pub const E_EMPTY_SUBSCRIPTION: &str = "E0660";
+/// Invalid delivery policy.
+pub const E_INVALID_DELIVERY: &str = "E0661";
 
 pub(crate) const ENTRIES: &[Entry] = &[
     Entry {
@@ -89,5 +102,53 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Internal event published",
         meaning: "`event '<x>' is internal (published as '<y>') and cannot be published on channel '<c>'` (or `subscribed by '<s>'`) — the source of a `publish … as` mapping is a domain event: it may evolve freely because only its integration event crosses the boundary.",
         fix: "Publish (or subscribe to) the integration event instead.",
+    },
+    Entry {
+        code: E_DUPLICATE_CONTRACT_NAME,
+        band: EVT_BAND,
+        severity: Severity::Error,
+        title: "Duplicate name in an event contract",
+        meaning: "`duplicate event`, `channel`, or `subscription '<n>'`, or `duplicate payload field '<f>' in event '<e>'`.",
+        fix: "Rename or remove one of the declarations.",
+    },
+    Entry {
+        code: E_UNKNOWN_CONTRACT_EVENT,
+        band: EVT_BAND,
+        severity: Severity::Error,
+        title: "Unknown event",
+        meaning: "`unknown event '<e>' on channel '<c>'` (or `in subscription '<s>'`).",
+        fix: "Correct the name (the help suggests a close one), or declare the event in this file.",
+    },
+    Entry {
+        code: E_UNKNOWN_PII_FIELD,
+        band: EVT_BAND,
+        severity: Severity::Error,
+        title: "Unknown pii field",
+        meaning: "`unknown payload field '<f>' in pii of event '<e>'` — `pii` marks fields of the event's own payload.",
+        fix: "Name a payload field of the event.",
+    },
+    Entry {
+        code: E_EMPTY_CLOUDEVENTS_ATTRIBUTE,
+        band: EVT_BAND,
+        severity: Severity::Error,
+        title: "Empty CloudEvents attribute",
+        meaning: "`cloudEvents type` or `source on event '<e>' must not be empty`.",
+        fix: "Write a non-empty value.",
+    },
+    Entry {
+        code: E_EMPTY_SUBSCRIPTION,
+        band: EVT_BAND,
+        severity: Severity::Error,
+        title: "Incomplete subscription",
+        meaning: "`subscription '<s>' subscribes to no events`, or `names an empty consumer`.",
+        fix: "List at least one event, and name the consumer.",
+    },
+    Entry {
+        code: E_INVALID_DELIVERY,
+        band: EVT_BAND,
+        severity: Severity::Error,
+        title: "Invalid delivery policy",
+        meaning: "`unknown delivery mode '<m>'`, `unknown dead-letter channel '<c>'`, or a delivery number that is not positive.",
+        fix: "Use a delivery mode the help names, a channel of this file, and positive numbers.",
     },
 ];

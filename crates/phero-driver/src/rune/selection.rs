@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 
+use phero_diagnostics::domain::E_IMPORTED_FILE_NOT_PROVIDED;
 use phero_rune_model::ModelFile;
 use phero_syntax::ast as mox;
 use phero_syntax::Span;
@@ -122,6 +123,7 @@ pub(crate) fn not_provided(decl: &mox::ImportSchemaDecl) -> Diagnostic {
         format!("imported rune '{}' was not provided", decl.path),
         Some(decl.span),
     )
+    .numbered(E_IMPORTED_FILE_NOT_PROVIDED)
     .with_help(
         "import rune content is provided by the host: the CLI reads the .rosetta files \
          next to the model; embedded callers pass them through RuneImports",

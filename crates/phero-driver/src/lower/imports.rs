@@ -5,6 +5,10 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use phero_diagnostics::domain::{
+    E_DUPLICATE_DECLARATION, E_IMPORTED_FILE_NOT_PROVIDED, E_INVALID_SCHEMA_JSON,
+    E_SCHEMA_IMPORT_NAME,
+};
 use phero_ir as ir;
 use phero_syntax::ast as mox;
 
@@ -85,6 +89,7 @@ pub(crate) fn collect_schema_imports(
                     ),
                     Some(span),
                 )
+                .numbered(E_DUPLICATE_DECLARATION)
                 .with_help(format!(
                     "rename the import: `import schema \"{}\" as <OtherName>`",
                     decl.path
@@ -101,18 +106,22 @@ pub(crate) fn collect_schema_imports(
                     ),
                     Some(span),
                 )
+                .numbered(E_DUPLICATE_DECLARATION)
                 .with_help("import each schema under a distinct `as` name"),
             );
             continue;
         }
         if name.is_empty() {
-            diags.push(Diagnostic::error(
-                format!(
-                    "import schema '{}' has no file stem to name the import",
-                    decl.path
-                ),
-                Some(span),
-            ));
+            diags.push(
+                Diagnostic::error(
+                    format!(
+                        "import schema '{}' has no file stem to name the import",
+                        decl.path
+                    ),
+                    Some(span),
+                )
+                .numbered(E_SCHEMA_IMPORT_NAME),
+            );
             continue;
         }
         if decl.alias.is_none() && !is_identifier(&name) {
@@ -121,6 +130,7 @@ pub(crate) fn collect_schema_imports(
                     format!("imported schema name '{name}' is not a valid identifier"),
                     Some(span),
                 )
+                .numbered(E_SCHEMA_IMPORT_NAME)
                 .with_help(format!(
                     "add an alias: `import schema \"{}\" as <Name>`",
                     decl.path
@@ -135,6 +145,7 @@ pub(crate) fn collect_schema_imports(
                         format!("imported schema '{}' was not provided", decl.path),
                         Some(span),
                     )
+                    .numbered(E_IMPORTED_FILE_NOT_PROVIDED)
                     .with_help(
                         "import schema content is provided by the host: the CLI reads the \
                          JSON next to the model; embedded callers pass it through \
@@ -145,10 +156,13 @@ pub(crate) fn collect_schema_imports(
             }
             Some(json) => {
                 if let Err(error) = serde_json::from_str::<serde_json::Value>(json) {
-                    diags.push(Diagnostic::error(
-                        format!("imported schema '{}' is not valid JSON: {error}", decl.path),
-                        Some(span),
-                    ));
+                    diags.push(
+                        Diagnostic::error(
+                            format!("imported schema '{}' is not valid JSON: {error}", decl.path),
+                            Some(span),
+                        )
+                        .numbered(E_INVALID_SCHEMA_JSON),
+                    );
                     continue;
                 }
             }

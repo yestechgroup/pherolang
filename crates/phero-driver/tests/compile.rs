@@ -290,7 +290,7 @@ class Leaf {
     let message = compilation
         .diagnostics
         .iter()
-        .find(|d| d.message.starts_with("opposite mismatch"))
+        .find(|d| d.message.starts_with("E0318 opposite mismatch"))
         .map(|d| d.message.clone())
         .expect("opposite mismatch diagnostic");
     assert!(
@@ -319,7 +319,7 @@ class Leaf {
     let compilation = compile_str("tree.mox", source, &phero_driver::DomainImports::default());
     assert!(compilation.model.is_none());
     assert!(compilation.diagnostics.iter().any(|d| {
-        d.message == "opposite mismatch: 'Leaf.parent' does not declare opposite 'Node.children'"
+        d.message == "E0318 opposite mismatch: 'Leaf.parent' does not declare opposite 'Node.children'"
     }));
 }
 
@@ -339,7 +339,7 @@ class Leaf {
     let compilation = compile_str("tree.mox", source, &phero_driver::DomainImports::default());
     assert!(compilation.model.is_none());
     assert!(compilation.diagnostics.iter().any(|d| {
-        d.message == "opposite mismatch: 'Node.children' declares opposite 'Leaf.nowhere', but class 'Leaf' has no feature 'nowhere'"
+        d.message == "E0318 opposite mismatch: 'Node.children' declares opposite 'Leaf.nowhere', but class 'Leaf' has no feature 'nowhere'"
     }));
 }
 
@@ -441,7 +441,7 @@ class Calc {
     let compilation = compile_str("calc.mox", source, &phero_driver::DomainImports::default());
     assert!(compilation.model.is_none());
     assert!(compilation.diagnostics.iter().any(|d| {
-        d.message == "operation bodies must be per-target in Tier 1 (e.g. `rust { ... }`)"
+        d.message == "E0320 operation bodies must be per-target in Tier 1 (e.g. `rust { ... }`)"
     }));
 }
 
@@ -479,7 +479,7 @@ class Calc {
     assert_eq!(warnings.len(), 1, "expected one warning");
     assert_eq!(
         warnings[0].message,
-        "unknown target 'kotlin' (known: rust, csharp, java, expr)"
+        "E0321 unknown target 'kotlin' (known: rust, csharp, java, expr)"
     );
 }
 
@@ -501,7 +501,7 @@ class Calc {
         compilation
             .diagnostics
             .iter()
-            .any(|d| d.message == "duplicate target body 'rust' for operation 'compute'"),
+            .any(|d| d.message == "E0320 duplicate target body 'rust' for operation 'compute'"),
         "unexpected diagnostics: {:?}",
         compilation.diagnostics
     );
@@ -562,7 +562,7 @@ class Calc {
         compilation
             .diagnostics
             .iter()
-            .any(|d| d.message == "conflicting bodies for targets rust and expr"),
+            .any(|d| d.message == "E0320 conflicting bodies for targets rust and expr"),
         "unexpected diagnostics: {:?}",
         compilation.diagnostics
     );
@@ -632,7 +632,7 @@ fn datatype_body_unknown_target_warns_and_duplicate_block_is_an_error() {
         compilation
             .diagnostics
             .iter()
-            .any(|d| d.message == "duplicate target body 'rust' for datatype 'Date' convert"),
+            .any(|d| d.message == "E0320 duplicate target body 'rust' for datatype 'Date' convert"),
         "unexpected diagnostics: {:?}",
         compilation.diagnostics
     );
@@ -653,7 +653,7 @@ class Calc {
     let compilation = compile_str("calc.mox", source, &phero_driver::DomainImports::default());
     assert!(compilation.model.is_none());
     assert!(compilation.diagnostics.iter().any(|d| d.message
-        == "derived bodies must use the neutral expression language: get { expr { ... } }"));
+        == "E0320 derived bodies must use the neutral expression language: get { expr { ... } }"));
 }
 
 #[test]
@@ -668,7 +668,7 @@ class Calc {
     let compilation = compile_str("calc2.mox", source, &phero_driver::DomainImports::default());
     assert!(compilation.model.is_none());
     assert!(compilation.diagnostics.iter().any(|d| d.message
-        == "derived bodies must use the neutral expression language: get { expr { ... } }"));
+        == "E0320 derived bodies must use the neutral expression language: get { expr { ... } }"));
 }
 
 #[test]
@@ -708,10 +708,9 @@ enum Color {
 "#;
     let compilation = compile_str("color.mox", source, &phero_driver::DomainImports::default());
     assert!(compilation.model.is_none());
-    assert!(compilation
-        .diagnostics
-        .iter()
-        .any(|d| { d.message == "enum literal 'Green' requires an explicit value (e.g. `= 0`)" }));
+    assert!(compilation.diagnostics.iter().any(|d| {
+        d.message == "E0312 enum literal 'Green' requires an explicit value (e.g. `= 0`)"
+    }));
 }
 
 #[test]
@@ -740,9 +739,9 @@ class Thing {
         .iter()
         .map(|d| d.message.as_str())
         .collect();
-    assert!(messages.contains(&"duplicate feature 'a' in class 'Thing'"));
-    assert!(messages.contains(&"duplicate enum literal 'X' in enum 'Two'"));
-    assert!(messages.contains(&"duplicate declaration of 'Thing'"));
+    assert!(messages.contains(&"E0310 duplicate feature 'a' in class 'Thing'"));
+    assert!(messages.contains(&"E0311 duplicate enum literal 'X' in enum 'Two'"));
+    assert!(messages.contains(&"E0309 duplicate declaration of 'Thing'"));
 }
 
 #[test]
@@ -796,7 +795,7 @@ fn resolution_errors() {
         compilation
             .diagnostics
             .iter()
-            .any(|d| d.message == "missing `package` declaration"),
+            .any(|d| d.message == "E0307 missing `package` declaration"),
         "missing-package diagnostic not found"
     );
 
@@ -809,7 +808,7 @@ fn resolution_errors() {
     assert!(compilation
         .diagnostics
         .iter()
-        .any(|d| d.message == "unknown type 'Mystery'"));
+        .any(|d| d.message == "E0303 unknown type 'Mystery'"));
 
     // Cross-package reference.
     let compilation = compile_str(
@@ -820,7 +819,7 @@ fn resolution_errors() {
     assert!(compilation
         .diagnostics
         .iter()
-        .any(|d| d.message == "cross-package type references are not supported yet"));
+        .any(|d| d.message == "E0306 cross-package type references are not supported yet"));
 }
 
 #[test]
@@ -845,11 +844,12 @@ class Thing {
         .map(|d| d.message.as_str())
         .collect();
     assert!(messages
-        .contains(&"feature 'wrong' is declared `contains` but type 'Color' is not a class"));
-    assert!(messages
-        .contains(&"feature 'also_wrong' is declared `refers` but type 'int' is not a class"));
+        .contains(&"E0315 feature 'wrong' is declared `contains` but type 'Color' is not a class"));
     assert!(messages.contains(
-        &"feature 'still_wrong' is declared `container` but type 'String' is not a class"
+        &"E0315 feature 'also_wrong' is declared `refers` but type 'int' is not a class"
+    ));
+    assert!(messages.contains(
+        &"E0315 feature 'still_wrong' is declared `container` but type 'String' is not a class"
     ));
 }
 
@@ -873,7 +873,7 @@ class Thing {
         .map(|d| d.message.as_str())
         .collect();
     // `Color c = Red` is fine (warning-free); `String s = Red` is not.
-    assert!(messages.contains(&"default value 'Red' requires an enum-typed attribute"));
+    assert!(messages.contains(&"E0317 default value 'Red' requires an enum-typed attribute"));
 
     let compilation = compile_str(
         "thing2.mox",
@@ -905,7 +905,7 @@ class B extends A {
     assert!(compilation
         .diagnostics
         .iter()
-        .any(|d| d.message == "inheritance cycle detected: A extends B extends A"));
+        .any(|d| d.message == "E0314 inheritance cycle detected: A extends B extends A"));
 }
 
 #[test]
@@ -993,7 +993,7 @@ class Book {
     assert_eq!(warning.severity, Severity::Warning);
     assert_eq!(
         warning.message,
-        "modifier 'readonly' has no effect on operations"
+        "E0319 modifier 'readonly' has no effect on operations"
     );
     assert_eq!(
         &source[warning.span.expect("warning span").start..warning.span.expect("warning span").end],
@@ -1010,7 +1010,7 @@ class Book {
     assert_eq!(id_warnings[0].severity, Severity::Warning);
     assert_eq!(
         id_warnings[0].message,
-        "modifier 'id' has no effect on operations"
+        "E0319 modifier 'id' has no effect on operations"
     );
     assert_eq!(
         &source[id_warnings[0].span.expect("warning span").start
@@ -1039,7 +1039,7 @@ fn salsa_incrementality_smoke() {
     assert!(second
         .diagnostics
         .iter()
-        .any(|d| d.message == "unknown type 'Mystery'"));
+        .any(|d| d.message == "E0303 unknown type 'Mystery'"));
 
     // Restoring the text restores the model.
     file.set_text(&mut db).to("package demo".to_string());
@@ -1367,15 +1367,15 @@ fn examples_must_fit_the_attribute() {
         "package demo\n\nenum Kind {\n    Company = 0\n}\n\nclass Other { String name }\n\nclass P {\n    String lei { maxLength 3 example \"TOOLONG\" }\n    String short { minLength 4 example \"AB\" }\n    int n { minimum 0 maximum 9 example -1 example 10 example \"x\" }\n    Kind kind { example \"Trust\" }\n    boolean flag { example \"yes\" }\n    String s { example 3 }\n    refers Other[1] other { example \"x\" }\n}\n",
     );
     for expected in [
-        "example \"TOOLONG\" on attribute 'lei' has 7 characters, above maxLength (3)",
-        "example \"AB\" on attribute 'short' has 2 characters, below minLength (4)",
-        "example -1 on attribute 'n' is below minimum (0)",
-        "example 10 on attribute 'n' is above maximum (9)",
-        "example on attribute 'n' must be an integer",
-        "example \"Trust\" on attribute 'kind' is not a literal of enum 'Kind'",
-        "constraint 'example' requires a string, numeric, datatype, vocabulary, or enum-typed attribute, which attribute 'flag' is not",
-        "example on attribute 's' must be a quoted string",
-        "constraint 'example' (sample value) is only allowed on attributes, not on reference 'other'",
+        "E0326 example \"TOOLONG\" on attribute 'lei' has 7 characters, above maxLength (3)",
+        "E0326 example \"AB\" on attribute 'short' has 2 characters, below minLength (4)",
+        "E0326 example -1 on attribute 'n' is below minimum (0)",
+        "E0326 example 10 on attribute 'n' is above maximum (9)",
+        "E0326 example on attribute 'n' must be an integer",
+        "E0326 example \"Trust\" on attribute 'kind' is not a literal of enum 'Kind'",
+        "E0326 constraint 'example' requires a string, numeric, datatype, vocabulary, or enum-typed attribute, which attribute 'flag' is not",
+        "E0326 example on attribute 's' must be a quoted string",
+        "E0322 constraint 'example' (sample value) is only allowed on attributes, not on reference 'other'",
     ] {
         assert!(
             errors.iter().any(|m| m == expected),

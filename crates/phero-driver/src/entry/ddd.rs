@@ -2,6 +2,9 @@
 //! with optional capability validation (actor models) and decision-link
 //! validation (decision models).
 
+use phero_diagnostics::ddd::E_DESIGN_ROOT_AS_FRAGMENT;
+use phero_diagnostics::design::E_FRAGMENT_COMPILED_ALONE;
+use phero_diagnostics::domain::E_SYNTAX_ERROR;
 use phero_syntax::ast as dsl;
 use salsa::Database as Db;
 
@@ -531,7 +534,8 @@ pub fn compile_ddd_app_str(
         .map(|error| {
             (
                 path.to_string(),
-                Diagnostic::error(error.message.clone(), Some(error.span)),
+                Diagnostic::error(error.message.clone(), Some(error.span))
+                    .numbered_unless_led(E_SYNTAX_ERROR),
             )
         })
         .collect();
@@ -545,7 +549,8 @@ pub fn compile_ddd_app_str(
                 "this file is a design fragment (no `application` declaration); compile \
                  the root that imports it",
                 None,
-            ),
+            )
+            .numbered(E_FRAGMENT_COMPILED_ALONE),
         ));
         return DddCompilation::assemble(None, None, diagnostics);
     };
@@ -595,7 +600,8 @@ pub fn compile_ddd_app_str(
                 (error.span.start.saturating_sub(base)..error.span.end.saturating_sub(base)).into();
             diagnostics.push((
                 fragment.path.clone(),
-                Diagnostic::error(error.message.clone(), Some(local)),
+                Diagnostic::error(error.message.clone(), Some(local))
+                    .numbered_unless_led(E_SYNTAX_ERROR),
             ));
         }
         if let Some(fragment_ast) = parsed.ast {
@@ -606,7 +612,8 @@ pub fn compile_ddd_app_str(
                         "a design application root cannot be imported as a fragment; \
                          remove its `application` declaration or import its root instead",
                         None,
-                    ),
+                    )
+                    .numbered(E_DESIGN_ROOT_AS_FRAGMENT),
                 ));
             } else {
                 fragment_origins.push((fragment.path.clone(), fragment_ast.imports.clone()));

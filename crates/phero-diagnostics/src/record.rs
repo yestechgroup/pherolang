@@ -143,6 +143,31 @@ impl<C> Diagnostic<C> {
         self
     }
 
+    /// Leads the message with its registered numeric code (`E0303 unknown
+    /// type …`), the driver's numeric-code convention: its `code` field
+    /// carries the payload codes, and [`crate::leading_code`] reads this one
+    /// back. `code` is a constant of this registry.
+    pub fn numbered(mut self, code: &'static str) -> Self {
+        debug_assert!(
+            crate::lookup(code).is_some() && crate::leading_code(&self.message).is_none(),
+            "one registered code per message: {code} on {:?}",
+            self.message
+        );
+        self.message = format!("{code} {}", self.message);
+        self
+    }
+
+    /// [`Diagnostic::numbered`] for a message another crate wrote: one that
+    /// already leads with a registered code (a parser error naming the rule
+    /// it refused, `E0379 …`) keeps it.
+    pub fn numbered_unless_led(self, code: &'static str) -> Self {
+        if crate::leading_code(&self.message).is_some() {
+            self
+        } else {
+            self.numbered(code)
+        }
+    }
+
     /// Suggests the declared name closest to the unknown name `written`
     /// ([`Rename::closest`]): the help becomes `did you mean '<name>'?` and
     /// the rename is recorded for the editor. With no plausible candidate

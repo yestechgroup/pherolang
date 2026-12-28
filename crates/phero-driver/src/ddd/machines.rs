@@ -6,6 +6,12 @@ use phero_diagnostics::ddd::{
     E_MACHINE_REF_EMPTY, E_MACHINE_REF_NOT_PROVIDED, E_MACHINE_REF_NO_ID, E_MACHINE_REF_PARSE,
     E_MACHINE_REF_SEVERAL, E_MACHINE_REF_SHAPE,
 };
+use phero_diagnostics::design::{
+    E_AMBIGUOUS_MACHINE_TRIGGER, E_AMBIGUOUS_STATE_NAME, E_DEAD_END_STATE,
+    E_DUPLICATE_MACHINE_ENTRY, E_ENTITY_DESIGN_REQUIRED, E_INVALID_MACHINE_FIELD,
+    E_MACHINE_WITHOUT_INITIAL, E_TRANSITION_FROM_TERMINAL, E_UNKNOWN_MACHINE_STATE,
+    E_UNREACHABLE_MACHINE_STATE,
+};
 use phero_ir::ddd::{StateMachine, Transition};
 use phero_syntax::ast as dsl;
 
@@ -138,14 +144,17 @@ pub(crate) fn collect_machine_scopes(
             if !ambiguous_states.contains(state) {
                 ambiguous_states.push(state.clone());
             }
-            local.push(Diagnostic::error(
-                format!(
-                    "ambiguous state name '{state}' in module '{}': it is declared \
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "ambiguous state name '{state}' in module '{}': it is declared \
                      by more than one machine, so conditions cannot bind it",
-                    module.name.text
-                ),
-                Some(machine.span),
-            ));
+                        module.name.text
+                    ),
+                    Some(machine.span),
+                )
+                .numbered(E_AMBIGUOUS_STATE_NAME),
+            );
         }
         let mut filtered = resolved;
         filtered
@@ -491,31 +500,37 @@ pub(crate) fn lower_design_machine(
     // a value object is immutable and a dto is a transfer record — neither
     // carries states to move through.
     if design.stereotype != dsl::DddStereotype::Entity {
-        local.push(Diagnostic::error(
-            format!(
-                "machine '{}: {}' requires an entity design; '{}' is designed as a {}",
-                machine.field.text,
-                machine.type_.name.full_name(),
-                design.class.text,
-                stereotype_label(design.stereotype)
-            ),
-            Some(machine.span),
-        ));
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "machine '{}: {}' requires an entity design; '{}' is designed as a {}",
+                    machine.field.text,
+                    machine.type_.name.full_name(),
+                    design.class.text,
+                    stereotype_label(design.stereotype)
+                ),
+                Some(machine.span),
+            )
+            .numbered(E_ENTITY_DESIGN_REQUIRED),
+        );
         ok = false;
     }
 
     // The machine's type must resolve to an enum.
     let enum_type = lower::resolve_ddd_type(&machine.type_, packages, base, local);
     if !matches!(&enum_type, phero_ir::TypeRef::Enum { .. }) {
-        local.push(Diagnostic::error(
-            format!(
-                "machine '{}: {}' must bind an enum; '{}' is not one",
-                machine.field.text,
-                machine.type_.name.full_name(),
-                machine.type_.name.full_name()
-            ),
-            Some(machine.type_.span),
-        ));
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "machine '{}: {}' must bind an enum; '{}' is not one",
+                    machine.field.text,
+                    machine.type_.name.full_name(),
+                    machine.type_.name.full_name()
+                ),
+                Some(machine.type_.span),
+            )
+            .numbered(E_INVALID_MACHINE_FIELD),
+        );
         ok = false;
     }
 
@@ -529,28 +544,34 @@ pub(crate) fn lower_design_machine(
                 .cloned()
         }) {
             None => {
-                local.push(Diagnostic::error(
-                    format!(
-                        "machine '{}' binds feature '{}' of '{}', which does not exist",
-                        machine.field.text, machine.field.text, design.class.text
-                    ),
-                    Some(machine.field.span),
-                ));
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "machine '{}' binds feature '{}' of '{}', which does not exist",
+                            machine.field.text, machine.field.text, design.class.text
+                        ),
+                        Some(machine.field.span),
+                    )
+                    .numbered(E_INVALID_MACHINE_FIELD),
+                );
                 ok = false;
             }
             Some(feature) => {
                 if feature.type_ != enum_type {
-                    local.push(Diagnostic::error(
-                        format!(
-                            "machine '{}: {}' binds feature '{}' of '{}', which carries a \
+                    local.push(
+                        Diagnostic::error(
+                            format!(
+                                "machine '{}: {}' binds feature '{}' of '{}', which carries a \
                              different type",
-                            machine.field.text,
-                            machine.type_.name.full_name(),
-                            machine.field.text,
-                            design.class.text
-                        ),
-                        Some(machine.field.span),
-                    ));
+                                machine.field.text,
+                                machine.type_.name.full_name(),
+                                machine.field.text,
+                                design.class.text
+                            ),
+                            Some(machine.field.span),
+                        )
+                        .numbered(E_INVALID_MACHINE_FIELD),
+                    );
                     ok = false;
                 }
             }
@@ -570,6 +591,7 @@ pub(crate) fn lower_design_machine(
                     ),
                     Some(machine.span),
                 )
+                .numbered(E_MACHINE_WITHOUT_INITIAL)
                 .with_help("add `initial <State>;` to the machine body"),
             );
             ok = false;
@@ -600,6 +622,7 @@ pub(crate) fn lower_design_machine(
                     ),
                     Some(terminal.span),
                 )
+                .numbered(E_DUPLICATE_MACHINE_ENTRY)
                 .with_help("a state is declared terminal once per machine"),
             );
         } else {
@@ -626,6 +649,7 @@ pub(crate) fn lower_design_machine(
                     ),
                     Some(transition.span),
                 )
+                .numbered(E_DUPLICATE_MACHINE_ENTRY)
                 .with_help("an edge is declared once per machine"),
             );
             continue;
@@ -643,6 +667,7 @@ pub(crate) fn lower_design_machine(
                         ),
                         Some(transition.span),
                     )
+                    .numbered(E_AMBIGUOUS_MACHINE_TRIGGER)
                     .with_help("a trigger deterministically names one transition per state"),
                 );
                 ok = false;
@@ -662,6 +687,7 @@ pub(crate) fn lower_design_machine(
                     ),
                     Some(transition.span),
                 )
+                .numbered(E_TRANSITION_FROM_TERMINAL)
                 .with_help("a terminal state ends the lifecycle; remove the outgoing edge"),
             );
             ok = false;
@@ -703,6 +729,7 @@ pub(crate) fn lower_design_machine(
                         ),
                         Some(machine.span),
                     )
+                    .numbered(E_UNKNOWN_MACHINE_STATE)
                     .with_help(format!("the enum declares: {}", literals.join(", "))),
                 );
                 ok = false;
@@ -723,13 +750,16 @@ pub(crate) fn lower_design_machine(
         }
         for state in &states {
             if !reachable.contains(state) {
-                local.push(Diagnostic::error(
-                    format!(
-                        "state '{state}' is unreachable from the initial state in machine '{}'",
-                        machine.field.text
-                    ),
-                    Some(machine.span),
-                ));
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "state '{state}' is unreachable from the initial state in machine '{}'",
+                            machine.field.text
+                        ),
+                        Some(machine.span),
+                    )
+                    .numbered(E_UNREACHABLE_MACHINE_STATE),
+                );
                 ok = false;
             }
         }
@@ -749,6 +779,7 @@ pub(crate) fn lower_design_machine(
                     ),
                         Some(machine.span),
                     )
+                    .numbered(E_DEAD_END_STATE)
                     .with_help("declare it `terminal <State>;` or add an outgoing edge"),
                 );
                 ok = false;

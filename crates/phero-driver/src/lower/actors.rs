@@ -5,6 +5,12 @@
 
 use std::collections::{HashMap, HashSet};
 
+use phero_diagnostics::actor::{
+    E_ACTOR_CYCLE, E_CAPABILITY_NOT_ON_CLASS, E_CAPABILITY_ON_MEMBER, E_DELEGATION_NOT_AGENT,
+    E_DELEGATION_UNBACKED, E_DUPLICATE_ACTOR_NAME, E_FORBID_OVERRIDES_PERMIT, E_NEVER_BOTH_ARITY,
+    E_NEVER_BOTH_VIOLATED, E_UNKNOWN_ACTOR, E_UNKNOWN_OBLIGATION, E_UNKNOWN_POLICY_CAPABILITY,
+    E_UNKNOWN_PURPOSE,
+};
 use phero_ir as ir;
 use phero_syntax::ast as mox;
 use phero_syntax::Span;
@@ -90,6 +96,7 @@ pub(crate) fn lower_actors(
                     format!("duplicate actor `{}`", actor.name.text),
                     Some(actor.name.span),
                 )
+                .numbered(E_DUPLICATE_ACTOR_NAME)
                 .with_label(*first, format!("`{}` first declared here", actor.name.text)),
             );
         } else {
@@ -106,6 +113,7 @@ pub(crate) fn lower_actors(
                         ),
                         Some(parent.span),
                     )
+                    .numbered(E_UNKNOWN_ACTOR)
                     .with_suggestion(&parent.text, actor_names.iter().map(|(name, _)| name)),
                 );
             }
@@ -143,6 +151,7 @@ pub(crate) fn lower_actors(
                     format!("duplicate capability `{}`", capability.name.text),
                     Some(capability.name.span),
                 )
+                .numbered(E_DUPLICATE_ACTOR_NAME)
                 .with_label(
                     *first,
                     format!("`{}` first declared here", capability.name.text),
@@ -166,6 +175,7 @@ pub(crate) fn lower_actors(
                         ),
                         Some(capability.class.span),
                     )
+                    .numbered(E_CAPABILITY_NOT_ON_CLASS)
                     .with_help("capabilities are granted on class instances"),
                 );
             }
@@ -194,7 +204,9 @@ pub(crate) fn lower_actors(
                     ),
                 };
                 diags.push(
-                    Diagnostic::warning(message, Some(capability.class.span)).with_help(help),
+                    Diagnostic::warning(message, Some(capability.class.span))
+                        .numbered(E_CAPABILITY_ON_MEMBER)
+                        .with_help(help),
                 );
             }
         }
@@ -253,10 +265,13 @@ pub(crate) fn lower_actors(
     let mut seen_purposes = HashSet::new();
     for purpose in &decl.purposes {
         if !seen_purposes.insert(purpose.name.text.as_str()) {
-            diags.push(Diagnostic::error(
-                format!("duplicate purpose `{}`", purpose.name.text),
-                Some(purpose.name.span),
-            ));
+            diags.push(
+                Diagnostic::error(
+                    format!("duplicate purpose `{}`", purpose.name.text),
+                    Some(purpose.name.span),
+                )
+                .numbered(E_DUPLICATE_ACTOR_NAME),
+            );
         }
         def = def.purpose(&purpose.name.text);
         purposes.push((purpose.name.text.clone(), purpose.name.span));
@@ -265,10 +280,13 @@ pub(crate) fn lower_actors(
     let mut seen_obligations = HashSet::new();
     for obligation in &decl.obligations {
         if !seen_obligations.insert(obligation.name.text.as_str()) {
-            diags.push(Diagnostic::error(
-                format!("duplicate obligation `{}`", obligation.name.text),
-                Some(obligation.name.span),
-            ));
+            diags.push(
+                Diagnostic::error(
+                    format!("duplicate obligation `{}`", obligation.name.text),
+                    Some(obligation.name.span),
+                )
+                .numbered(E_DUPLICATE_ACTOR_NAME),
+            );
         }
         def = def.obligation(&obligation.name.text);
         obligations.push((obligation.name.text.clone(), obligation.name.span));
@@ -284,6 +302,7 @@ pub(crate) fn lower_actors(
                     format!("grant names unknown actor `{}`", grant.actor.text),
                     Some(grant.actor.span),
                 )
+                .numbered(E_UNKNOWN_ACTOR)
                 .with_suggestion(&grant.actor.text, actor_names.iter().map(|(name, _)| name)),
             );
         }
@@ -300,6 +319,7 @@ pub(crate) fn lower_actors(
                                 ),
                                 Some(effect.capability.span),
                             )
+                            .numbered(E_UNKNOWN_POLICY_CAPABILITY)
                             .with_suggestion(&effect.capability.text, &capabilities),
                         );
                     }
@@ -366,10 +386,13 @@ pub(crate) fn lower_actors(
     let mut seen_delegations = HashSet::new();
     for delegation in &decl.delegations {
         if !seen_delegations.insert(delegation.name.text.as_str()) {
-            diags.push(Diagnostic::error(
-                format!("duplicate delegation `{}`", delegation.name.text),
-                Some(delegation.name.span),
-            ));
+            diags.push(
+                Diagnostic::error(
+                    format!("duplicate delegation `{}`", delegation.name.text),
+                    Some(delegation.name.span),
+                )
+                .numbered(E_DUPLICATE_ACTOR_NAME),
+            );
         }
         let mut ir_delegation = ir::DelegationDef::new(
             &delegation.name.text,
@@ -470,6 +493,7 @@ pub(crate) fn lower_actors(
                         ),
                         Some(entry.capability.span),
                     )
+                    .numbered(E_UNKNOWN_POLICY_CAPABILITY)
                     .with_suggestion(&entry.capability.text, &capabilities),
                 );
             }
@@ -531,10 +555,13 @@ pub(crate) fn lower_actors(
 
     for constraint in &decl.never_both {
         if constraint.capabilities.len() != 2 {
-            diags.push(Diagnostic::error(
-                "never_both expects exactly two capabilities",
-                Some(constraint.span),
-            ));
+            diags.push(
+                Diagnostic::error(
+                    "never_both expects exactly two capabilities",
+                    Some(constraint.span),
+                )
+                .numbered(E_NEVER_BOTH_ARITY),
+            );
         }
         for name in &constraint.capabilities {
             if !capabilities.contains(name.text.as_str()) {
@@ -543,6 +570,7 @@ pub(crate) fn lower_actors(
                         format!("grant names unknown capability `{}`", name.text),
                         Some(name.span),
                     )
+                    .numbered(E_UNKNOWN_POLICY_CAPABILITY)
                     .with_suggestion(&name.text, &capabilities),
                 );
             }
@@ -751,7 +779,8 @@ pub(crate) fn detect_actor_cycles(
                 Diagnostic::error(
                     format!("actor inheritance cycle: {}", ring.join(" -> ")),
                     Some(span),
-                ),
+                )
+                .numbered(E_ACTOR_CYCLE),
             ));
             cyclic = true;
             break;
@@ -867,7 +896,8 @@ pub(crate) fn validate_actor_never_both(
                         Diagnostic::error(
                             format!("actor `{name}` is granted both `{a}` and `{b}` (never_both)"),
                             Some(*span),
-                        ),
+                        )
+                        .numbered(E_NEVER_BOTH_VIOLATED),
                     ));
                 }
             }
@@ -894,7 +924,7 @@ pub(crate) fn validate_actor_self_narrowing(
                             "actor `{actor}` forbids `{capability}` but inherits or declares a permit for it"
                         ),
                         Some(*span),
-                    ),
+                    ).numbered(E_FORBID_OVERRIDES_PERMIT),
                 ));
             }
         }
@@ -948,7 +978,8 @@ pub(crate) fn validate_actor_never_both_union(
                         Diagnostic::error(
                             format!("actor `{name}` is granted both `{a}` and `{b}` (never_both)"),
                             Some(*span),
-                        ),
+                        )
+                        .numbered(E_NEVER_BOTH_VIOLATED),
                     ));
                 }
             }
@@ -972,7 +1003,7 @@ pub(crate) fn validate_actor_self_narrowing_union(
                             "actor `{actor}` forbids `{capability}` but inherits or declares a permit for it"
                         ),
                         Some(*span),
-                    ),
+                    ).numbered(E_FORBID_OVERRIDES_PERMIT),
                 ));
             }
         }
@@ -1081,6 +1112,7 @@ pub(crate) fn validate_actor_obligations(
                         ),
                         Some(reference.span),
                     )
+                    .numbered(E_UNKNOWN_OBLIGATION)
                     .with_help(help)
                     .with_suggestion(&reference.name, &declared),
                 ));
@@ -1216,6 +1248,7 @@ pub(crate) fn validate_actor_delegations(
                         delegation_unknown_actor(&delegation.name, &delegation.from),
                         Some(delegation.from_span),
                     )
+                    .numbered(E_UNKNOWN_ACTOR)
                     .with_suggestion(
                         &delegation.from,
                         record.actor_names.iter().map(|(name, _)| name),
@@ -1229,6 +1262,7 @@ pub(crate) fn validate_actor_delegations(
                         delegation_unknown_actor(&delegation.name, &delegation.to),
                         Some(delegation.to_span),
                     )
+                    .numbered(E_UNKNOWN_ACTOR)
                     .with_suggestion(
                         &delegation.to,
                         record.actor_names.iter().map(|(name, _)| name),
@@ -1253,7 +1287,8 @@ pub(crate) fn validate_actor_delegations(
                     Diagnostic::error(
                         delegation_not_agent(&delegation.name, &delegation.to),
                         Some(delegation.to_span),
-                    ),
+                    )
+                    .numbered(E_DELEGATION_NOT_AGENT),
                 ));
             }
             // Containment: a static delegation narrows the agent's own
@@ -1268,7 +1303,8 @@ pub(crate) fn validate_actor_delegations(
                         Diagnostic::error(
                             delegation_unbacked_permit(&delegation.name, capability, holder),
                             Some(*span),
-                        ),
+                        )
+                        .numbered(E_DELEGATION_UNBACKED),
                     ));
                 }
             }
@@ -1280,6 +1316,7 @@ pub(crate) fn validate_actor_delegations(
                             delegation_unknown_purpose(&delegation.name, purpose),
                             Some(*span),
                         )
+                        .numbered(E_UNKNOWN_PURPOSE)
                         .with_suggestion(purpose, &purposes),
                     ));
                 }
@@ -1327,6 +1364,7 @@ pub(crate) fn validate_actor_delegations_union(
                         delegation_unknown_actor(&delegation.name, &delegation.from),
                         Some(delegation.from_span),
                     )
+                    .numbered(E_UNKNOWN_ACTOR)
                     .with_suggestion(&delegation.from, &names),
                 ));
             }
@@ -1337,6 +1375,7 @@ pub(crate) fn validate_actor_delegations_union(
                         delegation_unknown_actor(&delegation.name, &delegation.to),
                         Some(delegation.to_span),
                     )
+                    .numbered(E_UNKNOWN_ACTOR)
                     .with_suggestion(&delegation.to, &names),
                 ));
                 continue;
@@ -1358,7 +1397,8 @@ pub(crate) fn validate_actor_delegations_union(
                     Diagnostic::error(
                         delegation_not_agent(&delegation.name, &delegation.to),
                         Some(delegation.to_span),
-                    ),
+                    )
+                    .numbered(E_DELEGATION_NOT_AGENT),
                 ));
             }
             let holder = delegation.holder();
@@ -1369,7 +1409,8 @@ pub(crate) fn validate_actor_delegations_union(
                         Diagnostic::error(
                             delegation_unbacked_permit(&delegation.name, capability, holder),
                             Some(*span),
-                        ),
+                        )
+                        .numbered(E_DELEGATION_UNBACKED),
                     ));
                 }
             }
@@ -1381,6 +1422,7 @@ pub(crate) fn validate_actor_delegations_union(
                             delegation_unknown_purpose(&delegation.name, purpose),
                             Some(*span),
                         )
+                        .numbered(E_UNKNOWN_PURPOSE)
                         .with_suggestion(purpose, &purposes),
                     ));
                 }

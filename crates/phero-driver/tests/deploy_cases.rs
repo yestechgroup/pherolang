@@ -118,7 +118,7 @@ fn the_edge_with_neither_case_hosting_mapping_names_both() {
     let errors = errors(&compilation);
     for capability in ["durableState", "timers"] {
         let expected = format!(
-            "component 'api' requires capability '{capability}', which target \
+            "E0713 component 'api' requires capability '{capability}', which target \
              'cloudflareWorkers' does not provide"
         );
         assert!(errors.contains(&expected), "{errors:?}");
@@ -141,7 +141,7 @@ fn a_workflows_mapping_does_not_make_durable_objects_a_store() {
     let errors = errors(&compile_at(CLOUDFLARE, &source));
     assert!(
         errors.iter().any(|message| message.starts_with(
-            "component 'api' case store 'durableObjects' needs a `api -> cloudflare.durableObjects` mapping"
+            "E0714 component 'api' case store 'durableObjects' needs a `api -> cloudflare.durableObjects` mapping"
         )),
         "{errors:?}"
     );
@@ -154,14 +154,14 @@ fn postgres_at_the_edge_without_hyperdrive_is_refused_by_name() {
     let errors = errors(&compilation);
     assert!(
         errors.contains(
-            &"database 'db' engine 'postgres' is not available on target 'cloudflareWorkers'"
+            &"E0715 database 'db' engine 'postgres' is not available on target 'cloudflareWorkers'"
                 .to_string()
         ),
         "{errors:?}"
     );
     assert!(
         errors.contains(
-            &"component 'api' case store 'postgres' is not available on target \
+            &"E0714 component 'api' case store 'postgres' is not available on target \
               'cloudflareWorkers'"
                 .to_string()
         ),
@@ -185,7 +185,7 @@ fn hyperdrive_admits_only_an_external_postgres() {
     let errors = errors(&compile_at(CLOUDFLARE, &source));
     assert!(
         errors.contains(
-            &"database 'db' engine 'postgres' is not available on target 'cloudflareWorkers'"
+            &"E0715 database 'db' engine 'postgres' is not available on target 'cloudflareWorkers'"
                 .to_string()
         ),
         "{errors:?}"
@@ -208,7 +208,7 @@ fn a_postgres_case_store_must_be_a_connected_hyperdrive_database() {
     let errors = errors(&compile_at(CLOUDFLARE, &source));
     assert!(
         errors.contains(
-            &"component 'api' case store 'postgres' is not available on target \
+            &"E0714 component 'api' case store 'postgres' is not available on target \
               'cloudflareWorkers'"
                 .to_string()
         ),
@@ -224,7 +224,7 @@ fn the_edge_without_a_durable_objects_mapping_rejects_the_case_host_by_name() {
     let errors = errors(&compilation);
     for capability in ["durableState", "timers"] {
         let expected = format!(
-            "component 'api' requires capability '{capability}', which target \
+            "E0713 component 'api' requires capability '{capability}', which target \
              'cloudflareWorkers' does not provide"
         );
         assert!(errors.contains(&expected), "{errors:?}");
@@ -268,7 +268,7 @@ fn a_case_store_the_target_cannot_host_is_an_error() {
     let errors = errors(&compile(&source));
     assert!(
         errors.contains(
-            &"component 'api' case store 'postgres' is not available on target \
+            &"E0714 component 'api' case store 'postgres' is not available on target \
               'cloudflareWorkers'"
                 .to_string()
         ),
@@ -285,7 +285,7 @@ fn durable_objects_as_the_store_needs_the_mapping() {
     let errors = errors(&compile(&source));
     assert!(
         errors.iter().any(|message| message.starts_with(
-            "component 'api' case store 'durableObjects' needs a `api -> cloudflare.durableObjects` mapping"
+            "E0714 component 'api' case store 'durableObjects' needs a `api -> cloudflare.durableObjects` mapping"
         )),
         "{errors:?}"
     );
@@ -299,7 +299,8 @@ fn a_case_host_with_no_store_is_an_error() {
     let errors = errors(&compile(&source));
     assert!(
         errors.contains(
-            &"component 'api' hosts cases but has no case store on target 'kubernetes'".to_string()
+            &"E0714 component 'api' hosts cases but has no case store on target 'kubernetes'"
+                .to_string()
         ),
         "{errors:?}"
     );

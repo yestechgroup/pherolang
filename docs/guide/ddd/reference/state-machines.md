@@ -100,19 +100,19 @@ state is a dead end, and no trigger leaves a state twice.
 
 ## Diagnostics
 
-Machine validation reports by message rather than by an allocated code. The
-messages name the construct:
+Each finding leads its message with a code, and the message names the
+construct:
 
 | Finding | Reported when |
 |---|---|
-| unknown state | an endpoint, initial, or terminal is not an enum literal |
-| wrong enum type | the bound feature does not carry the machine's enum |
+| `E0866` unknown state | an endpoint, initial, or terminal is not an enum literal |
+| `E0861` unsuitable feature | the bound feature does not exist, or does not carry the machine's enum |
 | duplicate initial / terminal | a second `initial`, or a repeated `terminal` |
-| duplicate edge | the same from/to/trigger appears twice |
-| non-deterministic trigger | one trigger leaves a state for two targets |
-| dead end | a non-terminal state has no outgoing edge |
-| unreachable state | a state cannot be reached from the initial state |
-| guard is not boolean | a `when` condition types as something else |
+| `E0863` duplicate edge | the same from/to/trigger appears twice |
+| `E0864` non-deterministic trigger | one trigger leaves a state for two targets |
+| `E0868` dead end | a non-terminal state has no outgoing edge |
+| `E0867` unreachable state | a state cannot be reached from the initial state |
+| `E0338` guard is not boolean | a `when` condition types as something else |
 
 ## Compatibility
 

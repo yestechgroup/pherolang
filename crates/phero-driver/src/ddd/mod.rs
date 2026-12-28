@@ -15,6 +15,13 @@
 //! namespace helpers ([`crate::lower::resolve_ddd_class`],
 //! [`crate::lower::resolve_ddd_type`]) — never re-implemented here.
 
+use phero_diagnostics::design::{
+    E_CONDITION_WITHOUT_MACHINE, E_CROSS_MODULE_INTERACTION, E_DUPLICATE_DESIGN_NAME,
+    E_UNKNOWN_BASE_PACKAGE,
+};
+use phero_diagnostics::domain::{
+    E_IMPORTED_FILE_NOT_PROVIDED, E_INVALID_CONDITION, E_NON_BOOLEAN_CONDITION,
+};
 use phero_ir::ddd::{Application, DddModel, Module};
 use phero_syntax::ast as dsl;
 use phero_syntax::Span;
@@ -736,13 +743,16 @@ fn check_design_imports(
                 .iter()
                 .any(|(path, _)| crate::import_matches(&import.path, origin_path, path));
             if !decisions.is_empty() && !provided {
-                import_diagnostics.push(Diagnostic::error(
-                    format!(
-                        "imported decision model \"{}\" was not provided",
-                        import.path
-                    ),
-                    Some(import.span),
-                ));
+                import_diagnostics.push(
+                    Diagnostic::error(
+                        format!(
+                            "imported decision model \"{}\" was not provided",
+                            import.path
+                        ),
+                        Some(import.span),
+                    )
+                    .numbered(E_IMPORTED_FILE_NOT_PROVIDED),
+                );
             }
         } else if import.path.ends_with(".evt") {
             // The event-contract twin of the `.dmn` branch (pherolang#382):
@@ -752,19 +762,25 @@ fn check_design_imports(
                 .iter()
                 .any(|(path, _)| crate::import_matches(&import.path, origin_path, path));
             if !events.is_empty() && !provided {
-                import_diagnostics.push(Diagnostic::error(
-                    format!(
-                        "imported event contract \"{}\" was not provided",
-                        import.path
-                    ),
-                    Some(import.span),
-                ));
+                import_diagnostics.push(
+                    Diagnostic::error(
+                        format!(
+                            "imported event contract \"{}\" was not provided",
+                            import.path
+                        ),
+                        Some(import.span),
+                    )
+                    .numbered(E_IMPORTED_FILE_NOT_PROVIDED),
+                );
             }
         } else if !provided_imports.iter().any(|path| path == &import.path) {
-            import_diagnostics.push(Diagnostic::error(
-                format!("imported file \"{}\" was not provided", import.path),
-                Some(import.span),
-            ));
+            import_diagnostics.push(
+                Diagnostic::error(
+                    format!("imported file \"{}\" was not provided", import.path),
+                    Some(import.span),
+                )
+                .numbered(E_IMPORTED_FILE_NOT_PROVIDED),
+            );
         }
     }
     import_diagnostics
@@ -802,6 +818,7 @@ fn rule_1_base_package(
             };
             local.push(
                 Diagnostic::error(format!("unknown base package '{package}'"), Some(decl.span))
+                    .numbered(E_UNKNOWN_BASE_PACKAGE)
                     .with_help(help)
                     .with_suggestion(&package, packages.iter().map(|domain| &domain.name)),
             );
@@ -839,6 +856,7 @@ fn rule_2_module_name_unique(
                 format!("duplicate module '{}'", module.name.text),
                 Some(module.name.span),
             )
+            .numbered(E_DUPLICATE_DESIGN_NAME)
             .with_help(format!(
                 "'{}' is already declared in this application",
                 module.name.text
@@ -882,6 +900,7 @@ fn check_service_condition_scope(
                         ),
                         Some(condition),
                     )
+                    .numbered(E_CONDITION_WITHOUT_MACHINE)
                     .with_help(
                         "a condition binds the states of the module's machine; give the \
                       module one `machine` block, or guard the repository operation \
@@ -984,6 +1003,7 @@ fn module_coupling_diagnostic(
         ),
         Some(span),
     )
+    .numbered(E_CROSS_MODULE_INTERACTION)
     .with_help(format!(
         "the service runs in module '{service_module}' and {} '{target}' lives in \
          module '{target_module}'",
@@ -1116,6 +1136,8 @@ fn check_condition(
         });
     let wording = ConditionWording {
         parse_errors: ParseErrorPolicy::Emit,
+        invalid_code: E_INVALID_CONDITION,
+        boolean_code: E_NON_BOOLEAN_CONDITION,
         parse_prefix: format!("invalid condition in {}: ", check.label),
         type_errors_raw: false,
         boolean_prefix: format!("invalid condition in {}: condition ", check.label),

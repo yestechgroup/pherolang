@@ -170,8 +170,14 @@ a contained item is defined entirely by its data.
 |---|---|
 | `E0300` | Two class or enum names in one package reduce to the same module name. The name is reduced by removing one trailing `Type` suffix and converting to snake_case, so `PayRun` and `PayRunType` both become `pay_run`. Contained value objects are exempt: they share their owner's module by design. |
 | `E0301` | Two classes reduce to the same effective storage name — a declared `table "…"` override, or the derived default. Give one class a distinct `table` name, or rename it. |
+| `E0310` | Two features of one class share a name. |
+| `E0313`, `E0314` | A class extends something that is not a class or an interface, or the `extends` clauses form a ring. |
+| `E0315` | `contains`, `refers`, or `container` names a type that is not a class. |
+| `E0317` | A default does not fit its attribute. |
+| `E0318` | The two ends of an `opposite` pair do not name each other. |
+| `E0322`–`E0326` | A constraint or an `example` does not fit its attribute, or two bounds contradict each other. |
 
-Both diagnostics name the later declaration and the declaration it collides
+`E0300` and `E0301` name the later declaration and the declaration it collides
 with.
 
 ## Compatibility

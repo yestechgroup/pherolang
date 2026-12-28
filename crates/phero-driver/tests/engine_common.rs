@@ -134,7 +134,7 @@ fn uc_alias_on_non_design_names_realizes() {
     );
     assert_eq!(
         diagnostic.message,
-        "import \"domain.mox\" is not a design; only design imports take an alias"
+        "E0340 import \"domain.mox\" is not a design; only design imports take an alias"
     );
     assert_help(
         diagnostic,
@@ -182,7 +182,7 @@ fn cmmn_alias_on_non_design_names_execute() {
     );
     assert_eq!(
         diagnostic.message,
-        "import \"domain.mox\" is not a design; only design imports take an alias"
+        "E0340 import \"domain.mox\" is not a design; only design imports take an alias"
     );
     assert_help(
         diagnostic,
@@ -207,11 +207,11 @@ fn uc_missing_import_is_bare() {
     );
     let diagnostic = one_diagnostic(
         &compilation.diagnostics,
-        "imported file \"nowhere.mox\" was not provided",
+        "E0328 imported file \"nowhere.mox\" was not provided",
     );
     assert_eq!(
         diagnostic.message,
-        "imported file \"nowhere.mox\" was not provided"
+        "E0328 imported file \"nowhere.mox\" was not provided"
     );
     // The `.uc`/`.cmmn` error carries no help — the `.deploy` variant's
     // help is the drift.
@@ -230,11 +230,11 @@ fn deploy_missing_import_carries_its_own_help() {
     );
     let diagnostic = one_diagnostic(
         &compilation.diagnostics,
-        "imported file \"nowhere.ddd\" was not provided",
+        "E0328 imported file \"nowhere.ddd\" was not provided",
     );
     assert_eq!(
         diagnostic.message,
-        "imported file \"nowhere.ddd\" was not provided"
+        "E0328 imported file \"nowhere.ddd\" was not provided"
     );
     assert_help(
         diagnostic,
@@ -379,7 +379,10 @@ fn uc_unknown_participant_actor_help() {
             .with_events([]),
     );
     let diagnostic = one_diagnostic(&compilation.diagnostics, "unknown actor 'Ghost'");
-    assert_eq!(diagnostic.message, "unknown actor 'Ghost' in use case 'U'");
+    assert_eq!(
+        diagnostic.message,
+        "E0801 unknown actor 'Ghost' in use case 'U'"
+    );
     assert_help(
         diagnostic,
         Some("bare actors must name an actor declared in an imported `.actor` file"),
@@ -638,7 +641,10 @@ fn duplicate_uc_participant_namespace_diagnostic() {
             .with_events([]),
     );
     let diagnostic = one_diagnostic(&compilation.diagnostics, "duplicate name 'W'");
-    assert_eq!(diagnostic.message, "duplicate name 'W' in use case 'U'");
+    assert_eq!(
+        diagnostic.message,
+        "E0800 duplicate name 'W' in use case 'U'"
+    );
     assert_help(
         diagnostic,
         Some("participants, steps, and messages share one namespace per use case"),
@@ -656,8 +662,8 @@ fn duplicate_use_case_diagnostic() {
             .with_actors([])
             .with_events([]),
     );
-    let diagnostic = one_diagnostic(&compilation.diagnostics, "duplicate use case 'U'");
-    assert_eq!(diagnostic.message, "duplicate use case 'U'");
+    let diagnostic = one_diagnostic(&compilation.diagnostics, "E0800 duplicate use case 'U'");
+    assert_eq!(diagnostic.message, "E0800 duplicate use case 'U'");
     assert_help(diagnostic, Some("'U' is already declared in this file"));
 }
 
@@ -673,11 +679,11 @@ fn duplicate_component_setting_diagnostic() {
     );
     let diagnostic = one_diagnostic(
         &compilation.diagnostics,
-        "duplicate setting 'port' on component 'web'",
+        "E0705 duplicate setting 'port' on component 'web'",
     );
     assert_eq!(
         diagnostic.message,
-        "duplicate setting 'port' on component 'web'"
+        "E0705 duplicate setting 'port' on component 'web'"
     );
     assert_help(diagnostic, Some("a setting is declared once per level"));
 }
@@ -692,8 +698,8 @@ fn duplicate_application_diagnostic() {
             .with_designs([])
             .with_flows([]),
     );
-    let diagnostic = one_diagnostic(&compilation.diagnostics, "duplicate application 'A'");
-    assert_eq!(diagnostic.message, "duplicate application 'A'");
+    let diagnostic = one_diagnostic(&compilation.diagnostics, "E0705 duplicate application 'A'");
+    assert_eq!(diagnostic.message, "E0705 duplicate application 'A'");
     assert_help(diagnostic, Some("'A' is already declared in this file"));
 }
 
@@ -705,7 +711,7 @@ fn duplicate_event_diagnostic() {
         source,
         &phero_driver::CompileInputs::from_domains(&domain()),
     );
-    let diagnostic = one_diagnostic(&compilation.diagnostics, "duplicate event 'E'");
-    assert_eq!(diagnostic.message, "duplicate event 'E'");
+    let diagnostic = one_diagnostic(&compilation.diagnostics, "E0656 duplicate event 'E'");
+    assert_eq!(diagnostic.message, "E0656 duplicate event 'E'");
     assert_help(diagnostic, Some("'E' is already declared in this file"));
 }

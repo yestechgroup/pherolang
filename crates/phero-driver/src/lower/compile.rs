@@ -6,6 +6,11 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use phero_diagnostics::actor::E_DUPLICATE_ACTOR_NAME;
+use phero_diagnostics::domain::{
+    E_DUPLICATE_DECLARATION, E_DUPLICATE_PACKAGE, E_IMPORTED_FILE_NOT_PROVIDED,
+    E_INVALID_TARGET_BODY, E_MISSING_PACKAGE, E_UNKNOWN_BODY_TARGET,
+};
 use phero_expr::TypeContext;
 use phero_ir as ir;
 use phero_syntax::ast as mox;
@@ -50,14 +55,17 @@ pub(crate) fn lower_target_bodies(
     let mut spans: BTreeMap<String, Span> = BTreeMap::new();
     for body in bodies {
         if !KNOWN_TARGETS.contains(&body.target.text.as_str()) {
-            diags.push(Diagnostic::warning(
-                format!(
-                    "unknown target '{}' (known: {})",
-                    body.target.text,
-                    KNOWN_TARGETS.join(", ")
-                ),
-                Some(body.target.span),
-            ));
+            diags.push(
+                Diagnostic::warning(
+                    format!(
+                        "unknown target '{}' (known: {})",
+                        body.target.text,
+                        KNOWN_TARGETS.join(", ")
+                    ),
+                    Some(body.target.span),
+                )
+                .numbered(E_UNKNOWN_BODY_TARGET),
+            );
         }
         if lowered
             .insert(
@@ -66,18 +74,24 @@ pub(crate) fn lower_target_bodies(
             )
             .is_some()
         {
-            diags.push(Diagnostic::error(
-                format!("duplicate target body '{}' for {subject}", body.target.text),
-                Some(body.target.span),
-            ));
+            diags.push(
+                Diagnostic::error(
+                    format!("duplicate target body '{}' for {subject}", body.target.text),
+                    Some(body.target.span),
+                )
+                .numbered(E_INVALID_TARGET_BODY),
+            );
         }
         spans.insert(body.target.text.clone(), body.target.span);
     }
     if lowered.contains_key("rust") && lowered.contains_key("expr") {
-        diags.push(Diagnostic::error(
-            "conflicting bodies for targets rust and expr",
-            spans.get("expr").copied(),
-        ));
+        diags.push(
+            Diagnostic::error(
+                "conflicting bodies for targets rust and expr",
+                spans.get("expr").copied(),
+            )
+            .numbered(E_INVALID_TARGET_BODY),
+        );
     }
     lowered
 }
@@ -120,6 +134,7 @@ struct DeclaredNames<'a> {
 /// without a package clause.
 fn missing_package() -> Diagnostic {
     Diagnostic::error("missing `package` declaration", None)
+        .numbered(E_MISSING_PACKAGE)
         .with_help("add a package clause at the top of the file, e.g. `package com.example.model`")
 }
 
@@ -152,6 +167,7 @@ fn index_declarations<'a>(
                     format!("duplicate declaration of '{}'", name.text),
                     Some(name.span),
                 )
+                .numbered(E_DUPLICATE_DECLARATION)
                 .with_help(format!(
                     "'{0}' is already declared in this package",
                     name.text
@@ -423,6 +439,7 @@ impl<'a> Union<'a> {
                         format!("duplicate package '{name}'"),
                         Some(package_decl.name.span),
                     )
+                    .numbered(E_DUPLICATE_PACKAGE)
                     .with_help(
                         "each file must declare a distinct package; rename one package or merge \
                          the files",
@@ -926,10 +943,13 @@ pub(crate) fn compile_actor_file(
     let mut import_diagnostics = Vec::new();
     for import in imports {
         if !domains.iter().any(|unit| unit.path == import.path) {
-            import_diagnostics.push(Diagnostic::error(
-                format!("imported file \"{}\" was not provided", import.path),
-                Some(import.span),
-            ));
+            import_diagnostics.push(
+                Diagnostic::error(
+                    format!("imported file \"{}\" was not provided", import.path),
+                    Some(import.span),
+                )
+                .numbered(E_IMPORTED_FILE_NOT_PROVIDED),
+            );
         }
     }
 
@@ -1001,7 +1021,8 @@ pub(crate) fn compile_actor_file(
         if block_names[..index].iter().any(|(seen, _, _)| seen == name) {
             diags.push((
                 file.clone(),
-                Diagnostic::error(format!("duplicate actors block `{name}`"), Some(*span)),
+                Diagnostic::error(format!("duplicate actors block `{name}`"), Some(*span))
+                    .numbered(E_DUPLICATE_ACTOR_NAME),
             ));
         }
     }

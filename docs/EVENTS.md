@@ -277,9 +277,9 @@ file or an imported domain — drops the artifact; warnings do not):
 
 1. **Syntax** — parse errors are reported against the `.evt` file.
 2. **Imports** — every `import "<path>"` must name a provided domain, else
-   `imported file "<path>" was not provided`.
+   `E0328 imported file "<path>" was not provided`.
 3. **Field types** — a payload field type that is neither a primitive nor
-   resolvable in the domain namespaces errors as `unknown type 'X'`.
+   resolvable in the domain namespaces errors as `E0303 unknown type 'X'`.
 4. **Publications** — every `publishes X` entry must name an event declared
    in the same file, else `unknown event 'X' on channel 'C'`.
 5. **Subscription events** — every entry of a subscription's `events [...]`

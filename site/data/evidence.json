@@ -245,7 +245,7 @@
       "docs": {
         "path": "docs/DDD.md",
         "exists": true,
-        "bytes": 170277
+        "bytes": 176033
       },
       "example": {
         "path": "examples/support/support.ddd",
@@ -335,7 +335,7 @@
       "docs": {
         "path": "docs/EVENTS.md",
         "exists": true,
-        "bytes": 33528
+        "bytes": 33540
       },
       "example": {
         "path": "examples/support/support.evt",
@@ -362,7 +362,7 @@
       "docs": {
         "path": "docs/USECASES.md",
         "exists": true,
-        "bytes": 25742
+        "bytes": 25891
       },
       "example": {
         "path": "examples/support/support.uc",
@@ -389,7 +389,7 @@
       "docs": {
         "path": "docs/CMMN.md",
         "exists": true,
-        "bytes": 36423
+        "bytes": 36408
       },
       "example": {
         "path": "examples/support/support.cmmn",
@@ -421,7 +421,7 @@
       "docs": {
         "path": "docs/IFML.md",
         "exists": true,
-        "bytes": 45413
+        "bytes": 45483
       },
       "example": {
         "path": "examples/support/support.ifml",
@@ -448,7 +448,7 @@
       "docs": {
         "path": "docs/DEPLOY.md",
         "exists": true,
-        "bytes": 21231
+        "bytes": 21379
       },
       "example": {
         "path": "examples/support/support.deploy",

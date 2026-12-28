@@ -109,7 +109,7 @@ fn compile_dmn_with(
 ///
 /// 1. **Imports** — every import names a provided domain or a provided
 ///    event contract, matched by exact path (`imported file "<path>" was
-///    not provided`; no code, the `.evt` wording).
+///    not provided`, E0328).
 /// 2. **Uniqueness** — element names are unique across all sections
 ///    (inputs, knowledge sources, knowledge models, decisions, services,
 ///    views share one namespace) — `duplicate <kind> '<name>'` (E0204).

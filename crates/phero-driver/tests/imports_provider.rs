@@ -201,7 +201,7 @@ fn schema_and_rune_buckets_are_independent() {
         compilation
             .diagnostics
             .iter()
-            .any(|d| d.message == "imported schema 'x.json' was not provided"),
+            .any(|d| d.message == "E0328 imported schema 'x.json' was not provided"),
         "a sigil-bucket entry must not satisfy a schema import: {:?}",
         compilation
             .diagnostics
@@ -235,7 +235,7 @@ fn schema_and_rune_buckets_are_independent() {
         compilation
             .rune_diagnostics
             .iter()
-            .any(|(_, d)| d.message == "imported rune 'trade.rosetta' was not provided"),
+            .any(|(_, d)| d.message == "E0328 imported rune 'trade.rosetta' was not provided"),
         "a schema-bucket entry must not satisfy a sigil import: {:?}",
         compilation
             .rune_diagnostics
@@ -254,6 +254,6 @@ fn the_default_bundle_provides_nothing() {
     );
     assert_eq!(
         compilation.diagnostics.first().map(|d| d.message.as_str()),
-        Some("imported schema 'x.json' was not provided")
+        Some("E0328 imported schema 'x.json' was not provided")
     );
 }

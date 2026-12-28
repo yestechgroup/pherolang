@@ -19,6 +19,7 @@
 //! Constructs with no phero-expr form are named, never "unsupported"
 //! ([`fragment`]); their statement defers the body (the deferral contract).
 
+use phero_diagnostics::domain::E_RUNE_FUNCTION_PARTIAL;
 use phero_expr::body::{
     BodyBinding, BodyDispatch, BodyGuard, BodyOutput, BodyStep, GuardPhase, RuneBody,
 };
@@ -101,6 +102,7 @@ impl Lowerer<'_> {
                         ),
                         Some(span),
                     )
+                    .numbered(E_RUNE_FUNCTION_PARTIAL)
                     .with_help(
                         "the statement stays in the verbatim \"rosetta\" body; the backend \
                          keeps its stub (docs/RUNE-BODIES.md deferral contract)",
