@@ -39,7 +39,9 @@ use phero_diagnostics::ddd::{E_INVALID_OPERATION_BODY, E_UNKNOWN_BODY_RECEIVER};
 use phero_expr::body::BodyOutput;
 use phero_expr::stmt::{check_stmt_body, BodyRaise, RaiseSignature, Stmt, StmtBody, StmtReceiver};
 use phero_expr::DomainTypes;
-use phero_ir::ddd::{DddParam, DddTypeRef, Design, DtoShape, Repository, ServiceOperation};
+use phero_ir::ddd::{
+    DddParam, DddTypeRef, Design, DtoShape, ErrorRef, Repository, ServiceOperation,
+};
 use phero_ir::{Multiplicity, Operation, OperationParam, PrimitiveType, TypeRef};
 use phero_syntax::ast as dsl;
 use phero_syntax::Span;
@@ -47,9 +49,7 @@ use phero_syntax::Span;
 use crate::diagnostic::Diagnostic;
 use crate::lower::{self, DomainPackage};
 
-use super::dtos::{self, DesignPrep};
-use super::errors::ErrorTable;
-use super::{class_features, class_type_ref};
+use super::{class_features, class_type_ref, dtos, DesignScope};
 
 /// The synthetic package key every injected-repository class registers
 /// under. A `.mox` package name is a dotted identifier sequence, so this
@@ -81,22 +81,23 @@ impl RepositoryInfo {
 /// services and designs lowered (the bodies read the lowered signatures,
 /// the designed classes, and the repositories) and before the deferred
 /// passes. Returns the stage's diagnostics.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn lower_module_bodies(
     module: &dsl::DddModule,
-    source: &str,
-    packages: &[DomainPackage],
-    base: Option<&str>,
-    union: Option<&phero_ir::Model>,
-    expr_context: Option<&phero_expr::TypeContext>,
-    prep: &DesignPrep,
+    design_scope: &DesignScope<'_>,
     dto_shapes: &[&DtoShape],
-    error_table: &ErrorTable,
     services: &mut [phero_ir::ddd::Service],
     designs: &mut [Design],
 ) -> Vec<Diagnostic> {
     let mut local: Vec<Diagnostic> = Vec::new();
-    let (Some(union), Some(expr_context)) = (union, expr_context) else {
+    let DesignScope {
+        source,
+        packages,
+        base,
+        prep,
+        error_table,
+        ..
+    } = *design_scope;
+    let (Some(union), Some(expr_context)) = (design_scope.union, design_scope.context) else {
         // The union failed to lower: its domain diagnostics already block
         // the artifact, and the typed body checks defer (the existing
         // discipline).
@@ -237,23 +238,14 @@ pub(crate) fn lower_module_bodies(
                 }
             }
 
-            let throws: Vec<String> = operation_out
-                .throws
-                .iter()
-                .map(|reference| reference.name.clone())
-                .collect();
-            let throw_names: Vec<&str> = throws.iter().map(String::as_str).collect();
-            attach_body(
-                &scope,
-                &receivers,
-                Some(&throw_names),
-                operation_out,
+            let site = BodySite {
                 body,
-                operation.span,
-                "service",
-                Some(&receiver.text),
-                &mut local,
-            );
+                span: operation.span,
+                kind: "service",
+                receivers: &receivers,
+                body_receiver: Some(&receiver.text),
+            };
+            attach_body(&scope, site, operation_out, &mut local);
         }
     }
 
@@ -283,23 +275,14 @@ pub(crate) fn lower_module_bodies(
             else {
                 continue;
             };
-            let throws: Vec<String> = operation_out
-                .throws
-                .iter()
-                .map(|reference| reference.name.clone())
-                .collect();
-            let throw_names: Vec<&str> = throws.iter().map(String::as_str).collect();
-            attach_body(
-                &scope,
-                &receivers,
-                Some(&throw_names),
-                operation_out,
+            let site = BodySite {
                 body,
-                operation.span,
-                "repository",
-                None,
-                &mut local,
-            );
+                span: operation.span,
+                kind: "repository",
+                receivers: &receivers,
+                body_receiver: None,
+            };
+            attach_body(&scope, site, operation_out, &mut local);
         }
     }
 
@@ -460,22 +443,36 @@ fn synthetic_operation(
     operation
 }
 
+/// One authored body and what binds in it.
+struct BodySite<'a> {
+    body: &'a dsl::DddBody,
+    /// The operation's span, for a diagnostic no slot anchors.
+    span: Span,
+    /// The declaring kind the messages name (`service`, `repository`).
+    kind: &'a str,
+    /// `self` first, then the other bound repositories.
+    receivers: &'a [StmtReceiver<'a>],
+    /// The authored `=>` receiver; `None` for a repository body.
+    body_receiver: Option<&'a str>,
+}
+
 /// Lowers one AST body to the statement IR, parses every expression slot on
 /// its raw span, and type-checks the result. On success the canonical JSON
 /// lands in the operation's `bodies["stmt"]` target (and a service body
 /// records its `bodyReceiver`).
-#[allow(clippy::too_many_arguments)]
 fn attach_body(
     scope: &BodyScope<'_>,
-    receivers: &[StmtReceiver<'_>],
-    throws: Option<&[&str]>,
+    site: BodySite<'_>,
     operation: &mut impl BodyOperation,
-    body: &dsl::DddBody,
-    operation_span: Span,
-    kind: &str,
-    body_receiver: Option<&str>,
     local: &mut Vec<Diagnostic>,
 ) {
+    let BodySite {
+        body,
+        span: operation_span,
+        kind,
+        receivers,
+        body_receiver,
+    } = site;
     let BodyScope {
         context,
         raises,
@@ -503,13 +500,18 @@ fn attach_body(
         multiplicity: operation.return_multiplicity(),
     });
     let params = dtos::body_params(operation.params());
+    let throws: Vec<&str> = operation
+        .throws()
+        .iter()
+        .map(|reference| reference.name.as_str())
+        .collect();
     if let Err(errors) = check_stmt_body(
         context,
         &params,
         output,
         receivers,
         raises,
-        throws,
+        Some(&throws),
         &lowered.body,
     ) {
         for error in errors {
@@ -562,6 +564,7 @@ trait BodyOperation {
     fn return_type(&self) -> Option<&DddTypeRef>;
     fn return_multiplicity(&self) -> Option<&Multiplicity>;
     fn params(&self) -> &[DddParam];
+    fn throws(&self) -> &[ErrorRef];
     fn bodies_mut(&mut self) -> &mut BTreeMap<String, String>;
     fn set_body_receiver(&mut self, receiver: Option<String>);
 }
@@ -578,6 +581,9 @@ impl BodyOperation for ServiceOperation {
     }
     fn params(&self) -> &[DddParam] {
         &self.params
+    }
+    fn throws(&self) -> &[ErrorRef] {
+        &self.throws
     }
     fn bodies_mut(&mut self) -> &mut BTreeMap<String, String> {
         &mut self.bodies
@@ -599,6 +605,9 @@ impl BodyOperation for phero_ir::ddd::RepositoryOperation {
     }
     fn params(&self) -> &[DddParam] {
         &self.params
+    }
+    fn throws(&self) -> &[ErrorRef] {
+        &self.throws
     }
     fn bodies_mut(&mut self) -> &mut BTreeMap<String, String> {
         &mut self.bodies

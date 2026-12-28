@@ -54,7 +54,7 @@ use crate::conditions::{
 };
 use crate::diagnostic::Diagnostic;
 use crate::engine_common;
-use crate::lower::{self, DomainUnit};
+use crate::lower::{self, DomainPackage, DomainUnit};
 use crate::pipeline;
 
 /// The plan-item standard events an [`OnPart::Item`] may watch, in
@@ -103,6 +103,48 @@ impl CaseNames {
     }
 }
 
+/// What a case file's imports resolve to: the lowered domains and the
+/// pre-compiled artifacts, each keyed by the path the host resolved.
+#[derive(Clone, Copy)]
+pub(crate) struct CmmnBuckets<'a> {
+    pub(crate) domains: &'a [DomainUnit],
+    pub(crate) designs: &'a [(String, DddModel)],
+    pub(crate) actors: &'a [(String, ActorModel)],
+    pub(crate) events: &'a [(String, EventModel)],
+    pub(crate) decisions: &'a [(String, DmnModel)],
+}
+
+/// The read-only inputs every case of one file lowers against.
+struct FileScope<'a> {
+    source: &'a str,
+    buckets: CmmnBuckets<'a>,
+    /// The imported domains' namespaces, for case-file item types.
+    packages: Vec<DomainPackage>,
+    /// Design imports by alias (rule 7).
+    designs_by_alias: Vec<(&'a str, &'a DddModel)>,
+}
+
+/// The read-only inputs every plan item of one case lowers against: the
+/// case's own declarations, already lowered, and the artifacts its clauses
+/// resolve in.
+#[derive(Clone, Copy)]
+struct CaseScope<'a> {
+    case: &'a str,
+    source: &'a str,
+    roles: &'a [Role],
+    names: &'a CaseNames,
+    case_file: &'a [CaseFileItem],
+    lifecycles: &'a [Lifecycle],
+    designs_by_alias: &'a [(&'a str, &'a DddModel)],
+    events: &'a [(String, EventModel)],
+    decisions: &'a [(String, DmnModel)],
+    /// The service names of every provided decision model, for the
+    /// did-you-mean help.
+    decision_pool: &'a BTreeSet<String>,
+    /// The synthetic case universe (rule 10).
+    types: &'a phero_expr::DomainTypes,
+}
+
 /// Lowers and validates one parsed `.cmmn` file against its imported
 /// domains and the pre-compiled design, actor, and event artifacts its
 /// imports resolve to. Returns the case artifact (or `None` when any
@@ -111,18 +153,20 @@ impl CaseNames {
 ///
 /// See [`compile_cmmn_str`](crate::compile_cmmn_str) for the normative
 /// contract.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn compile_cmmn_file(
     path: &str,
     source: &str,
     ast: Option<&dsl::CmmnFile>,
     parse_diagnostics: &[Diagnostic],
-    domains: &[DomainUnit],
-    designs: &[(String, DddModel)],
-    actors: &[(String, ActorModel)],
-    events: &[(String, EventModel)],
-    decisions: &[(String, DmnModel)],
+    buckets: CmmnBuckets<'_>,
 ) -> (Option<CmmnModel>, Vec<(String, Diagnostic)>) {
+    let CmmnBuckets {
+        domains,
+        designs,
+        actors,
+        events,
+        decisions,
+    } = buckets;
     let imports = ast.map(|file| file.imports.as_slice()).unwrap_or_default();
 
     let hits =
@@ -147,11 +191,13 @@ pub(crate) fn compile_cmmn_file(
     // execute resolution, criteria, conditions) — each in declaration
     // order.
     let mut local: Vec<Diagnostic> = Vec::new();
-    let packages = lower::domain_namespaces(domains);
-
-    // Design imports by alias (rule 7): the first aliased design match per
-    // alias wins.
-    let designs_by_alias = engine_common::designs_by_alias(imports, &hits, designs, path);
+    let file = FileScope {
+        source,
+        buckets,
+        packages: lower::domain_namespaces(domains),
+        // The first aliased design match per alias wins (rule 7).
+        designs_by_alias: engine_common::designs_by_alias(imports, &hits, designs, path),
+    };
 
     let mut model = CmmnModel::new();
     let mut case_names: Vec<(String, Span)> = Vec::new();
@@ -171,274 +217,319 @@ pub(crate) fn compile_cmmn_file(
             case_names.push((decl.name.clone(), decl.span));
         }
 
-        // Rule 3 — roles: unique names, `.actor` bindings resolve.
-        let mut roles: Vec<Role> = Vec::new();
-        for role in &decl.roles {
-            if roles.iter().any(|seen| seen.name == role.name) {
-                local.push(Diagnostic::error(
+        model.cases.push(lower_case(decl, &file, &mut local));
+    }
+
+    name_contracts_as_written(&mut model, imports, path);
+    pipeline::engine_finish(path, local, diags, model)
+}
+
+/// Lowers and validates one case, in the diagnostic order the file contract
+/// fixes: roles, case-file items, plan items, the version, the case's
+/// emissions, the start trigger, and the authorization.
+fn lower_case(decl: &dsl::CmmnCase, file: &FileScope<'_>, local: &mut Vec<Diagnostic>) -> CaseDef {
+    let CmmnBuckets {
+        domains,
+        designs,
+        actors,
+        events,
+        decisions,
+    } = file.buckets;
+    let roles = lower_roles(decl, actors, local);
+
+    // The shared namespace (rule 5), collected before anything
+    // resolves so criteria and conditions see the whole case.
+    let names = collect_names(decl);
+
+    let (case_file, lifecycles) = lower_case_file(decl, &names, &file.packages, designs, local);
+    let types = case_universe(decl, &names, &case_file, domains, decisions);
+
+    // The decision-service pool the `invokes` resolution and its
+    // did-you-mean help read: the services of every provided model,
+    // pooled union-wide (the rule-17 shape). An empty bucket leaves
+    // the pool empty and the resolution unvalidated.
+    let decision_pool: BTreeSet<String> = decisions
+        .iter()
+        .flat_map(|(_, model)| model.services.iter().map(|service| service.name.clone()))
+        .collect();
+
+    // Plan items, depth-first so children follow their parent stage in
+    // the flat artifact graph. `seen` carries the plan-item names
+    // already lowered, for the shared-namespace rule.
+    let scope = CaseScope {
+        case: &decl.name,
+        source: file.source,
+        roles: &roles,
+        names: &names,
+        case_file: &case_file,
+        lifecycles: &lifecycles,
+        designs_by_alias: &file.designs_by_alias,
+        events,
+        decisions,
+        decision_pool: &decision_pool,
+        types: &types,
+    };
+    let mut plan_items: Vec<PlanItem> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for item in &decl.plan_items {
+        lower_plan_item(item, &scope, &mut seen, &mut plan_items, local);
+    }
+
+    // CM7 — the case version is a strict `MAJOR.MINOR.PATCH` (the
+    // shared `.dmn` version shape), carried as written.
+    let version = decl.version.as_ref().map(|(text, span)| {
+        if crate::ddd::strict_version(text).is_none() {
+            local.push(
+                Diagnostic::error(
                     format!(
-                        "{E_DUPLICATE_ROLE} duplicate role '{}' in case '{}'",
-                        role.name, decl.name
+                        "{E_INVALID_CASE_VERSION} invalid version '{}' on case '{}'",
+                        text, decl.name
                     ),
-                    Some(role.span),
-                ));
-                continue;
-            }
-            let mut lowered = Role {
-                name: role.name.clone(),
-                actor: None,
-                actor_ref: None,
-            };
-            if let Some(actor) = &role.actor {
-                lowered.actor = Some(actor.clone());
-                lowered.actor_ref = actor_ref(actor, actors);
-                if !engine_common::actor_known(actor, actors) {
-                    local.push(
-                        Diagnostic::error(
-                            format!(
-                                "{E_UNKNOWN_ROLE_ACTOR} unknown actor '{}' on role '{}' in case '{}'",
-                                actor, role.name, decl.name
-                            ),
-                            Some(role.span),
-                        )
-                        .with_help(if actors.is_empty() {
-                            "no `.actor` models were provided"
-                        } else {
-                            "role bindings must name an actor declared in an imported `.actor` file"
-                        })
-                        .with_suggestion(actor, engine_common::actor_names(actors)),
-                    );
-                }
-            }
-            roles.push(lowered);
+                    Some(*span),
+                )
+                .with_help("a case version is `MAJOR.MINOR.PATCH`, e.g. `version \"1.2.0\";`"),
+            );
         }
+        text.clone()
+    });
+    // CM4 — the case outcome's emissions, the outbox producer contract
+    // whenever the case or a milestone emits, and the subscriptions its
+    // bare `.evt` on-parts declare.
+    let case_emits: Vec<phero_ir::ddd::EventRef> = decl
+        .emits
+        .iter()
+        .filter_map(|name| emitted_event(name, "the case", &decl.name, events, local))
+        .collect();
+    let emission = (!case_emits.is_empty() || plan_items.iter().any(|item| !item.emits.is_empty()))
+        .then(phero_ir::ddd::EmissionContract::outbox);
+    let subscriptions = case_subscriptions(&plan_items, events);
+    // pherolang#463 — the start trigger: the aggregate event that starts
+    // a case instance, resolved like a criterion on-part.
+    let start = decl
+        .start
+        .as_ref()
+        .and_then(|start| resolve_start(start, &decl.name, &case_file, &lifecycles, local));
+    let mut lowered = CaseDef {
+        name: decl.name.clone(),
+        description: decl.description.clone(),
+        version,
+        start,
+        requires: None,
+        requires_ref: None,
+        emits: case_emits,
+        emission,
+        subscriptions,
+        roles,
+        case_file,
+        plan_items,
+    };
+    // CM3 — case authorization, over the lowered case and its spans.
+    authorize_case(decl, &mut lowered, actors, &file.designs_by_alias, local);
+    lowered
+}
 
-        // The shared namespace (rule 5), collected before anything
-        // resolves so criteria and conditions see the whole case.
-        let names = collect_names(decl);
+/// Rule 3 — the case's roles: unique names, `.actor` bindings resolve.
+fn lower_roles(
+    decl: &dsl::CmmnCase,
+    actors: &[(String, ActorModel)],
+    local: &mut Vec<Diagnostic>,
+) -> Vec<Role> {
+    let mut roles: Vec<Role> = Vec::new();
+    for role in &decl.roles {
+        if roles.iter().any(|seen| seen.name == role.name) {
+            local.push(Diagnostic::error(
+                format!(
+                    "{E_DUPLICATE_ROLE} duplicate role '{}' in case '{}'",
+                    role.name, decl.name
+                ),
+                Some(role.span),
+            ));
+            continue;
+        }
+        let mut lowered = Role {
+            name: role.name.clone(),
+            actor: None,
+            actor_ref: None,
+        };
+        if let Some(actor) = &role.actor {
+            lowered.actor = Some(actor.clone());
+            lowered.actor_ref = actor_ref(actor, actors);
+            if !engine_common::actor_known(actor, actors) {
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{E_UNKNOWN_ROLE_ACTOR} unknown actor '{}' on role '{}' in case '{}'",
+                            actor, role.name, decl.name
+                        ),
+                        Some(role.span),
+                    )
+                    .with_help(if actors.is_empty() {
+                        "no `.actor` models were provided"
+                    } else {
+                        "role bindings must name an actor declared in an imported `.actor` file"
+                    })
+                    .with_suggestion(actor, engine_common::actor_names(actors)),
+                );
+            }
+        }
+        roles.push(lowered);
+    }
+    roles
+}
 
-        // Rule 4 — case-file items: shared-namespace uniqueness, then type
-        // resolution in the domain union.
-        let mut case_file: Vec<CaseFileItem> = Vec::new();
-        let mut lifecycles: Vec<Lifecycle> = Vec::new();
-        for item in &decl.case_file {
-            if names.plan_items.contains(&item.name)
-                || case_file.iter().any(|seen| seen.name == item.name)
-            {
-                local.push(Diagnostic::error(
+/// Rule 4 — the case-file items: shared-namespace uniqueness, then type
+/// resolution in the domain union. Returns the items with the lifecycle
+/// each one's aggregate exposes to criteria.
+fn lower_case_file(
+    decl: &dsl::CmmnCase,
+    names: &CaseNames,
+    packages: &[DomainPackage],
+    designs: &[(String, DddModel)],
+    local: &mut Vec<Diagnostic>,
+) -> (Vec<CaseFileItem>, Vec<Lifecycle>) {
+    let mut case_file: Vec<CaseFileItem> = Vec::new();
+    let mut lifecycles: Vec<Lifecycle> = Vec::new();
+    for item in &decl.case_file {
+        if names.plan_items.contains(&item.name)
+            || case_file.iter().any(|seen| seen.name == item.name)
+        {
+            local.push(Diagnostic::error(
+                format!(
+                    "{E_DUPLICATE_CASE_NAME} duplicate name '{}' in case '{}'",
+                    item.name, decl.name
+                ),
+                Some(item.span),
+            ));
+        }
+        let ty = lower::resolve_ddd_type(&item.type_ref, packages, None, local);
+        let design = case_design_ref(&ty, designs);
+        // CM2 — a non-root aggregate member is not an aggregate the case
+        // can hold by identity: the #144 warning shape, naming the root.
+        if let Some((_, member)) = designed(&ty, designs) {
+            if member.is_aggregate_root == Some(false) {
+                let root = member
+                    .aggregate
+                    .as_ref()
+                    .and_then(|membership| match &membership.root {
+                        TypeRef::Class { name, .. } => Some(name.clone()),
+                        _ => None,
+                    })
+                    .map(|root| format!("; hold its aggregate root '{root}' instead"))
+                    .unwrap_or_default();
+                local.push(Diagnostic::warning(
                     format!(
-                        "{E_DUPLICATE_CASE_NAME} duplicate name '{}' in case '{}'",
+                        "{E_CASE_FILE_NON_ROOT} case-file item '{}' in case '{}' holds \
+                         a non-root aggregate member{root}",
                         item.name, decl.name
                     ),
                     Some(item.span),
                 ));
             }
-            let ty = lower::resolve_ddd_type(&item.type_ref, &packages, None, &mut local);
-            let design = case_design_ref(&ty, designs);
-            // CM2 — a non-root aggregate member is not an aggregate the case
-            // can hold by identity: the #144 warning shape, naming the root.
-            if let Some((_, member)) = designed(&ty, designs) {
-                if member.is_aggregate_root == Some(false) {
-                    let root = member
-                        .aggregate
-                        .as_ref()
-                        .and_then(|membership| match &membership.root {
-                            TypeRef::Class { name, .. } => Some(name.clone()),
-                            _ => None,
-                        })
-                        .map(|root| format!("; hold its aggregate root '{root}' instead"))
-                        .unwrap_or_default();
-                    local.push(Diagnostic::warning(
-                        format!(
-                            "{E_CASE_FILE_NON_ROOT} case-file item '{}' in case '{}' holds \
-                             a non-root aggregate member{root}",
-                            item.name, decl.name
-                        ),
-                        Some(item.span),
-                    ));
-                }
-            }
-            lifecycles.push(Lifecycle::of(&item.name, &ty, designs));
-            case_file.push(CaseFileItem {
-                name: item.name.clone(),
-                description: item.description.clone(),
-                ty,
-                multiplicity: ir_multiplicity(item.multiplicity.as_ref()),
-                design,
-            });
         }
+        lifecycles.push(Lifecycle::of(&item.name, &ty, designs));
+        case_file.push(CaseFileItem {
+            name: item.name.clone(),
+            description: item.description.clone(),
+            ty,
+            multiplicity: ir_multiplicity(item.multiplicity.as_ref()),
+            design,
+        });
+    }
+    (case_file, lifecycles)
+}
 
-        // Rule 10 — the synthetic case universe for `when` conditions (the
-        // `.deploy` pattern): the case file as a class whose features are
-        // the case-file items (typed by the imported domains), each plan
-        // item as a class of boolean transition predicates, and the case
-        // itself as the root class whose features reach both — so
-        // `case_file.financials.size() > 0` and `VerifyBorrower.completed`
-        // are plain feature navigation from `self`. No fake `Model` is
-        // assembled.
-        let mut types = engine_common::union_types(domains);
-        let case_file_features: Vec<phero_ir::Feature> = case_file
+/// Rule 10 — the synthetic case universe for `when` conditions (the
+/// `.deploy` pattern): the case file as a class whose features are
+/// the case-file items (typed by the imported domains), each plan
+/// item as a class of boolean transition predicates, and the case
+/// itself as the root class whose features reach both — so
+/// `case_file.financials.size() > 0` and `VerifyBorrower.completed`
+/// are plain feature navigation from `self`. No fake `Model` is
+/// assembled.
+fn case_universe(
+    decl: &dsl::CmmnCase,
+    names: &CaseNames,
+    case_file: &[CaseFileItem],
+    domains: &[DomainUnit],
+    decisions: &[(String, DmnModel)],
+) -> phero_expr::DomainTypes {
+    let mut types = engine_common::union_types(domains);
+    let case_file_features: Vec<phero_ir::Feature> = case_file
+        .iter()
+        .map(|item| {
+            phero_ir::Feature::new(
+                item.name.clone(),
+                phero_ir::FeatureKind::Attribute,
+                item.ty.clone(),
+                item.multiplicity,
+            )
+        })
+        .collect();
+    types.insert_class(
+        "",
+        "case_file",
+        Vec::new(),
+        case_file_features.clone(),
+        Vec::new(),
+    );
+    for name in &names.plan_items {
+        let predicates = PLAN_ITEM_TRANSITIONS
             .iter()
-            .map(|item| {
+            .map(|(word, _)| {
                 phero_ir::Feature::new(
-                    item.name.clone(),
+                    (*word).to_string(),
                     phero_ir::FeatureKind::Attribute,
-                    item.ty.clone(),
-                    item.multiplicity,
+                    TypeRef::Primitive(phero_ir::PrimitiveType::Boolean),
+                    Multiplicity::REQUIRED,
                 )
             })
             .collect();
-        types.insert_class(
-            "",
-            "case_file",
-            Vec::new(),
-            case_file_features.clone(),
-            Vec::new(),
-        );
-        for name in &names.plan_items {
-            let predicates = PLAN_ITEM_TRANSITIONS
-                .iter()
-                .map(|(word, _)| {
-                    phero_ir::Feature::new(
-                        (*word).to_string(),
-                        phero_ir::FeatureKind::Attribute,
-                        TypeRef::Primitive(phero_ir::PrimitiveType::Boolean),
-                        Multiplicity::REQUIRED,
-                    )
-                })
-                .collect();
-            types.insert_class("", name, Vec::new(), predicates, Vec::new());
-        }
-        // Rule 12 — the resolved decision tasks' outputs join the
-        // synthetic universe so guards can reference them: a
-        // single-output decision inserts an entry named by the decision
-        // typed with its output type, a multi-output decision inserts a
-        // class named by the decision whose fields are its named outputs.
-        // Unresolved tasks (empty bucket, unknown service) contribute
-        // nothing.
-        let mut decision_outputs: Vec<phero_ir::Feature> = Vec::new();
-        decision_output_features(
-            &decl.plan_items,
-            decisions,
-            &mut types,
-            &mut decision_outputs,
-        );
-        {
-            let mut root_features: Vec<phero_ir::Feature> = case_file_features;
-            root_features.push(phero_ir::Feature::new(
-                "case_file".to_string(),
-                phero_ir::FeatureKind::Attribute,
-                TypeRef::Class {
-                    package: String::new(),
-                    name: "case_file".to_string(),
-                },
-                Multiplicity::REQUIRED,
-            ));
-            for name in &names.plan_items {
-                root_features.push(phero_ir::Feature::new(
-                    name.clone(),
-                    phero_ir::FeatureKind::Attribute,
-                    TypeRef::Class {
-                        package: String::new(),
-                        name: name.clone(),
-                    },
-                    Multiplicity::REQUIRED,
-                ));
-            }
-            root_features.extend(decision_outputs);
-            types.insert_class("", &decl.name, Vec::new(), root_features, Vec::new());
-        }
-
-        // The decision-service pool the `invokes` resolution and its
-        // did-you-mean help read: the services of every provided model,
-        // pooled union-wide (the rule-17 shape). An empty bucket leaves
-        // the pool empty and the resolution unvalidated.
-        let decision_pool: BTreeSet<String> = decisions
-            .iter()
-            .flat_map(|(_, model)| model.services.iter().map(|service| service.name.clone()))
-            .collect();
-
-        // Plan items, depth-first so children follow their parent stage in
-        // the flat artifact graph. `seen` carries the plan-item names
-        // already lowered, for the shared-namespace rule.
-        let mut plan_items: Vec<PlanItem> = Vec::new();
-        let mut seen: Vec<String> = Vec::new();
-        for item in &decl.plan_items {
-            lower_plan_item(
-                item,
-                &decl.name,
-                source,
-                &roles,
-                &names,
-                &case_file,
-                &lifecycles,
-                &mut seen,
-                &designs_by_alias,
-                events,
-                decisions,
-                &decision_pool,
-                &types,
-                &mut plan_items,
-                &mut local,
-            );
-        }
-
-        // CM7 — the case version is a strict `MAJOR.MINOR.PATCH` (the
-        // shared `.dmn` version shape), carried as written.
-        let version = decl.version.as_ref().map(|(text, span)| {
-            if crate::ddd::strict_version(text).is_none() {
-                local.push(
-                    Diagnostic::error(
-                        format!(
-                            "{E_INVALID_CASE_VERSION} invalid version '{}' on case '{}'",
-                            text, decl.name
-                        ),
-                        Some(*span),
-                    )
-                    .with_help("a case version is `MAJOR.MINOR.PATCH`, e.g. `version \"1.2.0\";`"),
-                );
-            }
-            text.clone()
-        });
-        // CM4 — the case outcome's emissions, the outbox producer contract
-        // whenever the case or a milestone emits, and the subscriptions its
-        // bare `.evt` on-parts declare.
-        let case_emits: Vec<phero_ir::ddd::EventRef> = decl
-            .emits
-            .iter()
-            .filter_map(|name| emitted_event(name, "the case", &decl.name, events, &mut local))
-            .collect();
-        let emission = (!case_emits.is_empty()
-            || plan_items.iter().any(|item| !item.emits.is_empty()))
-        .then(phero_ir::ddd::EmissionContract::outbox);
-        let subscriptions = case_subscriptions(&plan_items, events);
-        // pherolang#463 — the start trigger: the aggregate event that starts
-        // a case instance, resolved like a criterion on-part.
-        let start = decl.start.as_ref().and_then(|start| {
-            resolve_start(start, &decl.name, &case_file, &lifecycles, &mut local)
-        });
-        let mut lowered = CaseDef {
-            name: decl.name.clone(),
-            description: decl.description.clone(),
-            version,
-            start,
-            requires: None,
-            requires_ref: None,
-            emits: case_emits,
-            emission,
-            subscriptions,
-            roles,
-            case_file,
-            plan_items,
-        };
-        // CM3 — case authorization, over the lowered case and its spans.
-        authorize_case(decl, &mut lowered, actors, &designs_by_alias, &mut local);
-        model.cases.push(lowered);
+        types.insert_class("", name, Vec::new(), predicates, Vec::new());
     }
+    // Rule 12 — the resolved decision tasks' outputs join the
+    // synthetic universe so guards can reference them: a
+    // single-output decision inserts an entry named by the decision
+    // typed with its output type, a multi-output decision inserts a
+    // class named by the decision whose fields are its named outputs.
+    // Unresolved tasks (empty bucket, unknown service) contribute
+    // nothing.
+    let mut decision_outputs: Vec<phero_ir::Feature> = Vec::new();
+    decision_output_features(
+        &decl.plan_items,
+        decisions,
+        &mut types,
+        &mut decision_outputs,
+    );
+    let mut root_features: Vec<phero_ir::Feature> = case_file_features;
+    root_features.push(phero_ir::Feature::new(
+        "case_file".to_string(),
+        phero_ir::FeatureKind::Attribute,
+        TypeRef::Class {
+            package: String::new(),
+            name: "case_file".to_string(),
+        },
+        Multiplicity::REQUIRED,
+    ));
+    for name in &names.plan_items {
+        root_features.push(phero_ir::Feature::new(
+            name.clone(),
+            phero_ir::FeatureKind::Attribute,
+            TypeRef::Class {
+                package: String::new(),
+                name: name.clone(),
+            },
+            Multiplicity::REQUIRED,
+        ));
+    }
+    root_features.extend(decision_outputs);
+    types.insert_class("", &decl.name, Vec::new(), root_features, Vec::new());
+    types
+}
 
-    // The decision companions name their `.dmn` contract by the import
-    // **as written** in this case file (CM1): a host-independent identity,
-    // where the bucket key is whatever path the host resolved.
+/// Names every companion's contract by the import **as written** in this
+/// case file (CM1): a host-independent identity, where the bucket key is
+/// whatever path the host resolved.
+fn name_contracts_as_written(model: &mut CmmnModel, imports: &[phero_syntax::Import], path: &str) {
     let as_written = |contract: &mut Option<String>| {
         if let Some(provided) = contract.as_ref() {
             if let Some(import) = imports
@@ -480,7 +571,6 @@ pub(crate) fn compile_cmmn_file(
             }
         }
     }
-    pipeline::engine_finish(path, local, diags, model)
 }
 
 /// Resolves a case's `start on <item>.<trigger>;` member (pherolang#463):
@@ -844,17 +934,20 @@ fn class_features(ty: &TypeRef, types: &phero_expr::DomainTypes) -> Vec<phero_ir
 /// model does not declare are skipped — they were reported, or are not
 /// this rule's to judge. The agreeing bindings are recorded in `sources`
 /// (pherolang#467).
-#[allow(clippy::too_many_arguments)]
 fn decision_binding_diagnostics(
     item: &dsl::CmmnItemDecl,
     clause: &dsl::CmmnInvoke,
-    case: &str,
-    case_file: &[CaseFileItem],
     model: &DmnModel,
     service: &phero_ir::dmn::DecisionService,
-    types: &phero_expr::DomainTypes,
+    scope: &CaseScope<'_>,
     sources: &mut BindingSources,
 ) -> Vec<Diagnostic> {
+    let CaseScope {
+        case,
+        case_file,
+        types,
+        ..
+    } = *scope;
     let mut diagnostics = Vec::new();
     let file_item = |name: &str| case_file.iter().find(|candidate| candidate.name == name);
 
@@ -1063,24 +1156,14 @@ fn decision_services_help(declared: &BTreeSet<String>) -> String {
 /// running the kind checks (rule 6), the execute resolution (rule 7), the
 /// decision-task resolution (rules 11 and 12), and the criterion
 /// resolution + `when` typing (rules 9 and 10).
-#[allow(clippy::too_many_arguments)]
 fn lower_plan_item(
     item: &dsl::CmmnItemDecl,
-    case: &str,
-    source: &str,
-    roles: &[Role],
-    names: &CaseNames,
-    case_file: &[CaseFileItem],
-    lifecycles: &[Lifecycle],
+    scope: &CaseScope<'_>,
     seen: &mut Vec<String>,
-    designs_by_alias: &[(&str, &DddModel)],
-    events: &[(String, EventModel)],
-    decisions: &[(String, DmnModel)],
-    decision_pool: &BTreeSet<String>,
-    types: &phero_expr::DomainTypes,
     out: &mut Vec<PlanItem>,
     local: &mut Vec<Diagnostic>,
 ) {
+    let case = scope.case;
     // Rule 5 — plan-item names join the shared namespace exactly once.
     engine_common::register_unique(
         seen,
@@ -1092,560 +1175,27 @@ fn lower_plan_item(
         local,
     );
 
-    // Rule 8 — discretionary planning is a task/service concept.
-    if item.discretionary && matches!(item.kind, dsl::CmmnItemKind::Milestone) {
-        local.push(Diagnostic::error(
-            format!(
-                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot be discretionary",
-                item.name, case
-            ),
-            Some(item.span),
-        ));
-    }
-
-    // Body clauses, validated per kind (rule 6: only human tasks carry a
-    // performer; rule 7: only service tasks execute an operation). The
-    // clauses parse wherever they were written; placement is validated
-    // here so a stray clause is a diagnosed error, never a silent drop.
-    let performer = item.performer.clone();
-    let execute = item.execute.clone();
-    if let Some((role, span)) = &performer {
-        if !matches!(item.kind, dsl::CmmnItemKind::Task) {
-            local.push(Diagnostic::error(
-                format!(
-                    "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot have a performer",
-                    item.name, case
-                ),
-                Some(*span),
-            ));
-        } else if !roles.iter().any(|known| &known.name == role) {
-            local.push(
-                Diagnostic::error(
-                    format!(
-                        "{E_UNKNOWN_PERFORMER_ROLE} unknown role '{}' on task '{}' in case '{}'",
-                        role, item.name, case
-                    ),
-                    Some(*span),
-                )
-                .with_help("declare the role in the case's `roles` block")
-                .with_suggestion(role, roles.iter().map(|role| &role.name)),
-            );
-        }
-    }
-    if execute.is_some() && !matches!(item.kind, dsl::CmmnItemKind::Service) {
-        local.push(Diagnostic::error(
-            format!(
-                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot execute an operation",
-                item.name, case
-            ),
-            Some(item.span),
-        ));
-    }
+    check_performer_placement(item, scope, local);
 
     // pherolang#464 — timers: only a timer carries `after`/`repeat`; a timer
     // needs a valid ISO-8601 duration and a positive repeat count, and — an
     // event listener — carries no criteria or control flags.
     let timer = timer_def(item, case, local);
 
-    // Rule 11 — decision-task clauses: only a decision task invokes a
-    // decision service (the execute-on-service precedent), and only a
-    // decision task declares the `inputs`/`outputs` name lists. A stray
-    // clause is a diagnosed error, never a silent drop.
-    if item.invokes.is_some() && !matches!(item.kind, dsl::CmmnItemKind::Decision) {
-        local.push(Diagnostic::error(
-            format!(
-                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot invoke a decision service",
-                item.name, case
-            ),
-            Some(item.span),
-        ));
-    }
-    if (!item.inputs.is_empty() || !item.input_bindings.is_empty())
-        && !matches!(
-            item.kind,
-            dsl::CmmnItemKind::Decision | dsl::CmmnItemKind::Service
-        )
-    {
-        local.push(Diagnostic::error(
-            format!(
-                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot declare decision inputs",
-                item.name, case
-            ),
-            Some(item.span),
-        ));
-    }
-    if !item.outputs.is_empty() && !matches!(item.kind, dsl::CmmnItemKind::Decision) {
-        local.push(Diagnostic::error(
-            format!(
-                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot declare decision outputs",
-                item.name, case
-            ),
-            Some(item.span),
-        ));
-    }
-
-    // Rule 11 — the decision binding: every decision task carries one
-    // `invokes` clause; the qualified name resolves by its **last
-    // segment** (the rule-17 convention: `model.Service` and the bare
-    // `Service` are the same service) union-wide against the provided
-    // decision models' services. An empty bucket lowers the clause
-    // unvalidated (the plain-`compile_ddd_str` records-names-unvalidated
-    // precedent); a non-empty bucket with an unknown service errors with
-    // the did-you-mean help over the declared set. Every `inputs`/`outputs`
-    // name must be a declared case-file item of the same case (the
-    // execute-binding existence bar).
-    let mut lowered_decision: Option<DecisionTaskBinding> = None;
-    let mut invokes_ref: Option<phero_ir::ddd::DecisionRef> = None;
-    let mut decision_sources = BindingSources::default();
-    if matches!(item.kind, dsl::CmmnItemKind::Decision) {
-        for binding in &item.input_bindings {
-            local.push(
-                Diagnostic::error(
-                    format!(
-                        "{E_UNBOUND_SERVICE_PARAMETER} input binding '{}' on decision task '{}' \
-                         in case '{case}' does not resolve",
-                        binding_text(binding),
-                        item.name
-                    ),
-                    Some(binding.span),
-                )
-                .with_help("decision inputs bind by name: list the case-file item itself"),
-            );
-        }
-        for name in item
-            .inputs
-            .iter()
-            .map(|name| ("input", name))
-            .chain(item.outputs.iter().map(|name| ("output", name)))
-        {
-            if !names.is_file_item(&name.1.text) {
-                local.push(
-                    Diagnostic::error(
-                        format!(
-                            "{E_UNKNOWN_DECISION_BINDING} unknown {} '{}' on decision task '{}' in case '{}'",
-                            name.0, name.1.text, item.name, case
-                        ),
-                        Some(name.1.span),
-                    )
-                    .with_help(case_file_items_help(&names.file_items))
-                    .with_suggestion(&name.1.text, &names.file_items),
-                );
-            }
-        }
-        let authored = item.invokes.as_ref().map(|clause| clause.service.clone());
-        if let Some(clause) = &item.invokes {
-            let name = last_segment(&clause.service);
-            if !decisions.is_empty() {
-                // The shared resolver (pherolang#154): the pin rides with
-                // the reference, and a pinned failure mode gets the
-                // exact-message mirror of the `.ddd` pin codes. The
-                // unknown-name shape stays the plain one.
-                let resolution = crate::ddd::resolve_decision_service(
-                    &clause.service,
-                    clause.pin.as_ref(),
-                    decisions,
-                );
-                match &resolution {
-                    crate::ddd::DecisionResolution::Unknown => {
-                        if !decision_pool.contains(name) {
-                            local.push(
-                                Diagnostic::error(
-                                    format!(
-                                        "{E_UNKNOWN_DECISION_SERVICE} unknown decision service '{}' on decision task '{}' in case '{}'",
-                                        name, item.name, case
-                                    ),
-                                    Some(clause.span),
-                                )
-                                .with_help(decision_services_help(decision_pool))
-                                .with_suggestion(name, decision_pool),
-                            );
-                        }
-                    }
-                    // Rule 13 — the resolved service's declared input and
-                    // output types agree with the bound case-file items
-                    // (pherolang#430).
-                    crate::ddd::DecisionResolution::Resolved {
-                        model,
-                        service,
-                        path,
-                    } => {
-                        // The resolved companion (CM1): the shared
-                        // decision-reference shape the `.ddd` links carry.
-                        let mut reference = phero_ir::ddd::DecisionRef::new(name);
-                        reference.contract = Some(path.to_string());
-                        reference.version = crate::ddd::declared_version(model).map(str::to_string);
-                        invokes_ref = Some(reference);
-                        local.extend(decision_binding_diagnostics(
-                            item,
-                            clause,
-                            case,
-                            case_file,
-                            model,
-                            service,
-                            types,
-                            &mut decision_sources,
-                        ));
-                    }
-                    other => local.extend(decision_pin_diagnostics(
-                        clause, &item.name, case, name, other,
-                    )),
-                }
-            }
-        } else {
-            local.push(Diagnostic::error(
-                format!(
-                    "{E_MISSING_INVOKES} decision task '{}' in case '{}' does not declare an invokes clause",
-                    item.name, case
-                ),
-                Some(item.span),
-            ));
-        }
-        lowered_decision = Some(DecisionTaskBinding {
-            invokes: authored.unwrap_or_default(),
-            pin: item
-                .invokes
-                .as_ref()
-                .and_then(|clause| clause.pin.as_ref())
-                .map(crate::ddd::lower_version_pin),
-            inputs: item.inputs.iter().map(|name| name.text.clone()).collect(),
-            outputs: item.outputs.iter().map(|name| name.text.clone()).collect(),
-            invokes_ref,
-            input_sources: decision_sources.inputs,
-            output_targets: decision_sources.outputs,
-        });
-    }
-
-    // Rule 7 — the execute binding resolves through the aliased design
-    // (the use-case `realizes` rule), and every service must carry one.
-    let mut lowered_execute: Option<String> = None;
-    let mut execute_ref: Option<OperationRef> = None;
-    let mut parameters: Vec<ParameterSource> = Vec::new();
-    if matches!(item.kind, dsl::CmmnItemKind::Service) {
-        if let Some(clause) = &execute {
-            let reference = format!("{}.{}.{}", clause.alias, clause.service, clause.operation);
-            match designs_by_alias
-                .iter()
-                .find(|(alias, _)| *alias == clause.alias)
-            {
-                None => {
-                    local.push(
-                        Diagnostic::error(
-                            format!(
-                                "{E_UNKNOWN_DESIGN_ALIAS} unknown design alias '{}' in case '{}'",
-                                clause.alias, case
-                            ),
-                            Some(clause.span),
-                        )
-                        .with_help(format!(
-                            "add `import \"<design>.ddd\" as {}` to the imports",
-                            clause.alias
-                        ))
-                        .with_suggestion(
-                            &clause.alias,
-                            designs_by_alias.iter().map(|(alias, _)| alias),
-                        ),
-                    );
-                }
-                Some((_, design)) => {
-                    let services: Vec<&phero_ir::ddd::Service> = design
-                        .modules
-                        .iter()
-                        .flat_map(|module| &module.services)
-                        .filter(|service| service.name == clause.service)
-                        .collect();
-                    match services.len() {
-                        0 => {
-                            local.push(Diagnostic::error(
-                                format!(
-                                    "{E_UNKNOWN_EXECUTE_SERVICE} unknown service '{}' in design '{}' (case '{}')",
-                                    clause.service, clause.alias, case
-                                ),
-                                Some(clause.span),
-                            )
-                            .with_suggestion(&clause.service, engine_common::service_names(design)));
-                        }
-                        1 => {
-                            if let Some(operation) = services[0]
-                                .operations
-                                .iter()
-                                .find(|operation| operation.name == clause.operation)
-                            {
-                                execute_ref =
-                                    operation_ref(design, &clause.service, &clause.operation);
-                                // pherolang#465 — an abstract operation gives
-                                // the task nothing to run.
-                                if operation.delegation.is_none()
-                                    && operation.bodies.is_empty()
-                                    && operation.body_receiver.is_none()
-                                {
-                                    local.push(
-                                        Diagnostic::warning(
-                                            format!(
-                                                "{E_EXECUTE_ABSTRACT_OPERATION} service task '{}' \
-                                                 in case '{case}' executes '{}.{}', which has no \
-                                                 body or delegation",
-                                                item.name, clause.service, clause.operation
-                                            ),
-                                            Some(clause.span),
-                                        )
-                                        .with_help(
-                                            "give the operation an orchestration body or a \
-                                             delegation in the design, or execute one that has \
-                                             one",
-                                        ),
-                                    );
-                                }
-                                parameters = bind_service_parameters(
-                                    item,
-                                    &format!("{}.{}", clause.service, clause.operation),
-                                    operation,
-                                    case,
-                                    case_file,
-                                    types,
-                                    local,
-                                );
-                            } else {
-                                local.push(Diagnostic::error(
-                                    format!(
-                                        "{E_UNKNOWN_EXECUTE_OPERATION} unknown operation '{}' on service '{}' in design '{}' (case '{}')",
-                                        clause.operation, clause.service, clause.alias, case
-                                    ),
-                                    Some(clause.span),
-                                )
-                                .with_suggestion(
-                                    &clause.operation,
-                                    services[0].operations.iter().map(|operation| &operation.name),
-                                ));
-                            }
-                        }
-                        _ => {
-                            local.push(Diagnostic::error(
-                                format!(
-                                    "{E_AMBIGUOUS_EXECUTE_SERVICE} ambiguous service '{}' in design '{}' (case '{}')",
-                                    clause.service, clause.alias, case
-                                ),
-                                Some(clause.span),
-                            ));
-                        }
-                    }
-                }
-            }
-            lowered_execute = Some(reference);
-        } else {
-            local.push(Diagnostic::error(
-                format!(
-                    "{E_MISSING_EXECUTE} service '{}' in case '{}' does not declare an execute binding",
-                    item.name, case
-                ),
-                Some(item.span),
-            ));
-            lowered_execute = Some(String::new());
-        }
-    }
-
-    // CM4 — `emits` belongs on milestones (and on the case itself); each
-    // name resolves to exactly one imported `.evt` contract's event.
-    let mut lowered_emits = Vec::new();
-    if !item.emits.is_empty() && !matches!(item.kind, dsl::CmmnItemKind::Milestone) {
-        local.push(
-            Diagnostic::error(
-                format!(
-                    "{E_MISPLACED_EMITS} plan item '{}' in case '{}' cannot emit events",
-                    item.name, case
-                ),
-                Some(item.span),
-            )
-            .with_help("`emits` belongs on a milestone (reached) or on the case (completed)"),
-        );
-    } else {
-        for name in &item.emits {
-            if let Some(reference) = emitted_event(
-                name,
-                &format!("milestone '{}'", item.name),
-                case,
-                events,
-                local,
-            ) {
-                lowered_emits.push(reference);
-            }
-        }
-    }
-
-    // Rule 9 — criteria: milestones carry no exit criteria, every on-part
-    // resolves, and `when` conditions type-check boolean against the
-    // synthetic case universe.
-    let mut entry: Vec<Criterion> = Vec::new();
-    let mut exit: Vec<Criterion> = Vec::new();
-    if matches!(item.kind, dsl::CmmnItemKind::Milestone) && !item.exit.is_empty() {
-        local.push(Diagnostic::error(
-            format!(
-                "{E_MILESTONE_EXIT_CRITERIA} milestone '{}' in case '{}' cannot have exit criteria",
-                item.name, case
-            ),
-            Some(item.span),
-        ));
-    }
-    for (criterion, is_exit) in item
-        .entry
-        .iter()
-        .map(|c| (c, false))
-        .chain(item.exit.iter().map(|c| (c, true)))
-    {
-        let mut on_parts: Vec<OnPart> = Vec::new();
-        for part in &criterion.on_parts {
-            match &part.event {
-                Some(word) => {
-                    // Dotted: a plan item's standard event or a case-file
-                    // item's transition.
-                    if names.known(&part.source) {
-                        if names.is_file_item(&part.source) {
-                            match CASE_FILE_TRANSITIONS
-                                .iter()
-                                .find(|(known, _)| known == word)
-                            {
-                                Some((_, transition)) => {
-                                    on_parts.push(OnPart::CaseFile {
-                                        item: part.source.clone(),
-                                        transition: *transition,
-                                    });
-                                }
-                                // CM2 — the referenced aggregate's own
-                                // lifecycle: a machine transition, then a
-                                // domain event its operations emit.
-                                None => match lifecycles
-                                    .iter()
-                                    .find(|lifecycle| lifecycle.item == part.source)
-                                    .and_then(|lifecycle| lifecycle.on_part(&part.source, word))
-                                {
-                                    Some(on_part) => on_parts.push(on_part),
-                                    None => {
-                                        let mut vocabulary: BTreeSet<String> =
-                                            CASE_FILE_TRANSITIONS
-                                                .iter()
-                                                .map(|(known, _)| known.to_string())
-                                                .collect();
-                                        if let Some(lifecycle) = lifecycles
-                                            .iter()
-                                            .find(|lifecycle| lifecycle.item == part.source)
-                                        {
-                                            vocabulary.extend(lifecycle.vocabulary());
-                                        }
-                                        let help = format!(
-                                            "'{}' reacts to: {}",
-                                            part.source,
-                                            vocabulary
-                                                .iter()
-                                                .cloned()
-                                                .collect::<Vec<_>>()
-                                                .join(", ")
-                                        );
-                                        local.push(
-                                            Diagnostic::error(
-                                                format!(
-                                                    "{E_UNKNOWN_TRANSITION} unknown transition '{}' on case-file item '{}' in case '{}'",
-                                                    word, part.source, case
-                                                ),
-                                                Some(part.span),
-                                            )
-                                            .with_help(help)
-                                            .with_suggestion(word, &vocabulary),
-                                        );
-                                    }
-                                },
-                            }
-                        } else {
-                            match PLAN_ITEM_TRANSITIONS
-                                .iter()
-                                .find(|(known, _)| known == word)
-                            {
-                                Some((_, event)) => {
-                                    on_parts.push(OnPart::Item {
-                                        item: part.source.clone(),
-                                        event: *event,
-                                    });
-                                }
-                                None => local.push(Diagnostic::error(
-                                    format!(
-                                        "{E_UNKNOWN_TRANSITION} unknown transition '{}' on plan item '{}' in case '{}'",
-                                        word, part.source, case
-                                    ),
-                                    Some(part.span),
-                                )
-                                .with_suggestion(word, PLAN_ITEM_TRANSITIONS.iter().map(|(known, _)| known))),
-                            }
-                        }
-                    } else {
-                        local.push(Diagnostic::error(
-                            format!(
-                                "{E_UNKNOWN_ON_PART_SOURCE} unknown plan item or case-file item '{}' in case '{}'",
-                                part.source, case
-                            ),
-                            Some(part.span),
-                        )
-                        .with_suggestion(&part.source, names.plan_items.iter().chain(&names.file_items)));
-                    }
-                }
-                None => {
-                    // Bare: an event of an imported `.evt` contract.
-                    let matches: Vec<&EventModel> = events
-                        .iter()
-                        .filter(|(_, model)| {
-                            model.events.iter().any(|event| event.name == part.source)
-                        })
-                        .map(|(_, model)| model)
-                        .collect();
-                    match matches.len() {
-                        0 => {
-                            local.push(
-                                Diagnostic::error(
-                                    format!(
-                                        "{E_UNKNOWN_CASE_EVENT} unknown event '{}' in case '{}'",
-                                        part.source, case
-                                    ),
-                                    Some(part.span),
-                                )
-                                .with_help(if events.is_empty() {
-                                    "no `.evt` models were provided"
-                                } else {
-                                    "bare on-parts must name an event declared in an imported `.evt` file"
-                                })
-                                .with_suggestion(&part.source, engine_common::event_names(events)),
-                            );
-                        }
-                        1 => on_parts.push(OnPart::Event(part.source.clone())),
-                        _ => {
-                            local.push(Diagnostic::error(
-                                format!(
-                                    "{E_AMBIGUOUS_CASE_EVENT} ambiguous event '{}' in case '{}'",
-                                    part.source, case
-                                ),
-                                Some(part.span),
-                            ));
-                        }
-                    }
-                }
-            }
-        }
-        let when = criterion
-            .when
-            .and_then(|span| check_when(span, source, case, &item.name, types, local));
-        let lowered = Criterion { on_parts, when };
-        if is_exit {
-            exit.push(lowered);
-        } else {
-            entry.push(lowered);
-        }
-    }
+    check_decision_placement(item, case, local);
+    let lowered_decision = lower_decision_binding(item, scope, local);
+    let service =
+        matches!(item.kind, dsl::CmmnItemKind::Service).then(|| lower_execute(item, scope, local));
+    let lowered_emits = lower_milestone_emits(item, scope, local);
+    let (entry, exit) = lower_criteria(item, scope, local);
 
     let kind = match &item.kind {
         dsl::CmmnItemKind::Task => PlanItemKind::Task(TaskDef {
-            performer: performer.map(|(role, _)| role),
+            performer: item.performer.as_ref().map(|(role, _)| role.clone()),
         }),
-        dsl::CmmnItemKind::Service => PlanItemKind::Service(ServiceDef {
-            execute: lowered_execute.unwrap_or_default(),
-            execute_ref,
-            parameters,
-        }),
+        dsl::CmmnItemKind::Service => {
+            PlanItemKind::Service(service.expect("a service item lowers its execute binding"))
+        }
         // A decision task lowers as a performer-less task carrying the
         // `decision_task` binding — the kind vocabulary stays at four
         // shapes and the binding is the additive discriminator.
@@ -1689,25 +1239,635 @@ fn lower_plan_item(
 
     if let dsl::CmmnItemKind::Stage { items } = &item.kind {
         for child in items {
-            lower_plan_item(
-                child,
-                case,
-                source,
-                roles,
-                names,
-                case_file,
-                lifecycles,
-                seen,
-                designs_by_alias,
-                events,
-                decisions,
-                decision_pool,
-                types,
-                out,
-                local,
+            lower_plan_item(child, scope, seen, out, local);
+        }
+    }
+}
+
+/// The clauses a plan item's kind admits, apart from the decision ones:
+/// discretionary planning (rule 8), the performer (rule 6), and the
+/// `execute` binding (rule 7).
+fn check_performer_placement(
+    item: &dsl::CmmnItemDecl,
+    scope: &CaseScope<'_>,
+    local: &mut Vec<Diagnostic>,
+) {
+    let CaseScope { case, roles, .. } = *scope;
+    // Rule 8 — discretionary planning is a task/service concept.
+    if item.discretionary && matches!(item.kind, dsl::CmmnItemKind::Milestone) {
+        local.push(Diagnostic::error(
+            format!(
+                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot be discretionary",
+                item.name, case
+            ),
+            Some(item.span),
+        ));
+    }
+
+    // Body clauses, validated per kind (rule 6: only human tasks carry a
+    // performer; rule 7: only service tasks execute an operation). The
+    // clauses parse wherever they were written; placement is validated
+    // here so a stray clause is a diagnosed error, never a silent drop.
+    if let Some((role, span)) = &item.performer {
+        if !matches!(item.kind, dsl::CmmnItemKind::Task) {
+            local.push(Diagnostic::error(
+                format!(
+                    "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot have a performer",
+                    item.name, case
+                ),
+                Some(*span),
+            ));
+        } else if !roles.iter().any(|known| &known.name == role) {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_UNKNOWN_PERFORMER_ROLE} unknown role '{}' on task '{}' in case '{}'",
+                        role, item.name, case
+                    ),
+                    Some(*span),
+                )
+                .with_help("declare the role in the case's `roles` block")
+                .with_suggestion(role, roles.iter().map(|role| &role.name)),
             );
         }
     }
+    if item.execute.is_some() && !matches!(item.kind, dsl::CmmnItemKind::Service) {
+        local.push(Diagnostic::error(
+            format!(
+                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot execute \
+                 an operation",
+                item.name, case
+            ),
+            Some(item.span),
+        ));
+    }
+}
+
+/// Rule 11 — decision-task clauses: only a decision task invokes a
+/// decision service (the execute-on-service precedent), and only a
+/// decision task declares the `inputs`/`outputs` name lists. A stray
+/// clause is a diagnosed error, never a silent drop.
+fn check_decision_placement(item: &dsl::CmmnItemDecl, case: &str, local: &mut Vec<Diagnostic>) {
+    if item.invokes.is_some() && !matches!(item.kind, dsl::CmmnItemKind::Decision) {
+        local.push(Diagnostic::error(
+            format!(
+                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot invoke \
+                 a decision service",
+                item.name, case
+            ),
+            Some(item.span),
+        ));
+    }
+    if (!item.inputs.is_empty() || !item.input_bindings.is_empty())
+        && !matches!(
+            item.kind,
+            dsl::CmmnItemKind::Decision | dsl::CmmnItemKind::Service
+        )
+    {
+        local.push(Diagnostic::error(
+            format!(
+                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot declare decision inputs",
+                item.name, case
+            ),
+            Some(item.span),
+        ));
+    }
+    if !item.outputs.is_empty() && !matches!(item.kind, dsl::CmmnItemKind::Decision) {
+        local.push(Diagnostic::error(
+            format!(
+                "{E_MISPLACED_CLAUSE} plan item '{}' in case '{}' cannot declare \
+                 decision outputs",
+                item.name, case
+            ),
+            Some(item.span),
+        ));
+    }
+}
+
+/// Rule 11 — the decision binding: every decision task carries one
+/// `invokes` clause; the qualified name resolves by its **last
+/// segment** (the rule-17 convention: `model.Service` and the bare
+/// `Service` are the same service) union-wide against the provided
+/// decision models' services. An empty bucket lowers the clause
+/// unvalidated (the plain-`compile_ddd_str` records-names-unvalidated
+/// precedent); a non-empty bucket with an unknown service errors with
+/// the did-you-mean help over the declared set. Every `inputs`/`outputs`
+/// name must be a declared case-file item of the same case (the
+/// execute-binding existence bar).
+fn lower_decision_binding(
+    item: &dsl::CmmnItemDecl,
+    scope: &CaseScope<'_>,
+    local: &mut Vec<Diagnostic>,
+) -> Option<DecisionTaskBinding> {
+    let CaseScope {
+        case,
+        names,
+        decisions,
+        decision_pool,
+        ..
+    } = *scope;
+    if !matches!(item.kind, dsl::CmmnItemKind::Decision) {
+        return None;
+    }
+    let mut invokes_ref: Option<phero_ir::ddd::DecisionRef> = None;
+    let mut decision_sources = BindingSources::default();
+    for binding in &item.input_bindings {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_UNBOUND_SERVICE_PARAMETER} input binding '{}' on decision task '{}' \
+                     in case '{case}' does not resolve",
+                    binding_text(binding),
+                    item.name
+                ),
+                Some(binding.span),
+            )
+            .with_help("decision inputs bind by name: list the case-file item itself"),
+        );
+    }
+    for name in item
+        .inputs
+        .iter()
+        .map(|name| ("input", name))
+        .chain(item.outputs.iter().map(|name| ("output", name)))
+    {
+        if !names.is_file_item(&name.1.text) {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_UNKNOWN_DECISION_BINDING} unknown {} '{}' on decision task \
+                         '{}' in case '{}'",
+                        name.0, name.1.text, item.name, case
+                    ),
+                    Some(name.1.span),
+                )
+                .with_help(case_file_items_help(&names.file_items))
+                .with_suggestion(&name.1.text, &names.file_items),
+            );
+        }
+    }
+    let authored = item.invokes.as_ref().map(|clause| clause.service.clone());
+    if let Some(clause) = &item.invokes {
+        let name = last_segment(&clause.service);
+        if !decisions.is_empty() {
+            // The shared resolver (pherolang#154): the pin rides with
+            // the reference, and a pinned failure mode gets the
+            // exact-message mirror of the `.ddd` pin codes. The
+            // unknown-name shape stays the plain one.
+            let resolution = crate::ddd::resolve_decision_service(
+                &clause.service,
+                clause.pin.as_ref(),
+                decisions,
+            );
+            match &resolution {
+                crate::ddd::DecisionResolution::Unknown => {
+                    if !decision_pool.contains(name) {
+                        local.push(
+                            Diagnostic::error(
+                                format!(
+                                    "{E_UNKNOWN_DECISION_SERVICE} unknown decision service '{}' \
+                                     on decision task '{}' in case '{}'",
+                                    name, item.name, case
+                                ),
+                                Some(clause.span),
+                            )
+                            .with_help(decision_services_help(decision_pool))
+                            .with_suggestion(name, decision_pool),
+                        );
+                    }
+                }
+                // Rule 13 — the resolved service's declared input and
+                // output types agree with the bound case-file items
+                // (pherolang#430).
+                crate::ddd::DecisionResolution::Resolved {
+                    model,
+                    service,
+                    path,
+                } => {
+                    // The resolved companion (CM1): the shared
+                    // decision-reference shape the `.ddd` links carry.
+                    let mut reference = phero_ir::ddd::DecisionRef::new(name);
+                    reference.contract = Some(path.to_string());
+                    reference.version = crate::ddd::declared_version(model).map(str::to_string);
+                    invokes_ref = Some(reference);
+                    local.extend(decision_binding_diagnostics(
+                        item,
+                        clause,
+                        model,
+                        service,
+                        scope,
+                        &mut decision_sources,
+                    ));
+                }
+                other => local.extend(decision_pin_diagnostics(
+                    clause, &item.name, case, name, other,
+                )),
+            }
+        }
+    } else {
+        local.push(Diagnostic::error(
+            format!(
+                "{E_MISSING_INVOKES} decision task '{}' in case '{}' does not \
+                 declare an invokes clause",
+                item.name, case
+            ),
+            Some(item.span),
+        ));
+    }
+    Some(DecisionTaskBinding {
+        invokes: authored.unwrap_or_default(),
+        pin: item
+            .invokes
+            .as_ref()
+            .and_then(|clause| clause.pin.as_ref())
+            .map(crate::ddd::lower_version_pin),
+        inputs: item.inputs.iter().map(|name| name.text.clone()).collect(),
+        outputs: item.outputs.iter().map(|name| name.text.clone()).collect(),
+        invokes_ref,
+        input_sources: decision_sources.inputs,
+        output_targets: decision_sources.outputs,
+    })
+}
+
+/// Rule 7 — the execute binding resolves through the aliased design
+/// (the use-case `realizes` rule), and every service must carry one.
+fn lower_execute(
+    item: &dsl::CmmnItemDecl,
+    scope: &CaseScope<'_>,
+    local: &mut Vec<Diagnostic>,
+) -> ServiceDef {
+    let CaseScope {
+        case,
+        designs_by_alias,
+        ..
+    } = *scope;
+    let mut lowered = ServiceDef {
+        execute: String::new(),
+        execute_ref: None,
+        parameters: Vec::new(),
+    };
+    let Some(clause) = &item.execute else {
+        local.push(Diagnostic::error(
+            format!(
+                "{E_MISSING_EXECUTE} service '{}' in case '{}' does not declare \
+                 an execute binding",
+                item.name, case
+            ),
+            Some(item.span),
+        ));
+        return lowered;
+    };
+    lowered.execute = format!("{}.{}.{}", clause.alias, clause.service, clause.operation);
+    let Some((_, design)) = designs_by_alias
+        .iter()
+        .find(|(alias, _)| *alias == clause.alias)
+    else {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_UNKNOWN_DESIGN_ALIAS} unknown design alias '{}' in case '{}'",
+                    clause.alias, case
+                ),
+                Some(clause.span),
+            )
+            .with_help(format!(
+                "add `import \"<design>.ddd\" as {}` to the imports",
+                clause.alias
+            ))
+            .with_suggestion(
+                &clause.alias,
+                designs_by_alias.iter().map(|(alias, _)| alias),
+            ),
+        );
+        return lowered;
+    };
+    let services: Vec<&phero_ir::ddd::Service> = design
+        .modules
+        .iter()
+        .flat_map(|module| &module.services)
+        .filter(|service| service.name == clause.service)
+        .collect();
+    let service = match services.as_slice() {
+        [] => {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_UNKNOWN_EXECUTE_SERVICE} unknown service '{}' in design '{}' \
+                         (case '{}')",
+                        clause.service, clause.alias, case
+                    ),
+                    Some(clause.span),
+                )
+                .with_suggestion(&clause.service, engine_common::service_names(design)),
+            );
+            return lowered;
+        }
+        [only] => *only,
+        _ => {
+            local.push(Diagnostic::error(
+                format!(
+                    "{E_AMBIGUOUS_EXECUTE_SERVICE} ambiguous service '{}' in design \
+                     '{}' (case '{}')",
+                    clause.service, clause.alias, case
+                ),
+                Some(clause.span),
+            ));
+            return lowered;
+        }
+    };
+    let Some(operation) = service
+        .operations
+        .iter()
+        .find(|operation| operation.name == clause.operation)
+    else {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_UNKNOWN_EXECUTE_OPERATION} unknown operation '{}' on service \
+                     '{}' in design '{}' (case '{}')",
+                    clause.operation, clause.service, clause.alias, case
+                ),
+                Some(clause.span),
+            )
+            .with_suggestion(
+                &clause.operation,
+                service.operations.iter().map(|operation| &operation.name),
+            ),
+        );
+        return lowered;
+    };
+    lowered.execute_ref = operation_ref(design, &clause.service, &clause.operation);
+    // pherolang#465 — an abstract operation gives
+    // the task nothing to run.
+    if operation.delegation.is_none()
+        && operation.bodies.is_empty()
+        && operation.body_receiver.is_none()
+    {
+        local.push(
+            Diagnostic::warning(
+                format!(
+                    "{E_EXECUTE_ABSTRACT_OPERATION} service task '{}' \
+                     in case '{case}' executes '{}.{}', which has no \
+                     body or delegation",
+                    item.name, clause.service, clause.operation
+                ),
+                Some(clause.span),
+            )
+            .with_help(
+                "give the operation an orchestration body or a \
+                 delegation in the design, or execute one that has \
+                 one",
+            ),
+        );
+    }
+    lowered.parameters = bind_service_parameters(
+        item,
+        &format!("{}.{}", clause.service, clause.operation),
+        operation,
+        scope,
+        local,
+    );
+    lowered
+}
+
+/// CM4 — `emits` belongs on milestones (and on the case itself); each
+/// name resolves to exactly one imported `.evt` contract's event.
+fn lower_milestone_emits(
+    item: &dsl::CmmnItemDecl,
+    scope: &CaseScope<'_>,
+    local: &mut Vec<Diagnostic>,
+) -> Vec<phero_ir::ddd::EventRef> {
+    let CaseScope { case, events, .. } = *scope;
+    let mut lowered_emits = Vec::new();
+    if !item.emits.is_empty() && !matches!(item.kind, dsl::CmmnItemKind::Milestone) {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_MISPLACED_EMITS} plan item '{}' in case '{}' cannot emit events",
+                    item.name, case
+                ),
+                Some(item.span),
+            )
+            .with_help("`emits` belongs on a milestone (reached) or on the case (completed)"),
+        );
+    } else {
+        for name in &item.emits {
+            if let Some(reference) = emitted_event(
+                name,
+                &format!("milestone '{}'", item.name),
+                case,
+                events,
+                local,
+            ) {
+                lowered_emits.push(reference);
+            }
+        }
+    }
+    lowered_emits
+}
+
+/// Rule 9 — criteria: milestones carry no exit criteria, every on-part
+/// resolves, and `when` conditions type-check boolean against the
+/// synthetic case universe.
+fn lower_criteria(
+    item: &dsl::CmmnItemDecl,
+    scope: &CaseScope<'_>,
+    local: &mut Vec<Diagnostic>,
+) -> (Vec<Criterion>, Vec<Criterion>) {
+    let CaseScope {
+        case,
+        source,
+        types,
+        ..
+    } = *scope;
+    let mut entry: Vec<Criterion> = Vec::new();
+    let mut exit: Vec<Criterion> = Vec::new();
+    if matches!(item.kind, dsl::CmmnItemKind::Milestone) && !item.exit.is_empty() {
+        local.push(Diagnostic::error(
+            format!(
+                "{E_MILESTONE_EXIT_CRITERIA} milestone '{}' in case '{}' cannot \
+                 have exit criteria",
+                item.name, case
+            ),
+            Some(item.span),
+        ));
+    }
+    for (criterion, is_exit) in item
+        .entry
+        .iter()
+        .map(|c| (c, false))
+        .chain(item.exit.iter().map(|c| (c, true)))
+    {
+        let on_parts: Vec<OnPart> = criterion
+            .on_parts
+            .iter()
+            .filter_map(|part| resolve_on_part(part, scope, local))
+            .collect();
+        let when = criterion
+            .when
+            .and_then(|span| check_when(span, source, case, &item.name, types, local));
+        let lowered = Criterion { on_parts, when };
+        if is_exit {
+            exit.push(lowered);
+        } else {
+            entry.push(lowered);
+        }
+    }
+    (entry, exit)
+}
+
+/// Resolves one criterion on-part (rule 9), reporting one that names
+/// nothing the case can observe. A dotted part is a plan item's standard
+/// event or a case-file item's transition; a bare one is an event of an
+/// imported `.evt` contract.
+fn resolve_on_part(
+    part: &dsl::CmmnOnPart,
+    scope: &CaseScope<'_>,
+    local: &mut Vec<Diagnostic>,
+) -> Option<OnPart> {
+    let CaseScope { case, names, .. } = *scope;
+    let Some(word) = &part.event else {
+        return resolve_event_on_part(part, scope, local);
+    };
+    if !names.known(&part.source) {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_UNKNOWN_ON_PART_SOURCE} unknown plan item or case-file item \
+                     '{}' in case '{}'",
+                    part.source, case
+                ),
+                Some(part.span),
+            )
+            .with_suggestion(
+                &part.source,
+                names.plan_items.iter().chain(&names.file_items),
+            ),
+        );
+        return None;
+    }
+    if names.is_file_item(&part.source) {
+        return resolve_file_on_part(part, word, scope, local);
+    }
+    let event = PLAN_ITEM_TRANSITIONS
+        .iter()
+        .find(|(known, _)| known == word)
+        .map(|(_, event)| *event);
+    if event.is_none() {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_UNKNOWN_TRANSITION} unknown transition '{}' on plan item \
+                     '{}' in case '{}'",
+                    word, part.source, case
+                ),
+                Some(part.span),
+            )
+            .with_suggestion(word, PLAN_ITEM_TRANSITIONS.iter().map(|(known, _)| known)),
+        );
+    }
+    event.map(|event| OnPart::Item {
+        item: part.source.clone(),
+        event,
+    })
+}
+
+/// A case-file item's on-part: a case-file transition first, then the
+/// referenced aggregate's own lifecycle (CM2) — a machine transition, or a
+/// domain event its operations emit.
+fn resolve_file_on_part(
+    part: &dsl::CmmnOnPart,
+    word: &str,
+    scope: &CaseScope<'_>,
+    local: &mut Vec<Diagnostic>,
+) -> Option<OnPart> {
+    let CaseScope {
+        case, lifecycles, ..
+    } = *scope;
+    if let Some((_, transition)) = CASE_FILE_TRANSITIONS
+        .iter()
+        .find(|(known, _)| *known == word)
+    {
+        return Some(OnPart::CaseFile {
+            item: part.source.clone(),
+            transition: *transition,
+        });
+    }
+    let lifecycle = lifecycles
+        .iter()
+        .find(|lifecycle| lifecycle.item == part.source);
+    if let Some(on_part) = lifecycle.and_then(|lifecycle| lifecycle.on_part(&part.source, word)) {
+        return Some(on_part);
+    }
+    let mut vocabulary: BTreeSet<String> = CASE_FILE_TRANSITIONS
+        .iter()
+        .map(|(known, _)| known.to_string())
+        .collect();
+    if let Some(lifecycle) = lifecycle {
+        vocabulary.extend(lifecycle.vocabulary());
+    }
+    let help = format!(
+        "'{}' reacts to: {}",
+        part.source,
+        vocabulary.iter().cloned().collect::<Vec<_>>().join(", ")
+    );
+    local.push(
+        Diagnostic::error(
+            format!(
+                "{E_UNKNOWN_TRANSITION} unknown transition '{}' on case-file \
+                 item '{}' in case '{}'",
+                word, part.source, case
+            ),
+            Some(part.span),
+        )
+        .with_help(help)
+        .with_suggestion(word, &vocabulary),
+    );
+    None
+}
+
+/// A bare on-part: an event of exactly one imported `.evt` contract.
+fn resolve_event_on_part(
+    part: &dsl::CmmnOnPart,
+    scope: &CaseScope<'_>,
+    local: &mut Vec<Diagnostic>,
+) -> Option<OnPart> {
+    let CaseScope { case, events, .. } = *scope;
+    let matches: Vec<&EventModel> = events
+        .iter()
+        .filter(|(_, model)| model.events.iter().any(|event| event.name == part.source))
+        .map(|(_, model)| model)
+        .collect();
+    match matches.len() {
+        0 => {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_UNKNOWN_CASE_EVENT} unknown event '{}' in case '{}'",
+                        part.source, case
+                    ),
+                    Some(part.span),
+                )
+                .with_help(if events.is_empty() {
+                    "no `.evt` models were provided"
+                } else {
+                    "bare on-parts must name an event declared in an imported `.evt` file"
+                })
+                .with_suggestion(&part.source, engine_common::event_names(events)),
+            );
+        }
+        1 => return Some(OnPart::Event(part.source.clone())),
+        _ => {
+            local.push(Diagnostic::error(
+                format!(
+                    "{E_AMBIGUOUS_CASE_EVENT} ambiguous event '{}' in case '{}'",
+                    part.source, case
+                ),
+                Some(part.span),
+            ));
+        }
+    }
+    None
 }
 
 /// An `inputs` binding entry as written (`cents = requested_cents`).
@@ -1736,11 +1896,15 @@ fn bind_service_parameters(
     item: &dsl::CmmnItemDecl,
     operation_name: &str,
     operation: &phero_ir::ddd::ServiceOperation,
-    case: &str,
-    case_file: &[CaseFileItem],
-    types: &phero_expr::DomainTypes,
+    scope: &CaseScope<'_>,
     local: &mut Vec<Diagnostic>,
 ) -> Vec<ParameterSource> {
+    let CaseScope {
+        case,
+        case_file,
+        types,
+        ..
+    } = *scope;
     let checked = !item.inputs.is_empty() || !item.input_bindings.is_empty();
     let mut problems: Vec<Diagnostic> = Vec::new();
     let file_item = |name: &str| case_file.iter().find(|candidate| candidate.name == name);

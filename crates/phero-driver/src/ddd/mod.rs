@@ -47,6 +47,7 @@ mod lifecycle;
 mod links;
 mod machines;
 mod queries;
+mod scope;
 mod searches;
 mod services;
 mod sql_queries;
@@ -64,7 +65,7 @@ use conditions::{resolve_condition_paths, PathScan};
 use designs::lower_module_designs;
 use dtos::{
     check_dto_parameters, collect_design_prep, dto_form, lower_dto_shape, qualified_type_ref,
-    record_dto_param, DesignPrep,
+    record_dto_param,
 };
 use errors::{check_entity_payloads, collect_errors};
 use graph::{
@@ -73,6 +74,7 @@ use graph::{
 };
 use links::fill_resolved_links;
 use machines::{collect_machine_scopes, lower_design_machine, MachineScopes};
+use scope::{DesignScope, ModuleScope};
 // The entry points resolve machine references per declaring file (issue
 // pherolang#388) before the merged compile.
 pub(crate) use machines::resolve_machine_references;
@@ -238,6 +240,7 @@ pub(crate) struct DtoParamCheck {
 /// original keeps resolving. The deferred check queues fill alongside;
 /// their validations (rules 11-binding, 6, 13, 9, 8, 10, 17, 23) run once
 /// the registries are complete.
+#[derive(Default)]
 struct Registries<'a> {
     module_names: Vec<(String, Span)>,
     services: Vec<(String, ServiceEntry)>,
@@ -267,14 +270,34 @@ struct Registries<'a> {
     /// and every lowered signature (pherolang#525).
     composite_checks: Vec<composites::CompositeCheck<'a>>,
 }
+
+/// What the host resolved for one design's compile: the lowered domains, the
+/// pre-compiled artifacts, and the companion files its members name.
+#[derive(Clone, Copy)]
+pub(crate) struct DddProvided<'a> {
+    pub(crate) domains: &'a [DomainUnit],
+    /// Every domain import the host provided, as written.
+    pub(crate) provided_imports: &'a [String],
+    /// The application's actor models; `None` records capability names
+    /// unvalidated (rule 10).
+    pub(crate) actors: Option<&'a [phero_ir::ActorModel]>,
+    pub(crate) decisions: &'a [(String, phero_ir::dmn::DmnModel)],
+    pub(crate) events: &'a [(String, phero_ir::events::EventModel)],
+    /// The machine references (issue pherolang#388), resolved per declaring
+    /// file.
+    pub(crate) externals: &'a [machines::MachineReference],
+    /// The checked-SQL texts (DD10), resolved per declaring file.
+    pub(crate) sql_texts: &'a [SqlText],
+}
+
 /// Lowers and validates one parsed `.ddd` file against its imported domain
 /// models. Returns the design artifact (or `None` when any error-severity
 /// diagnostic was produced anywhere) plus the diagnostics from every file,
 /// each tagged with its path.
 ///
 /// The engine runs as a stage sequence, each stage a free function of this
-/// module taking its context explicitly and returning its local
-/// diagnostics: the prologue ([`check_design_imports`] feeding
+/// module taking its read-only context as one [`DesignScope`] or
+/// [`ModuleScope`] and returning its local diagnostics: the prologue ([`check_design_imports`] feeding
 /// [`pipeline::engine_diags`]), rule 1 + the union model
 /// ([`rule_1_base_package`], [`union_model`]), the per-module lowering
 /// stages ([`collect_machine_scopes`], [`lower_module_services`],
@@ -292,21 +315,21 @@ struct Registries<'a> {
 ///
 /// See [`compile_ddd_str`](crate::compile_ddd_str) for the normative
 /// contract.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn compile_ddd_file(
     path: &str,
     design_source: &str,
     ast: Option<&dsl::DddFile>,
     parse_diagnostics: &[Diagnostic],
-    domains: &[DomainUnit],
-    provided_imports: &[String],
-    actors: Option<&[phero_ir::ActorModel]>,
-    decisions: &[(String, phero_ir::dmn::DmnModel)],
-    events: &[(String, phero_ir::events::EventModel)],
-    externals: &[machines::MachineReference],
-    sql_texts: &[SqlText],
+    provided: &DddProvided<'_>,
     reference_diagnostics: Vec<Diagnostic>,
 ) -> (Option<DddModel>, Vec<(String, Diagnostic)>) {
+    let DddProvided {
+        domains,
+        provided_imports,
+        decisions,
+        events,
+        ..
+    } = *provided;
     // Stage 1 — the prologue: import-bucket checks feed the shared engine
     // diagnostic block (parse diagnostics, then import diagnostics, then
     // domain diagnostics, each under its own file path).
@@ -344,25 +367,8 @@ pub(crate) fn compile_ddd_file(
     // Application-wide registries, in declaration order (see
     // [`Registries`]).
     let mut registries = Registries {
-        module_names: Vec::new(),
-        services: Vec::new(),
-        repositories: Vec::new(),
-        searches: Vec::new(),
-        design_keys: Vec::new(),
-        entity_designs: Vec::new(),
-        value_designs: Vec::new(),
-        root_candidates: Vec::new(),
-        delegation_checks: Vec::new(),
-        search_bindings: Vec::new(),
-        inject_checks: Vec::new(),
-        capability_checks: Vec::new(),
-        decision_checks: Vec::new(),
-        emission_checks: Vec::new(),
-        dto_param_checks: Vec::new(),
-        sql_texts,
-        sql_column_checks: Vec::new(),
-        invocations: Vec::new(),
-        composite_checks: Vec::new(),
+        sql_texts: provided.sql_texts,
+        ..Registries::default()
     };
 
     // The design pre-pass (DD3, pherolang#300): services lower before
@@ -389,6 +395,17 @@ pub(crate) fn compile_ddd_file(
     // union (a failed domain may hide features; its diagnostics already
     // block the artifact).
     let expr_context = union.as_ref().map(phero_expr::TypeContext::from_model);
+    let scope = DesignScope {
+        source: design_source,
+        packages: &packages,
+        base: base.as_deref(),
+        union: union.as_ref(),
+        context: expr_context.as_ref(),
+        prep: &design_prep,
+        error_table: &error_table,
+        events,
+        externals: provided.externals,
+    };
 
     // The application name is the diagnostics context of the deferred
     // value-semantics pass (DD2), so keep it before the header moves.
@@ -397,92 +414,10 @@ pub(crate) fn compile_ddd_file(
         .application(application_out)
         .with_errors(error_table.application_errors().to_vec());
 
-    // The application's machine references (issue pherolang#388) arrived
-    // resolved: the entry points ran [`resolve_machine_references`] per
-    // declaring file before this compile, so fragments key under their own
-    // paths. The module stages below consume the projections.
-
     for module in &application.modules {
-        // Stage 2 — the module's machine scopes, collected before its
-        // services lower so their `when` conditions can bind machine states
-        // (the design stage below validates the machines themselves).
-        let machines =
-            collect_machine_scopes(module, &packages, base.as_deref(), externals, &mut local);
-
-        // Stage 2.5 — the module's repository scopes (issue pherolang#180):
-        // each repository design's name paired with its designed class, so
-        // the services' qualified condition paths resolve before the designs
-        // lower. Resolution is silent — a design whose class does not
-        // resolve contributes no scope, and the design stage's own rule-3
-        // error is the one diagnostic.
-        let repository_scopes = collect_repository_scopes(module, &packages, base.as_deref());
-
-        // Rule 2 — module names are unique application-wide.
-        rule_2_module_name_unique(module, &mut registries.module_names, &mut local);
-
-        let mut module_out = Module::new(module.name.text.clone());
-        module_out.errors = error_table.module_errors(&module.name.text).to_vec();
-
-        // Stage 3 — the condition scope of the module's service operations:
-        // a module with no machine-bearing design has no own-record scope
-        // at all, so an op-level `when` is undecidable there. A multi
-        // -machine module admits guards whose every referenced name
-        // resolves — the scoped binding lives in the condition check
-        // (issue pherolang#180).
-        check_service_condition_scope(module, &machines, &mut local);
-        let service_self =
-            (machines.machines.len() == 1).then(|| machines.machines[0].class.clone());
-
-        // Stage 4 — the module's services.
-        let (services, stage_diags) = lower_module_services(
-            module,
-            design_source,
-            &packages,
-            base.as_deref(),
-            &machines,
-            service_self,
-            &repository_scopes,
-            union.as_ref(),
-            expr_context.as_ref(),
-            &design_prep,
-            &error_table,
-            events,
-            &mut registries,
-        );
-        local.extend(stage_diags);
-        module_out.services = services;
-
-        // Stage 5 — the module's designs.
-        let (designs, stage_diags) = lower_module_designs(
-            module,
-            design_source,
-            &packages,
-            base.as_deref(),
-            union.as_ref(),
-            &machines,
-            externals,
-            expr_context.as_ref(),
-            &design_prep,
-            &error_table,
-            &mut registries,
-        );
-        local.extend(stage_diags);
-        module_out.designs = designs;
-
-        // Stage 6 — the module's search projections (rule 11).
-        let (searches, stage_diags) = lower_module_searches(
-            module,
-            design_source,
-            &packages,
-            base.as_deref(),
-            union.as_ref(),
-            &design_prep,
-            &mut registries,
-        );
-        local.extend(stage_diags);
-        module_out.searches = searches;
-
-        model.modules.push(module_out);
+        model
+            .modules
+            .push(lower_module(module, &scope, &mut registries, &mut local));
     }
 
     // Stage 6.4 — every module's executable operation bodies (issue
@@ -500,31 +435,141 @@ pub(crate) fn compile_ddd_file(
     for (module, module_out) in application.modules.iter().zip(model.modules.iter_mut()) {
         local.extend(lower_module_bodies(
             module,
-            design_source,
-            &packages,
-            base.as_deref(),
-            union.as_ref(),
-            expr_context.as_ref(),
-            &design_prep,
+            &scope,
             &dto_shapes,
-            &error_table,
             &mut module_out.services,
             &mut module_out.designs,
         ));
     }
 
+    // Stages 6.5–8 — everything that needs the completed registries.
+    run_deferred_rules(
+        &application_name,
+        &scope,
+        &registries,
+        provided,
+        &mut model,
+        &mut local,
+    );
+
+    // Stage 8.5 — the domain pairing fingerprint (DF1, pherolang#324): every
+    // compiler-written design names the domain shape it resolved against.
+    // A domain that failed to lower is already an error (the artifact is
+    // discarded below), so an incomplete shape is simply not stamped.
+    if domains.iter().all(|unit| unit.model.is_some()) {
+        let refs: Vec<&phero_ir::Model> = domains
+            .iter()
+            .filter_map(|unit| unit.model.as_ref())
+            .collect();
+        model = model.with_domain_fingerprint(fingerprint::domain_fingerprint_refs(&refs));
+    }
+
+    pipeline::engine_finish(path, local, diags, model)
+}
+
+/// Stages 2–6 — lowers one module: its machine and repository scopes, then
+/// its services, designs, and searches. Operation bodies wait for every
+/// module (stage 6.4).
+fn lower_module<'a>(
+    module: &'a dsl::DddModule,
+    scope: &DesignScope<'_>,
+    registries: &mut Registries<'a>,
+    local: &mut Vec<Diagnostic>,
+) -> Module {
+    let DesignScope {
+        packages,
+        base,
+        error_table,
+        externals,
+        ..
+    } = *scope;
+    // Stage 2 — the module's machine scopes, collected before its
+    // services lower so their `when` conditions can bind machine states
+    // (the design stage below validates the machines themselves).
+    let machines = collect_machine_scopes(module, packages, base, externals, local);
+
+    // Stage 2.5 — the module's repository scopes (issue pherolang#180):
+    // each repository design's name paired with its designed class, so
+    // the services' qualified condition paths resolve before the designs
+    // lower. Resolution is silent — a design whose class does not
+    // resolve contributes no scope, and the design stage's own rule-3
+    // error is the one diagnostic.
+    let repository_scopes = collect_repository_scopes(module, packages, base);
+
+    // Rule 2 — module names are unique application-wide.
+    rule_2_module_name_unique(module, &mut registries.module_names, local);
+
+    let mut module_out = Module::new(module.name.text.clone());
+    module_out.errors = error_table.module_errors(&module.name.text).to_vec();
+
+    // Stage 3 — the condition scope of the module's service operations:
+    // a module with no machine-bearing design has no own-record scope
+    // at all, so an op-level `when` is undecidable there. A multi
+    // -machine module admits guards whose every referenced name
+    // resolves — the scoped binding lives in the condition check
+    // (issue pherolang#180).
+    check_service_condition_scope(module, &machines, local);
+    let scope = ModuleScope {
+        design: *scope,
+        module,
+        machines: &machines,
+    };
+
+    // Stage 4 — the module's services.
+    let (services, stage_diags) = lower_module_services(&scope, &repository_scopes, registries);
+    local.extend(stage_diags);
+    module_out.services = services;
+
+    // Stage 5 — the module's designs.
+    let (designs, stage_diags) = lower_module_designs(&scope, registries);
+    local.extend(stage_diags);
+    module_out.designs = designs;
+
+    // Stage 6 — the module's search projections (rule 11).
+    let (searches, stage_diags) = lower_module_searches(&scope, registries);
+    local.extend(stage_diags);
+    module_out.searches = searches;
+
+    module_out
+}
+
+/// Stages 6.5–8 — the deferred validations, in emission order, and the
+/// facts only the completed registries decide: the effective aggregate
+/// boundaries and the resolved-identity companions.
+fn run_deferred_rules(
+    application_name: &str,
+    scope: &DesignScope<'_>,
+    registries: &Registries<'_>,
+    provided: &DddProvided<'_>,
+    model: &mut DddModel,
+    local: &mut Vec<Diagnostic>,
+) {
+    let DesignScope {
+        source: design_source,
+        union,
+        context: expr_context,
+        error_table,
+        ..
+    } = *scope;
+    let DddProvided {
+        domains,
+        actors,
+        decisions,
+        events,
+        ..
+    } = *provided;
     // Stage 6.5 — the DTO input-capability check (DD3): a DTO with derived
     // members is output-only, so it cannot fill a signature's parameter
     // slot. Deferred until every design lowered (services lower first, and
     // a DTO may be declared after the operation that uses it).
-    local.extend(check_dto_parameters(&registries.dto_param_checks, &model));
+    local.extend(check_dto_parameters(&registries.dto_param_checks, model));
 
     // Stage 6.65 — the SQL projection checks (DD10, E0427): every output
     // column binds a member of the returned DTO, and every member is bound.
     // Deferred for the same reason: the DTO may be declared later.
     local.extend(sql_queries::check_sql_columns(
         &registries.sql_column_checks,
-        &model,
+        model,
     ));
 
     // Stage 6.6 — the error-payload rule (DD7): an error payload is data, so
@@ -532,7 +577,7 @@ pub(crate) fn compile_ddd_file(
     // because the entity-design registry is complete only after every module
     // lowered.
     local.extend(check_entity_payloads(
-        &error_table,
+        error_table,
         &registries.entity_designs,
     ));
 
@@ -545,13 +590,13 @@ pub(crate) fn compile_ddd_file(
         &registries.entity_designs,
     ));
     let (boundaries, boundary_diagnostics) =
-        resolve_aggregate_boundaries(&registries.entity_designs, union.as_ref(), domains);
+        resolve_aggregate_boundaries(&registries.entity_designs, union, domains);
     local.extend(boundary_diagnostics);
     local.extend(rule_6_aggregate_boundary(
         &registries.root_candidates,
         &boundaries,
     ));
-    local.extend(rule_13_aggregate_references(union.as_ref(), &boundaries));
+    local.extend(rule_13_aggregate_references(union, &boundaries));
     local.extend(rule_9_resolve_injects(
         &registries.inject_checks,
         &registries.services,
@@ -563,7 +608,7 @@ pub(crate) fn compile_ddd_file(
         &registries.services,
         &registries.repositories,
         &registries.searches,
-        &error_table,
+        error_table,
     ));
     // The composite operations (pherolang#525): steps, bindings, the throws
     // superset, and the emissions bound against the steps' records — after
@@ -571,12 +616,12 @@ pub(crate) fn compile_ddd_file(
     local.extend(composites::check_composites(
         &registries.composite_checks,
         &registries.services,
-        &mut model,
+        model,
         &composites::CompositeScope {
             source: design_source,
-            error_table: &error_table,
-            union: union.as_ref(),
-            context: expr_context.as_ref(),
+            error_table,
+            union,
+            context: expr_context,
             events,
         },
     ));
@@ -595,7 +640,7 @@ pub(crate) fn compile_ddd_file(
         &registries.invocations,
         decisions,
         design_source,
-        expr_context.as_ref(),
+        expr_context,
     ));
     // Rule 23 — the emitted-event links (pherolang#382), validated after
     // the decision links: the same loosely-coupled shape, joined against
@@ -610,33 +655,19 @@ pub(crate) fn compile_ddd_file(
     local.extend(check_value_semantics(
         &registries.value_designs,
         &registries.entity_designs,
-        union.as_ref(),
-        &application_name,
+        union,
+        application_name,
     ));
 
     // Stage 7.5 — the effective aggregate boundary lands on every entity
     // design (DD4, pherolang#301): `isAggregateRoot` plus, for members, the
     // resolved root and its origin. Unknown stays absent, never false.
-    apply_aggregate_boundaries(&mut model, &boundaries);
+    apply_aggregate_boundaries(model, &boundaries);
 
     // Stage 8 — the resolved-identity companions (DD1, pherolang#298): every
     // application-wide reference gains its resolved companion now that the
     // registries are complete and the deferred rules have validated them.
-    fill_resolved_links(&mut model, &registries, actors, decisions, events);
-
-    // Stage 8.5 — the domain pairing fingerprint (DF1, pherolang#324): every
-    // compiler-written design names the domain shape it resolved against.
-    // A domain that failed to lower is already an error (the artifact is
-    // discarded below), so an incomplete shape is simply not stamped.
-    if domains.iter().all(|unit| unit.model.is_some()) {
-        let refs: Vec<&phero_ir::Model> = domains
-            .iter()
-            .filter_map(|unit| unit.model.as_ref())
-            .collect();
-        model = model.with_domain_fingerprint(fingerprint::domain_fingerprint_refs(&refs));
-    }
-
-    pipeline::engine_finish(path, local, diags, model)
+    fill_resolved_links(model, registries, actors, decisions, events);
 }
 /// Rule 10 — capability names must exist in the actor models. Only the
 /// `_with_actors` entry points validate; plain compiles record the names
@@ -1021,15 +1052,47 @@ fn module_coupling_diagnostic(
 fn signature_type(
     type_ref: &dsl::TypeRef,
     multiplicity: Option<&dsl::Multiplicity>,
-    packages: &[DomainPackage],
-    base: Option<&str>,
-    dto_names: &[String],
+    scope: &DesignScope<'_>,
     local: &mut Vec<Diagnostic>,
 ) -> (phero_ir::ddd::DddTypeRef, Option<phero_ir::Multiplicity>) {
     (
-        lower::resolve_ddd_type_ref(type_ref, packages, base, dto_names, local),
+        lower::resolve_ddd_type_ref(
+            type_ref,
+            scope.packages,
+            scope.base,
+            &scope.prep.dto_names,
+            local,
+        ),
         multiplicity.map(lower_multiplicity),
     )
+}
+
+/// Lowers an operation's declared parameters (rule 7) and queues each
+/// DTO-typed one for the deferred input-capability check. `context` names
+/// the operation in that check's message.
+fn lower_params(
+    params: &[dsl::DddParam],
+    context: &str,
+    scope: &DesignScope<'_>,
+    registries: &mut Registries<'_>,
+    local: &mut Vec<Diagnostic>,
+) -> Vec<phero_ir::ddd::DddParam> {
+    params
+        .iter()
+        .map(|param| {
+            let (type_, multiplicity) =
+                signature_type(&param.type_ref, param.multiplicity.as_ref(), scope, local);
+            record_dto_param(
+                registries,
+                context.to_string(),
+                &param.name.text,
+                &type_,
+                param.type_ref.span,
+            );
+            phero_ir::ddd::DddParam::new(param.name.text.clone(), type_)
+                .with_multiplicity(multiplicity)
+        })
+        .collect()
 }
 /// Lowers one declared cardinality annotation.
 fn lower_multiplicity(multiplicity: &dsl::Multiplicity) -> phero_ir::Multiplicity {

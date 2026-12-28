@@ -44,7 +44,7 @@ use phero_ir::ddd::{ChildRef, Design, ServiceOperation, Stereotype};
 use phero_syntax::ast as dsl;
 
 use crate::diagnostic::Diagnostic;
-use crate::lower::{self, DomainPackage};
+use crate::lower;
 
 use super::machines::MachineScopes;
 use super::*;
@@ -58,16 +58,8 @@ pub(crate) const CHILD_ACTIONS: [&str; 3] = ["add", "remove", "save"];
 /// (package, class) to its position in `designs`, built by the design stage
 /// in declaration order (the first design of a class wins, the rule-2
 /// convention). Returns the stage's diagnostics.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn lower_module_child_operations<'a>(
-    module: &'a dsl::DddModule,
-    design_source: &str,
-    packages: &[DomainPackage],
-    base: Option<&str>,
-    union: Option<&phero_ir::Model>,
-    machines: &MachineScopes,
-    expr_context: Option<&phero_expr::TypeContext>,
-    prep: &DesignPrep,
+    scope: &ModuleScope<'a, '_>,
     design_index: &[((String, String), usize)],
     designs: &mut [Design],
     registries: &mut Registries<'a>,
@@ -77,117 +69,35 @@ pub(crate) fn lower_module_child_operations<'a>(
     // detection spans every block, because blocks merge in source order.
     let mut declared: Vec<((String, String), Vec<String>)> = Vec::new();
 
-    for extend in &module.extends {
-        // The target must be a domain class (the rule-3 resolution).
-        let help = format!(
-            "a `children` target must be an aggregate root designed in module '{}'",
-            module.name.text
-        );
-        // Resolution diagnostics are dropped: the unknown target is this
-        // stage's own E0358, with the same help.
-        let mut discarded: Vec<Diagnostic> = Vec::new();
-        let target = lower::resolve_ddd_class(
-            &class_type_ref(&extend.class),
-            packages,
-            base,
-            &help,
-            &mut discarded,
-        );
-        let Some(target) = target else {
-            local.push(
-                Diagnostic::error(
-                    format!(
-                        "{E_UNKNOWN_EXTEND_TARGET} unknown children target '{}': not a class \
-                         declared in the imported domains",
-                        extend.class.text
-                    ),
-                    Some(extend.class.span),
-                )
-                .with_help(help)
-                .suggesting(discarded.pop().and_then(|error| error.rename)),
-            );
-            continue;
-        };
-
-        // The design must live in the same module (the search/projection
-        // coupling rule: designs and their extensions stay local).
-        let Some(&index) = design_index
-            .iter()
-            .find(|(key, _)| *key == target)
-            .map(|(_, index)| index)
+    for extend in &scope.module.extends {
+        let Some((root, index)) =
+            resolve_children_root(extend, scope, design_index, designs, &mut local)
         else {
-            local.push(
-                Diagnostic::error(
-                    format!(
-                        "{E_UNKNOWN_EXTEND_TARGET} children target '{}' has no design in \
-                         module '{}'",
-                        extend.class.text, module.name.text
-                    ),
-                    Some(extend.class.span),
-                )
-                .with_help(help),
-            );
             continue;
         };
-
-        // An aggregate root: an entity design with a repository (rule 6's
-        // root predicate — a contained entity may not declare one, so a
-        // repository-bearing entity design that passed the deferred rule is
-        // the root the children hang off).
-        let design = &designs[index];
-        if design.stereotype != Stereotype::Entity || design.repository.is_none() {
-            let reason = if design.stereotype == Stereotype::Entity {
-                "its entity design declares no repository".to_string()
-            } else {
-                let kind = match design.stereotype {
-                    Stereotype::Value => "value",
-                    Stereotype::Dto => "dto",
-                    // The entity arm is unreachable (caught above).
-                    Stereotype::Entity => "entity",
-                };
-                format!("its design is a {kind}, not an entity")
-            };
-            local.push(
-                Diagnostic::error(
-                    format!(
-                        "{E_UNKNOWN_EXTEND_TARGET} children target '{}' is not an aggregate \
-                         root: {reason}",
-                        extend.class.text
-                    ),
-                    Some(extend.class.span),
-                )
-                .with_help(
-                    "child operations belong to the aggregate root; write the \
-                     `children` block next to the repository-bearing entity \
-                     design of the aggregate",
-                ),
-            );
-            continue;
-        }
-
-        // The guard scope's machine states (issue pherolang#528): only the
-        // root's own machine, so `Open` reads the root's state without the
-        // module's other machines leaking in. No machine fields bind bare —
-        // the root's field is `root.<field>`.
-        let root_scopes = MachineScopes {
-            machines: machines
-                .machine_of_class(&target)
-                .cloned()
-                .into_iter()
-                .collect(),
-            fields: Vec::new(),
-            ambiguous_states: Vec::new(),
-        };
-
         // The target's merged child-operation names.
-        let merged = match declared.iter().position(|(key, _)| *key == target) {
+        let merged = match declared.iter().position(|(key, _)| *key == root) {
             Some(position) => position,
             None => {
-                declared.push((target.clone(), Vec::new()));
+                declared.push((root.clone(), Vec::new()));
                 declared.len() - 1
             }
         };
 
+        let target = ChildrenTarget {
+            extend,
+            machines: MachineScopes {
+                machines: scope
+                    .machines
+                    .machine_of_class(&root)
+                    .cloned()
+                    .into_iter()
+                    .collect(),
+                fields: Vec::new(),
+                ambiguous_states: Vec::new(),
+            },
+            root,
+        };
         for op in &extend.operations {
             // Rule 2 — child-operation names are unique per `children` target.
             if declared[merged].1.contains(&op.name.text) {
@@ -209,249 +119,389 @@ pub(crate) fn lower_module_child_operations<'a>(
                 declared[merged].1.push(op.name.text.clone());
             }
 
-            // Rule 10 — the guarding capabilities (issue pherolang#528):
-            // checked against the provided actor models like a service
-            // operation's, independent of the domain union.
-            for capability in &op.capabilities {
-                registries.capability_checks.push(CapabilityCheck {
-                    context: format!(
-                        "child operation '{}' of children '{}'",
-                        op.name.text, extend.class.text
-                    ),
-                    capability,
-                });
+            if let Some(operation) =
+                lower_child_operation(op, &target, scope, registries, &mut local)
+            {
+                designs[index].child_operations.push(operation);
             }
-            // The guard names the aggregate root `root`; a parameter of that
-            // name would shadow it, and the compiler never picks silently.
-            // The shadowed guard then types without the root scope, so the
-            // E0441 is its one root-cause diagnostic.
-            let root_shadowed = op
-                .params
-                .iter()
-                .any(|param| param.name.text == ROOT_QUALIFIER);
-            if op.condition.is_some() {
-                for param in op
-                    .params
-                    .iter()
-                    .filter(|param| param.name.text == ROOT_QUALIFIER)
-                {
-                    local.push(
-                        Diagnostic::error(
-                            format!(
-                                "{E_CHILD_ROOT_SHADOWED} parameter '{ROOT_QUALIFIER}' of child \
-                                 operation '{}' in children '{}' shadows the root qualifier",
-                                op.name.text, extend.class.text
-                            ),
-                            Some(param.name.span),
-                        )
-                        .with_help(format!(
-                            "the guard reads the aggregate root as `{ROOT_QUALIFIER}.<field>`; \
-                             rename the parameter"
-                        )),
-                    );
-                }
-            }
-
-            // Rule 7 — the declared signature type-checks against the
-            // domain model, exactly like a service operation's.
-            let (return_type, return_multiplicity) = signature_type(
-                &op.return_type,
-                op.multiplicity.as_ref(),
-                packages,
-                base,
-                &prep.dto_names,
-                &mut local,
-            );
-            let params: Vec<phero_ir::ddd::DddParam> = op
-                .params
-                .iter()
-                .map(|param| {
-                    let (type_, multiplicity) = signature_type(
-                        &param.type_ref,
-                        param.multiplicity.as_ref(),
-                        packages,
-                        base,
-                        &prep.dto_names,
-                        &mut local,
-                    );
-                    record_dto_param(
-                        registries,
-                        format!(
-                            "child operation '{}' of children '{}'",
-                            op.name.text, extend.class.text
-                        ),
-                        &param.name.text,
-                        &type_,
-                        param.type_ref.span,
-                    );
-                    phero_ir::ddd::DddParam::new(param.name.text.clone(), type_)
-                        .with_multiplicity(multiplicity)
-                })
-                .collect();
-
-            // The child feature needs the fully lowered union; without it
-            // the feature-level checks defer (the domain diagnostics
-            // already block the artifact) and no child scope is invented.
-            let Some(union) = union else {
-                continue;
-            };
-            let features = class_features(union, &target.0, &target.1).unwrap_or_default();
-            let Some(feature) = features
-                .iter()
-                .find(|feature| feature.name == op.feature.text)
-            else {
-                let eligible: Vec<String> = features
-                    .iter()
-                    .filter(|feature| is_child_feature(feature))
-                    .map(|feature| feature.name.clone())
-                    .collect();
-                let help = if eligible.is_empty() {
-                    format!(
-                        "'{}' carries no containment or reference features",
-                        target.1
-                    )
-                } else {
-                    format!("'{}' declares: {}", target.1, eligible.join(", "))
-                };
-                local.push(
-                    Diagnostic::error(
-                        format!(
-                            "{E_UNKNOWN_CHILD_FEATURE} unknown child feature '{}' on '{}'",
-                            op.feature.text, extend.class.text
-                        ),
-                        Some(op.feature.span),
-                    )
-                    .with_help(help)
-                    .with_suggestion(&op.feature.text, eligible),
-                );
-                continue;
-            };
-            if !is_child_feature(feature) {
-                local.push(
-                    Diagnostic::error(
-                        format!(
-                            "{E_UNKNOWN_CHILD_FEATURE} child feature '{}' of '{}' is an \
-                             attribute; only containments and cross references have child \
-                             aggregates",
-                            op.feature.text, extend.class.text
-                        ),
-                        Some(op.feature.span),
-                    )
-                    .with_help("name a `contains` or `refers` feature of the aggregate root"),
-                );
-                continue;
-            }
-            let phero_ir::TypeRef::Class {
-                package: child_package,
-                name: child_name,
-            } = &feature.type_
-            else {
-                local.push(
-                    Diagnostic::error(
-                        format!(
-                            "{E_UNKNOWN_CHILD_FEATURE} child feature '{}' of '{}' is not \
-                             a class reference",
-                            op.feature.text, extend.class.text
-                        ),
-                        Some(op.feature.span),
-                    )
-                    .with_help("a child feature must reference a class"),
-                );
-                continue;
-            };
-            let child_class = (child_package.clone(), child_name.clone());
-
-            // The action vocabulary (the closed set) and the multiplicity
-            // rule: add/remove act on elements, save persists one child.
-            match op.action.text.as_str() {
-                "add" | "remove" if !feature.multiplicity.is_many() => {
-                    local.push(
-                        Diagnostic::error(
-                            format!(
-                                "{E_CHILD_ACTION_NEEDS_COLLECTION} child operation '{}' in \
-                                 children '{}': action '{}' requires a collection; feature '{}' \
-                                 is single-valued",
-                                op.name.text, extend.class.text, op.action.text, op.feature.text
-                            ),
-                            Some(op.action.span),
-                        )
-                        .with_help(format!(
-                            "a single-valued child takes only `save`; declare '{}' as a \
-                             many-valued containment to add and remove its elements",
-                            op.feature.text
-                        )),
-                    );
-                }
-                "add" | "remove" | "save" => {}
-                other => {
-                    local.push(
-                        Diagnostic::error(
-                            format!(
-                                "{E_UNKNOWN_CHILD_ACTION} unknown child action '{other}' in \
-                                 child operation '{}' of children '{}'",
-                                op.name.text, extend.class.text
-                            ),
-                            Some(op.action.span),
-                        )
-                        .with_help(format!("the actions are {}", CHILD_ACTIONS.join(", ")))
-                        .with_suggestion(other, CHILD_ACTIONS),
-                    );
-                }
-            }
-
-            // The guard types against the declared parameters, the child
-            // class as `self` (the child-op scope), and the aggregate root
-            // as `root` (issue pherolang#528); it lowers verbatim, and every
-            // `root.<field>` path lowers as a root-scoped condition path so
-            // a consumer knows which record to load.
-            let condition = op
-                .condition
-                .map(|span| crate::conditions::when_interior(design_source, span).to_string());
-            let mut condition_paths = Vec::new();
-            if let Some(span) = op.condition {
-                condition_paths = check_condition(
-                    design_source,
-                    span,
-                    ConditionCheck {
-                        label: format!(
-                            "child operation '{}' in children '{}'",
-                            op.name.text, extend.class.text
-                        ),
-                        module: &module.name.text,
-                        self_class: Some(&child_class),
-                        scopes: &root_scopes,
-                        injections: &[],
-                        dependencies: &[],
-                        union: Some(union),
-                        context: expr_context,
-                        params: &params,
-                        root: (!root_shadowed).then_some(&target),
-                    },
-                    &mut local,
-                );
-            }
-
-            let mut operation = ServiceOperation::new(op.name.text.clone())
-                .with_return_multiplicity(return_multiplicity)
-                .with_protected(op.is_protected)
-                .with_child_scope(Some(ChildRef::new(
-                    op.feature.text.clone(),
-                    format!("{}.{}", child_class.0, child_class.1),
-                    op.action.text.clone(),
-                )));
-            operation.return_type = Some(return_type);
-            operation.params = params;
-            operation.condition = condition;
-            operation.condition_paths = condition_paths;
-            operation.capabilities = op
-                .capabilities
-                .iter()
-                .map(|capability| capability.text.clone())
-                .collect();
-            designs[index].child_operations.push(operation);
         }
     }
     local
+}
+
+/// The aggregate one `children` block extends, as its operations read it.
+struct ChildrenTarget<'e> {
+    extend: &'e dsl::DddExtend,
+    /// The aggregate root's class.
+    root: (String, String),
+    /// The guard scope's machine states (issue pherolang#528): only the
+    /// root's own machine, so `Open` reads the root's state without the
+    /// module's other machines leaking in. No machine fields bind bare —
+    /// the root's field is `root.<field>`.
+    machines: MachineScopes,
+}
+
+/// Resolves a `children` block's target: a domain class with an entity
+/// design in the same module that is an aggregate root. Returns the class
+/// and its design's position; anything else is `E0358`.
+fn resolve_children_root(
+    extend: &dsl::DddExtend,
+    scope: &ModuleScope<'_, '_>,
+    design_index: &[((String, String), usize)],
+    designs: &[Design],
+    local: &mut Vec<Diagnostic>,
+) -> Option<((String, String), usize)> {
+    let module = scope.module;
+    // The target must be a domain class (the rule-3 resolution).
+    let help = format!(
+        "a `children` target must be an aggregate root designed in module '{}'",
+        module.name.text
+    );
+    // Resolution diagnostics are dropped: the unknown target is this
+    // stage's own E0358, with the same help.
+    let mut discarded: Vec<Diagnostic> = Vec::new();
+    let target = lower::resolve_ddd_class(
+        &class_type_ref(&extend.class),
+        scope.design.packages,
+        scope.design.base,
+        &help,
+        &mut discarded,
+    );
+    let Some(target) = target else {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_UNKNOWN_EXTEND_TARGET} unknown children target '{}': not a class \
+                     declared in the imported domains",
+                    extend.class.text
+                ),
+                Some(extend.class.span),
+            )
+            .with_help(help)
+            .suggesting(discarded.pop().and_then(|error| error.rename)),
+        );
+        return None;
+    };
+
+    // The design must live in the same module (the search/projection
+    // coupling rule: designs and their extensions stay local).
+    let Some(&index) = design_index
+        .iter()
+        .find(|(key, _)| *key == target)
+        .map(|(_, index)| index)
+    else {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_UNKNOWN_EXTEND_TARGET} children target '{}' has no design in \
+                     module '{}'",
+                    extend.class.text, module.name.text
+                ),
+                Some(extend.class.span),
+            )
+            .with_help(help),
+        );
+        return None;
+    };
+
+    // An aggregate root: an entity design with a repository (rule 6's
+    // root predicate — a contained entity may not declare one, so a
+    // repository-bearing entity design that passed the deferred rule is
+    // the root the children hang off).
+    let design = &designs[index];
+    if design.stereotype != Stereotype::Entity || design.repository.is_none() {
+        let reason = if design.stereotype == Stereotype::Entity {
+            "its entity design declares no repository".to_string()
+        } else {
+            let kind = match design.stereotype {
+                Stereotype::Value => "value",
+                Stereotype::Dto => "dto",
+                // The entity arm is unreachable (caught above).
+                Stereotype::Entity => "entity",
+            };
+            format!("its design is a {kind}, not an entity")
+        };
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_UNKNOWN_EXTEND_TARGET} children target '{}' is not an aggregate \
+                     root: {reason}",
+                    extend.class.text
+                ),
+                Some(extend.class.span),
+            )
+            .with_help(
+                "child operations belong to the aggregate root; write the \
+                 `children` block next to the repository-bearing entity \
+                 design of the aggregate",
+            ),
+        );
+        return None;
+    }
+    Some((target, index))
+}
+
+/// Lowers one child operation. `None` when its child does not resolve: the
+/// error is reported, or the domain's own diagnostics block the artifact.
+fn lower_child_operation<'a>(
+    op: &'a dsl::DddChildOp,
+    target: &ChildrenTarget<'_>,
+    scope: &ModuleScope<'a, '_>,
+    registries: &mut Registries<'a>,
+    local: &mut Vec<Diagnostic>,
+) -> Option<ServiceOperation> {
+    let DesignScope {
+        source: design_source,
+        union,
+        context: expr_context,
+        ..
+    } = scope.design;
+    let ChildrenTarget {
+        extend,
+        root,
+        machines,
+    } = target;
+    let context = format!(
+        "child operation '{}' of children '{}'",
+        op.name.text, extend.class.text
+    );
+    // Rule 10 — the guarding capabilities (issue pherolang#528):
+    // checked against the provided actor models like a service
+    // operation's, independent of the domain union.
+    for capability in &op.capabilities {
+        registries.capability_checks.push(CapabilityCheck {
+            context: context.clone(),
+            capability,
+        });
+    }
+    // The guard names the aggregate root `root`; a parameter of that
+    // name would shadow it, and the compiler never picks silently.
+    // The shadowed guard then types without the root scope, so the
+    // E0441 is its one root-cause diagnostic.
+    let root_shadowed = op
+        .params
+        .iter()
+        .any(|param| param.name.text == ROOT_QUALIFIER);
+    if op.condition.is_some() {
+        for param in op
+            .params
+            .iter()
+            .filter(|param| param.name.text == ROOT_QUALIFIER)
+        {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_CHILD_ROOT_SHADOWED} parameter '{ROOT_QUALIFIER}' of child \
+                         operation '{}' in children '{}' shadows the root qualifier",
+                        op.name.text, extend.class.text
+                    ),
+                    Some(param.name.span),
+                )
+                .with_help(format!(
+                    "the guard reads the aggregate root as `{ROOT_QUALIFIER}.<field>`; \
+                     rename the parameter"
+                )),
+            );
+        }
+    }
+
+    // Rule 7 — the declared signature type-checks against the
+    // domain model, exactly like a service operation's.
+    let (return_type, return_multiplicity) = signature_type(
+        &op.return_type,
+        op.multiplicity.as_ref(),
+        &scope.design,
+        local,
+    );
+    let params = lower_params(&op.params, &context, &scope.design, registries, local);
+
+    // The child feature needs the fully lowered union; without it
+    // the feature-level checks defer (the domain diagnostics
+    // already block the artifact) and no child scope is invented.
+    let union = union?;
+    let feature = child_feature(op, extend, root, union, local)?;
+    let child_class = child_class(op, extend, feature, local)?;
+    check_child_action(op, extend, feature, local);
+
+    // The guard types against the declared parameters, the child
+    // class as `self` (the child-op scope), and the aggregate root
+    // as `root` (issue pherolang#528); it lowers verbatim, and every
+    // `root.<field>` path lowers as a root-scoped condition path so
+    // a consumer knows which record to load.
+    let condition = op
+        .condition
+        .map(|span| crate::conditions::when_interior(design_source, span).to_string());
+    let mut condition_paths = Vec::new();
+    if let Some(span) = op.condition {
+        condition_paths = check_condition(
+            design_source,
+            span,
+            ConditionCheck {
+                label: format!(
+                    "child operation '{}' in children '{}'",
+                    op.name.text, extend.class.text
+                ),
+                module: &scope.module.name.text,
+                self_class: Some(&child_class),
+                scopes: machines,
+                injections: &[],
+                dependencies: &[],
+                union: Some(union),
+                context: expr_context,
+                params: &params,
+                root: (!root_shadowed).then_some(root),
+            },
+            local,
+        );
+    }
+
+    let mut operation = ServiceOperation::new(op.name.text.clone())
+        .with_return_multiplicity(return_multiplicity)
+        .with_protected(op.is_protected)
+        .with_child_scope(Some(ChildRef::new(
+            op.feature.text.clone(),
+            format!("{}.{}", child_class.0, child_class.1),
+            op.action.text.clone(),
+        )));
+    operation.return_type = Some(return_type);
+    operation.params = params;
+    operation.condition = condition;
+    operation.condition_paths = condition_paths;
+    operation.capabilities = op
+        .capabilities
+        .iter()
+        .map(|capability| capability.text.clone())
+        .collect();
+    Some(operation)
+}
+
+/// The containment or cross reference of the root class a child operation
+/// names (`E0355`).
+fn child_feature<'u>(
+    op: &dsl::DddChildOp,
+    extend: &dsl::DddExtend,
+    root: &(String, String),
+    union: &'u phero_ir::Model,
+    local: &mut Vec<Diagnostic>,
+) -> Option<&'u phero_ir::Feature> {
+    let features = class_features(union, &root.0, &root.1).unwrap_or_default();
+    let Some(feature) = features
+        .iter()
+        .copied()
+        .find(|feature| feature.name == op.feature.text)
+    else {
+        let eligible: Vec<String> = features
+            .iter()
+            .filter(|feature| is_child_feature(feature))
+            .map(|feature| feature.name.clone())
+            .collect();
+        let help = if eligible.is_empty() {
+            format!("'{}' carries no containment or reference features", root.1)
+        } else {
+            format!("'{}' declares: {}", root.1, eligible.join(", "))
+        };
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_UNKNOWN_CHILD_FEATURE} unknown child feature '{}' on '{}'",
+                    op.feature.text, extend.class.text
+                ),
+                Some(op.feature.span),
+            )
+            .with_help(help)
+            .with_suggestion(&op.feature.text, eligible),
+        );
+        return None;
+    };
+    if !is_child_feature(feature) {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_UNKNOWN_CHILD_FEATURE} child feature '{}' of '{}' is an \
+                     attribute; only containments and cross references have child \
+                     aggregates",
+                    op.feature.text, extend.class.text
+                ),
+                Some(op.feature.span),
+            )
+            .with_help("name a `contains` or `refers` feature of the aggregate root"),
+        );
+        return None;
+    }
+    Some(feature)
+}
+
+/// The class a child feature references.
+fn child_class(
+    op: &dsl::DddChildOp,
+    extend: &dsl::DddExtend,
+    feature: &phero_ir::Feature,
+    local: &mut Vec<Diagnostic>,
+) -> Option<(String, String)> {
+    let phero_ir::TypeRef::Class {
+        package: child_package,
+        name: child_name,
+    } = &feature.type_
+    else {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_UNKNOWN_CHILD_FEATURE} child feature '{}' of '{}' is not \
+                     a class reference",
+                    op.feature.text, extend.class.text
+                ),
+                Some(op.feature.span),
+            )
+            .with_help("a child feature must reference a class"),
+        );
+        return None;
+    };
+    Some((child_package.clone(), child_name.clone()))
+}
+
+/// The action vocabulary (the closed set) and the multiplicity
+/// rule: add/remove act on elements, save persists one child.
+fn check_child_action(
+    op: &dsl::DddChildOp,
+    extend: &dsl::DddExtend,
+    feature: &phero_ir::Feature,
+    local: &mut Vec<Diagnostic>,
+) {
+    match op.action.text.as_str() {
+        "add" | "remove" if !feature.multiplicity.is_many() => {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_CHILD_ACTION_NEEDS_COLLECTION} child operation '{}' in \
+                         children '{}': action '{}' requires a collection; feature '{}' \
+                         is single-valued",
+                        op.name.text, extend.class.text, op.action.text, op.feature.text
+                    ),
+                    Some(op.action.span),
+                )
+                .with_help(format!(
+                    "a single-valued child takes only `save`; declare '{}' as a \
+                     many-valued containment to add and remove its elements",
+                    op.feature.text
+                )),
+            );
+        }
+        "add" | "remove" | "save" => {}
+        other => {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_UNKNOWN_CHILD_ACTION} unknown child action '{other}' in \
+                         child operation '{}' of children '{}'",
+                        op.name.text, extend.class.text
+                    ),
+                    Some(op.action.span),
+                )
+                .with_help(format!("the actions are {}", CHILD_ACTIONS.join(", ")))
+                .with_suggestion(other, CHILD_ACTIONS),
+            );
+        }
+    }
 }
 
 /// Whether a feature is an eligible `children` child: a containment (aggregate

@@ -16,7 +16,7 @@ use phero_ir::ddd::{
 use phero_syntax::ast as dsl;
 
 use crate::diagnostic::Diagnostic;
-use crate::lower::{self, DomainPackage};
+use crate::lower;
 
 use super::dtos::DtoForm;
 use super::*;
@@ -72,16 +72,16 @@ pub(crate) fn rule_11_bind_searches(
 /// entity class's features, document expressions type-check with the
 /// entity as `self`, and the capability queue feeds rule 10. Returns the
 /// lowered searches and the stage's diagnostics.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn lower_module_searches<'a>(
-    module: &'a dsl::DddModule,
-    design_source: &str,
-    packages: &[DomainPackage],
-    base: Option<&str>,
-    union: Option<&phero_ir::Model>,
-    design_prep: &DesignPrep,
+    scope: &ModuleScope<'a, '_>,
     registries: &mut Registries<'a>,
 ) -> (Vec<SearchDef>, Vec<Diagnostic>) {
+    let module = scope.module;
+    let DesignScope {
+        source: design_source,
+        union,
+        ..
+    } = scope.design;
     let mut local: Vec<Diagnostic> = Vec::new();
     let mut searches_out = Vec::new();
     for search in &module.searches {
@@ -104,46 +104,7 @@ pub(crate) fn lower_module_searches<'a>(
             );
         }
 
-        // The entity line: required, resolving like a design target, and
-        // bound to an entity design of the same module.
-        let mut resolved_entity: Option<(String, String)> = None;
-        match &search.entity {
-            None => local.push(
-                Diagnostic::error(
-                    format!("search '{}' does not declare an entity", search.name.text),
-                    Some(search.span),
-                )
-                .numbered(E_SEARCH_WITHOUT_ENTITY)
-                .with_help("add `entity <Class>` to the search body"),
-            ),
-            Some(entity) => {
-                let help = format!(
-                    "the search '{}' in module '{}' must target a class declared \
-                     in the imported domains",
-                    search.name.text, module.name.text
-                );
-                let resolved = lower::resolve_ddd_class(
-                    &dsl::TypeRef {
-                        name: entity.clone(),
-                        span: entity.span,
-                    },
-                    packages,
-                    base,
-                    &help,
-                    &mut local,
-                );
-                if let Some((package, class)) = resolved {
-                    registries.search_bindings.push(SearchBindingCheck {
-                        search: &search.name.text,
-                        module: &module.name.text,
-                        package: package.clone(),
-                        class: class.clone(),
-                        entity,
-                    });
-                    resolved_entity = Some((package, class));
-                }
-            }
-        }
+        let resolved_entity = resolve_search_entity(search, scope, registries, &mut local);
 
         // Feature-level checks run only against a fully lowered union (a
         // failed domain may hide features; its diagnostics already block
@@ -180,95 +141,14 @@ pub(crate) fn lower_module_searches<'a>(
             });
         }
 
-        // The named document boundary (DF3, issue pherolang#326): a
-        // same-module mirror/projection DTO whose source is the search
-        // entity. The artifact carries the reference only — the boundary's
-        // members are the document shape.
         if let Some(document_ref) = &search.document_ref {
-            if !search.document.is_empty() {
-                local.push(
-                    Diagnostic::error(
-                        format!(
-                            "{E_DOCUMENT_FORM_CONFLICT} search '{}' declares both an inline \
-                             document block and a named document reference",
-                            search.name.text
-                        ),
-                        Some(document_ref.span),
-                    )
-                    .with_help(
-                        "keep `document DtoName;` or the inline `document { ... }` block, not both",
-                    ),
-                );
-            } else {
-                let name = document_ref.full_name();
-                match design_prep.dtos.iter().find(|dto| dto.name == name) {
-                    None => local.push(
-                        Diagnostic::error(
-                            format!(
-                                "{E_DOCUMENT_REF} invalid document reference '{name}' in search \
-                                 '{}': no dto design with that name",
-                                search.name.text
-                            ),
-                            Some(document_ref.span),
-                        )
-                        .with_help(
-                            "declare the boundary (`dto Name { ... }` or `dto Name from Source { ... }`) \
-                             in this module, or use an inline `document { ... }` block",
-                        ),
-                    ),
-                    Some(dto) if dto.module != module.name.text => local.push(
-                        Diagnostic::error(
-                            format!(
-                                "{E_DOCUMENT_REF} invalid document reference '{name}' in search \
-                                 '{}': the dto is declared in module '{}', not '{}'",
-                                search.name.text, dto.module, module.name.text
-                            ),
-                            Some(document_ref.span),
-                        )
-                        .with_help("a search document boundary must be declared in the search's own module"),
-                    ),
-                    Some(dto) if dto.form == DtoForm::Standalone || dto.source.is_none() => {
-                        local.push(
-                            Diagnostic::error(
-                                format!(
-                                    "{E_DOCUMENT_REF} invalid document reference '{name}' in search \
-                                     '{}': a standalone dto has no source class",
-                                    search.name.text
-                                ),
-                                Some(document_ref.span),
-                            )
-                            .with_help(
-                                "a document boundary is a mirror or projection of the search entity, \
-                                 not a source-less transport shape",
-                            ),
-                        )
-                    }
-                    Some(dto) => {
-                        if let (Some(source), Some(entity)) = (&dto.source, &resolved_entity) {
-                            if source != entity {
-                                local.push(
-                                    Diagnostic::error(
-                                        format!(
-                                            "{E_DOCUMENT_SOURCE_MISMATCH} document reference \
-                                             '{name}' of search '{}' projects '{}.{}', but the \
-                                             search targets '{}.{}'",
-                                            search.name.text, source.0, source.1, entity.0, entity.1
-                                        ),
-                                        Some(document_ref.span),
-                                    )
-                                    .with_help(
-                                        "name a boundary projected from the search's entity, or use \
-                                         an inline `document { ... }` block",
-                                    ),
-                                );
-                            } else {
-                                search_out.document_ref =
-                                    Some(phero_ir::ddd::DddTypeRef::Dto { dto: name.clone() });
-                            }
-                        }
-                    }
-                }
-            }
+            search_out.document_ref = resolve_document_ref(
+                search,
+                document_ref,
+                resolved_entity.as_ref(),
+                scope,
+                &mut local,
+            );
         }
 
         if let Some(features) = entity_features {
@@ -301,35 +181,10 @@ pub(crate) fn lower_module_searches<'a>(
             dsl::DddRanking::Custom(name) => RankingStrategy::Custom(name.clone()),
         });
         search_out.analyzer = search.analyzer.clone();
-        if let Some(pagination) = &search.pagination {
-            for (value, label) in [(pagination.limit, "limit"), (pagination.max, "max")] {
-                if value.is_some_and(|value| value < 1) {
-                    local.push(
-                        Diagnostic::error(
-                            format!("pagination {label} must be at least 1"),
-                            Some(pagination.span),
-                        )
-                        .numbered(E_INVALID_SEARCH_PAGINATION),
-                    );
-                }
-            }
-            if let (Some(limit), Some(max)) = (pagination.limit, pagination.max) {
-                if limit > max {
-                    local.push(
-                        Diagnostic::error(
-                            format!("pagination limit {limit} exceeds the max {max}"),
-                            Some(pagination.span),
-                        )
-                        .numbered(E_INVALID_SEARCH_PAGINATION),
-                    );
-                }
-            }
-            search_out.pagination = Some(Pagination {
-                limit: pagination.limit.map(|value| value.max(0) as u32),
-                max_limit: pagination.max.map(|value| value.max(0) as u32),
-                cursor: pagination.cursor,
-            });
-        }
+        search_out.pagination = search
+            .pagination
+            .as_ref()
+            .map(|pagination| lower_pagination(pagination, &mut local));
 
         if !registries
             .searches
@@ -347,6 +202,185 @@ pub(crate) fn lower_module_searches<'a>(
     }
     (searches_out, local)
 }
+/// The entity line: required, resolving like a design target, and
+/// bound to an entity design of the same module.
+fn resolve_search_entity<'a>(
+    search: &'a dsl::DddSearch,
+    scope: &ModuleScope<'a, '_>,
+    registries: &mut Registries<'a>,
+    local: &mut Vec<Diagnostic>,
+) -> Option<(String, String)> {
+    let DesignScope { packages, base, .. } = scope.design;
+    let module = scope.module;
+    let mut resolved_entity: Option<(String, String)> = None;
+    match &search.entity {
+        None => local.push(
+            Diagnostic::error(
+                format!("search '{}' does not declare an entity", search.name.text),
+                Some(search.span),
+            )
+            .numbered(E_SEARCH_WITHOUT_ENTITY)
+            .with_help("add `entity <Class>` to the search body"),
+        ),
+        Some(entity) => {
+            let help = format!(
+                "the search '{}' in module '{}' must target a class declared \
+                 in the imported domains",
+                search.name.text, module.name.text
+            );
+            let resolved = lower::resolve_ddd_class(
+                &dsl::TypeRef {
+                    name: entity.clone(),
+                    span: entity.span,
+                },
+                packages,
+                base,
+                &help,
+                local,
+            );
+            if let Some((package, class)) = resolved {
+                registries.search_bindings.push(SearchBindingCheck {
+                    search: &search.name.text,
+                    module: &module.name.text,
+                    package: package.clone(),
+                    class: class.clone(),
+                    entity,
+                });
+                resolved_entity = Some((package, class));
+            }
+        }
+    }
+    resolved_entity
+}
+
+/// The named document boundary (DF3, issue pherolang#326): a
+/// same-module mirror/projection DTO whose source is the search
+/// entity. The artifact carries the reference only — the boundary's
+/// members are the document shape.
+fn resolve_document_ref(
+    search: &dsl::DddSearch,
+    document_ref: &dsl::QualifiedName,
+    resolved_entity: Option<&(String, String)>,
+    scope: &ModuleScope<'_, '_>,
+    local: &mut Vec<Diagnostic>,
+) -> Option<phero_ir::ddd::DddTypeRef> {
+    let module = scope.module;
+    if !search.document.is_empty() {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_DOCUMENT_FORM_CONFLICT} search '{}' declares both an inline \
+                     document block and a named document reference",
+                    search.name.text
+                ),
+                Some(document_ref.span),
+            )
+            .with_help("keep `document DtoName;` or the inline `document { ... }` block, not both"),
+        );
+    } else {
+        let name = document_ref.full_name();
+        match scope.design.prep.dtos.iter().find(|dto| dto.name == name) {
+            None => local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_DOCUMENT_REF} invalid document reference '{name}' in search \
+                         '{}': no dto design with that name",
+                        search.name.text
+                    ),
+                    Some(document_ref.span),
+                )
+                .with_help(
+                    "declare the boundary (`dto Name { ... }` or `dto Name from Source { ... }`) \
+                     in this module, or use an inline `document { ... }` block",
+                ),
+            ),
+            Some(dto) if dto.module != module.name.text => local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_DOCUMENT_REF} invalid document reference '{name}' in search \
+                         '{}': the dto is declared in module '{}', not '{}'",
+                        search.name.text, dto.module, module.name.text
+                    ),
+                    Some(document_ref.span),
+                )
+                .with_help(
+                    "a search document boundary must be declared in the search's own module",
+                ),
+            ),
+            Some(dto) if dto.form == DtoForm::Standalone || dto.source.is_none() => local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_DOCUMENT_REF} invalid document reference '{name}' in search \
+                         '{}': a standalone dto has no source class",
+                        search.name.text
+                    ),
+                    Some(document_ref.span),
+                )
+                .with_help(
+                    "a document boundary is a mirror or projection of the search entity, \
+                     not a source-less transport shape",
+                ),
+            ),
+            Some(dto) => {
+                if let (Some(source), Some(entity)) = (&dto.source, resolved_entity) {
+                    if source != entity {
+                        local.push(
+                            Diagnostic::error(
+                                format!(
+                                    "{E_DOCUMENT_SOURCE_MISMATCH} document reference \
+                                     '{name}' of search '{}' projects '{}.{}', but the \
+                                     search targets '{}.{}'",
+                                    search.name.text, source.0, source.1, entity.0, entity.1
+                                ),
+                                Some(document_ref.span),
+                            )
+                            .with_help(
+                                "name a boundary projected from the search's entity, or use \
+                                 an inline `document { ... }` block",
+                            ),
+                        );
+                    } else {
+                        return Some(phero_ir::ddd::DddTypeRef::Dto { dto: name });
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Lowers a search's pagination; its limits are positive, and the default
+/// stays within the maximum.
+fn lower_pagination(pagination: &dsl::DddPagination, local: &mut Vec<Diagnostic>) -> Pagination {
+    for (value, label) in [(pagination.limit, "limit"), (pagination.max, "max")] {
+        if value.is_some_and(|value| value < 1) {
+            local.push(
+                Diagnostic::error(
+                    format!("pagination {label} must be at least 1"),
+                    Some(pagination.span),
+                )
+                .numbered(E_INVALID_SEARCH_PAGINATION),
+            );
+        }
+    }
+    if let (Some(limit), Some(max)) = (pagination.limit, pagination.max) {
+        if limit > max {
+            local.push(
+                Diagnostic::error(
+                    format!("pagination limit {limit} exceeds the max {max}"),
+                    Some(pagination.span),
+                )
+                .numbered(E_INVALID_SEARCH_PAGINATION),
+            );
+        }
+    }
+    Pagination {
+        limit: pagination.limit.map(|value| value.max(0) as u32),
+        max_limit: pagination.max.map(|value| value.max(0) as u32),
+        cursor: pagination.cursor,
+    }
+}
+
 /// Rule 11 — text fields: a direct, text-like feature of the entity, with
 /// a boost of at least 1 and a non-empty analyzer. `union` is the fully
 /// lowered union the features were read from (guaranteed by the caller).

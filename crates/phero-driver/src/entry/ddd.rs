@@ -105,13 +105,15 @@ fn compile_ddd_with(
         &design.text(db),
         parsed.ast.as_ref(),
         &parsed.diagnostics,
-        &domains.domain_units,
-        &domains.provided_imports,
-        actors.as_deref(),
-        inputs.decisions(),
-        inputs.events(),
-        &externals,
-        &sql_texts,
+        &ddd::DddProvided {
+            domains: &domains.domain_units,
+            provided_imports: &domains.provided_imports,
+            actors: actors.as_deref(),
+            decisions: inputs.decisions(),
+            events: inputs.events(),
+            externals: &externals,
+            sql_texts: &sql_texts,
+        },
         reference_diagnostics,
     );
     // The owned cases (CM1, pherolang#425): every `case` member of this
@@ -678,13 +680,15 @@ pub fn compile_ddd_app_str(
         &combined,
         Some(&ast),
         &[],
-        &lowered.domain_units,
-        &lowered.provided_imports,
-        actors.as_deref(),
-        inputs.decisions(),
-        inputs.events(),
-        &externals,
-        &sql_texts,
+        &ddd::DddProvided {
+            domains: &lowered.domain_units,
+            provided_imports: &lowered.provided_imports,
+            actors: actors.as_deref(),
+            decisions: inputs.decisions(),
+            events: inputs.events(),
+            externals: &externals,
+            sql_texts: &sql_texts,
+        },
         reference_diagnostics,
     );
     // The owned cases (CM1, pherolang#425): a `case` member resolves
@@ -899,11 +903,13 @@ fn attach_owned_cases(
             source,
             parsed.ast.as_ref(),
             &parse_diagnostics,
-            &lowered.domain_units,
-            &designs,
-            &actors,
-            &events,
-            &decisions,
+            crate::cmmn::CmmnBuckets {
+                domains: &lowered.domain_units,
+                designs: &designs,
+                actors: &actors,
+                events: &events,
+                decisions: &decisions,
+            },
         );
         for entry in case_diagnostics {
             failed |= entry.1.is_error();

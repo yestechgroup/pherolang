@@ -217,17 +217,11 @@ pub(crate) fn collect_design_prep(
 /// Lowers one DTO design's boundary shape (DD3): the members in declaration
 /// order and the derived direction. `resolved` is the source class (mirror
 /// and projection; `None` for a standalone DTO or an unresolved source).
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn lower_dto_shape(
     design: &dsl::DddDesign,
     form: DtoForm,
     resolved: Option<&(String, String)>,
-    union: Option<&phero_ir::Model>,
-    expr_context: Option<&phero_expr::TypeContext>,
-    packages: &[DomainPackage],
-    base: Option<&str>,
-    prep: &DesignPrep,
-    design_source: &str,
+    scope: &DesignScope<'_>,
     local: &mut Vec<Diagnostic>,
 ) -> DtoShape {
     let name = design.class.text.clone();
@@ -236,17 +230,9 @@ pub(crate) fn lower_dto_shape(
         name: class.clone(),
     });
     let members = match form {
-        DtoForm::Mirror => mirror_members(union, resolved),
-        DtoForm::Projection => projection_members(
-            design,
-            resolved,
-            union,
-            expr_context,
-            prep,
-            design_source,
-            local,
-        ),
-        DtoForm::Standalone => declared_members(design, packages, base, prep, local),
+        DtoForm::Mirror => mirror_members(scope.union, resolved),
+        DtoForm::Projection => projection_members(design, resolved, scope, local),
+        DtoForm::Standalone => declared_members(design, scope, local),
     };
     let direction = if members
         .iter()
@@ -297,12 +283,16 @@ fn mirror_members(
 fn projection_members(
     design: &dsl::DddDesign,
     resolved: Option<&(String, String)>,
-    union: Option<&phero_ir::Model>,
-    expr_context: Option<&phero_expr::TypeContext>,
-    prep: &DesignPrep,
-    design_source: &str,
+    scope: &DesignScope<'_>,
     local: &mut Vec<Diagnostic>,
 ) -> Vec<DtoMember> {
+    let DesignScope {
+        source: design_source,
+        union,
+        context: expr_context,
+        prep,
+        ..
+    } = *scope;
     let Some(members) = design.dto_members.as_ref() else {
         return Vec::new();
     };
@@ -470,11 +460,15 @@ fn projection_members(
 /// class is refused (project its fields instead).
 fn declared_members(
     design: &dsl::DddDesign,
-    packages: &[DomainPackage],
-    base: Option<&str>,
-    prep: &DesignPrep,
+    scope: &DesignScope<'_>,
     local: &mut Vec<Diagnostic>,
 ) -> Vec<DtoMember> {
+    let DesignScope {
+        packages,
+        base,
+        prep,
+        ..
+    } = *scope;
     let Some(members) = design.dto_members.as_ref() else {
         return Vec::new();
     };
