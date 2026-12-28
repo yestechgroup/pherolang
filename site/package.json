@@ -30,8 +30,8 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "html-validate": "^11.28.0",
-    "playwright": "^1.66.0",
-    "shiki": "^4.6.1"
+    "html-validate": "^11.30.0",
+    "playwright": "^1.66.1",
+    "shiki": "^4.8.2"
   }
 }

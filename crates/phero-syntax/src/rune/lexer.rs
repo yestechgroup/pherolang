@@ -66,7 +66,7 @@ fn ident<'src>(lex: &logos::Lexer<'src, RuneToken<'src>>) -> (&'src str, bool) {
 #[logos(skip r"\s+")]
 pub enum RuneToken<'src> {
     /// `// …` to the end of the line.
-    #[regex(r"//[^\n]*", slice, priority = 5)]
+    #[regex(r"//[^\n]*", slice, priority = 5, allow_greedy = true)]
     LineComment(&'src str),
     /// `/* … */`, non-nesting. An unterminated block is an
     /// [`RuneToken::Error`].

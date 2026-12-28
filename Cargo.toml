@@ -91,7 +91,7 @@ xstate-parser = { git = "https://github.com/yestechgroup/restingstate.git", rev 
 # The SQL engine behind DD10 checked SQL queries (issue pherolang#505): pure
 # Rust, wasm32-clean. Pinned exactly (pre-1.0) and used only through the
 # adapter in `phero-driver/src/ddd/sql_queries.rs`.
-polyglot-sql = { version = "=0.14.6", default-features = false, features = ["semantic", "generate", "dialect-postgresql"] }
+polyglot-sql = { version = "=0.14.12", default-features = false, features = ["semantic", "generate", "dialect-postgresql"] }
 
 # The dsntk decision-table toolchain (yestechgroup fork of DecisionToolkit/dsntk),
 # pinned by rev — the `.dmn` surface validates external markdown decision tables
@@ -109,15 +109,15 @@ dsntk-feel-evaluator = { git = "https://github.com/yestechgroup/dsntk-rs.git", r
 
 anyhow = "1.0"
 ariadne = "0.6"
-chumsky = "0.13"
+chumsky = "0.14"
 clap = { version = "4.5", features = ["derive"] }
-jsonschema = "0.66"
+jsonschema = "0.68"
 creusot-std = "0.14.0"
-logos = "0.15"
+logos = "0.16"
 proptest = "1.11"
 # Benchmarks of the Rune toolchain (phero-rune-resolve); never in the gate.
 criterion = "0.8"
-salsa = "0.28"
+salsa = "0.29"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.11"

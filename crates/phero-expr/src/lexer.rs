@@ -106,7 +106,7 @@ pub enum Token<'src> {
     // block comments (spec: lexical rules).
     #[regex(r"[ \t\r\n\f]+", logos::skip, priority = 1)]
     Whitespace,
-    #[regex(r"//[^\r\n]*", logos::skip, priority = 1)]
+    #[regex(r"//[^\r\n]*", logos::skip, priority = 1, allow_greedy = true)]
     LineComment,
     #[regex(r"/\*[^*]*\*+([^/*][^*]*\*+)*/", logos::skip, priority = 1)]
     BlockComment,

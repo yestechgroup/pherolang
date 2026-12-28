@@ -123,6 +123,13 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
   `criterion` 0.8, `polyglot-sql` =0.14.6 and `wasm-bindgen` =0.2.130 (with
   the Studio's pinned `wasm-bindgen` CLI) follow. The site takes Astro 7.5.1,
   Starlight 0.43.3, monaco-editor 0.58.0 and the in-range npm updates.
+- **Dependencies refreshed again.** The parser engine moves to `chumsky` 0.14
+  and `logos` 0.16. `salsa` 0.29, `jsonschema` 0.68, `tower` 0.5,
+  `polyglot-sql` =0.14.12 and `wasm-bindgen` =0.2.131 (with the Studio's
+  pinned `wasm-bindgen` CLI) follow, as does every semver-compatible update.
+  The dev-only `cmmn-rs` engine moves to rev `2e39d01`, so test builds carry
+  one restingstate checkout instead of two. The site takes Astro 7.5.3,
+  Starlight 0.43.4, TypeScript 6, fontsource 6 and the in-range npm updates.
 
 ### Fixed
 
