@@ -40,6 +40,7 @@ use phero_diagnostics::dmn::{
     E_UNKNOWN_KNOWLEDGE_MODEL, E_UNKNOWN_KNOWLEDGE_SOURCE, E_UNKNOWN_SERVICE_ENDPOINT,
     E_UNKNOWN_TYPE, E_UNKNOWN_VIEW_ELEMENT,
 };
+use phero_diagnostics::domain::E_IMPORTED_FILE_NOT_PROVIDED;
 use phero_ir::dmn::{
     Binding, Bkm, Decision, DecisionEmits, DecisionLogic, DecisionService, DecisionView, DmnModel,
     InputData, KnowledgeSource, MetadataKind, ModelMetadata, Output, Parameter, Requirement,
@@ -79,10 +80,13 @@ pub(crate) fn compile_dmn_file(
         let resolved = domains.iter().any(|unit| unit.path == import.path)
             || events.iter().any(|(path, _)| *path == import.path);
         if !resolved {
-            import_diagnostics.push(Diagnostic::error(
-                format!("imported file \"{}\" was not provided", import.path),
-                Some(import.span),
-            ));
+            import_diagnostics.push(
+                Diagnostic::error(
+                    format!("imported file \"{}\" was not provided", import.path),
+                    Some(import.span),
+                )
+                .numbered(E_IMPORTED_FILE_NOT_PROVIDED),
+            );
         }
     }
 
@@ -927,10 +931,7 @@ fn check_decision_column(
     decision: &dsl::DmnDecision,
     span: Span,
 ) -> Option<Diagnostic> {
-    let prefix = format!(
-        "{} decision table \"{}\" input clause '{}'",
-        E_TABLE_INPUT_MISMATCH, source, clause
-    );
+    let prefix = format!("decision table \"{}\" input clause '{}'", source, clause);
     let output_names = |required: &dsl::DmnDecision| -> Vec<String> {
         required
             .outputs
@@ -938,7 +939,9 @@ fn check_decision_column(
             .map(|output| format!("'{}.{}'", required.name.text, output.name.text))
             .collect()
     };
-    let error = |message: String| Some(Diagnostic::error(message, Some(span)));
+    let error = |message: String| {
+        Some(Diagnostic::error(message, Some(span)).numbered(E_TABLE_INPUT_MISMATCH))
+    };
 
     if let Some(required) = required_decisions.get(clause) {
         if required.outputs.len() <= 1 {
@@ -975,7 +978,8 @@ fn check_decision_column(
             decision.name.text
         ),
         Some(span),
-    );
+    )
+    .numbered(E_TABLE_INPUT_MISMATCH);
     // A bare output name of a required multi-output decision: the engine
     // scopes outputs under the decision's name, so suggest the path.
     let suggestions: Vec<String> = required_decisions

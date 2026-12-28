@@ -117,7 +117,7 @@ application Shop {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "invalid condition in operation 'f' of service 'Checkout': unexpected trailing input",
+        "E0337 invalid condition in operation 'f' of service 'Checkout': unexpected trailing input",
     );
     assert_eq!(
         diagnostic.help, None,
@@ -136,7 +136,7 @@ application Shop {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "invalid condition in operation 'f' of service 'Checkout': \
+        "E0338 invalid condition in operation 'f' of service 'Checkout': \
          condition must be boolean, found enum `Status`",
     );
     assert_eq!(diagnostic.help, None);
@@ -173,7 +173,7 @@ application Shop {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "invalid condition in operation 'f' of service 'Checkout': \
+        "E0338 invalid condition in operation 'f' of service 'Checkout': \
          condition must be boolean, found int",
     );
     assert_eq!(diagnostic.help, None);
@@ -209,7 +209,7 @@ application Shop {
     assert_eq!(diagnostic.severity, Severity::Warning);
     assert_eq!(
         diagnostic.message,
-        "operation 'f' of service 'Checkout': guard compares string literal \"draft\" \
+        "E0339 operation 'f' of service 'Checkout': guard compares string literal \"draft\" \
          against string-typed `label` — declare the field as an enum so guard \
          literals are checked against its members (docs/EXPRESSIONS.md rule L3)",
     );
@@ -245,7 +245,7 @@ application Shop {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "invalid condition in transition 'Draft -> Open' of machine 'state': \
+        "E0338 invalid condition in transition 'Draft -> Open' of machine 'state': \
          condition must be boolean, found int",
     );
     assert_eq!(diagnostic.help, None);
@@ -362,7 +362,7 @@ case C {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "R3: receiver is optional (Option<class `Borrower`>); use `?.` to navigate it (see docs/EXPRESSIONS.md rule R3)",
+        "E0619 R3: receiver is optional (Option<class `Borrower`>); use `?.` to navigate it (see docs/EXPRESSIONS.md rule R3)",
     );
     assert_eq!(
         diagnostic.help.as_deref(),
@@ -428,7 +428,7 @@ case C {
     assert_eq!(diagnostic.severity, Severity::Warning);
     assert_eq!(
         diagnostic.message,
-        "guard compares string literal \"draft\" against string-typed `borrower.name` \
+        "E0339 guard compares string literal \"draft\" against string-typed `borrower.name` \
          — declare the field as an enum so guard literals are checked against its \
          members (docs/EXPRESSIONS.md rule L3)",
     );
@@ -496,7 +496,7 @@ fn uc_parse_error_names_the_step_and_spans_the_parens() {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "invalid step guard condition: unexpected trailing input",
+        "E0337 invalid step guard condition: unexpected trailing input",
     );
     assert_eq!(
         diagnostic.help.as_deref(),
@@ -524,7 +524,7 @@ fn uc_non_boolean_guard_names_the_found_type() {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "step guard condition must be boolean, found string",
+        "E0338 step guard condition must be boolean, found string",
     );
     assert_eq!(
         diagnostic.help.as_deref(),
@@ -556,7 +556,7 @@ fn uc_guard_string_lint_warns_on_the_paren_span() {
     assert_eq!(diagnostic.severity, Severity::Warning);
     assert_eq!(
         diagnostic.message,
-        "guard compares string literal \"draft\" against string-typed `label` \
+        "E0339 guard compares string literal \"draft\" against string-typed `label` \
          — declare the field as an enum so guard literals are checked against its \
          members (docs/EXPRESSIONS.md rule L3)",
     );
@@ -627,7 +627,7 @@ fn deploy_parse_error_names_the_keyword_and_spans_the_deployment() {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "invalid policy condition: unexpected trailing input",
+        "E0337 invalid policy condition: unexpected trailing input",
     );
     assert_eq!(
         diagnostic.help.as_deref(),
@@ -639,7 +639,7 @@ fn deploy_parse_error_names_the_keyword_and_spans_the_deployment() {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "policy condition must be boolean, found int"
+        "E0338 policy condition must be boolean, found int"
     );
     assert_eq!(
         diagnostic.help.as_deref(),
@@ -664,7 +664,7 @@ fn deploy_non_boolean_condition_names_the_found_type() {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "policy condition must be boolean, found int"
+        "E0338 policy condition must be boolean, found int"
     );
     assert_eq!(
         diagnostic.help.as_deref(),
@@ -689,7 +689,7 @@ fn deploy_prohibit_help_names_the_prohibit_keyword() {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "policy condition must be boolean, found int"
+        "E0338 policy condition must be boolean, found int"
     );
     assert_eq!(
         diagnostic.help.as_deref(),
@@ -779,7 +779,7 @@ fn evt_parse_error_names_the_filter_and_spans_the_parens() {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "invalid when filter: unexpected trailing input"
+        "E0337 invalid when filter: unexpected trailing input"
     );
     assert_eq!(
         diagnostic.help.as_deref(),
@@ -792,7 +792,7 @@ fn evt_parse_error_names_the_filter_and_spans_the_parens() {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "when filter must be boolean, found string"
+        "E0338 when filter must be boolean, found string"
     );
     assert_eq!(
         diagnostic.help.as_deref(),
@@ -813,7 +813,7 @@ fn evt_non_boolean_filter_names_the_found_type_per_event() {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "when filter must be boolean, found string"
+        "E0338 when filter must be boolean, found string"
     );
     // The typed help names the event the filter failed against; the parse
     // help names only the subscription.
@@ -850,7 +850,7 @@ fn evt_guard_string_lint_dedupes_across_events() {
     assert_eq!(diagnostic.severity, Severity::Warning);
     assert_eq!(
         diagnostic.message,
-        "guard compares string literal \"draft\" against string-typed `status` \
+        "E0339 guard compares string literal \"draft\" against string-typed `status` \
          — declare the field as an enum so guard literals are checked against its \
          members (docs/EXPRESSIONS.md rule L3) (in the `when` of subscription 's')",
     );
@@ -911,7 +911,11 @@ actors Support {
     let matches: Vec<&Diagnostic> = compilation
         .diagnostics
         .iter()
-        .filter(|diagnostic| diagnostic.message.starts_with("invalid `when` condition:"))
+        .filter(|diagnostic| {
+            diagnostic
+                .message
+                .starts_with("E0337 invalid `when` condition:")
+        })
         .collect();
     assert_eq!(
         matches.len(),
@@ -923,7 +927,7 @@ actors Support {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "invalid `when` condition: unexpected trailing input",
+        "E0337 invalid `when` condition: unexpected trailing input",
     );
     assert_eq!(diagnostic.help, None);
     // The parser's offsets are rebased onto the trimmed text's first byte
@@ -972,7 +976,7 @@ actors Support {
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(
         diagnostic.message,
-        "invalid `when` condition: condition must be boolean, found string",
+        "E0338 invalid `when` condition: condition must be boolean, found string",
     );
     assert_eq!(diagnostic.help, None);
     // The non-boolean span is the interior exactly — inner region between
@@ -1011,7 +1015,7 @@ actors Support {
     let diagnostic = matches[0];
     assert_eq!(
         diagnostic.message,
-        "invalid `when` condition: guard compares string literal \"draft\" against \
+        "E0339 invalid `when` condition: guard compares string literal \"draft\" against \
          string-typed `title` — declare the field as an enum so guard literals are \
          checked against its members (docs/EXPRESSIONS.md rule L3)",
     );

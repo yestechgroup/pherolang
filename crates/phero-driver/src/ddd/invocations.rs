@@ -333,12 +333,14 @@ fn check_refusal(
 ) {
     let service_name = last_segment(invocation.entry);
     let prefix = format!(
-        "{E_INVALID_REFUSE_CONDITION} invalid refuse condition on decision service \
+        "invalid refuse condition on decision service \
          '{service_name}' in {}: ",
         invocation.context
     );
     let wording = ConditionWording {
         parse_errors: ParseErrorPolicy::Emit,
+        invalid_code: E_INVALID_REFUSE_CONDITION,
+        boolean_code: E_INVALID_REFUSE_CONDITION,
         parse_prefix: prefix.clone(),
         type_errors_raw: false,
         boolean_prefix: format!("{prefix}condition "),

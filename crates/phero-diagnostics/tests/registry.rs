@@ -200,3 +200,16 @@ fn a_message_leads_with_a_registered_numeric_code_or_none() {
     assert_eq!(code("attributeWithClassType is a payload code"), None);
     assert_eq!(code(""), None);
 }
+
+#[test]
+fn a_numbered_message_leads_with_its_code_once() {
+    use phero_diagnostics::domain::E_SYNTAX_ERROR;
+    let numbered = |message: &str| {
+        phero_diagnostics::Diagnostic::<()>::error(message, None)
+            .numbered_unless_led(E_SYNTAX_ERROR)
+            .message
+    };
+    assert_eq!(numbered("expected `}`"), "E0302 expected `}`");
+    // The parser names the rule it refused; the code stays its own.
+    assert_eq!(numbered("E0379 two boundaries"), "E0379 two boundaries");
+}

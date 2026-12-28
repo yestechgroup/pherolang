@@ -400,7 +400,7 @@ fn an_unprovided_import_is_an_error() {
     let compilation = compile_with_buckets("import \"nowhere.mox\"\ncase C {}\n");
     expect_diagnostic(
         &compilation,
-        "imported file \"nowhere.mox\" was not provided",
+        "E0328 imported file \"nowhere.mox\" was not provided",
     );
 }
 

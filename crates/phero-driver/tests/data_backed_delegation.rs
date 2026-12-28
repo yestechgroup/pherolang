@@ -306,7 +306,7 @@ fn the_while_condition_is_typed_over_the_grant_record_and_today() {
     let message = errors(&compilation).join("\n");
     assert!(
         message.contains(
-            "invalid `while` condition: operator `>` requires numeric operands, found date and int"
+            "E0337 invalid `while` condition: operator `>` requires numeric operands, found date and int"
         ),
         "{message}"
     );
@@ -314,7 +314,7 @@ fn the_while_condition_is_typed_over_the_grant_record_and_today() {
     assert!(
         errors(&compilation)
             .iter()
-            .any(|m| m.starts_with("invalid `while` condition")),
+            .any(|m| m.starts_with("E0337 invalid `while` condition")),
         "a resource feature is not in the grant record's scope"
     );
 }

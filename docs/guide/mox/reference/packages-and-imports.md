@@ -105,10 +105,10 @@ package.
 
 | Situation | Report |
 |---|---|
-| A type name matches no declaration | `unknown type '<type>' on <what> '<name>'` |
-| A bare name matches several packages | `ambiguous type 'X'; qualify as 'p.X'`, with the matching packages in the help |
-| A relationship crosses a package | An error naming the containment or opposite rule |
-| An import is missing or unparsable | An error naming the resolved path (a schema must parse as JSON) |
+| A type name matches no declaration | `E0303 unknown type '<type>'` |
+| A bare name matches several packages | ``E0304 ambiguous type `X`; qualify as `p.X` ``, with the matching packages in the help |
+| A relationship crosses a package | `E0306`, naming the containment or opposite rule |
+| An import is missing or unparsable | `E0328`, or `E0329` for a schema that is not JSON, naming the path |
 | Two declarations reduce to the same module name | `E0300` |
 | Two classes reduce to the same storage name | `E0301` |
 

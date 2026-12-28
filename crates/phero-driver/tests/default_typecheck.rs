@@ -42,7 +42,7 @@ fn string_default_on_enum_attribute_is_rejected() {
         source,
         "thing.mox",
         &compilation,
-        "string default 'red' on enum-typed attribute 'c'",
+        "E0317 string default 'red' on enum-typed attribute 'c'",
     );
     assert_eq!(diagnostic.span, Some(span_of(source, "\"red\"").into()));
 }
@@ -56,7 +56,7 @@ fn string_default_on_int_attribute_is_rejected() {
         source,
         "thing.mox",
         &compilation,
-        "string default 'many' on int attribute 'count'",
+        "E0317 string default 'many' on int attribute 'count'",
     );
     assert_eq!(diagnostic.span, Some(span_of(source, "\"many\"").into()));
 }
@@ -70,7 +70,7 @@ fn string_default_on_boolean_attribute_is_rejected() {
         source,
         "thing.mox",
         &compilation,
-        "string default 'yes' on boolean attribute 'active'",
+        "E0317 string default 'yes' on boolean attribute 'active'",
     );
     assert_eq!(diagnostic.span, Some(span_of(source, "\"yes\"").into()));
 }
@@ -84,7 +84,7 @@ fn int_default_on_string_attribute_is_rejected() {
         source,
         "thing.mox",
         &compilation,
-        "int default '7' on string attribute 'name'",
+        "E0317 int default '7' on string attribute 'name'",
     );
     assert_eq!(diagnostic.span, Some(span_of(source, "7").into()));
 }
@@ -98,7 +98,7 @@ fn int_default_on_boolean_attribute_is_rejected() {
         source,
         "thing.mox",
         &compilation,
-        "int default '1' on boolean attribute 'active'",
+        "E0317 int default '1' on boolean attribute 'active'",
     );
     assert_eq!(diagnostic.span, Some(span_of(source, "1").into()));
 }
@@ -112,7 +112,7 @@ fn int_default_on_enum_attribute_is_rejected() {
         source,
         "thing.mox",
         &compilation,
-        "int default '3' on enum-typed attribute 'c'",
+        "E0317 int default '3' on enum-typed attribute 'c'",
     );
     assert_eq!(diagnostic.span, Some(span_of(source, "3").into()));
 }
@@ -126,7 +126,7 @@ fn boolean_default_on_string_attribute_is_rejected() {
         source,
         "thing.mox",
         &compilation,
-        "boolean default 'true' on string attribute 'name'",
+        "E0317 boolean default 'true' on string attribute 'name'",
     );
     assert_eq!(diagnostic.span, Some(span_of(source, "true").into()));
 }
@@ -140,7 +140,7 @@ fn boolean_default_on_int_attribute_is_rejected() {
         source,
         "thing.mox",
         &compilation,
-        "boolean default 'false' on int attribute 'count'",
+        "E0317 boolean default 'false' on int attribute 'count'",
     );
     assert_eq!(diagnostic.span, Some(span_of(source, "false").into()));
 }
@@ -155,7 +155,7 @@ fn boolean_default_on_enum_attribute_is_rejected() {
         source,
         "thing.mox",
         &compilation,
-        "boolean default 'false' on enum-typed attribute 'c'",
+        "E0317 boolean default 'false' on enum-typed attribute 'c'",
     );
     assert_eq!(diagnostic.span, Some(span_of(source, "false").into()));
 }
@@ -170,7 +170,7 @@ fn int_default_on_datatype_attribute_is_rejected() {
         source,
         "thing.mox",
         &compilation,
-        "int default '5' on datatype-typed attribute 'amount'",
+        "E0317 int default '5' on datatype-typed attribute 'amount'",
     );
     assert_eq!(diagnostic.span, Some(span_of(source, "5").into()));
     assert_eq!(
@@ -189,7 +189,7 @@ fn boolean_default_on_datatype_attribute_is_rejected() {
         source,
         "thing.mox",
         &compilation,
-        "boolean default 'true' on datatype-typed attribute 'amount'",
+        "E0317 boolean default 'true' on datatype-typed attribute 'amount'",
     );
     assert_eq!(diagnostic.span, Some(span_of(source, "true").into()));
 }

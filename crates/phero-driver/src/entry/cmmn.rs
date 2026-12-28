@@ -129,7 +129,7 @@ fn compile_cmmn_with(
 /// pherolang#430) — the shapes quoted here are the text after the code. A
 /// pinned decision task's failures carry the shared pin codes
 /// `E0252`–`E0254`; the shared import (rule 1), type-resolution (rule 4),
-/// and raw checker type-error/lint wordings stay uncoded.
+/// and guard-lint messages carry the shared codes of `driver.domain`.
 ///
 /// 1. **Imports** — every `import` must name a provided artifact of any
 ///    surface (`imported file "<path>" was not provided`); only design

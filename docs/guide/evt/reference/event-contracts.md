@@ -205,20 +205,20 @@ entry points at the declared `tickets` channel.
 
 | Finding | Cause |
 |---|---|
-| An imported file was not provided | An `import` path names no domain model the check can read. |
-| Unknown type | A payload type is neither a primitive nor a declared domain type. |
-| Unknown event on a channel | A `publishes` entry names no event in the file. |
-| Unknown event in a subscription | An `events` list entry names no event in the file. |
-| Duplicate event, channel, or subscription | Two declarations of one kind share a name. |
-| Duplicate payload member | Two members of one event share a name. |
-| A subscription subscribes to no events | Its `events` list is empty. |
-| A subscription names an empty consumer | Its `consumer` clause has no name. |
-| Empty CloudEvents attribute | A declared `type` or `source` is empty. |
-| Unknown payload member in `pii` | A `pii` entry names a member the event does not carry. |
-| Unknown delivery mode | The mode is not one of the three vocabulary words. |
-| Non-positive delivery setting | An attempt, backoff, or timeout value is zero or negative. |
-| Unknown dead-letter channel | The `deadLetter` entry names no channel in the file. |
-| Invalid filter | The `when` text does not parse, or does not type as `boolean` against every subscribed event. |
+| `E0328` an imported file was not provided | An `import` path names no domain model the check can read. |
+| `E0303` unknown type | A payload type is neither a primitive nor a declared domain type. |
+| `E0657` unknown event on a channel | A `publishes` entry names no event in the file. |
+| `E0657` unknown event in a subscription | An `events` list entry names no event in the file. |
+| `E0656` duplicate event, channel, or subscription | Two declarations of one kind share a name. |
+| `E0656` duplicate payload member | Two members of one event share a name. |
+| `E0660` a subscription subscribes to no events | Its `events` list is empty. |
+| `E0660` a subscription names an empty consumer | Its `consumer` clause has no name. |
+| `E0659` empty CloudEvents attribute | A declared `type` or `source` is empty. |
+| `E0658` unknown payload member in `pii` | A `pii` entry names a member the event does not carry. |
+| `E0661` unknown delivery mode | The mode is not one of the three vocabulary words. |
+| `E0661` non-positive delivery setting | An attempt, backoff, or timeout value is zero or negative. |
+| `E0661` unknown dead-letter channel | The `deadLetter` entry names no channel in the file. |
+| `E0337`, `E0338` invalid filter | The `when` text does not parse, or does not type as `boolean` against every subscribed event. |
 | `E0650` invalid event version | The `version` is not `MAJOR.MINOR.PATCH`. |
 | `E0651` unknown event in a publish mapping | A mapping names an event the file does not declare. |
 | `E0652` invalid publish mapping | A mapping maps an event onto itself, gives an integration event a second source, or chains. |

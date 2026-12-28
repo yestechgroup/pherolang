@@ -6,6 +6,10 @@
 //! [`super::values`].
 
 use phero_diagnostics::ddd::{E_AGGREGATE_NON_ENTITY, E_DTO_ENTITY_ONLY, E_DTO_OPERATION};
+use phero_diagnostics::design::{
+    E_DUPLICATE_DESIGN_NAME, E_ENTITY_DESIGN_REQUIRED, E_MEANINGLESS_FLAG, E_NON_PERSISTENT_ENTITY,
+    E_SCAFFOLD_WITHOUT_REPOSITORY, E_STATUS_WITHOUT_MACHINE, E_VALUE_NOT_READONLY,
+};
 use phero_ir::ddd::{
     BuiltinRepositoryOp, DddParam, Design, DesignFlags, Invariant, MachineProvenance, Repository,
     RepositoryOperation, Stereotype,
@@ -117,6 +121,7 @@ pub(crate) fn lower_module_designs<'a>(
                         format!("duplicate design for class '{}'", design.class.text),
                         Some(design.class.span),
                     )
+                    .numbered(E_DUPLICATE_DESIGN_NAME)
                     .with_help("a class has one design per application"),
                 );
             } else {
@@ -423,6 +428,7 @@ fn rule_12_value_contract(
                                 ),
                                 Some(design.class.span),
                             )
+                            .numbered(E_VALUE_NOT_READONLY)
                             .with_help(
                                 "mark the feature `readonly` in the domain model, \
                                  or design the class `entity` or `dto`",
@@ -511,6 +517,7 @@ fn rule_16_bare_string_status(
                             ),
                             Some(design.class.span),
                         )
+                        .numbered(E_STATUS_WITHOUT_MACHINE)
                         .with_help(format!(
                             "declare an enum in the domain model and a machine \
                              '{}: <Enum>' on the design",
@@ -541,6 +548,7 @@ fn rule_14_scaffold_repository(design: &dsl::DddDesign) -> Option<Diagnostic> {
                 ),
                 Some(design.flags.scaffold.expect("checked above").span),
             )
+            .numbered(E_SCAFFOLD_WITHOUT_REPOSITORY)
             .with_help(format!(
                 "add `repository {}Repository {{ findById; findAll; save; \
                  delete; }}` — scaffold generates the CRUD operations over it",
@@ -578,13 +586,13 @@ fn lower_design_repository<'a>(
     // carries the DD3 entity-only code (a DTO has no persistence).
     if design.stereotype != dsl::DddStereotype::Entity {
         let code = if design.stereotype == dsl::DddStereotype::Dto {
-            format!("{E_DTO_ENTITY_ONLY} ")
+            E_DTO_ENTITY_ONLY
         } else {
-            String::new()
+            E_ENTITY_DESIGN_REQUIRED
         };
         local.push(Diagnostic::error(
             format!(
-                "{code}repository '{}' requires an entity design; '{}' is designed as a {}",
+                "{code} repository '{}' requires an entity design; '{}' is designed as a {}",
                 repository.name.text,
                 design.class.text,
                 stereotype_label(design.stereotype)
@@ -604,6 +612,7 @@ fn lower_design_repository<'a>(
                 format!("duplicate repository '{}'", repository.name.text),
                 Some(repository.name.span),
             )
+            .numbered(E_DUPLICATE_DESIGN_NAME)
             .with_help(format!(
                 "'{}' is already declared in this application",
                 repository.name.text
@@ -716,10 +725,13 @@ fn check_flags(design: &dsl::DddDesign, local: &mut Vec<Diagnostic>) {
         (design.flags.cache, "cache"),
     ] {
         if let Some(flag) = occurrence.filter(|flag| flag.negated) {
-            local.push(Diagnostic::error(
-                format!("'!{keyword}' is meaningless; '{keyword}' defaults to off"),
-                Some(flag.span),
-            ));
+            local.push(
+                Diagnostic::error(
+                    format!("'!{keyword}' is meaningless; '{keyword}' defaults to off"),
+                    Some(flag.span),
+                )
+                .numbered(E_MEANINGLESS_FLAG),
+            );
         }
     }
     let entity_only = [
@@ -730,27 +742,30 @@ fn check_flags(design: &dsl::DddDesign, local: &mut Vec<Diagnostic>) {
     match design.stereotype {
         dsl::DddStereotype::Entity => {
             if let Some(span) = design.flags.non_persistent.map(|flag| flag.span) {
-                local.push(Diagnostic::error(
-                    format!(
-                        "flag 'nonPersistent' requires a value or dto design; '{}' is \
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "flag 'nonPersistent' requires a value or dto design; '{}' is \
                          designed as an entity",
-                        design.class.text
-                    ),
-                    Some(span),
-                ));
+                            design.class.text
+                        ),
+                        Some(span),
+                    )
+                    .numbered(E_NON_PERSISTENT_ENTITY),
+                );
             }
         }
         dsl::DddStereotype::Value | dsl::DddStereotype::Dto => {
             for (occurrence, flag) in entity_only {
                 if let Some(span) = occurrence.map(|flag| flag.span) {
                     let code = if design.stereotype == dsl::DddStereotype::Dto {
-                        format!("{E_DTO_ENTITY_ONLY} ")
+                        E_DTO_ENTITY_ONLY
                     } else {
-                        String::new()
+                        E_ENTITY_DESIGN_REQUIRED
                     };
                     local.push(Diagnostic::error(
                         format!(
-                            "{code}flag '{flag}' requires an entity design; '{}' is designed \
+                            "{code} flag '{flag}' requires an entity design; '{}' is designed \
                              as a {}",
                             design.class.text,
                             stereotype_label(design.stereotype)
@@ -793,6 +808,7 @@ fn lower_repository_ops<'a>(
                     ),
                     Some(op.name.span),
                 )
+                .numbered(E_DUPLICATE_DESIGN_NAME)
                 .with_help(format!(
                     "'{}' is already declared in this repository",
                     op.name.text

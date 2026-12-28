@@ -180,8 +180,8 @@ the `driver.cmmn` band (`E0600`–`E0649`, pherolang#430) as a message prefix
 — `pherolang explain E0617` resolves one, and
 [DIAGNOSTICS.md](DIAGNOSTICS.md) is the generated table. A pinned decision
 task's failures carry the shared pin codes `E0252`–`E0254`; the shared
-import, case-file type-resolution, and raw checker type-error/lint wordings
-stay uncoded, as on every surface that shares them.
+import, case-file type-resolution, and guard-lint messages carry the
+`driver.domain` codes every surface shares.
 
 **Cross-layer citizenship.** Beyond the compile, a case takes part in the
 application (pherolang#430): every criterion on-part is a `triggeredBy`

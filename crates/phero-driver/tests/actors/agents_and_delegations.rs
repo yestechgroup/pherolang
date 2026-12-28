@@ -556,7 +556,7 @@ actors Support {
     let diagnostic = single_diagnostic(&compilation, "invalid `when` condition:");
     assert_eq!(
         diagnostic.message,
-        "invalid `when` condition: condition must be boolean, found int"
+        "E0338 invalid `when` condition: condition must be boolean, found int"
     );
 }
 

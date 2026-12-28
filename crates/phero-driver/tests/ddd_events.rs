@@ -186,7 +186,7 @@ fn an_evt_import_must_be_provided_when_the_bucket_is_non_empty() {
     assert_eq!(path, "design.ddd");
     assert_eq!(
         diagnostic.message,
-        "imported event contract \"other.evt\" was not provided"
+        "E0328 imported event contract \"other.evt\" was not provided"
     );
 }
 

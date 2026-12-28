@@ -37,6 +37,7 @@ pub(crate) use resolve::{
 
 use std::collections::{HashMap, HashSet};
 
+use phero_diagnostics::domain::{E_ACTORS_BLOCK_AS_TYPE, E_UNKNOWN_TYPE_NAME};
 use phero_ir as ir;
 use phero_syntax::ast as mox;
 use phero_syntax::Span;
@@ -210,6 +211,7 @@ fn classify(
                     format!("type '{full_name}' is an actors block, not a data type"),
                     Some(span),
                 )
+                .numbered(E_ACTORS_BLOCK_AS_TYPE)
                 .with_help(
                     "actors blocks declare authorization models and cannot be used as types",
                 ),
@@ -219,6 +221,7 @@ fn classify(
         None => {
             diags.push(
                 Diagnostic::error(format!("unknown type '{full_name}'"), Some(span))
+                    .numbered(E_UNKNOWN_TYPE_NAME)
                     .with_suggestion(full_name, declared()),
             );
             None

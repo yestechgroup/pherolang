@@ -147,7 +147,7 @@ async fn a_secondary_label_publishes_as_same_document_related_information() {
     let duplicate = publish
         .diagnostics
         .iter()
-        .find(|diagnostic| diagnostic.message.starts_with("duplicate actor"))
+        .find(|diagnostic| diagnostic.message.starts_with("E0763 duplicate actor"))
         .unwrap_or_else(|| panic!("a duplicate-actor diagnostic: {publish:#?}"));
     assert_eq!(
         duplicate.range.start,

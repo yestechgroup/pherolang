@@ -183,7 +183,7 @@ actors Support {
     assert_eq!(path, "support.actor");
     assert_eq!(
         diagnostic.message,
-        "imported file \"ghost.mox\" was not provided"
+        "E0328 imported file \"ghost.mox\" was not provided"
     );
     assert!(diagnostic.is_error());
     let span = diagnostic.span.expect("span on the import");
@@ -246,7 +246,7 @@ actors Support {
     assert!(compilation.model.is_none(), "errors block lowering");
     let (path, diagnostic) = single(&compilation, "duplicate actors block");
     assert_eq!(path, "support.actor");
-    assert_eq!(diagnostic.message, "duplicate actors block `Support`");
+    assert_eq!(diagnostic.message, "E0763 duplicate actors block `Support`");
     assert!(diagnostic.is_error());
     assert_eq!(
         diagnostic.span,
@@ -372,7 +372,7 @@ actors Ops {
     let (path, diagnostic) = single(&compilation, "ambiguous type");
     assert_eq!(path, "support.actor");
     assert_eq!(
-        diagnostic.message, "ambiguous type `Ticket`; qualify as `billing.Ticket`",
+        diagnostic.message, "E0304 ambiguous type `Ticket`; qualify as `billing.Ticket`",
         "the hint names the alphabetically first package"
     );
     assert_eq!(
@@ -430,7 +430,7 @@ actors Support {
     assert!(compilation.model.is_none(), "errors block lowering");
     let (path, diagnostic) = single(&compilation, "unknown type");
     assert_eq!(path, "support.actor");
-    assert_eq!(diagnostic.message, "unknown type 'nowhere.Ticket'");
+    assert_eq!(diagnostic.message, "E0303 unknown type 'nowhere.Ticket'");
 }
 
 #[test]
@@ -450,7 +450,7 @@ actors Support {
     let (_, diagnostic) = single(&compilation, "ReadTicket");
     assert_eq!(
         diagnostic.message,
-        "capability `ReadTicket` must be granted on a class, but `Kind` is not a class"
+        "E0766 capability `ReadTicket` must be granted on a class, but `Kind` is not a class"
     );
 }
 
@@ -471,7 +471,7 @@ actors Support {
     let (_, diagnostic) = single(&compilation, "actors block");
     assert_eq!(
         diagnostic.message,
-        "type 'Audit' is an actors block, not a data type"
+        "E0305 type 'Audit' is an actors block, not a data type"
     );
 }
 
@@ -517,7 +517,7 @@ actors Support {
     );
     assert_eq!(
         diagnostic.message,
-        "actor `Agent` is granted both `ApproveRefund` and `RaiseRefund` (never_both)"
+        "E0770 actor `Agent` is granted both `ApproveRefund` and `RaiseRefund` (never_both)"
     );
     assert!(diagnostic.is_error());
     let span = diagnostic.span.expect("span present");
@@ -561,7 +561,7 @@ actors Support {
     assert_eq!(path, "support.actor", "the forbid lives in the actor file");
     assert_eq!(
         diagnostic.message,
-        "actor `Agent` forbids `ReadTicket` but inherits or declares a permit for it"
+        "E0771 actor `Agent` forbids `ReadTicket` but inherits or declares a permit for it"
     );
     assert_eq!(diagnostic.severity, Severity::Warning);
     assert_eq!(
@@ -639,7 +639,7 @@ actors Support {
     assert_eq!(path, "support.actor");
     assert_eq!(
         diagnostic.message,
-        "invalid `when` condition: unknown name `refundCentss`"
+        "E0337 invalid `when` condition: unknown name `refundCentss`"
     );
     assert_eq!(
         diagnostic.span,
@@ -733,7 +733,7 @@ actors Support {
     assert_eq!(path, "domain.mox");
     assert_eq!(
         diagnostic.message,
-        "invalid `when` condition: unknown name `nonsense`"
+        "E0337 invalid `when` condition: unknown name `nonsense`"
     );
     assert_eq!(diagnostic.span, Some(span_of(domain, "nonsense", 0)));
 }

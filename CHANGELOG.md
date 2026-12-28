@@ -9,6 +9,16 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Added
 
+- **Every compiler error and warning has a code.** The checks that only had
+  a message now lead it with one, so each has a `pherolang explain` entry
+  and a documentation link in the editor. The surfaces share codes for
+  syntax errors (`E0302`), unknown types (`E0303`), missing imports
+  (`E0328`), and invalid conditions (`E0337`, `E0338`). The rest of the
+  `.mox`, `.actor`, `.evt`, and `.deploy` checks extend their bands; `.uc`
+  gets `E0800`–`E0849`, and structural `.ddd` checks get `E0850`–`E0899`. A
+  script that matches the start of one of these messages must allow for the
+  code in front of it. No check changed what it accepts, and compiled
+  artifacts are the same.
 - **Misspelled names get a suggestion and a rename fix.** An unknown type,
   enum literal, actor, capability, purpose, obligation, event, channel,
   decision, participant, component, plan item, module, view, or action now

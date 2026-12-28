@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use phero_diagnostics::domain::{E_RUNE_FUNCTION_PARTIAL, E_RUNE_NAMESPACE_COLLISION};
 use phero_ir as ir;
 use phero_rune_model::{CardinalityMax, ModelFile, SemanticElement};
 use phero_rune_resolve::{ElementId, Resolution};
@@ -473,6 +474,7 @@ impl<'a> Lowerer<'a> {
                     ),
                     Some(Span::from(function.span.start..function.span.end)),
                 )
+                .numbered(E_RUNE_FUNCTION_PARTIAL)
                 .with_help("give the function an `output` block to lower its signature"),
             ));
             return None;
@@ -566,6 +568,7 @@ impl<'a> Lowerer<'a> {
                         ),
                         Some(anchor.1),
                     )
+                    .numbered(E_RUNE_NAMESPACE_COLLISION)
                     .with_help(
                         "rename the `.mox` package or import a rosetta namespace with a \
                          distinct name",
@@ -603,6 +606,7 @@ impl<'a> Lowerer<'a> {
                         ),
                         Some(anchor.1),
                     )
+                    .numbered(E_RUNE_NAMESPACE_COLLISION)
                     .with_help(
                         "rename the `.mox` package or import a rosetta namespace with a \
                          distinct name",

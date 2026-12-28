@@ -69,13 +69,13 @@ actors Support {
     assert!(grant.is_error());
     assert_eq!(
         grant.message,
-        "grant of actor `Agent` names unknown obligation `Ghost`"
+        "E0772 grant of actor `Agent` names unknown obligation `Ghost`"
     );
     assert_eq!(grant.span, Some(span_of(source, "Ghost", 0)));
     let delegation = single_diagnostic(&compilation, "names unknown obligation `Phantom`");
     assert_eq!(
         delegation.message,
-        "delegation `Intake` names unknown obligation `Phantom`"
+        "E0772 delegation `Intake` names unknown obligation `Phantom`"
     );
     assert_eq!(delegation.span, Some(span_of(source, "Phantom", 0)));
 }

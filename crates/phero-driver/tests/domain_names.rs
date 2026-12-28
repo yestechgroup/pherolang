@@ -299,7 +299,7 @@ class PayRunType {
     let found = errors(source);
     assert_eq!(found.len(), 1, "got: {found:?}");
     assert!(
-        !found[0].message.contains("E03"),
+        found[0].message.starts_with("E0303 unknown type"),
         "the uniqueness check must stay silent, got: {}",
         found[0].message
     );

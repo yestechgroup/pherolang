@@ -114,6 +114,9 @@ visible in both modules because it is declared on the application.
 | `E0375` | A module-private error referenced from outside its module. |
 | `E0377` | A delegation throws a narrower set than its target. |
 | `E0390`–`E0395` | Multi-file application failures: an unresolvable fragment import, a cycle, a fragment compiled as a root, and the other tree-level errors. Each is anchored at the offending import. |
+| `E0850` | Two modules, services, repositories, searches, operations, or designs share a name. |
+| `E0869` | `base` names a package no imported domain declares. |
+| `E0871` | A service reaches a repository or a search of another module. |
 
 ## Compatibility
 

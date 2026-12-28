@@ -23,9 +23,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use phero_diagnostics::deploy::{
-    E_DUPLICATE_TRANSPORT_BINDING, E_UNBOUND_TRANSPORT_CHANNEL, E_UNKNOWN_TRANSPORT,
-    E_UNKNOWN_TRANSPORT_CHANNEL,
+    E_CAPABILITY_NOT_ON_TARGET, E_CASE_STORE_UNAVAILABLE, E_DUPLICATE_DEPLOY_NAME,
+    E_DUPLICATE_TRANSPORT_BINDING, E_EMPTY_ENV_NAME, E_ENGINE_NOT_ON_TARGET,
+    E_INVALID_DEPLOY_TARGET, E_INVALID_SETTING_PATH, E_INVALID_SETTING_VALUE,
+    E_POLICY_NOT_EVALUATED, E_POLICY_VIOLATED, E_UNBOUND_TRANSPORT_CHANNEL,
+    E_UNKNOWN_COMPONENT_BINDING, E_UNKNOWN_COMPONENT_KIND, E_UNKNOWN_DEPLOYED_APPLICATION,
+    E_UNKNOWN_DEPLOYED_PROFILE, E_UNKNOWN_DEPLOY_COMPONENT, E_UNKNOWN_PLATFORM_CAPABILITY,
+    E_UNKNOWN_SETTING, E_UNKNOWN_TRANSPORT, E_UNKNOWN_TRANSPORT_CHANNEL,
+    E_UNSUPPORTED_DEPLOY_IMPORT,
 };
+use phero_diagnostics::domain::{E_INVALID_CONDITION, E_NON_BOOLEAN_CONDITION};
 use phero_ir::ddd::DddModel;
 use phero_ir::deploy::{
     ComponentKind, DeployApplication, DeployComponent, DeployConnection, DeployDeployment,
@@ -406,6 +413,7 @@ fn stage_imports(
                         ),
                         Some(import.span),
                     )
+                    .numbered(E_UNSUPPORTED_DEPLOY_IMPORT)
                     .with_help(
                         "a deployment composes .ddd designs and .ifml flows, and binds .evt \
                          channels to transports",
@@ -434,6 +442,7 @@ fn stage_applications(
     for application in &ast.applications {
         engine_common::register_unique_declared(
             &mut application_names,
+            E_DUPLICATE_DEPLOY_NAME,
             &application.name.text,
             application.name.span,
             "application",
@@ -458,6 +467,7 @@ fn stage_applications(
                         ),
                         Some(component.name.span),
                     )
+                    .numbered(E_DUPLICATE_DEPLOY_NAME)
                     .with_help("a component is declared once per application"),
                 );
                 continue;
@@ -472,6 +482,7 @@ fn stage_applications(
                             format!("unknown component kind '{}'", component.kind.text),
                             Some(component.kind.span),
                         )
+                        .numbered(E_UNKNOWN_COMPONENT_KIND)
                         .with_help(format!("known kinds: {}", COMPONENT_KINDS.join(", ")))
                         .with_suggestion(&component.kind.text, COMPONENT_KINDS),
                     );
@@ -487,6 +498,7 @@ fn stage_applications(
                             format!("unknown capability '{}'", capability.text),
                             Some(capability.span),
                         )
+                        .numbered(E_UNKNOWN_PLATFORM_CAPABILITY)
                         .with_help(format!(
                             "known capabilities: {}",
                             PLATFORM_CAPABILITIES.join(", ")
@@ -506,6 +518,7 @@ fn stage_applications(
                 if let Some(name) = name {
                     if !engine_common::register_unique(
                         &mut seen_settings,
+                        E_DUPLICATE_DEPLOY_NAME,
                         name,
                         setting.path.span,
                         format!(
@@ -539,12 +552,14 @@ fn stage_applications(
                 if entry.name.text.is_empty() {
                     local.push(
                         Diagnostic::error("env name must not be empty", Some(entry.name.span))
+                            .numbered(E_EMPTY_ENV_NAME)
                             .with_help("env entries are `NAME = \"value\"` pairs"),
                     );
                     continue;
                 }
                 if !engine_common::register_unique(
                     &mut seen_env,
+                    E_DUPLICATE_DEPLOY_NAME,
                     &entry.name.text,
                     entry.name.span,
                     format!(
@@ -608,6 +623,7 @@ fn stage_applications(
                             ),
                             Some(endpoint.span),
                         )
+                        .numbered(E_UNKNOWN_DEPLOY_COMPONENT)
                         .with_help(format!(
                             "connections must reference components of application '{}'",
                             application.name.text
@@ -645,6 +661,7 @@ fn stage_profiles(
     for profile in &ast.profiles {
         engine_common::register_unique_declared(
             &mut profile_names,
+            E_DUPLICATE_DEPLOY_NAME,
             &profile.name.text,
             profile.name.span,
             "profile",
@@ -661,6 +678,7 @@ fn stage_profiles(
                             format!("unknown deployment target '{}'", target.text),
                             Some(target.span),
                         )
+                        .numbered(E_INVALID_DEPLOY_TARGET)
                         .with_help(format!("known targets: {}", TARGETS.join(", ")))
                         .with_suggestion(&target.text, TARGETS),
                     );
@@ -673,6 +691,7 @@ fn stage_profiles(
                         format!("profile '{}' declares no `target:` line", profile.name.text),
                         Some(profile.name.span),
                     )
+                    .numbered(E_INVALID_DEPLOY_TARGET)
                     .with_help(
                         "add `target: standalone | dockerCompose | kubernetes | cloudflareWorkers`",
                     ),
@@ -692,6 +711,7 @@ fn stage_profiles(
             if let Some(full) = Some(setting.path.full_name()) {
                 if !engine_common::register_unique(
                     &mut seen_defaults,
+                    E_DUPLICATE_DEPLOY_NAME,
                     &full,
                     setting.path.span,
                     format!(
@@ -732,6 +752,7 @@ fn stage_profiles(
                             format!("unknown component kind '{}' in mapping", mapping.kind.text),
                             Some(mapping.kind.span),
                         )
+                        .numbered(E_UNKNOWN_COMPONENT_KIND)
                         .with_help(format!("known kinds: {}", COMPONENT_KINDS.join(", ")))
                         .with_suggestion(&mapping.kind.text, COMPONENT_KINDS),
                     );
@@ -1007,6 +1028,7 @@ fn stage_deployments(
     for deployment in &ast.deployments {
         engine_common::register_unique_declared(
             &mut deployment_names,
+            E_DUPLICATE_DEPLOY_NAME,
             &deployment.name.text,
             deployment.name.span,
             "deployment",
@@ -1029,6 +1051,7 @@ fn stage_deployments(
                             ),
                             Some(deployment.application.span),
                         )
+                        .numbered(E_UNKNOWN_DEPLOYED_APPLICATION)
                         .with_help("deployments must reference applications of this file")
                         .with_suggestion(
                             &deployment.application.text,
@@ -1072,6 +1095,7 @@ fn stage_deployments(
                                     .unwrap_or(deployment.span),
                             ),
                         )
+                        .numbered(E_UNKNOWN_DEPLOYED_PROFILE)
                         .with_help("deployments must reference profiles of this file")
                         .with_suggestion(
                             &profile_name,
@@ -1118,6 +1142,7 @@ fn stage_deployments(
             let full = setting.path.full_name();
             if !engine_common::register_unique(
                 &mut seen_configure,
+                E_DUPLICATE_DEPLOY_NAME,
                 &full,
                 setting.path.span,
                 format!(
@@ -1274,6 +1299,7 @@ fn stage_deployments(
                             ),
                             Some(span),
                         )
+                        .numbered(E_CAPABILITY_NOT_ON_TARGET)
                         .with_help(help),
                     );
                 }
@@ -1296,6 +1322,7 @@ fn stage_deployments(
                             ),
                             Some(span),
                         )
+                        .numbered(E_CASE_STORE_UNAVAILABLE)
                         .with_help(
                             "set `caseStore`, or connect the component to a database component \
                              whose engine it then defaults to",
@@ -1313,6 +1340,7 @@ fn stage_deployments(
                                 ),
                                 Some(span),
                             )
+                            .numbered(E_CASE_STORE_UNAVAILABLE)
                             .with_help("declare the mapping in the profile's `mappings` block"),
                         )
                     }
@@ -1335,6 +1363,7 @@ fn stage_deployments(
                                 ),
                                 Some(span),
                             )
+                            .numbered(E_CASE_STORE_UNAVAILABLE)
                             .with_help(engines_help(profile.target)),
                         );
                     }
@@ -1358,6 +1387,7 @@ fn stage_deployments(
                                 ),
                                 Some(span),
                             )
+                            .numbered(E_ENGINE_NOT_ON_TARGET)
                             .with_help(engines_help(profile.target)),
                         );
                     }
@@ -1453,6 +1483,7 @@ fn validate_setting_path_len(
                 ),
                 Some(path.span),
             )
+            .numbered(E_INVALID_SETTING_PATH)
             .with_help(if expected == 1 {
                 "component settings are `name: value` lines"
             } else {
@@ -1507,6 +1538,7 @@ fn check_setting_against_application(
                 ),
                 Some(path.span),
             )
+            .numbered(E_UNKNOWN_DEPLOY_COMPONENT)
             .with_help("defaults and overrides must name components of the deployed application")
             .with_suggestion(
                 component_name,
@@ -1560,6 +1592,7 @@ fn check_setting(
                 format!("unknown setting '{}' for kind '{}'", name, kind.keyword()),
                 Some(span),
             )
+            .numbered(E_UNKNOWN_SETTING)
             .with_help(format!("{} settings: {}", kind.keyword(), known))
             .with_suggestion(
                 name,
@@ -1573,6 +1606,7 @@ fn check_setting(
         (SettingSpec::Int, _) => {
             local.push(
                 Diagnostic::error(format!("setting '{name}' expects an integer"), Some(span))
+                    .numbered(E_INVALID_SETTING_VALUE)
                     .with_help("integer settings take a plain integer literal"),
             );
             None
@@ -1583,6 +1617,7 @@ fn check_setting(
         (SettingSpec::Text, _) => {
             local.push(
                 Diagnostic::error(format!("setting '{name}' expects a string"), Some(span))
+                    .numbered(E_INVALID_SETTING_VALUE)
                     .with_help("text settings take a double-quoted string"),
             );
             None
@@ -1593,6 +1628,7 @@ fn check_setting(
             } else {
                 local.push(
                     Diagnostic::error(format!("invalid {} '{}'", name, word.text), Some(word.span))
+                        .numbered(E_INVALID_SETTING_VALUE)
                         .with_help(format!("expected one of: {}", allowed.join(", "))),
                 );
                 None
@@ -1601,6 +1637,7 @@ fn check_setting(
         (SettingSpec::Word(_), _) => {
             local.push(
                 Diagnostic::error(format!("setting '{name}' expects a word"), Some(span))
+                    .numbered(E_INVALID_SETTING_VALUE)
                     .with_help("word settings take a bare name (the enum-value spelling)"),
             );
             None
@@ -1635,6 +1672,7 @@ fn apply_settings(
         let full = setting.path.full_name();
         if !engine_common::register_unique(
             &mut seen,
+            E_DUPLICATE_DEPLOY_NAME,
             &full,
             setting.path.span,
             format!(
@@ -1728,6 +1766,7 @@ fn check_binding<B: BoundArtifact>(
                 ),
                 Some(component.span),
             )
+            .numbered(E_UNKNOWN_COMPONENT_BINDING)
             .with_help(format!(
                 "a {} binding's path must match one of this file's imports",
                 B::kind_word()
@@ -1748,6 +1787,7 @@ fn check_binding<B: BoundArtifact>(
                 ),
                 Some(component.span),
             )
+            .numbered(E_UNKNOWN_COMPONENT_BINDING)
             .with_help(format!("modules of {}: {}", source, modules.join(", "))),
         );
     }
@@ -1812,6 +1852,8 @@ fn check_policy(
     );
     let wording = ConditionWording {
         parse_errors: ParseErrorPolicy::Emit,
+        invalid_code: E_INVALID_CONDITION,
+        boolean_code: E_NON_BOOLEAN_CONDITION,
         parse_prefix: "invalid policy condition: ".to_string(),
         type_errors_raw: false,
         boolean_prefix: "policy condition ".to_string(),
@@ -1904,6 +1946,7 @@ fn enforce_policy(
                     format!("cannot evaluate policy condition: {message}"),
                     Some(deployment.span),
                 )
+                .numbered(E_POLICY_NOT_EVALUATED)
                 .with_help(format!(
                     "in `{} ({})`",
                     if policy.prohibit {
@@ -1923,6 +1966,7 @@ fn enforce_policy(
                 "policy condition did not evaluate to a boolean",
                 Some(deployment.span),
             )
+            .numbered(E_POLICY_NOT_EVALUATED)
             .with_help("policies are boolean conditions over the effective settings"),
         );
         return;
@@ -1941,6 +1985,7 @@ fn enforce_policy(
                 ),
                 Some(deployment.span),
             )
+            .numbered(E_POLICY_VIOLATED)
             .with_help(match keyword {
                 "require" => "overrides and defaults must satisfy every `require` of the profile",
                 _ => "overrides and defaults must not satisfy any `prohibit` of the profile",

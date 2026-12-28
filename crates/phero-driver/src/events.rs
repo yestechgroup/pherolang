@@ -13,6 +13,15 @@
 //! resolve through the shared domain namespace helper
 //! ([`crate::lower::resolve_ddd_type`]) — never re-implemented here.
 
+use phero_diagnostics::domain::{
+    E_IMPORTED_FILE_NOT_PROVIDED, E_INVALID_CONDITION, E_NON_BOOLEAN_CONDITION,
+};
+use phero_diagnostics::evt::{
+    E_DUPLICATE_CONTRACT_NAME, E_EMPTY_CLOUDEVENTS_ATTRIBUTE, E_EMPTY_SUBSCRIPTION,
+    E_INTERNAL_EVENT_PUBLISHED, E_INVALID_DELIVERY, E_INVALID_EVENT_VERSION, E_INVALID_MAPPING,
+    E_MAPPING_BINDING_TYPE, E_MAPPING_FIELD, E_UNKNOWN_CONTRACT_EVENT, E_UNKNOWN_MAPPING_EVENT,
+    E_UNKNOWN_PII_FIELD,
+};
 use phero_ir::events::{ChannelDef, CloudEventsAttributes, DeliveryMode, EventDef, EventModel};
 use phero_syntax::ast as dsl;
 use phero_syntax::Span;
@@ -25,10 +34,6 @@ use crate::diagnostic::Diagnostic;
 use crate::engine_common;
 use crate::lower::{self, DomainUnit};
 use crate::pipeline;
-use phero_diagnostics::evt::{
-    E_INTERNAL_EVENT_PUBLISHED, E_INVALID_EVENT_VERSION, E_INVALID_MAPPING, E_MAPPING_BINDING_TYPE,
-    E_MAPPING_FIELD, E_UNKNOWN_MAPPING_EVENT,
-};
 
 /// The closed delivery-mode vocabulary of a `delivery` block's `mode`
 /// entry (the transition-vocabulary discipline: the words live in the
@@ -55,10 +60,13 @@ pub(crate) fn compile_evt_file(
     let mut import_diagnostics = Vec::new();
     for import in imports {
         if !domains.iter().any(|unit| unit.path == import.path) {
-            import_diagnostics.push(Diagnostic::error(
-                format!("imported file \"{}\" was not provided", import.path),
-                Some(import.span),
-            ));
+            import_diagnostics.push(
+                Diagnostic::error(
+                    format!("imported file \"{}\" was not provided", import.path),
+                    Some(import.span),
+                )
+                .numbered(E_IMPORTED_FILE_NOT_PROVIDED),
+            );
         }
     }
 
@@ -86,6 +94,7 @@ pub(crate) fn compile_evt_file(
         // Rule e — event names are unique within the file.
         engine_common::register_unique_declared(
             &mut event_names,
+            E_DUPLICATE_CONTRACT_NAME,
             &event.name.text,
             event.name.span,
             "event",
@@ -128,6 +137,7 @@ pub(crate) fn compile_evt_file(
             // driver concern).
             engine_common::register_unique(
                 &mut field_names,
+                E_DUPLICATE_CONTRACT_NAME,
                 &field.name.text,
                 field.name.span,
                 format!(
@@ -171,6 +181,7 @@ pub(crate) fn compile_evt_file(
                         ),
                         Some(field.span),
                     )
+                    .numbered(E_UNKNOWN_PII_FIELD)
                     .with_help("pii entries must name payload fields of the same event")
                     .with_suggestion(&field.text, &field_names),
                 );
@@ -191,6 +202,7 @@ pub(crate) fn compile_evt_file(
                         ),
                         Some(cloud_events.span),
                     )
+                    .numbered(E_EMPTY_CLOUDEVENTS_ATTRIBUTE)
                     .with_help("the CloudEvents spec requires a non-empty type"),
                 );
             }
@@ -203,6 +215,7 @@ pub(crate) fn compile_evt_file(
                         ),
                         Some(cloud_events.span),
                     )
+                    .numbered(E_EMPTY_CLOUDEVENTS_ATTRIBUTE)
                     .with_help("the CloudEvents spec requires a non-empty source"),
                 );
             }
@@ -228,6 +241,7 @@ pub(crate) fn compile_evt_file(
         // Rule e — channel names are unique within the file.
         engine_common::register_unique_declared(
             &mut channel_names,
+            E_DUPLICATE_CONTRACT_NAME,
             &channel.name.text,
             channel.name.span,
             "channel",
@@ -258,6 +272,7 @@ pub(crate) fn compile_evt_file(
                         ),
                         Some(publishes.event.span),
                     )
+                    .numbered(E_UNKNOWN_CONTRACT_EVENT)
                     .with_help("publishes entries must name events declared in this file")
                     .with_suggestion(
                         &publishes.event.text,
@@ -297,6 +312,7 @@ pub(crate) fn compile_evt_file(
         // Rule e — subscription names are unique within the file.
         engine_common::register_unique_declared(
             &mut subscription_names,
+            E_DUPLICATE_CONTRACT_NAME,
             &subscription.name.text,
             subscription.name.span,
             "subscription",
@@ -317,6 +333,7 @@ pub(crate) fn compile_evt_file(
                     ),
                     Some(subscription.span),
                 )
+                .numbered(E_EMPTY_SUBSCRIPTION)
                 .with_help("add at least one event to the `events [...]` list"),
             );
         }
@@ -329,6 +346,7 @@ pub(crate) fn compile_evt_file(
                     ),
                     Some(subscription.span),
                 )
+                .numbered(E_EMPTY_SUBSCRIPTION)
                 .with_help("add a `consumer <name>` clause to the subscription body"),
             );
         }
@@ -346,6 +364,7 @@ pub(crate) fn compile_evt_file(
                         ),
                         Some(event.span),
                     )
+                    .numbered(E_UNKNOWN_CONTRACT_EVENT)
                     .with_help("subscriptions must reference events declared in this file")
                     .with_suggestion(&event.text, event_names.iter().map(|(name, _)| name)),
                 );
@@ -371,6 +390,8 @@ pub(crate) fn compile_evt_file(
             // naming the subscription.
             let parse_wording = ConditionWording {
                 parse_errors: ParseErrorPolicy::Emit,
+                invalid_code: E_INVALID_CONDITION,
+                boolean_code: E_NON_BOOLEAN_CONDITION,
                 parse_prefix: "invalid when filter: ".to_string(),
                 type_errors_raw: true,
                 boolean_prefix: String::new(),
@@ -421,6 +442,8 @@ pub(crate) fn compile_evt_file(
                         // The parse errors were emitted above; the
                         // recovered expression still types per event.
                         parse_errors: ParseErrorPolicy::ReportedElsewhere,
+                        invalid_code: E_INVALID_CONDITION,
+                        boolean_code: E_NON_BOOLEAN_CONDITION,
                         parse_prefix: String::new(),
                         type_errors_raw: true,
                         boolean_prefix: "when filter ".to_string(),
@@ -478,6 +501,7 @@ pub(crate) fn compile_evt_file(
                                 ),
                                 Some(mode.span),
                             )
+                            .numbered(E_INVALID_DELIVERY)
                             .with_help(format!(
                                 "delivery modes are {}",
                                 DELIVERY_MODES
@@ -506,6 +530,7 @@ pub(crate) fn compile_evt_file(
                                 ),
                                 Some(delivery.span),
                             )
+                            .numbered(E_INVALID_DELIVERY)
                             .with_help("a delivery tuning knob must be greater than zero"),
                         );
                     }
@@ -535,6 +560,7 @@ pub(crate) fn compile_evt_file(
                             ),
                             Some(dead_letter.span),
                         )
+                        .numbered(E_INVALID_DELIVERY)
                         .with_help("the dead-letter channel must be declared in this file")
                         .with_suggestion(
                             &dead_letter.text,
@@ -820,15 +846,17 @@ fn type_mapping_binding(
         let end = (origin + relative.end).min(cap).max(start);
         (start..end).into()
     };
-    let label =
-        format!("{E_MAPPING_BINDING_TYPE} publish '{from}' as '{to}': binding for '{field}'");
+    let label = format!("publish '{from}' as '{to}': binding for '{field}'");
     let parsed = phero_expr::parse(text);
     if !parsed.errors.is_empty() {
         for error in &parsed.errors {
-            local.push(Diagnostic::error(
-                format!("{label}: {}", error.message),
-                Some(rebase(error.span)),
-            ));
+            local.push(
+                Diagnostic::error(
+                    format!("{label}: {}", error.message),
+                    Some(rebase(error.span)),
+                )
+                .numbered(E_MAPPING_BINDING_TYPE),
+            );
         }
         return;
     }
@@ -840,10 +868,13 @@ fn type_mapping_binding(
         Ok(found) => {
             let expected = phero_expr::Ty::from_type_ref(expected);
             if found != expected {
-                local.push(Diagnostic::error(
-                    format!("{label} expects {expected}, found {found}"),
-                    Some(span),
-                ));
+                local.push(
+                    Diagnostic::error(
+                        format!("{label} expects {expected}, found {found}"),
+                        Some(span),
+                    )
+                    .numbered(E_MAPPING_BINDING_TYPE),
+                );
             }
         }
         Err(errors) => {
@@ -853,6 +884,7 @@ fn type_mapping_binding(
                         format!("{label}: {}", error.message),
                         Some(rebase(error.span)),
                     )
+                    .numbered(E_MAPPING_BINDING_TYPE)
                     .with_rename(error.rename),
                 );
             }

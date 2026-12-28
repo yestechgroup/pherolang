@@ -479,7 +479,7 @@ fn bind_step(
     let mut explicit_classes: Vec<(String, String)> = Vec::new();
     for binding in &step.bindings {
         let member_name = binding.member.text.as_str();
-        let prefix = format!("{E_COMPOSITE_BINDING} binding '{member_name}' of {label}");
+        let prefix = format!("binding '{member_name}' of {label}");
         let Some(member) = input
             .members
             .iter()
@@ -490,15 +490,19 @@ fn bind_step(
                     format!("{prefix} names no member of its input '{}'", input.name),
                     Some(binding.member.span),
                 )
+                .numbered(E_COMPOSITE_BINDING)
                 .with_help(format!("bind a member '{}' declares", input.name)),
             );
             continue;
         };
         if bound.iter().any(|(name, _)| name == member_name) {
-            local.push(Diagnostic::error(
-                format!("{prefix} binds the member twice"),
-                Some(binding.span),
-            ));
+            local.push(
+                Diagnostic::error(
+                    format!("{prefix} binds the member twice"),
+                    Some(binding.span),
+                )
+                .numbered(E_COMPOSITE_BINDING),
+            );
             continue;
         }
         let Some(source) = resolve_source(&binding.from, position, check, &prefix, local) else {
@@ -516,6 +520,7 @@ fn bind_step(
                     ),
                     Some(binding.from.span),
                 )
+                .numbered(E_COMPOSITE_BINDING)
                 .with_help("a binding source must return a domain class (or a DTO built from one)"),
             );
             continue;
@@ -533,6 +538,7 @@ fn bind_step(
                     ),
                     Some(binding.span),
                 )
+                .numbered(E_COMPOSITE_BINDING)
                 .with_help(format!(
                     "bind a member that refers to '{}' (`{} = {}.id;` in a projection), or \
                      one typed as its `id` feature",
@@ -667,6 +673,7 @@ fn resolve_source(
                     format!("{prefix} names '{written}', which is not a step of the composite"),
                     Some(from.span),
                 )
+                .numbered(E_COMPOSITE_BINDING)
                 .with_help("name an earlier step by its operation"),
             );
             None
@@ -686,6 +693,7 @@ fn resolve_source(
                     ),
                     Some(from.span),
                 )
+                .numbered(E_COMPOSITE_BINDING)
                 .with_help("reorder the steps so the source runs first"),
             );
             None
@@ -696,6 +704,7 @@ fn resolve_source(
                     format!("{prefix} names '{written}', which several steps share"),
                     Some(from.span),
                 )
+                .numbered(E_COMPOSITE_BINDING)
                 .with_help("qualify the source with its service: `Service.operation`"),
             );
             None

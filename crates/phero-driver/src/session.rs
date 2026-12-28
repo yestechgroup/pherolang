@@ -3,6 +3,8 @@
 
 use salsa::Database as Db;
 
+use phero_diagnostics::domain::E_SYNTAX_ERROR;
+
 use crate::Diagnostic;
 
 /// A `.mox` source file tracked by salsa: its path (used for diagnostics
@@ -128,7 +130,9 @@ parse_output!(
 pub(crate) fn parse_error_diagnostics(errors: Vec<phero_syntax::ParseError>) -> Vec<Diagnostic> {
     errors
         .into_iter()
-        .map(|error| Diagnostic::error(error.message, Some(error.span)))
+        .map(|error| {
+            Diagnostic::error(error.message, Some(error.span)).numbered_unless_led(E_SYNTAX_ERROR)
+        })
         .collect()
 }
 

@@ -29,7 +29,10 @@ class Loop extends Loop {
 "#;
     let messages = diagnose(source);
     assert_eq!(messages.len(), 1, "{messages:?}");
-    assert_eq!(messages[0], "inheritance cycle detected: Loop extends Loop");
+    assert_eq!(
+        messages[0],
+        "E0314 inheritance cycle detected: Loop extends Loop"
+    );
 }
 
 #[test]
@@ -49,7 +52,7 @@ class B extends A {
     assert_eq!(messages.len(), 1, "{messages:?}");
     assert_eq!(
         messages[0],
-        "inheritance cycle detected: A extends B extends A"
+        "E0314 inheritance cycle detected: A extends B extends A"
     );
 }
 
@@ -75,7 +78,7 @@ class C extends B {
     // A and B are a chain into the B/C ring; the reported cycle is the ring.
     assert_eq!(
         messages[0],
-        "inheritance cycle detected: B extends C extends B"
+        "E0314 inheritance cycle detected: B extends C extends B"
     );
 }
 
@@ -109,7 +112,7 @@ class B extends A {
         .collect();
     assert_eq!(messages.len(), 1, "{messages:?}");
     assert!(
-        messages[0].starts_with("inheritance cycle detected: "),
+        messages[0].starts_with("E0314 inheritance cycle detected: "),
         "{messages:?}"
     );
 }
@@ -195,7 +198,7 @@ actors Support {
     assert!(
         messages
             .iter()
-            .any(|m| m == "actor `Customer` extends unknown actor `Agent`"),
+            .any(|m| m == "E0764 actor `Customer` extends unknown actor `Agent`"),
         "{messages:?}"
     );
 }

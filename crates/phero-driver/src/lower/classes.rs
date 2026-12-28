@@ -5,6 +5,13 @@
 
 use std::collections::{HashMap, HashSet};
 
+use phero_diagnostics::domain::{
+    E_CONSTRAINT_EXCLUDES_ENUM, E_CONSTRAINT_NOT_APPLICABLE, E_CONTRADICTORY_BOUNDS,
+    E_CROSS_PACKAGE_REFERENCE, E_DUPLICATE_ENUM_LITERAL, E_DUPLICATE_FEATURE, E_ENUM_LITERAL_VALUE,
+    E_INHERITANCE_CYCLE, E_INVALID_CONSTRAINT_VALUE, E_INVALID_DEFAULT, E_INVALID_EXAMPLE,
+    E_INVALID_EXTENDS, E_INVALID_MULTIPLICITY, E_INVALID_TARGET_BODY, E_OPERATION_MODIFIER,
+    E_OPPOSITE_MISMATCH, E_REFERENCE_NOT_CLASS,
+};
 use phero_ir as ir;
 use phero_syntax::ast as mox;
 use phero_syntax::Span;
@@ -108,7 +115,7 @@ fn family_mismatch(
         },
         _ => format!("constraint '{keyword}' requires a {family} attribute, which {subject} is not"),
     };
-    Diagnostic::error(message, span)
+    Diagnostic::error(message, span).numbered(E_CONSTRAINT_NOT_APPLICABLE)
 }
 
 /// The feature kinds that admit a constraint block (DD6, issue #303).
@@ -193,7 +200,7 @@ fn lower_collection_constraints_only(
                             "constraint '{keyword}' requires a many-valued {noun}, which {subject} is not"
                         ),
                         span,
-                    ));
+                    ).numbered(E_CONSTRAINT_NOT_APPLICABLE));
                 } else {
                     lowered.constraints.unique = true;
                     if keyword == "set" {
@@ -201,14 +208,14 @@ fn lower_collection_constraints_only(
                     }
                 }
             }
-            ("unique" | "set", _) => diags.push(Diagnostic::error(
-                format!("constraint '{keyword}' takes no value"),
-                span,
-            )),
-            (keyword, mox::ConstraintValue::Flag { .. }) => diags.push(Diagnostic::error(
-                format!("constraint '{keyword}' takes no value"),
-                span,
-            )),
+            ("unique" | "set", _) => diags.push(
+                Diagnostic::error(format!("constraint '{keyword}' takes no value"), span)
+                    .numbered(E_INVALID_CONSTRAINT_VALUE),
+            ),
+            (keyword, mox::ConstraintValue::Flag { .. }) => diags.push(
+                Diagnostic::error(format!("constraint '{keyword}' takes no value"), span)
+                    .numbered(E_INVALID_CONSTRAINT_VALUE),
+            ),
             (keyword, mox::ConstraintValue::Str { .. } | mox::ConstraintValue::Int { .. }) => {
                 diags.push(Diagnostic::error(
                     format!(
@@ -216,7 +223,7 @@ fn lower_collection_constraints_only(
                         family = constraint_family(keyword)
                     ),
                     span,
-                ));
+                ).numbered(E_CONSTRAINT_NOT_APPLICABLE));
             }
         }
     }
@@ -308,6 +315,7 @@ pub(crate) fn lower_constraints(
                                 ),
                                 Some(constraints[0].name.span),
                             )
+                            .numbered(E_CONSTRAINT_NOT_APPLICABLE)
                             .with_help(
                                 "declare the key facet (e.g. `facet String alpha3`) so its value space is known",
                             ),
@@ -323,7 +331,7 @@ pub(crate) fn lower_constraints(
                         resolution.name
                     ),
                     Some(constraints[0].name.span),
-                ));
+                ).numbered(E_CONSTRAINT_NOT_APPLICABLE));
                 None
             }
         },
@@ -366,10 +374,13 @@ pub(crate) fn lower_constraints(
                         keyword, "string", &subject, resolution, prep, span,
                     ));
                 } else if *value < 0 {
-                    diags.push(Diagnostic::error(
-                        format!("constraint '{keyword}' must be non-negative, found {value}"),
-                        span,
-                    ));
+                    diags.push(
+                        Diagnostic::error(
+                            format!("constraint '{keyword}' must be non-negative, found {value}"),
+                            span,
+                        )
+                        .numbered(E_INVALID_CONSTRAINT_VALUE),
+                    );
                 } else if keyword == "minLength" {
                     lowered.constraints.min_length = Some(*value as u64);
                     min_length_span = span;
@@ -401,7 +412,7 @@ pub(crate) fn lower_constraints(
                             "constraint 'unique' requires a many-valued attribute, which {subject} is not"
                         ),
                         span,
-                    ));
+                    ).numbered(E_CONSTRAINT_NOT_APPLICABLE));
                 }
             }
             ("set", mox::ConstraintValue::Flag { .. }) => {
@@ -416,20 +427,20 @@ pub(crate) fn lower_constraints(
                             "constraint 'set' requires a many-valued attribute, which {subject} is not"
                         ),
                         span,
-                    ));
+                    ).numbered(E_CONSTRAINT_NOT_APPLICABLE));
                 }
             }
             (keyword @ ("unique" | "set"), _) => {
-                diags.push(Diagnostic::error(
-                    format!("constraint '{keyword}' takes no value"),
-                    span,
-                ));
+                diags.push(
+                    Diagnostic::error(format!("constraint '{keyword}' takes no value"), span)
+                        .numbered(E_INVALID_CONSTRAINT_VALUE),
+                );
             }
             (keyword, mox::ConstraintValue::Flag { .. }) => {
-                diags.push(Diagnostic::error(
-                    format!("constraint '{keyword}' takes no value"),
-                    span,
-                ));
+                diags.push(
+                    Diagnostic::error(format!("constraint '{keyword}' takes no value"), span)
+                        .numbered(E_INVALID_CONSTRAINT_VALUE),
+                );
             }
             (keyword, mox::ConstraintValue::Str { .. } | mox::ConstraintValue::Int { .. }) => {
                 diags.push(Diagnostic::error(
@@ -437,7 +448,7 @@ pub(crate) fn lower_constraints(
                         "constraint '{keyword}' takes a quoted string (`pattern`) or an integer (length and numeric bounds); `example` takes either"
                     ),
                     span,
-                ));
+                ).numbered(E_INVALID_CONSTRAINT_VALUE));
             }
         }
     }
@@ -450,7 +461,7 @@ pub(crate) fn lower_constraints(
                     "attribute '{feature_name}': minimum ({minimum}) must not exceed maximum ({maximum})"
                 ),
                 Some(constraints[0].name.span),
-            ));
+            ).numbered(E_CONTRADICTORY_BOUNDS));
         }
     }
     if let (Some(min_length), Some(max_length)) = (
@@ -463,7 +474,7 @@ pub(crate) fn lower_constraints(
                     "attribute '{feature_name}': minLength ({min_length}) must not exceed maxLength ({max_length})"
                 ),
                 Some(constraints[0].name.span),
-            ));
+            ).numbered(E_CONTRADICTORY_BOUNDS));
         }
     }
     check_examples_against_bounds(&lowered.constraints, &example_spans, feature_name, diags);
@@ -509,7 +520,7 @@ pub(crate) fn lower_constraints(
                 diags.push(Diagnostic::error(
                     format!("constraint '{keyword}' on attribute '{feature_name}' admits no literal of enum '{enum_name}': {detail}"),
                     span,
-                ));
+                ).numbered(E_CONSTRAINT_EXCLUDES_ENUM));
             }
         }
         if lowered.constraints.min_length.is_some() || lowered.constraints.max_length.is_some() {
@@ -560,7 +571,7 @@ pub(crate) fn lower_constraints(
                 diags.push(Diagnostic::error(
                     format!("constraint '{keyword}' on attribute '{feature_name}' admits no literal of enum '{enum_name}': {detail}"),
                     span,
-                ));
+                ).numbered(E_CONSTRAINT_EXCLUDES_ENUM));
             }
         }
     }
@@ -593,28 +604,34 @@ fn lower_example(
             {
                 Some(ir::DefaultValue::EnumLiteral(value.clone()))
             } else {
-                diags.push(Diagnostic::error(
-                    format!(
-                        "example \"{value}\" on {subject} is not a literal of enum '{}'",
-                        enum_decl.name.text
-                    ),
-                    span,
-                ));
+                diags.push(
+                    Diagnostic::error(
+                        format!(
+                            "example \"{value}\" on {subject} is not a literal of enum '{}'",
+                            enum_decl.name.text
+                        ),
+                        span,
+                    )
+                    .numbered(E_INVALID_EXAMPLE),
+                );
                 None
             }
         }
         (ConstraintSpace::String | ConstraintSpace::Enum(_), mox::ConstraintValue::Int { .. }) => {
-            diags.push(Diagnostic::error(
-                format!("example on {subject} must be a quoted string"),
-                span,
-            ));
+            diags.push(
+                Diagnostic::error(
+                    format!("example on {subject} must be a quoted string"),
+                    span,
+                )
+                .numbered(E_INVALID_EXAMPLE),
+            );
             None
         }
         (ConstraintSpace::Numeric, mox::ConstraintValue::Str { .. }) => {
-            diags.push(Diagnostic::error(
-                format!("example on {subject} must be an integer"),
-                span,
-            ));
+            diags.push(
+                Diagnostic::error(format!("example on {subject} must be an integer"), span)
+                    .numbered(E_INVALID_EXAMPLE),
+            );
             None
         }
         (ConstraintSpace::Neither, _) => {
@@ -623,7 +640,7 @@ fn lower_example(
                     "constraint 'example' requires a string, numeric, datatype, vocabulary, or enum-typed attribute, which {subject} is not"
                 ),
                 span,
-            ));
+            ).numbered(E_INVALID_EXAMPLE));
             None
         }
         (_, mox::ConstraintValue::Flag { .. }) => None,
@@ -651,7 +668,7 @@ fn check_examples_against_bounds(
                             "example \"{text}\" on attribute '{feature_name}' has {length} characters, below minLength ({min})"
                         ),
                         *span,
-                    ));
+                    ).numbered(E_INVALID_EXAMPLE));
                 }
                 if let Some(max) = constraints.max_length.filter(|bound| length > *bound) {
                     diags.push(Diagnostic::error(
@@ -659,25 +676,31 @@ fn check_examples_against_bounds(
                             "example \"{text}\" on attribute '{feature_name}' has {length} characters, above maxLength ({max})"
                         ),
                         *span,
-                    ));
+                    ).numbered(E_INVALID_EXAMPLE));
                 }
             }
             ir::DefaultValue::Int(value) => {
                 if let Some(min) = constraints.minimum.filter(|bound| *value < *bound) {
-                    diags.push(Diagnostic::error(
-                        format!(
+                    diags.push(
+                        Diagnostic::error(
+                            format!(
                             "example {value} on attribute '{feature_name}' is below minimum ({min})"
                         ),
-                        *span,
-                    ));
+                            *span,
+                        )
+                        .numbered(E_INVALID_EXAMPLE),
+                    );
                 }
                 if let Some(max) = constraints.maximum.filter(|bound| *value > *bound) {
-                    diags.push(Diagnostic::error(
-                        format!(
+                    diags.push(
+                        Diagnostic::error(
+                            format!(
                             "example {value} on attribute '{feature_name}' is above maximum ({max})"
                         ),
-                        *span,
-                    ));
+                            *span,
+                        )
+                        .numbered(E_INVALID_EXAMPLE),
+                    );
                 }
             }
             ir::DefaultValue::Bool(_) | ir::DefaultValue::EnumLiteral(_) => {}
@@ -690,24 +713,30 @@ pub(crate) fn lower_enum(decl: &mox::EnumDecl, diags: &mut Vec<Diagnostic>) -> i
     let mut literals = Vec::new();
     for literal in &decl.literals {
         if !seen.insert(literal.name.text.as_str()) {
-            diags.push(Diagnostic::error(
-                format!(
-                    "duplicate enum literal '{}' in enum '{}'",
-                    literal.name.text, decl.name.text
-                ),
-                Some(literal.name.span),
-            ));
+            diags.push(
+                Diagnostic::error(
+                    format!(
+                        "duplicate enum literal '{}' in enum '{}'",
+                        literal.name.text, decl.name.text
+                    ),
+                    Some(literal.name.span),
+                )
+                .numbered(E_DUPLICATE_ENUM_LITERAL),
+            );
         }
         let value = match literal.value {
             Some(value) => value,
             None => {
-                diags.push(Diagnostic::error(
-                    format!(
-                        "enum literal '{}' requires an explicit value (e.g. `= 0`)",
-                        literal.name.text
-                    ),
-                    Some(literal.span),
-                ));
+                diags.push(
+                    Diagnostic::error(
+                        format!(
+                            "enum literal '{}' requires an explicit value (e.g. `= 0`)",
+                            literal.name.text
+                        ),
+                        Some(literal.span),
+                    )
+                    .numbered(E_ENUM_LITERAL_VALUE),
+                );
                 0
             }
         };
@@ -815,6 +844,7 @@ pub(crate) fn lower_class(
                         ),
                         Some(type_ref.span),
                     )
+                    .numbered(E_INVALID_EXTENDS)
                     .with_help("extends must name a class or interface"),
                 ),
             }
@@ -828,13 +858,16 @@ pub(crate) fn lower_class(
     for feature in &decl.features {
         let name = feature.name();
         if !seen.insert(name.text.as_str()) {
-            diags.push(Diagnostic::error(
-                format!(
-                    "duplicate feature '{}' in class '{}'",
-                    name.text, decl.name.text
-                ),
-                Some(name.span),
-            ));
+            diags.push(
+                Diagnostic::error(
+                    format!(
+                        "duplicate feature '{}' in class '{}'",
+                        name.text, decl.name.text
+                    ),
+                    Some(name.span),
+                )
+                .numbered(E_DUPLICATE_FEATURE),
+            );
         }
         match feature {
             mox::FeatureDecl::Attribute {
@@ -982,25 +1015,34 @@ pub(crate) fn lower_class(
                 // so they warn here.
                 let modifiers = feature.modifiers();
                 if let Some(span) = modifiers.id {
-                    diags.push(Diagnostic::warning(
-                        "modifier 'id' has no effect on operations",
-                        Some(span),
-                    ));
+                    diags.push(
+                        Diagnostic::warning(
+                            "modifier 'id' has no effect on operations",
+                            Some(span),
+                        )
+                        .numbered(E_OPERATION_MODIFIER),
+                    );
                 }
                 if let Some(span) = modifiers.read_only {
-                    diags.push(Diagnostic::warning(
-                        "modifier 'readonly' has no effect on operations",
-                        Some(span),
-                    ));
+                    diags.push(
+                        Diagnostic::warning(
+                            "modifier 'readonly' has no effect on operations",
+                            Some(span),
+                        )
+                        .numbered(E_OPERATION_MODIFIER),
+                    );
                 }
                 // Tier 1: operations lower into `ClassDef.operations` with
                 // their resolved signature; bodies must be per-target and are
                 // carried verbatim. Body-less operations are abstract hooks.
                 if body.is_some() && bodies.is_empty() {
-                    diags.push(Diagnostic::error(
-                        "operation bodies must be per-target in Tier 1 (e.g. `rust { ... }`)",
-                        Some(body.expect("body span checked above")),
-                    ));
+                    diags.push(
+                        Diagnostic::error(
+                            "operation bodies must be per-target in Tier 1 (e.g. `rust { ... }`)",
+                            Some(body.expect("body span checked above")),
+                        )
+                        .numbered(E_INVALID_TARGET_BODY),
+                    );
                 }
                 let lowered_bodies = lower_target_bodies(
                     bodies,
@@ -1059,11 +1101,14 @@ pub(crate) fn lower_class(
                 // Tier 2: a derived body must be the neutral expression
                 // language, in a single `expr { ... }` block.
                 if body.is_some() && bodies.is_empty() {
-                    diags.push(Diagnostic::error(
-                        "derived bodies must use the neutral expression language: \
+                    diags.push(
+                        Diagnostic::error(
+                            "derived bodies must use the neutral expression language: \
                          get { expr { ... } }",
-                        Some(body.expect("body span checked above")),
-                    ));
+                            Some(body.expect("body span checked above")),
+                        )
+                        .numbered(E_INVALID_TARGET_BODY),
+                    );
                 }
                 let lowered_bodies = lower_target_bodies(
                     bodies,
@@ -1077,11 +1122,14 @@ pub(crate) fn lower_class(
                             .iter()
                             .find(|body| body.target.text == *target)
                             .map(|body| body.target.span);
-                        diags.push(Diagnostic::error(
-                            "derived bodies must use the neutral expression language: \
+                        diags.push(
+                            Diagnostic::error(
+                                "derived bodies must use the neutral expression language: \
                              get { expr { ... } }",
-                            span,
-                        ));
+                                span,
+                            )
+                            .numbered(E_INVALID_TARGET_BODY),
+                        );
                     }
                 }
                 let multiplicity = multiplicity
@@ -1192,15 +1240,18 @@ pub(crate) fn lower_relation(
     let resolution = scope.resolve(type_ref, diags);
     if let Some(resolution) = &resolution {
         if resolution.kind != Resolved::Class {
-            diags.push(Diagnostic::error(
-                format!(
-                    "feature '{}' is declared `{}` but type '{}' is not a class",
-                    name.text,
-                    kind.keyword(),
-                    type_ref.name.full_name()
-                ),
-                Some(type_ref.span),
-            ));
+            diags.push(
+                Diagnostic::error(
+                    format!(
+                        "feature '{}' is declared `{}` but type '{}' is not a class",
+                        name.text,
+                        kind.keyword(),
+                        type_ref.name.full_name()
+                    ),
+                    Some(type_ref.span),
+                )
+                .numbered(E_REFERENCE_NOT_CLASS),
+            );
         }
     }
 
@@ -1267,10 +1318,15 @@ pub(crate) fn lower_multiplicity(
 /// Converts a multiplicity bound, reporting out-of-range values.
 fn bound_value(value: i64, span: Span, diags: &mut Vec<Diagnostic>) -> Option<u32> {
     u32::try_from(value).ok().or_else(|| {
-        diags.push(Diagnostic::error(
-            format!("invalid multiplicity bound {value}: bounds must be between 0 and 4294967295"),
-            Some(span),
-        ));
+        diags.push(
+            Diagnostic::error(
+                format!(
+                    "invalid multiplicity bound {value}: bounds must be between 0 and 4294967295"
+                ),
+                Some(span),
+            )
+            .numbered(E_INVALID_MULTIPLICITY),
+        );
         None
     })
 }
@@ -1299,7 +1355,8 @@ fn report_default_mismatch(
             feature.name
         ),
         Some(span),
-    );
+    )
+    .numbered(E_INVALID_DEFAULT);
     if resolution.kind == Resolved::Datatype {
         diagnostic =
             diagnostic.with_help("datatype-typed attributes admit only a string literal default");
@@ -1338,10 +1395,13 @@ pub(crate) fn apply_default(
             ..
         })
     ) {
-        diags.push(Diagnostic::error(
-            "date attributes take no default value in this milestone",
-            Some(default_span(default)),
-        ));
+        diags.push(
+            Diagnostic::error(
+                "date attributes take no default value in this milestone",
+                Some(default_span(default)),
+            )
+            .numbered(E_INVALID_DEFAULT),
+        );
         return feature;
     }
     match default {
@@ -1414,6 +1474,7 @@ pub(crate) fn apply_default(
                                 format!("enum '{enum_name}' has no literal '{}'", name.text),
                                 Some(name.span),
                             )
+                            .numbered(E_INVALID_DEFAULT)
                             .with_suggestion(
                                 &name.text,
                                 enum_decl.literals.iter().map(|literal| &literal.name.text),
@@ -1440,6 +1501,7 @@ pub(crate) fn apply_default(
                                 format!("vocabulary '{vocab_name}' has no entry '{}'", name.text),
                                 Some(name.span),
                             )
+                            .numbered(E_INVALID_DEFAULT)
                             .with_suggestion(&name.text, keys.iter()),
                         );
                     }
@@ -1448,13 +1510,16 @@ pub(crate) fn apply_default(
                 feature.with_default(ir::DefaultValue::String(name.text.clone()))
             }
             Some(_) => {
-                diags.push(Diagnostic::error(
-                    format!(
-                        "default value '{}' requires an enum-typed attribute",
-                        name.text
-                    ),
-                    Some(name.span),
-                ));
+                diags.push(
+                    Diagnostic::error(
+                        format!(
+                            "default value '{}' requires an enum-typed attribute",
+                            name.text
+                        ),
+                        Some(name.span),
+                    )
+                    .numbered(E_INVALID_DEFAULT),
+                );
                 feature
             }
             // The attribute type failed to resolve; that error is already
@@ -1540,7 +1605,8 @@ pub(crate) fn detect_inheritance_cycles(
                 Diagnostic::error(
                     format!("inheritance cycle detected: {}", names.join(" extends ")),
                     Some(record.name_span),
-                ),
+                )
+                .numbered(E_INHERITANCE_CYCLE),
             ));
             return;
         }
@@ -1623,6 +1689,7 @@ pub(crate) fn validate_opposites(classes: &[ClassRecord], diags: &mut Vec<(Strin
                                     ),
                                     feature.type_span,
                                 )
+                                .numbered(E_CROSS_PACKAGE_REFERENCE)
                                 .with_help(
                                     "declare `contains` targets within the same package, or use `refers` for cross-package links",
                                 ),
@@ -1634,7 +1701,7 @@ pub(crate) fn validate_opposites(classes: &[ClassRecord], diags: &mut Vec<(Strin
                                 Diagnostic::error(
                                     "cross-package opposites are not supported; declare the opposite within the same package",
                                     feature.opposite_span,
-                                ),
+                                ).numbered(E_CROSS_PACKAGE_REFERENCE),
                             ));
                         }
                         _ => {}
@@ -1665,7 +1732,7 @@ pub(crate) fn validate_opposites(classes: &[ClassRecord], diags: &mut Vec<(Strin
                             class.name, feature.name, target, opposite, target, opposite,
                         ),
                         Some(opposite_span),
-                    ).with_suggestion(opposite, other.features.iter().map(|feature| &feature.name)),
+                    ).numbered(E_OPPOSITE_MISMATCH).with_suggestion(opposite, other.features.iter().map(|feature| &feature.name)),
                 ));
                 continue;
             };
@@ -1688,7 +1755,8 @@ pub(crate) fn validate_opposites(classes: &[ClassRecord], diags: &mut Vec<(Strin
                             counterpart.kind.describe(),
                         ),
                         Some(opposite_span),
-                    ),
+                    )
+                    .numbered(E_OPPOSITE_MISMATCH),
                 ));
                 continue;
             }
@@ -1701,7 +1769,7 @@ pub(crate) fn validate_opposites(classes: &[ClassRecord], diags: &mut Vec<(Strin
                             class.name, feature.name, target, opposite, class.name, counterpart.type_text,
                         ),
                         Some(opposite_span),
-                    ),
+                    ).numbered(E_OPPOSITE_MISMATCH),
                 ));
                 continue;
             }
@@ -1714,7 +1782,8 @@ pub(crate) fn validate_opposites(classes: &[ClassRecord], diags: &mut Vec<(Strin
                             target, opposite, class.name, feature.name,
                         ),
                         Some(opposite_span),
-                    ),
+                    )
+                    .numbered(E_OPPOSITE_MISMATCH),
                 ));
             }
         }

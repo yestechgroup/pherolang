@@ -23,6 +23,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use phero_diagnostics::domain::{E_IMPORTED_FILE_NOT_PROVIDED, E_IMPORT_ALIAS};
 use phero_ir::ddd::DddModel;
 use phero_ir::events::EventModel;
 use phero_ir::ifml::IfmlModel;
@@ -154,7 +155,8 @@ pub(crate) fn import_hit_diagnostics<const N: usize>(
             let mut diagnostic = Diagnostic::error(
                 format!("imported file \"{}\" was not provided", import.path),
                 Some(import.span),
-            );
+            )
+            .numbered(E_IMPORTED_FILE_NOT_PROVIDED);
             if let Some(help) = missing_help {
                 diagnostic = diagnostic.with_help(help);
             }
@@ -173,6 +175,7 @@ pub(crate) fn import_hit_diagnostics<const N: usize>(
                         ),
                         Some(import.span),
                     )
+                    .numbered(E_IMPORT_ALIAS)
                     .with_help(alias_help),
                 );
                 continue;
@@ -352,9 +355,10 @@ pub(crate) fn dir_of(path: impl AsRef<Path>) -> PathBuf {
 /// uniqueness rules: `true` when `name` was new (and is now recorded in
 /// `seen`, insertion order kept), `false` — with the diagnostic pushed —
 /// when it duplicates an earlier entry. The message and help ride in
-/// verbatim; callers keep their exact wording.
+/// verbatim, led by the caller's `code`.
 pub(crate) fn register_unique(
     seen: &mut Vec<String>,
+    code: &'static str,
     name: &str,
     span: Span,
     message: String,
@@ -362,7 +366,7 @@ pub(crate) fn register_unique(
     local: &mut Vec<Diagnostic>,
 ) -> bool {
     if seen.iter().any(|seen| seen == name) {
-        let mut diagnostic = Diagnostic::error(message, Some(span));
+        let mut diagnostic = Diagnostic::error(message, Some(span)).numbered(code);
         if let Some(help) = help {
             diagnostic = diagnostic.with_help(help);
         }
@@ -381,6 +385,7 @@ pub(crate) fn register_unique(
 /// declaration as a secondary label (pherolang#369).
 pub(crate) fn register_unique_declared(
     seen: &mut Vec<(String, Span)>,
+    code: &'static str,
     name: &str,
     span: Span,
     label: &str,
@@ -389,6 +394,7 @@ pub(crate) fn register_unique_declared(
     if let Some((_, first)) = seen.iter().find(|(seen, _)| seen == name) {
         local.push(
             Diagnostic::error(format!("duplicate {label} '{name}'"), Some(span))
+                .numbered(code)
                 .with_help(format!("'{name}' is already declared in this file"))
                 .with_label(*first, format!("'{name}' first declared here")),
         );

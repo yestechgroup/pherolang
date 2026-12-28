@@ -228,7 +228,7 @@ platform material is a consumer's responsibility.
 | Imports precede the first declaration and name only `.ddd`, `.ifml`, or `.evt` files. | A later `import` is a syntax error; another extension is refused as an unsupported import. |
 | A component kind and a mapping kind are one of the six listed kinds. | An unknown kind is an error that lists the known kinds. |
 | Application, profile, and deployment names are unique in the file; component names are unique in their application. | A repeated name is an error. |
-| A `requires` name is one of the eight platform capabilities. | An unknown capability is an error, so a misspelling cannot become a vacuous requirement. |
+| A `requires` name is one of the ten platform capabilities. | An unknown capability is an error, so a misspelling cannot become a vacuous requirement. |
 | A baseline setting path has one segment; a default or override has two. | A path of the wrong length is an error naming the expected form. |
 | A default or override names a component of the deployed application and a setting of that component's kind. | An unknown component or setting is an error naming the profile or deployment. |
 | A setting is declared once per level. | A repeated setting is an error naming the declaration. |
@@ -382,23 +382,24 @@ has its own effective settings; none of them changes the application.
 
 ## Diagnostics
 
-Most `.deploy` failures carry no code and are reported as a message naming the
-declaration they concern; the transport checks carry `E0700`–`E0703`.
+Every `.deploy` failure leads its message with a code of the `E0700`–`E0749`
+band, or with one the surfaces share, such as `E0328` for a missing import. The
+message names the declaration it concerns.
 
 | Message | Meaning |
 |---|---|
-| `unknown component kind '<kind>'` | The kind is outside the six-word vocabulary. |
-| `unknown capability '<name>'` | A `requires` name is outside the eight-word vocabulary. |
-| `unknown setting '<name>' for kind '<kind>'` | The setting is not in that kind's vocabulary. |
-| `setting '<name>' expects an integer` (or `string`, or `word`) | The literal does not match the setting's type. |
-| `invalid <setting> '<value>'` | A word setting's value is outside its accepted list. |
-| `profile '<name>' declares no target: line` | A profile must select a target. |
-| `unknown deployment target '<name>'` | The target is outside the four-word list. |
-| `component '<name>' binds unknown design "<path>"` | A binding names no import of the file (`flow` is the twin message). |
-| `component '<name>' requires capability '<capability>', which target '<target>' does not provide` | The projection needs more than the target offers. |
-| `database '<name>' engine '<engine>' is not available on target '<target>'` | The target does not host the effective engine. |
-| `policy violated in deployment '<name>': require (<condition>)` | A `require` does not hold; `prohibit` is the twin message. |
-| `cannot evaluate policy condition: component '<name>' has no effective setting '<setting>'` | A policy reads a setting no level declares. |
+| `E0706 unknown component kind '<kind>'` | The kind is outside the six-word vocabulary. |
+| `E0707 unknown capability '<name>'` | A `requires` name is outside the ten-word vocabulary. |
+| `E0717 unknown setting '<name>' for kind '<kind>'` | The setting is not in that kind's vocabulary. |
+| `E0718 setting '<name>' expects an integer` (or `string`, or `word`) | The literal does not match the setting's type. |
+| `E0718 invalid <setting> '<value>'` | A word setting's value is outside its accepted list. |
+| `E0710 profile '<name>' declares no target: line` | A profile must select a target. |
+| `E0710 unknown deployment target '<name>'` | The target is outside the four-word list. |
+| `E0719 component '<name>' binds unknown design "<path>"` | A binding names no import of the file (`flow` is the twin message). |
+| `E0713 component '<name>' requires capability '<capability>', which target '<target>' does not provide` | The projection needs more than the target offers. |
+| `E0715 database '<name>' engine '<engine>' is not available on target '<target>'` | The target does not host the effective engine. |
+| `E0721 policy violated in deployment '<name>': require (<condition>)` | A `require` does not hold; `prohibit` is the twin message. |
+| `E0720 cannot evaluate policy condition: component '<name>' has no effective setting '<setting>'` | A policy reads a setting no level declares. |
 | `E0700 unknown channel '<c>' in transports of profile '<p>'` | No imported contract declares the channel, or several do (`ambiguous channel`). |
 | `E0701 channel '<c>' is bound twice in transports of profile '<p>'` | One profile places a channel twice. |
 | `E0702 unknown transport '<t>' for target '<target>'` | The target does not offer the transport. |

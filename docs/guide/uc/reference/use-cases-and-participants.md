@@ -213,9 +213,10 @@ exist, and the scenario says nothing about when they happen.
 
 ## Diagnostics
 
-None. Each check reports a message naming the offending construct and its use
-case rather than an allocated code; the exact wording is part of the
-[engineering reference's validation contract](../../../USECASES.md).
+Each check leads its message with a code of the `E0800`–`E0849` band, or with
+one the surfaces share, such as `E0328` for a missing import, and names the
+construct and its use case. `pherolang explain <code>` describes it; the exact
+wording is part of the [engineering reference's validation contract](../../../USECASES.md).
 
 ## Compatibility
 

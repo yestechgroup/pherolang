@@ -116,7 +116,7 @@ fn ambiguous_bare_names_error_with_a_qualify_hint() {
     assert!(path.ends_with("b.mox"), "tagged with the referencing file");
     assert_eq!(
         diagnostic.message,
-        "ambiguous type `Widget`; qualify as `a.Widget`"
+        "E0304 ambiguous type `Widget`; qualify as `a.Widget`"
     );
     assert!(
         diagnostic
@@ -136,7 +136,7 @@ fn qualified_reference_to_an_unknown_package_errors() {
     assert!(compilation.model.is_none());
     let (path, diagnostic) = single(&compilation, "unknown type");
     assert_eq!(path, "a.mox");
-    assert_eq!(diagnostic.message, "unknown type 'ghost.Widget'");
+    assert_eq!(diagnostic.message, "E0303 unknown type 'ghost.Widget'");
 }
 
 #[test]

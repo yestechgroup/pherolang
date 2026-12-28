@@ -210,7 +210,10 @@ fn port_with_a_string_value_is_a_type_error() {
         .iter()
         .find(|(_, diagnostic)| diagnostic.message.contains("port"))
         .expect("a type diagnostic");
-    assert_eq!(diagnostic.message, "setting 'port' expects an integer");
+    assert_eq!(
+        diagnostic.message,
+        "E0718 setting 'port' expects an integer"
+    );
 }
 
 #[test]
@@ -231,7 +234,7 @@ fn cors_on_a_worker_is_an_unknown_setting_listing_the_vocabulary() {
         .expect("an unknown-setting diagnostic");
     assert_eq!(
         diagnostic.message,
-        "unknown setting 'cors' for kind 'worker'"
+        "E0717 unknown setting 'cors' for kind 'worker'"
     );
     let help = diagnostic.help.as_deref().expect("a vocabulary help");
     for word in ["runtime", "replicas", "port", "health"] {
@@ -296,7 +299,7 @@ fn violated_prohibit_over_a_typed_setting_is_an_error() {
         .expect("a violation diagnostic");
     assert_eq!(
         diagnostic.message,
-        "policy violated in deployment 'dev': prohibit (api.port == 8080)"
+        "E0721 policy violated in deployment 'dev': prohibit (api.port == 8080)"
     );
 }
 
@@ -354,7 +357,10 @@ fn duplicate_env_name_is_an_error() {
         .iter()
         .find(|(_, diagnostic)| diagnostic.message.contains("duplicate env"))
         .expect("a duplicate-env diagnostic");
-    assert_eq!(diagnostic.message, "duplicate env 'FOO' on component 'api'");
+    assert_eq!(
+        diagnostic.message,
+        "E0705 duplicate env 'FOO' on component 'api'"
+    );
 }
 
 #[test]
@@ -385,7 +391,7 @@ fn env_is_not_policy_addressable() {
         .find(|(_, diagnostic)| diagnostic.message.contains("invalid policy condition"))
         .expect("a type error");
     assert_eq!(
-        diagnostic.message, "invalid policy condition: unknown feature `env` on class `api`",
+        diagnostic.message, "E0337 invalid policy condition: unknown feature `env` on class `api`",
         "env is opaque: it is not a feature of the synthetic settings universe"
     );
 }
@@ -484,7 +490,7 @@ fn missing_import_is_an_error() {
         .expect("an unprovided-import diagnostic");
     assert_eq!(
         diagnostic.message,
-        "imported file \"nowhere.ifml\" was not provided"
+        "E0328 imported file \"nowhere.ifml\" was not provided"
     );
 }
 
@@ -509,7 +515,7 @@ fn binding_to_unknown_module_is_an_error() {
         .expect("an unknown-module diagnostic");
     assert_eq!(
         diagnostic.message,
-        "design \"library.ddd\" declares no module 'Nope' (component 'lending')"
+        "E0719 design \"library.ddd\" declares no module 'Nope' (component 'lending')"
     );
 }
 
@@ -537,7 +543,7 @@ fn worker_on_the_edge_is_a_capability_error() {
         .expect("a capability diagnostic");
     assert_eq!(
         diagnostic.message,
-        "component 'search' requires capability 'longRunningProcess', which target \
+        "E0713 component 'search' requires capability 'longRunningProcess', which target \
          'cloudflareWorkers' does not provide"
     );
 }
@@ -568,7 +574,7 @@ fn postgres_on_the_edge_is_an_engine_error() {
         .expect("an engine diagnostic");
     assert_eq!(
         diagnostic.message,
-        "database 'db' engine 'postgres' is not available on target 'cloudflareWorkers'"
+        "E0715 database 'db' engine 'postgres' is not available on target 'cloudflareWorkers'"
     );
 }
 
@@ -600,7 +606,7 @@ fn policy_must_type_as_boolean() {
         .expect("a type diagnostic");
     assert_eq!(
         diagnostic.message,
-        "policy condition must be boolean, found int"
+        "E0338 policy condition must be boolean, found int"
     );
 }
 
@@ -663,7 +669,7 @@ fn violated_require_is_an_error() {
         .expect("a violation diagnostic");
     assert_eq!(
         diagnostic.message,
-        "policy violated in deployment 'dev': require (api.replicas >= 3)"
+        "E0721 policy violated in deployment 'dev': require (api.replicas >= 3)"
     );
 }
 
@@ -697,7 +703,7 @@ fn override_violating_prohibit_is_an_error() {
         .expect("a violation diagnostic");
     assert_eq!(
         diagnostic.message,
-        "policy violated in deployment 'dev': prohibit (db.storage == \"local\")"
+        "E0721 policy violated in deployment 'dev': prohibit (db.storage == \"local\")"
     );
 }
 

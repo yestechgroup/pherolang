@@ -5,6 +5,10 @@
 
 use std::path::Path;
 
+use phero_diagnostics::domain::{
+    E_LOCKFILE_UNREADABLE, E_VOCABULARY_DIGEST, E_VOCABULARY_FACET_TYPE, E_VOCABULARY_KEY_MISSING,
+    E_VOCABULARY_NOT_LOCKED, E_VOCABULARY_SNAPSHOT, E_VOCABULARY_VERSION,
+};
 use phero_ir as ir;
 use phero_syntax::ast as mox;
 use phero_syntax::Span;
@@ -33,6 +37,7 @@ pub(crate) fn lower_vocabulary(
                 format!("vocabulary '{name}' is missing its `key` declaration"),
                 Some(decl.name.span),
             )
+            .numbered(E_VOCABULARY_KEY_MISSING)
             .with_help(
                 "add `key <facetName>` naming the field that uniquely identifies each entry",
             ),
@@ -50,14 +55,17 @@ pub(crate) fn lower_vocabulary(
             // numeric/string value spaces.
             Some(ir::PrimitiveType::Date) => {
                 facets_ok = false;
-                diags.push(Diagnostic::error(
-                    format!(
-                        "facet '{}' of vocabulary '{name}' declares 'date'; \
+                diags.push(
+                    Diagnostic::error(
+                        format!(
+                            "facet '{}' of vocabulary '{name}' declares 'date'; \
                          date facets are not supported in this milestone",
-                        facet.name.text
-                    ),
-                    Some(facet.type_ref.span),
-                ));
+                            facet.name.text
+                        ),
+                        Some(facet.type_ref.span),
+                    )
+                    .numbered(E_VOCABULARY_FACET_TYPE),
+                );
             }
             Some(type_) => facets.push(ir::VocabularyFacet {
                 name: facet.name.text.clone(),
@@ -74,6 +82,7 @@ pub(crate) fn lower_vocabulary(
                         ),
                         Some(facet.type_ref.span),
                     )
+                    .numbered(E_VOCABULARY_FACET_TYPE)
                     .with_help(
                         "facet types must be primitives (String/int/long/short/float/double/boolean/byte/char)",
                     ),
@@ -106,6 +115,7 @@ pub(crate) fn lower_vocabulary(
                             format!("cannot determine the version of vocabulary '{name}'"),
                             Some(decl.name.span),
                         )
+                        .numbered(E_VOCABULARY_VERSION)
                         .with_help(
                             "pin `version \"...\"` in the vocabulary declaration, or run `pherolang vocab fetch`",
                         ),
@@ -121,6 +131,7 @@ pub(crate) fn lower_vocabulary(
                             ),
                             Some(decl.name.span),
                         )
+                        .numbered(E_VOCABULARY_VERSION)
                         .with_help(
                             "vendoring one snapshot per version keeps builds reproducible",
                         ),
@@ -146,6 +157,7 @@ pub(crate) fn lower_vocabulary(
                     ),
                     Some(decl.name.span),
                 )
+                .numbered(E_VOCABULARY_SNAPSHOT)
                 .with_help(
                     "run `pherolang vocab fetch <model>` to vendor it (builds stay hermetic — never fetched at compile time)",
                 ),
@@ -166,7 +178,7 @@ pub(crate) fn lower_vocabulary(
                             entry.digest, found
                         ),
                         Some(decl.name.span),
-                    ));
+                    ).numbered(E_VOCABULARY_DIGEST));
                     return None;
                 }
             }
@@ -177,7 +189,7 @@ pub(crate) fn lower_vocabulary(
                         entry.version
                     ),
                     Some(decl.name.span),
-                ));
+                ).numbered(E_VOCABULARY_NOT_LOCKED));
             }
             None => push_unpinned_warning(name, decl.name.span, diags),
         },
@@ -188,10 +200,13 @@ pub(crate) fn lower_vocabulary(
     let parsed = match phero_vocab::parse_snapshot(&bytes) {
         Ok(parsed) => parsed,
         Err(error) => {
-            diags.push(Diagnostic::error(
-                format!("vocabulary '{name}' snapshot {file_name} is invalid: {error}"),
-                Some(decl.name.span),
-            ));
+            diags.push(
+                Diagnostic::error(
+                    format!("vocabulary '{name}' snapshot {file_name} is invalid: {error}"),
+                    Some(decl.name.span),
+                )
+                .numbered(E_VOCABULARY_SNAPSHOT),
+            );
             return None;
         }
     };
@@ -204,10 +219,13 @@ pub(crate) fn lower_vocabulary(
     let entries = match phero_vocab::validate_entries(&parsed, &declaration) {
         Ok(entries) => entries,
         Err(error) => {
-            diags.push(Diagnostic::error(
-                format!("vocabulary '{name}' snapshot {file_name} is invalid: {error}"),
-                Some(decl.name.span),
-            ));
+            diags.push(
+                Diagnostic::error(
+                    format!("vocabulary '{name}' snapshot {file_name} is invalid: {error}"),
+                    Some(decl.name.span),
+                )
+                .numbered(E_VOCABULARY_SNAPSHOT),
+            );
             return None;
         }
     };
@@ -225,12 +243,15 @@ pub(crate) fn lower_vocabulary(
 
 /// The "not pinned" warning shown when no lockfile records the vocabulary.
 fn push_unpinned_warning(name: &str, span: Span, diags: &mut Vec<Diagnostic>) {
-    diags.push(Diagnostic::warning(
-        format!(
+    diags.push(
+        Diagnostic::warning(
+            format!(
             "vocabulary '{name}' is not pinned; run `pherolang vocab fetch` to generate model.lock"
         ),
-        Some(span),
-    ));
+            Some(span),
+        )
+        .numbered(E_VOCABULARY_NOT_LOCKED),
+    );
 }
 
 /// Parses the model directory's `model.lock`. A missing lockfile is not an
@@ -251,10 +272,10 @@ pub(crate) fn read_lockfile(
             Err(error) => error.to_string(),
         },
     };
-    diags.push(Diagnostic::error(
-        format!("cannot read model.lock: {error}"),
-        None,
-    ));
+    diags.push(
+        Diagnostic::error(format!("cannot read model.lock: {error}"), None)
+            .numbered(E_LOCKFILE_UNREADABLE),
+    );
     None
 }
 
