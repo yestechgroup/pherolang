@@ -111,7 +111,11 @@ pub(crate) fn lower_invocations<'a>(
                                 ),
                                 Some(mapping.feature.span),
                             )
-                            .with_help(feature_help(features, &mapping.feature.text)),
+                            .with_help(feature_help(features))
+                            .with_suggestion(
+                                &mapping.feature.text,
+                                features.iter().map(|feature| &feature.name),
+                            ),
                         );
                     }
                 }
@@ -483,17 +487,16 @@ fn direction_word(direction: dsl::DddMappingDirection) -> &'static str {
     }
 }
 
-fn feature_help(features: &[&phero_ir::Feature], wanted: &str) -> String {
+fn feature_help(features: &[&phero_ir::Feature]) -> String {
     let names: BTreeSet<String> = features
         .iter()
         .map(|feature| feature.name.clone())
         .collect();
-    match phero_diagnostics::did_you_mean_adaptive(wanted, &names) {
-        Some(suggestion) => format!("did you mean '{suggestion}'?"),
-        None if names.is_empty() => "the class declares no features".to_string(),
-        None => format!(
-            "the class declares: {}",
-            names.into_iter().collect::<Vec<_>>().join(", ")
-        ),
+    if names.is_empty() {
+        return "the class declares no features".to_string();
     }
+    format!(
+        "the class declares: {}",
+        names.into_iter().collect::<Vec<_>>().join(", ")
+    )
 }

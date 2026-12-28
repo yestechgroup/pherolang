@@ -189,7 +189,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use phero_diagnostics::Diagnostic;
+use phero_diagnostics::{Diagnostic, Rename};
 use phero_expr::{
     BinOp as ExprBinOp, DomainTypes, Expr, ExprKind, Span, Spanned, Ty, TypeChecker,
     UnOp as ExprUnOp,
@@ -446,14 +446,26 @@ struct Checker<'a> {
 
 impl<'a> Checker<'a> {
     fn push(&mut self, code: &'static str, site: &Site, detail: String) {
-        self.diags.push((
+        let diagnostic = self.diagnostic(code, site, detail);
+        self.diags.push(diagnostic);
+    }
+
+    /// Builds the diagnostic [`Self::push`] reports, for the callers that
+    /// attach a suggestion first.
+    fn diagnostic(
+        &self,
+        code: &'static str,
+        site: &Site,
+        detail: String,
+    ) -> (String, Diagnostic<&'static str>) {
+        (
             self.file.clone(),
             Diagnostic::error(
                 format!("{}: {}", site.context.join(" "), detail.replace('`', "'")),
                 Some((site.span.0..site.span.1).into()),
             )
             .with_code(code),
-        ));
+        )
     }
 
     fn check_model(&mut self, model: &IfmlModel) {
@@ -526,11 +538,13 @@ impl<'a> Checker<'a> {
                     span,
                     source: name.clone(),
                 };
-                self.push(
+                let (file, diagnostic) = self.diagnostic(
                     E_UNKNOWN_ACTION_TARGET,
                     &site,
                     format!("unknown target entity '{name}'"),
                 );
+                let rename = self.domains.closest_class(&name);
+                self.diags.push((file, diagnostic.suggesting(rename)));
             }
             Err(EntityError::Ambiguous) => {
                 let site = Site {
@@ -749,9 +763,9 @@ impl<'a> Checker<'a> {
                             // a name near a service name probably meant the
                             // service. The hint is unique-candidate: with
                             // two near-misses the checker says nothing.
-                            let hint = self
-                                .decisions
-                                .and_then(|table| table.suggestion(name))
+                            let service = self.decisions.and_then(|table| table.suggestion(name));
+                            let hint = service
+                                .as_ref()
                                 .map(|candidate| format!("; did you mean `{candidate}`?"))
                                 .unwrap_or_default();
                             let site = Site {
@@ -759,11 +773,19 @@ impl<'a> Checker<'a> {
                                 span,
                                 source: name.clone(),
                             };
-                            self.push(
+                            let (file, diagnostic) = self.diagnostic(
                                 E_UNKNOWN_ENTITY,
                                 &site,
                                 format!("unknown data entity '{name}'{hint}"),
                             );
+                            let diagnostic = match service {
+                                Some(to) => diagnostic.with_rename(Some(Rename {
+                                    from: name.clone(),
+                                    to,
+                                })),
+                                None => diagnostic.suggesting(self.domains.closest_class(name)),
+                            };
+                            self.diags.push((file, diagnostic));
                         }
                     }
                     Err(EntityError::Ambiguous) => {
@@ -1033,7 +1055,9 @@ impl<'a> Checker<'a> {
             Err(errors) => {
                 for error in errors {
                     let (code, detail) = classify(&error.message);
-                    self.push(code, site, detail);
+                    let (file, diagnostic) = self.diagnostic(code, site, detail);
+                    self.diags
+                        .push((file, diagnostic.with_rename(error.rename)));
                 }
             }
         }

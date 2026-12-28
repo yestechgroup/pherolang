@@ -192,6 +192,10 @@ pub(crate) fn lower_module_bodies(
                     .with_help(
                         "a service body's `=>` receiver must be a repository designed in \
                          the same module",
+                    )
+                    .with_suggestion(
+                        &receiver.text,
+                        repositories.iter().map(|repository| &repository.name),
                     ),
                 );
                 continue;
@@ -513,15 +517,21 @@ fn attach_body(
                 .slots
                 .span_for(&error.slot, &error.message)
                 .unwrap_or(operation_span);
-            let message =
-                dtos::derived_member_message(&error.message, dto_shapes).unwrap_or(error.message);
-            local.push(Diagnostic::error(
-                format!(
-                    "{E_INVALID_OPERATION_BODY} {label}: {}: {message}",
-                    error.slot
-                ),
-                Some(span),
-            ));
+            // A derived member exists, so renaming it would be the wrong fix.
+            let (message, rename) = match dtos::derived_member_message(&error.message, dto_shapes) {
+                Some(message) => (message, None),
+                None => (error.message, error.rename),
+            };
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{E_INVALID_OPERATION_BODY} {label}: {}: {message}",
+                        error.slot
+                    ),
+                    Some(span),
+                )
+                .with_rename(rename),
+            );
         }
         return;
     }

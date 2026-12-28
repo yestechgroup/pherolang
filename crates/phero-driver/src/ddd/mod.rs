@@ -802,7 +802,8 @@ fn rule_1_base_package(
             };
             local.push(
                 Diagnostic::error(format!("unknown base package '{package}'"), Some(decl.span))
-                    .with_help(help),
+                    .with_help(help)
+                    .with_suggestion(&package, packages.iter().map(|domain| &domain.name)),
             );
         }
     }

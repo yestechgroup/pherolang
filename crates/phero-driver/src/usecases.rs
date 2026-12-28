@@ -237,7 +237,8 @@ pub(crate) fn compile_usecase_file(
                                 "no `.actor` models were provided"
                             } else {
                                 "bare actors must name an actor declared in an imported `.actor` file"
-                            }),
+                            })
+                            .with_suggestion(&participant_ast.name, engine_common::actor_names(actors)),
                         );
                     }
                     None
@@ -276,7 +277,8 @@ pub(crate) fn compile_usecase_file(
                                 )
                                 .with_help(
                                     "an end occurrence must name a message of the same use case",
-                                ),
+                                )
+                                .with_suggestion(message, decl.messages.iter().map(|message| &message.name)),
                             );
                         } else {
                             end_bindings.push((
@@ -521,7 +523,11 @@ pub(crate) fn compile_usecase_file(
                     .with_help(format!(
                         "add `import \"<design>.ddd\" as {}` to the imports",
                         realizes.alias
-                    )),
+                    ))
+                    .with_suggestion(
+                        &realizes.alias,
+                        designs_by_alias.iter().map(|(alias, _)| alias),
+                    ),
                 );
                 out.realizes.push(format!(
                     "{}.{}.{}",
@@ -537,13 +543,16 @@ pub(crate) fn compile_usecase_file(
                 .collect();
             match services.len() {
                 0 => {
-                    local.push(Diagnostic::error(
-                        format!(
-                            "unknown service '{}' in design '{}' (use case '{}')",
-                            realizes.service, realizes.alias, decl.name
-                        ),
-                        Some(realizes.span),
-                    ));
+                    local.push(
+                        Diagnostic::error(
+                            format!(
+                                "unknown service '{}' in design '{}' (use case '{}')",
+                                realizes.service, realizes.alias, decl.name
+                            ),
+                            Some(realizes.span),
+                        )
+                        .with_suggestion(&realizes.service, engine_common::service_names(design)),
+                    );
                 }
                 1 => {
                     if !services[0]
@@ -557,7 +566,8 @@ pub(crate) fn compile_usecase_file(
                                 realizes.operation, realizes.service, realizes.alias, decl.name
                             ),
                             Some(realizes.span),
-                        ));
+                        )
+                        .with_suggestion(&realizes.operation, services[0].operations.iter().map(|operation| &operation.name)));
                     }
                 }
                 _ => {
@@ -615,6 +625,7 @@ fn check_step_operation(
         return;
     };
     let class_label = name.clone();
+    let mut declared: Vec<&str> = Vec::new();
     let mut seen: HashSet<(String, String)> = HashSet::new();
     let mut queue: Vec<(String, String)> = vec![(package.clone(), name.clone())];
     while let Some((package, name)) = queue.pop() {
@@ -640,6 +651,12 @@ fn check_step_operation(
         {
             return;
         }
+        declared.extend(
+            class
+                .operations
+                .iter()
+                .map(|operation| operation.name.as_str()),
+        );
         for extends in &class.extends {
             // Interface targets end the walk: they carry no operations.
             if let TypeRef::Class { package, name } = extends {
@@ -647,13 +664,16 @@ fn check_step_operation(
             }
         }
     }
-    local.push(Diagnostic::error(
-        format!(
-            "unknown operation '{}' on class '{}' in use case '{}'",
-            step.operation, class_label, decl.name
-        ),
-        Some(step.span),
-    ));
+    local.push(
+        Diagnostic::error(
+            format!(
+                "unknown operation '{}' on class '{}' in use case '{}'",
+                step.operation, class_label, decl.name
+            ),
+            Some(step.span),
+        )
+        .with_suggestion(&step.operation, declared),
+    );
 }
 
 /// Rule 3 — the step's `when (...)` guard must parse and type as boolean
@@ -769,13 +789,19 @@ fn lower_endpoint(
                 .iter()
                 .find(|participant| participant.ast.name == endpoint.participant)
             else {
-                local.push(Diagnostic::error(
-                    format!(
-                        "unknown participant '{}' on message '{}' in use case '{}'",
-                        endpoint.participant, message.name, use_case
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "unknown participant '{}' on message '{}' in use case '{}'",
+                            endpoint.participant, message.name, use_case
+                        ),
+                        Some(endpoint.span),
+                    )
+                    .with_suggestion(
+                        &endpoint.participant,
+                        participants.iter().map(|participant| &participant.ast.name),
                     ),
-                    Some(endpoint.span),
-                ));
+                );
                 return Endpoint {
                     participant: endpoint.participant.clone(),
                     anchor: Anchor::Occurrence(endpoint.anchor.clone()),
@@ -791,13 +817,16 @@ fn lower_endpoint(
                     anchor: Anchor::Step(endpoint.anchor.clone()),
                 },
                 None => {
-                    local.push(Diagnostic::error(
-                        format!(
-                            "unknown anchor '{}.{}' for message '{}' in use case '{}'",
-                            endpoint.participant, endpoint.anchor, message.name, use_case
-                        ),
-                        Some(endpoint.span),
-                    ));
+                    local.push(
+                        Diagnostic::error(
+                            format!(
+                                "unknown anchor '{}.{}' for message '{}' in use case '{}'",
+                                endpoint.participant, endpoint.anchor, message.name, use_case
+                            ),
+                            Some(endpoint.span),
+                        )
+                        .with_suggestion(&endpoint.anchor, anchor_names(participant.ast)),
+                    );
                     Endpoint {
                         participant: endpoint.participant.clone(),
                         anchor: Anchor::Occurrence(endpoint.anchor.clone()),
@@ -818,6 +847,19 @@ fn lower_endpoint(
         participant: String::new(),
         anchor: Anchor::MessageEnd(side_of(target)),
     }
+}
+
+/// The names a message end or a succession can anchor to on a participant:
+/// its named occurrences and its steps.
+fn anchor_names(participant: &dsl::UcParticipant) -> impl Iterator<Item = &str> {
+    let occurrences = participant
+        .occurrences
+        .iter()
+        .filter_map(|occurrence| match occurrence {
+            dsl::UcOccurrence::Named(name) => Some(name.as_str()),
+            dsl::UcOccurrence::MessageEnd { .. } => None,
+        });
+    occurrences.chain(participant.steps.iter().map(|step| step.name.as_str()))
 }
 
 /// Rule 8 — one succession node reference resolves within the scenario node
@@ -864,7 +906,22 @@ fn resolve_node_ref(
                             format!("unknown node '{name}' in use case '{}'", decl.name),
                             Some(span),
                         )
-                        .with_help("name a step, a message, an occurrence, `start`, or `done`"),
+                        .with_help("name a step, a message, an occurrence, `start`, or `done`")
+                        .with_suggestion(
+                            name,
+                            names
+                                .steps
+                                .iter()
+                                .chain(names.messages)
+                                .map(String::as_str)
+                                .chain(
+                                    names
+                                        .participants
+                                        .iter()
+                                        .flat_map(|participant| anchor_names(participant.ast)),
+                                )
+                                .chain(["start", "done"]),
+                        ),
                     );
                     None
                 }
@@ -891,7 +948,8 @@ fn resolve_node_ref(
                             format!("unknown message '{qualified}' in use case '{}'", decl.name),
                             Some(span),
                         )
-                        .with_help("a `message.source`/`message.target` reference names a declared message"),
+                        .with_help("a `message.source`/`message.target` reference names a declared message")
+                        .with_suggestion(qualified, names.messages),
                     );
                     return None;
                 }
@@ -902,13 +960,22 @@ fn resolve_node_ref(
                 .iter()
                 .find(|participant| participant.ast.name == *qualified)
             else {
-                local.push(Diagnostic::error(
-                    format!(
-                        "unknown node '{qualified}.{tail}' in use case '{}'",
-                        decl.name
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "unknown node '{qualified}.{tail}' in use case '{}'",
+                            decl.name
+                        ),
+                        Some(span),
+                    )
+                    .with_suggestion(
+                        qualified,
+                        names
+                            .participants
+                            .iter()
+                            .map(|participant| &participant.ast.name),
                     ),
-                    Some(span),
-                ));
+                );
                 return None;
             };
             if participant.ast.occurrences.iter().any(|occurrence| {
@@ -924,7 +991,8 @@ fn resolve_node_ref(
                         decl.name
                     ),
                     Some(span),
-                ));
+                )
+                .with_suggestion(tail, anchor_names(participant.ast)));
                 None
             }
         }
@@ -1059,7 +1127,11 @@ fn check_capability_coverage(
                 "no `.actor` models were provided"
             } else {
                 "capabilities are declared in an imported `.actor` file"
-            }),
+            })
+            .with_suggestion(
+                capability,
+                engine_common::declared_capabilities(actors.iter().map(|(_, model)| model)),
+            ),
         );
         return;
     }
@@ -1186,6 +1258,12 @@ fn resolve_payload(
                 Diagnostic::error(format!("unknown type '{full_name}'"), Some(payload.span))
                     .with_help(
                         "payloads name a domain type of the imported models or an event of an imported `.evt` contract",
+                    )
+                    .with_suggestion(
+                        &full_name,
+                        lower::bare_names(packages)
+                            .into_iter()
+                            .chain(engine_common::event_names(events).cloned()),
                     ),
             );
             None

@@ -281,13 +281,16 @@ fn resolve_steps<'m>(
                 .iter()
                 .find(|(name, _)| name == operation_name)
             else {
-                local.push(Diagnostic::error(
-                    format!(
-                        "{E_COMPOSITE_UNKNOWN_STEP} {label} is unknown: service \
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{E_COMPOSITE_UNKNOWN_STEP} {label} is unknown: service \
                          '{service_name}' has no operation '{operation_name}'"
-                    ),
-                    Some(step.operation.span),
-                ));
+                        ),
+                        Some(step.operation.span),
+                    )
+                    .with_suggestion(operation_name, entry.op_shapes.iter().map(|(name, _)| name)),
+                );
                 return None;
             };
             let mut ok = true;

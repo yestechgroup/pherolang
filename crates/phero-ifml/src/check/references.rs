@@ -81,20 +81,21 @@ pub(super) fn check_references(
                 ),
             ),
         };
-        let known = match site.action.as_str() {
-            "navigate" => {
-                views.contains(site.target.as_str()) || containers.contains(site.target.as_str())
-            }
-            "refresh" => components.contains(site.target.as_str()),
-            _ => actions.contains(site.target.as_str()),
+        // What the reference may name: a view or container, a component, or
+        // an action.
+        let declared: BTreeSet<&str> = match site.action.as_str() {
+            "navigate" => views.union(&containers).copied().collect(),
+            "refresh" => components.clone(),
+            _ => actions.clone(),
         };
-        if known {
+        if declared.contains(site.target.as_str()) {
             continue;
         }
         diags.push((
             index.files[site.file].path.clone(),
             Diagnostic::error(message, Some((site.name_span.0..site.name_span.1).into()))
-                .with_code(code),
+                .with_code(code)
+                .with_suggestion(&site.target, &declared),
         ));
     }
     diags

@@ -283,7 +283,11 @@ impl TypeChecker {
             // Poisoned binding: the error was already reported for its init.
             Some((_, None)) => Err(()),
             None => {
-                errors.push(ExprError::new(format!("unknown name `{text}`"), span));
+                let bound: std::collections::BTreeSet<String> =
+                    scope.iter().map(|(name, _)| name.clone()).collect();
+                errors.push(
+                    ExprError::new(format!("unknown name `{text}`"), span).suggest(text, &bound),
+                );
                 Err(())
             }
         }

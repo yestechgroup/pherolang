@@ -94,6 +94,13 @@ impl<'a> DomainIndex<'a> {
         }
     }
 
+    /// The class name closest to an unknown `bare` one, among those that
+    /// resolve (a name several packages declare would only be ambiguous).
+    pub(super) fn closest_class(&self, bare: &str) -> Option<phero_diagnostics::Rename> {
+        let resolvable = self.classes.iter().filter(|(_, found)| found.len() == 1);
+        phero_diagnostics::Rename::closest(bare, resolvable.map(|(name, _)| name))
+    }
+
     /// Maps a declared `type_ref` onto an expression type: builtins through
     /// the [alias table](builtin_type), any other name as a domain type
     /// resolved by bare name.

@@ -1409,10 +1409,16 @@ pub(crate) fn apply_default(
                         .iter()
                         .any(|literal| literal.name.text == name.text)
                     {
-                        diags.push(Diagnostic::error(
-                            format!("enum '{enum_name}' has no literal '{}'", name.text),
-                            Some(name.span),
-                        ));
+                        diags.push(
+                            Diagnostic::error(
+                                format!("enum '{enum_name}' has no literal '{}'", name.text),
+                                Some(name.span),
+                            )
+                            .with_suggestion(
+                                &name.text,
+                                enum_decl.literals.iter().map(|literal| &literal.name.text),
+                            ),
+                        );
                     }
                 }
                 feature.with_default(ir::DefaultValue::EnumLiteral(name.text.clone()))
@@ -1429,10 +1435,13 @@ pub(crate) fn apply_default(
                     .get(&(package.as_str(), vocab_name.as_str()))
                 {
                     if !keys.contains(name.text.as_str()) {
-                        diags.push(Diagnostic::error(
-                            format!("vocabulary '{vocab_name}' has no entry '{}'", name.text),
-                            Some(name.span),
-                        ));
+                        diags.push(
+                            Diagnostic::error(
+                                format!("vocabulary '{vocab_name}' has no entry '{}'", name.text),
+                                Some(name.span),
+                            )
+                            .with_suggestion(&name.text, keys.iter()),
+                        );
                     }
                 }
                 // Keys are strings; `String` is the wire representation.
@@ -1656,7 +1665,7 @@ pub(crate) fn validate_opposites(classes: &[ClassRecord], diags: &mut Vec<(Strin
                             class.name, feature.name, target, opposite, target, opposite,
                         ),
                         Some(opposite_span),
-                    ),
+                    ).with_suggestion(opposite, other.features.iter().map(|feature| &feature.name)),
                 ));
                 continue;
             };

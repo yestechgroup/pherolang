@@ -207,7 +207,8 @@ pub(crate) fn compile_cmmn_file(
                             "no `.actor` models were provided"
                         } else {
                             "role bindings must name an actor declared in an imported `.actor` file"
-                        }),
+                        })
+                        .with_suggestion(actor, engine_common::actor_names(actors)),
                     );
                 }
             }
@@ -522,11 +523,12 @@ fn resolve_start(
         .find(|candidate| candidate.name == part.source)
     else {
         let names: Vec<String> = case_file.iter().map(|item| item.name.clone()).collect();
-        local.push(error(format!(
+        let help = format!(
             "'{}' is not a case-file item; {}",
             part.source,
-            case_file_items_help(&names, &part.source)
-        )));
+            case_file_items_help(&names)
+        );
+        local.push(error(help).with_suggestion(&part.source, &names));
         return None;
     };
     if !item
@@ -562,15 +564,12 @@ fn resolve_start(
             if let Some(lifecycle) = lifecycle {
                 vocabulary.extend(lifecycle.vocabulary());
             }
-            let help = match phero_diagnostics::did_you_mean_adaptive(word, &vocabulary) {
-                Some(suggestion) => format!("did you mean '{suggestion}'?"),
-                None => format!(
-                    "'{}' starts a case on: {}",
-                    item.name,
-                    vocabulary.iter().cloned().collect::<Vec<_>>().join(", ")
-                ),
-            };
-            local.push(error(help));
+            let help = format!(
+                "'{}' starts a case on: {}",
+                item.name,
+                vocabulary.iter().cloned().collect::<Vec<_>>().join(", ")
+            );
+            local.push(error(help).with_suggestion(word, &vocabulary));
             None
         }
     }
@@ -1035,33 +1034,30 @@ fn decision_binding_diagnostics(
     diagnostics
 }
 
-/// The did-you-mean help for an unknown case-file item reference: the
-/// rule-17 help shape over the case's case-file items.
-fn case_file_items_help(file_items: &[String], name: &str) -> String {
+/// The fallback help for an unknown case-file item reference: the declared
+/// items, for when no suggestion replaces it.
+fn case_file_items_help(file_items: &[String]) -> String {
     let candidates: BTreeSet<String> = file_items.iter().cloned().collect();
-    match phero_diagnostics::did_you_mean_adaptive(name, &candidates) {
-        Some(suggestion) => format!("did you mean '{suggestion}'?"),
-        None if candidates.is_empty() => "the case declares no case-file items".to_string(),
-        None => format!(
+    if candidates.is_empty() {
+        "the case declares no case-file items".to_string()
+    } else {
+        format!(
             "the case declares: {}",
             candidates.iter().cloned().collect::<Vec<_>>().join(", ")
-        ),
+        )
     }
 }
 
-/// The did-you-mean help for an unknown decision service: the rule-17
-/// help shape verbatim (a suggestion, the declared set, or the
-/// empty-vocabulary wording).
-fn decision_services_help(name: &str, declared: &BTreeSet<String>) -> String {
-    match phero_diagnostics::did_you_mean_adaptive(name, declared) {
-        Some(suggestion) => format!("did you mean '{suggestion}'?"),
-        None if declared.is_empty() => {
-            "the decision models declare no decision services".to_string()
-        }
-        None => format!(
+/// The fallback help for an unknown decision service: the declared set, or
+/// the empty-vocabulary wording, for when no suggestion replaces it.
+fn decision_services_help(declared: &BTreeSet<String>) -> String {
+    if declared.is_empty() {
+        "the decision models declare no decision services".to_string()
+    } else {
+        format!(
             "the decision models declare: {}",
             declared.iter().cloned().collect::<Vec<_>>().join(", ")
-        ),
+        )
     }
 }
 
@@ -1135,7 +1131,8 @@ fn lower_plan_item(
                     ),
                     Some(*span),
                 )
-                .with_help("declare the role in the case's `roles` block"),
+                .with_help("declare the role in the case's `roles` block")
+                .with_suggestion(role, roles.iter().map(|role| &role.name)),
             );
         }
     }
@@ -1234,7 +1231,8 @@ fn lower_plan_item(
                         ),
                         Some(name.1.span),
                     )
-                    .with_help(case_file_items_help(&names.file_items, &name.1.text)),
+                    .with_help(case_file_items_help(&names.file_items))
+                    .with_suggestion(&name.1.text, &names.file_items),
                 );
             }
         }
@@ -1262,7 +1260,8 @@ fn lower_plan_item(
                                     ),
                                     Some(clause.span),
                                 )
-                                .with_help(decision_services_help(name, decision_pool)),
+                                .with_help(decision_services_help(decision_pool))
+                                .with_suggestion(name, decision_pool),
                             );
                         }
                     }
@@ -1344,7 +1343,11 @@ fn lower_plan_item(
                         .with_help(format!(
                             "add `import \"<design>.ddd\" as {}` to the imports",
                             clause.alias
-                        )),
+                        ))
+                        .with_suggestion(
+                            &clause.alias,
+                            designs_by_alias.iter().map(|(alias, _)| alias),
+                        ),
                     );
                 }
                 Some((_, design)) => {
@@ -1362,7 +1365,8 @@ fn lower_plan_item(
                                     clause.service, clause.alias, case
                                 ),
                                 Some(clause.span),
-                            ));
+                            )
+                            .with_suggestion(&clause.service, engine_common::service_names(design)));
                         }
                         1 => {
                             if let Some(operation) = services[0]
@@ -1411,6 +1415,10 @@ fn lower_plan_item(
                                         clause.operation, clause.service, clause.alias, case
                                     ),
                                     Some(clause.span),
+                                )
+                                .with_suggestion(
+                                    &clause.operation,
+                                    services[0].operations.iter().map(|operation| &operation.name),
                                 ));
                             }
                         }
@@ -1526,23 +1534,15 @@ fn lower_plan_item(
                                         {
                                             vocabulary.extend(lifecycle.vocabulary());
                                         }
-                                        let help = match phero_diagnostics::did_you_mean_adaptive(
-                                            word,
-                                            &vocabulary,
-                                        ) {
-                                            Some(suggestion) => {
-                                                format!("did you mean '{suggestion}'?")
-                                            }
-                                            None => format!(
-                                                "'{}' reacts to: {}",
-                                                part.source,
-                                                vocabulary
-                                                    .iter()
-                                                    .cloned()
-                                                    .collect::<Vec<_>>()
-                                                    .join(", ")
-                                            ),
-                                        };
+                                        let help = format!(
+                                            "'{}' reacts to: {}",
+                                            part.source,
+                                            vocabulary
+                                                .iter()
+                                                .cloned()
+                                                .collect::<Vec<_>>()
+                                                .join(", ")
+                                        );
                                         local.push(
                                             Diagnostic::error(
                                                 format!(
@@ -1551,7 +1551,8 @@ fn lower_plan_item(
                                                 ),
                                                 Some(part.span),
                                             )
-                                            .with_help(help),
+                                            .with_help(help)
+                                            .with_suggestion(word, &vocabulary),
                                         );
                                     }
                                 },
@@ -1573,7 +1574,8 @@ fn lower_plan_item(
                                         word, part.source, case
                                     ),
                                     Some(part.span),
-                                )),
+                                )
+                                .with_suggestion(word, PLAN_ITEM_TRANSITIONS.iter().map(|(known, _)| known))),
                             }
                         }
                     } else {
@@ -1583,7 +1585,8 @@ fn lower_plan_item(
                                 part.source, case
                             ),
                             Some(part.span),
-                        ));
+                        )
+                        .with_suggestion(&part.source, names.plan_items.iter().chain(&names.file_items)));
                     }
                 }
                 None => {
@@ -1609,7 +1612,8 @@ fn lower_plan_item(
                                     "no `.evt` models were provided"
                                 } else {
                                     "bare on-parts must name an event declared in an imported `.evt` file"
-                                }),
+                                })
+                                .with_suggestion(&part.source, engine_common::event_names(events)),
                             );
                         }
                         1 => on_parts.push(OnPart::Event(part.source.clone())),
@@ -1762,11 +1766,10 @@ fn bind_service_parameters(
     let names: Vec<String> = case_file.iter().map(|item| item.name.clone()).collect();
     for bare in &item.inputs {
         if file_item(&bare.text).is_none() {
-            problems.push(unresolved(
-                bare.text.clone(),
-                bare.span,
-                case_file_items_help(&names, &bare.text),
-            ));
+            problems.push(
+                unresolved(bare.text.clone(), bare.span, case_file_items_help(&names))
+                    .with_suggestion(&bare.text, &names),
+            );
         }
     }
     let candidates: Vec<&CaseFileItem> = if item.inputs.is_empty() {
@@ -1787,27 +1790,29 @@ fn bind_service_parameters(
             .find(|param| param.name == binding.parameter.text)
         else {
             let declared: Vec<&str> = operation.params.iter().map(|p| p.name.as_str()).collect();
-            problems.push(unresolved(
-                text,
-                binding.span,
-                format!(
-                    "'{operation_name}' has no parameter '{}'; it declares: {}",
-                    binding.parameter.text,
-                    if declared.is_empty() {
-                        "none".to_string()
-                    } else {
-                        declared.join(", ")
-                    }
-                ),
-            ));
+            problems.push(
+                unresolved(
+                    text,
+                    binding.span,
+                    format!(
+                        "'{operation_name}' has no parameter '{}'; it declares: {}",
+                        binding.parameter.text,
+                        if declared.is_empty() {
+                            "none".to_string()
+                        } else {
+                            declared.join(", ")
+                        }
+                    ),
+                )
+                .with_suggestion(&binding.parameter.text, &declared),
+            );
             continue;
         };
         let Some(source) = file_item(&binding.item.text) else {
-            problems.push(unresolved(
-                text,
-                binding.span,
-                case_file_items_help(&names, &binding.item.text),
-            ));
+            problems.push(
+                unresolved(text, binding.span, case_file_items_help(&names))
+                    .with_suggestion(&binding.item.text, &names),
+            );
             continue;
         };
         // Walk the feature path through the item's class.
@@ -1820,11 +1825,19 @@ fn bind_service_parameters(
             {
                 Some(feature) => ty = feature.type_,
                 None => {
-                    problems.push(unresolved(
-                        text.clone(),
-                        binding.span,
-                        format!("'{}' has no feature '{}'", type_label(&ty), segment.text),
-                    ));
+                    problems.push(
+                        unresolved(
+                            text.clone(),
+                            binding.span,
+                            format!("'{}' has no feature '{}'", type_label(&ty), segment.text),
+                        )
+                        .with_suggestion(
+                            &segment.text,
+                            class_features(&ty, types)
+                                .iter()
+                                .map(|feature| &feature.name),
+                        ),
+                    );
                     walked = false;
                     break;
                 }
@@ -2236,10 +2249,7 @@ fn authorize_case(
         if actors.is_empty() || declared.contains(capability) {
             return;
         }
-        let help = match phero_diagnostics::did_you_mean_adaptive(capability, &declared) {
-            Some(suggestion) => format!("did you mean '{suggestion}'?"),
-            None => engine_common::declared_capabilities_help(&declared),
-        };
+        let help = engine_common::declared_capabilities_help(&declared);
         local.push(
             Diagnostic::error(
                 format!(
@@ -2249,7 +2259,8 @@ fn authorize_case(
                 ),
                 Some(span),
             )
-            .with_help(help),
+            .with_help(help)
+            .with_suggestion(capability, &declared),
         );
     };
 
@@ -2722,7 +2733,8 @@ fn emitted_event(
                     "no `.evt` models were provided"
                 } else {
                     "emitted events must be declared in an imported `.evt` file"
-                }),
+                })
+                .with_suggestion(&name.text, engine_common::event_names(events)),
             );
             None
         }

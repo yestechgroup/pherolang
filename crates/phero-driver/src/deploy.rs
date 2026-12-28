@@ -46,6 +46,24 @@ use crate::engine_common;
 use crate::import_matches;
 use crate::pipeline;
 
+/// The component kinds, spelled as [`ComponentKind::from_keyword`] reads them.
+const COMPONENT_KINDS: [&str; 6] = [
+    "api",
+    "worker",
+    "database",
+    "queue",
+    "objectStore",
+    "frontend",
+];
+
+/// The deployment targets, spelled as [`DeployTarget::from_keyword`] reads them.
+const TARGETS: [&str; 4] = [
+    "standalone",
+    "dockerCompose",
+    "kubernetes",
+    "cloudflareWorkers",
+];
+
 /// The closed capability vocabulary a component's `requires` clause may
 /// name (extensible per target implementation, but validated so a typo is
 /// an error, not a silently-vacuous requirement).
@@ -454,18 +472,8 @@ fn stage_applications(
                             format!("unknown component kind '{}'", component.kind.text),
                             Some(component.kind.span),
                         )
-                        .with_help(format!(
-                            "known kinds: {}",
-                            [
-                                "api",
-                                "worker",
-                                "database",
-                                "queue",
-                                "objectStore",
-                                "frontend"
-                            ]
-                            .join(", ")
-                        )),
+                        .with_help(format!("known kinds: {}", COMPONENT_KINDS.join(", ")))
+                        .with_suggestion(&component.kind.text, COMPONENT_KINDS),
                     );
                     continue;
                 }
@@ -482,7 +490,8 @@ fn stage_applications(
                         .with_help(format!(
                             "known capabilities: {}",
                             PLATFORM_CAPABILITIES.join(", ")
-                        )),
+                        ))
+                        .with_suggestion(&capability.text, PLATFORM_CAPABILITIES),
                     );
                 }
             }
@@ -602,7 +611,11 @@ fn stage_applications(
                         .with_help(format!(
                             "connections must reference components of application '{}'",
                             application.name.text
-                        )),
+                        ))
+                        .with_suggestion(
+                            &endpoint.text,
+                            components.iter().map(|(name, _, _)| name),
+                        ),
                     );
                 }
             }
@@ -648,16 +661,8 @@ fn stage_profiles(
                             format!("unknown deployment target '{}'", target.text),
                             Some(target.span),
                         )
-                        .with_help(format!(
-                            "known targets: {}",
-                            [
-                                "standalone",
-                                "dockerCompose",
-                                "kubernetes",
-                                "cloudflareWorkers"
-                            ]
-                            .join(", ")
-                        )),
+                        .with_help(format!("known targets: {}", TARGETS.join(", ")))
+                        .with_suggestion(&target.text, TARGETS),
                     );
                     continue;
                 }
@@ -727,18 +732,8 @@ fn stage_profiles(
                             format!("unknown component kind '{}' in mapping", mapping.kind.text),
                             Some(mapping.kind.span),
                         )
-                        .with_help(format!(
-                            "known kinds: {}",
-                            [
-                                "api",
-                                "worker",
-                                "database",
-                                "queue",
-                                "objectStore",
-                                "frontend"
-                            ]
-                            .join(", ")
-                        )),
+                        .with_help(format!("known kinds: {}", COMPONENT_KINDS.join(", ")))
+                        .with_suggestion(&mapping.kind.text, COMPONENT_KINDS),
                     );
                     continue;
                 }
@@ -830,15 +825,13 @@ fn stage_transports(
                         .iter()
                         .flat_map(|(_, _, model)| model.channels.iter().map(|c| c.name.clone()))
                         .collect();
-                    let help = match phero_diagnostics::did_you_mean_adaptive(channel, &known) {
-                        Some(suggestion) => format!("did you mean '{suggestion}'?"),
-                        None if contracts.is_empty() => {
-                            "import the .evt contract that declares the channel".to_string()
-                        }
-                        None => format!(
+                    let help = if contracts.is_empty() {
+                        "import the .evt contract that declares the channel".to_string()
+                    } else {
+                        format!(
                             "the imported contracts declare: {}",
-                            known.into_iter().collect::<Vec<_>>().join(", ")
-                        ),
+                            known.iter().cloned().collect::<Vec<_>>().join(", ")
+                        )
                     };
                     local.push(
                         Diagnostic::error(
@@ -849,7 +842,8 @@ fn stage_transports(
                             ),
                             Some(entry.channel.span),
                         )
-                        .with_help(help),
+                        .with_help(help)
+                        .with_suggestion(channel, &known),
                     );
                     continue;
                 }
@@ -910,7 +904,8 @@ fn stage_transports(
                         "target '{}' offers: {}",
                         target.keyword(),
                         offered.join(", ")
-                    )),
+                    ))
+                    .with_suggestion(&transport, offered),
                 );
                 continue;
             }
@@ -1034,7 +1029,14 @@ fn stage_deployments(
                             ),
                             Some(deployment.application.span),
                         )
-                        .with_help("deployments must reference applications of this file"),
+                        .with_help("deployments must reference applications of this file")
+                        .with_suggestion(
+                            &deployment.application.text,
+                            model
+                                .applications
+                                .iter()
+                                .map(|application| &application.name),
+                        ),
                     );
                 }
                 continue;
@@ -1070,7 +1072,11 @@ fn stage_deployments(
                                     .unwrap_or(deployment.span),
                             ),
                         )
-                        .with_help("deployments must reference profiles of this file"),
+                        .with_help("deployments must reference profiles of this file")
+                        .with_suggestion(
+                            &profile_name,
+                            model.profiles.iter().map(|profile| &profile.name),
+                        ),
                     );
                 }
                 None
@@ -1501,7 +1507,14 @@ fn check_setting_against_application(
                 ),
                 Some(path.span),
             )
-            .with_help("defaults and overrides must name components of the deployed application"),
+            .with_help("defaults and overrides must name components of the deployed application")
+            .with_suggestion(
+                component_name,
+                application
+                    .components
+                    .iter()
+                    .map(|component| &component.name),
+            ),
         );
         return None;
     };
@@ -1547,7 +1560,11 @@ fn check_setting(
                 format!("unknown setting '{}' for kind '{}'", name, kind.keyword()),
                 Some(span),
             )
-            .with_help(format!("{} settings: {}", kind.keyword(), known)),
+            .with_help(format!("{} settings: {}", kind.keyword(), known))
+            .with_suggestion(
+                name,
+                component_settings(kind).iter().map(|(known, _)| known),
+            ),
         );
         return None;
     };

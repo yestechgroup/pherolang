@@ -691,8 +691,8 @@ impl LanguageServer for PheroBackend {
         let uri = params.text_document.uri;
         let requested = params.range;
         // `.ifml` quick fixes run over the compiled snapshot (its index
-        // knows the interaction sites and the declaration layout); the
-        // `.mox` path stays on the navigation index.
+        // knows the interaction sites and the declaration layout); every
+        // other surface needs only the document's text.
         let actions = if self.open_ifml_document(&uri) {
             self.with_ifml(&uri, |snapshot| {
                 let mut actions = Vec::new();
@@ -713,7 +713,14 @@ impl LanguageServer for PheroBackend {
                 ))
             })
         } else {
-            self.with_navigation(&uri, |map, _index| {
+            let text = self
+                .documents
+                .lock()
+                .unwrap()
+                .get(&uri)
+                .map(|document| document.text.clone());
+            text.map(|text| {
+                let map = self.positions(&text);
                 let mut actions = Vec::new();
                 for diagnostic in &params.context.diagnostics {
                     // Only diagnostics that overlap the requested range.
@@ -722,14 +729,14 @@ impl LanguageServer for PheroBackend {
                     if !inside {
                         continue;
                     }
-                    actions.extend(quick_fix_actions(&uri, map, diagnostic));
+                    actions.extend(quick_fix_actions(&uri, &text, &map, diagnostic));
                 }
-                Some(CodeActionResponse::from(
+                CodeActionResponse::from(
                     actions
                         .into_iter()
                         .map(CodeActionOrCommand::CodeAction)
                         .collect::<Vec<_>>(),
-                ))
+                )
             })
         };
         Ok(actions)

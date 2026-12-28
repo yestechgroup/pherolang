@@ -171,7 +171,8 @@ pub(crate) fn compile_evt_file(
                         ),
                         Some(field.span),
                     )
-                    .with_help("pii entries must name payload fields of the same event"),
+                    .with_help("pii entries must name payload fields of the same event")
+                    .with_suggestion(&field.text, &field_names),
                 );
             } else {
                 event_out.pii.push(field.text.clone());
@@ -257,7 +258,11 @@ pub(crate) fn compile_evt_file(
                         ),
                         Some(publishes.event.span),
                     )
-                    .with_help("publishes entries must name events declared in this file"),
+                    .with_help("publishes entries must name events declared in this file")
+                    .with_suggestion(
+                        &publishes.event.text,
+                        event_names.iter().map(|(name, _)| name),
+                    ),
                 );
             }
             channel_out
@@ -341,7 +346,8 @@ pub(crate) fn compile_evt_file(
                         ),
                         Some(event.span),
                     )
-                    .with_help("subscriptions must reference events declared in this file"),
+                    .with_help("subscriptions must reference events declared in this file")
+                    .with_suggestion(&event.text, event_names.iter().map(|(name, _)| name)),
                 );
             }
             subscription_out.events.push(event.text.clone());
@@ -479,7 +485,8 @@ pub(crate) fn compile_evt_file(
                                     .map(|word| format!("`{word}`"))
                                     .collect::<Vec<_>>()
                                     .join(", ")
-                            )),
+                            ))
+                            .with_suggestion(&mode.text, DELIVERY_MODES),
                         );
                     }
                 }
@@ -528,7 +535,11 @@ pub(crate) fn compile_evt_file(
                             ),
                             Some(dead_letter.span),
                         )
-                        .with_help("the dead-letter channel must be declared in this file"),
+                        .with_help("the dead-letter channel must be declared in this file")
+                        .with_suggestion(
+                            &dead_letter.text,
+                            channel_names.iter().map(|(name, _)| name),
+                        ),
                     );
                 }
             }
@@ -606,18 +617,14 @@ fn lower_mappings(
                     .iter()
                     .map(|event| event.name.clone())
                     .collect();
-                let mut diagnostic = Diagnostic::error(
+                let diagnostic = Diagnostic::error(
                     format!(
                         "{E_UNKNOWN_MAPPING_EVENT} unknown event '{}' in publish mapping",
                         name.text
                     ),
                     Some(name.span),
-                );
-                if let Some(suggestion) =
-                    phero_diagnostics::did_you_mean_adaptive(&name.text, &declared)
-                {
-                    diagnostic = diagnostic.with_help(format!("did you mean '{suggestion}'?"));
-                }
+                )
+                .with_suggestion(&name.text, &declared);
                 local.push(diagnostic);
                 known = false;
             }
@@ -694,10 +701,7 @@ fn lower_mappings(
             let Some(target_field) = to_def.fields.iter().find(|f| f.name == field) else {
                 let declared: std::collections::BTreeSet<String> =
                     to_def.fields.iter().map(|f| f.name.clone()).collect();
-                let help = match phero_diagnostics::did_you_mean_adaptive(field, &declared) {
-                    Some(suggestion) => format!("did you mean '{suggestion}'?"),
-                    None => format!("event '{to}' declares no field '{field}'"),
-                };
+                let help = format!("event '{to}' declares no field '{field}'");
                 local.push(
                     Diagnostic::error(
                         format!(
@@ -706,7 +710,8 @@ fn lower_mappings(
                         ),
                         Some(binding.field.span),
                     )
-                    .with_help(help),
+                    .with_help(help)
+                    .with_suggestion(field, &declared),
                 );
                 continue;
             };
@@ -843,10 +848,13 @@ fn type_mapping_binding(
         }
         Err(errors) => {
             for error in errors {
-                local.push(Diagnostic::error(
-                    format!("{label}: {}", error.message),
-                    Some(rebase(error.span)),
-                ));
+                local.push(
+                    Diagnostic::error(
+                        format!("{label}: {}", error.message),
+                        Some(rebase(error.span)),
+                    )
+                    .with_rename(error.rename),
+                );
             }
         }
     }

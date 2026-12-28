@@ -8,6 +8,7 @@ use std::str::FromStr;
 
 use tower_lsp_server::ls_types::*;
 
+use super::mox::suggested_rename;
 use super::pipeline::IfmlSnapshot;
 use crate::position::PositionMap;
 
@@ -407,8 +408,8 @@ pub(super) fn contains(span: (usize, usize), offset: usize) -> bool {
 
 // --- `.ifml` quick fixes ---------------------------------------------------------
 
-/// The `.ifml` quick fixes for one echoed diagnostic. Only the unknown
-/// action reference (`E0104`) has a mechanical fix today: the declaration
+/// The `.ifml` quick fixes for one echoed diagnostic: the suggested rename,
+/// when it carries one, then for the unknown action reference (`E0104`) the declaration
 /// skeleton the error message itself names, inserted after the main
 /// file's last top-level declaration (`target: <Entity>` is the
 /// placeholder the lowering needs bound — an implicit declaration from a
@@ -418,15 +419,15 @@ pub(super) fn ifml_quick_fix_actions(
     uri: &Uri,
     diagnostic: &Diagnostic,
 ) -> Vec<CodeAction> {
-    let Some(NumberOrString::String(code)) = &diagnostic.code else {
-        return vec![];
-    };
-    if code.as_str() != "E0104" {
-        return vec![];
-    }
     let index = &snapshot.compilation.index;
     let text = &index.files[0].text;
     let map = snapshot.positions(text);
+    let mut actions: Vec<CodeAction> = suggested_rename(uri, text, &map, diagnostic)
+        .into_iter()
+        .collect();
+    if diagnostic.code != Some(NumberOrString::String("E0104".to_string())) {
+        return actions;
+    }
     // The site the squiggle covers: the `action("…")` string whose token
     // overlaps the diagnostic's byte span (the checker squiggles the
     // string token itself).
@@ -437,7 +438,7 @@ pub(super) fn ifml_quick_fix_actions(
             && site.name_span.0 <= span.end
             && span.start <= site.name_span.1
     }) else {
-        return vec![];
+        return actions;
     };
     // The insertion point: the end of the main file's last top-level
     // declaration — each site's `span` covers its whole declaration.
@@ -467,7 +468,7 @@ pub(super) fn ifml_quick_fix_actions(
         format!("\n{header}\n")
     };
     let range = map_range(map, (insertion, insertion));
-    vec![CodeAction {
+    actions.push(CodeAction {
         title: format!("Add {header}"),
         kind: Some(CodeActionKind::QUICKFIX),
         diagnostics: Some(vec![diagnostic.clone()]),
@@ -484,7 +485,8 @@ pub(super) fn ifml_quick_fix_actions(
         data: None,
         disabled: None,
         is_preferred: None,
-    }]
+    });
+    actions
 }
 
 /// The identifier immediately before the cursor, if the trailing

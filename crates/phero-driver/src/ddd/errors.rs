@@ -125,13 +125,7 @@ impl ErrorTable {
         }
         let Some(entry) = self.entries.iter().find(|entry| entry.name == name.text) else {
             let declared = self.visible_names(module);
-            let candidates: std::collections::BTreeSet<String> =
-                declared.iter().map(|name| (*name).to_string()).collect();
-            let suggestion = phero_diagnostics::did_you_mean_adaptive(&name.text, &candidates);
-            let help = match &suggestion {
-                Some(suggestion) => format!("did you mean '{suggestion}'?"),
-                None => format!("errors in scope: {}", declared.join(", ")),
-            };
+            let help = format!("errors in scope: {}", declared.join(", "));
             local.push(
                 Diagnostic::error(
                     format!(
@@ -140,7 +134,8 @@ impl ErrorTable {
                     ),
                     Some(name.span),
                 )
-                .with_help(help),
+                .with_help(help)
+                .with_suggestion(&name.text, &declared),
             );
             return None;
         };

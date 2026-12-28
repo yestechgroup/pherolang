@@ -454,7 +454,8 @@ pub(crate) fn resolve_module_uses(
                         format!("unknown module '{target}'"),
                         Some((span.0..span.1).into()),
                     )
-                    .with_code(E_UNKNOWN_MODULE),
+                    .with_code(E_UNKNOWN_MODULE)
+                    .with_suggestion(&target, table.keys()),
                 ));
             }
             continue;
@@ -501,7 +502,14 @@ fn validate_use(
                     ),
                     Some((span.0..span.1).into()),
                 )
-                .with_code(E_UNKNOWN_INPUT),
+                .with_code(E_UNKNOWN_INPUT)
+                .with_suggestion(
+                    &override_item.name,
+                    decl.input_params
+                        .iter()
+                        .map(|param| &param.name)
+                        .chain(&decl.properties),
+                ),
             ));
             continue;
         }

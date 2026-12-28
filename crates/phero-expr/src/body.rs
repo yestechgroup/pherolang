@@ -50,6 +50,7 @@
 
 use std::borrow::Cow;
 
+use phero_diagnostics::Rename;
 use phero_ir::{Multiplicity, OperationParam, TypeRef};
 
 use crate::ast::{Expr, Span};
@@ -228,6 +229,9 @@ pub struct BodyError {
     pub slot: String,
     /// The parse or type error message(s) for the slot.
     pub message: String,
+    /// The rename that would fix the slot's one error, when it is an
+    /// unknown name close to a declared one.
+    pub rename: Option<Rename>,
 }
 
 /// One failed slot inside the shared walk: the [`BodyError`] plus the span
@@ -308,6 +312,7 @@ pub fn check_body(
             .map(|failure| BodyError {
                 slot: failure.slot,
                 message: failure.message,
+                rename: None,
             })
             .collect()
     })
@@ -346,6 +351,7 @@ pub fn check_typed_body(
                     BodyError {
                         slot: failure.slot,
                         message: failure.message,
+                        rename: None,
                     },
                     failure.span.unwrap_or_default(),
                 )

@@ -107,13 +107,6 @@ pub(crate) fn tenant_feature(
     }
 }
 
-/// The help text suggesting a declared feature of the grant record.
-fn feature_help(name: &str, features: &[ir::Feature]) -> Option<String> {
-    let declared: BTreeSet<String> = features.iter().map(|f| f.name.clone()).collect();
-    phero_diagnostics::did_you_mean_adaptive(name, &declared)
-        .map(|suggestion| format!("did you mean `{suggestion}`?"))
-}
-
 /// Checks one reference clause (`grantee` / `grantor`): the feature exists
 /// on the grant record and is a single-valued reference to `target`.
 fn check_reference_clause(
@@ -127,17 +120,14 @@ fn check_reference_clause(
 ) {
     let grant = &pending.class.1;
     let Some(found) = features.iter().find(|candidate| candidate.name == *feature) else {
-        let mut diagnostic = Diagnostic::error(
+        let diagnostic = Diagnostic::error(
             format!(
                 "{} delegation '{}': grant record '{grant}' has no feature '{feature}' for `{clause}`",
                 phero_diagnostics::E_VIA_REFERENCE,
                 pending.delegation
             ),
             Some(*span),
-        );
-        if let Some(help) = feature_help(feature, features) {
-            diagnostic = diagnostic.with_help(help);
-        }
+        ).with_suggestion(feature, features.iter().map(|feature| &feature.name));
         diags.push(diagnostic);
         return;
     };
@@ -260,17 +250,15 @@ fn check_scope(
 ) {
     let grant = &pending.class.1;
     let Some(found) = features.iter().find(|candidate| candidate.name == scope) else {
-        let mut diagnostic = Diagnostic::error(
+        let diagnostic = Diagnostic::error(
             format!(
                 "{} delegation '{}': grant record '{grant}' has no feature '{scope}' for `scope`",
                 phero_diagnostics::E_VIA_SCOPE,
                 pending.delegation
             ),
             Some(span),
-        );
-        if let Some(help) = feature_help(scope, features) {
-            diagnostic = diagnostic.with_help(help);
-        }
+        )
+        .with_suggestion(scope, features.iter().map(|feature| &feature.name));
         diags.push(diagnostic);
         return;
     };

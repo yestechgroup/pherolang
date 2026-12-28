@@ -227,6 +227,35 @@ pub(crate) fn actor_known(name: &str, actors: &[(String, ActorModel)]) -> bool {
     })
 }
 
+/// The actor names every provided actor model declares: what an unknown
+/// one could have meant.
+pub(crate) fn actor_names(actors: &[(String, ActorModel)]) -> impl Iterator<Item = &String> {
+    actors
+        .iter()
+        .flat_map(|(_, model)| &model.blocks)
+        .flat_map(|block| &block.actors)
+        .map(|actor| &actor.name)
+}
+
+/// The event names every provided event contract declares.
+pub(crate) fn event_names(
+    events: &[(String, phero_ir::events::EventModel)],
+) -> impl Iterator<Item = &String> {
+    events
+        .iter()
+        .flat_map(|(_, model)| &model.events)
+        .map(|event| &event.name)
+}
+
+/// The names of every service a design's modules declare.
+pub(crate) fn service_names(design: &phero_ir::ddd::DddModel) -> impl Iterator<Item = &String> {
+    design
+        .modules
+        .iter()
+        .flat_map(|module| &module.services)
+        .map(|service| &service.name)
+}
+
 /// The capability names every provided actor model declares, pooled
 /// union-wide (two blocks declaring the same capability name are one name
 /// for every check).

@@ -129,7 +129,7 @@ fn check_renders_ifml_codes_and_severities_on_the_report_line() {
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     let message = "view 'Catalogue' component 'grid' property 'filter': \
-                   unknown feature 'pric' on class 'Product'";
+                   unknown feature 'pric' on class 'Product'; did you mean 'price'?";
     assert!(
         stderr.starts_with(&format!("Error: E0102 {message}\n")),
         "an error renders as `Error: {{code}} {{message}}`: {stderr}"

@@ -367,7 +367,8 @@ pub(crate) fn check_condition(
                     format!("{}{}", wording.parse_prefix, error.message)
                 };
                 emit.push(with_help(
-                    Diagnostic::error(message, Some(spanning.error_span(&error.span))),
+                    Diagnostic::error(message, Some(spanning.error_span(&error.span)))
+                        .with_rename(error.rename),
                     wording.typed_help.as_deref(),
                 ));
             }

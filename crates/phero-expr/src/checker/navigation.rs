@@ -10,7 +10,6 @@ use crate::error::ExprError;
 use crate::types::{NamedKind, Ty};
 
 use super::*;
-use phero_diagnostics::did_you_mean_unique;
 
 impl TypeChecker {
     pub(crate) fn receiver_target(
@@ -157,10 +156,16 @@ impl TypeChecker {
         match self.find_feature(package, class, &name.value) {
             Some(feature) => Ok(feature_result_ty(&feature)),
             None => {
-                errors.push(ExprError::new(
-                    format!("unknown feature `{}` on class `{class}`", name.value),
-                    name.span,
-                ));
+                let declared = self.member_names(package, class, |info| {
+                    info.features.iter().map(|f| f.name.clone()).collect()
+                });
+                errors.push(
+                    ExprError::new(
+                        format!("unknown feature `{}` on class `{class}`", name.value),
+                        name.span,
+                    )
+                    .suggest(&name.value, &declared),
+                );
                 Err(())
             }
         }
@@ -169,6 +174,34 @@ impl TypeChecker {
     /// Walks the class and its class supertypes (a cycle-safe traversal).
     pub(crate) fn find_feature(&self, package: &str, class: &str, name: &str) -> Option<Feature> {
         feature_in_class(&self.context, package, class, name)
+    }
+
+    /// The names `members` picks from the class and its class supertypes:
+    /// what an unknown member could have meant.
+    fn member_names(
+        &self,
+        package: &str,
+        class: &str,
+        members: impl Fn(&ClassInfo) -> Vec<String>,
+    ) -> BTreeSet<String> {
+        let mut names = BTreeSet::new();
+        let mut queue = vec![(package.to_string(), class.to_string())];
+        let mut visited = BTreeSet::new();
+        while let Some(key) = queue.pop() {
+            if !visited.insert(key.clone()) {
+                continue;
+            }
+            let Some(info) = self.context.class(&key.0, &key.1) else {
+                continue;
+            };
+            names.extend(members(info));
+            for extends in &info.extends {
+                if let TypeRef::Class { package, name } = extends {
+                    queue.push((package.clone(), name.clone()));
+                }
+            }
+        }
+        names
     }
 
     pub(crate) fn find_operation(
@@ -229,10 +262,16 @@ impl TypeChecker {
         let operation = match self.find_operation(package, class, &name.value) {
             Some(operation) => operation,
             None => {
-                errors.push(ExprError::new(
-                    format!("unknown operation `{}` on class `{class}`", name.value),
-                    name.span,
-                ));
+                let declared = self.member_names(package, class, |info| {
+                    info.operations.iter().map(|op| op.name.clone()).collect()
+                });
+                errors.push(
+                    ExprError::new(
+                        format!("unknown operation `{}` on class `{class}`", name.value),
+                        name.span,
+                    )
+                    .suggest(&name.value, &declared),
+                );
                 return Err(());
             }
         };
@@ -299,12 +338,10 @@ impl TypeChecker {
         errors: &mut Vec<ExprError>,
     ) -> Checked {
         let Some(candidates) = self.context.functions.get(&name.value) else {
-            let mut message = format!("unknown function `{}`", name.value);
-            if let Some(candidate) = did_you_mean_unique(&name.value, self.context.functions.keys())
-            {
-                message.push_str(&format!("; did you mean `{candidate}`?"));
-            }
-            errors.push(ExprError::new(message, name.span));
+            errors.push(
+                ExprError::new(format!("unknown function `{}`", name.value), name.span)
+                    .suggest(&name.value, self.context.functions.keys()),
+            );
             return Err(());
         };
         if candidates.len() > 1 {

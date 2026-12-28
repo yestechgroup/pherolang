@@ -88,11 +88,16 @@ struct UnknownCapabilityPayload {
 /// The quick-fix edits for one diagnostic. `attributeWithClassType` offers
 /// the `contains`/`refers` rewrites; `unknownCapability` (pherolang#128)
 /// offers the rename to the suggested declared capability when one exists.
+/// Every other diagnostic that carries a suggested rename offers it.
 pub(super) fn quick_fix_actions(
     uri: &Uri,
+    text: &str,
     map: &PositionMap,
     diagnostic: &Diagnostic,
 ) -> Vec<CodeAction> {
+    if let Some(fix) = suggested_rename(uri, text, map, diagnostic) {
+        return vec![fix];
+    }
     let Some(NumberOrString::String(code)) = &diagnostic.code else {
         return vec![];
     };
@@ -150,6 +155,58 @@ fn contains_refers_fixes(uri: &Uri, map: &PositionMap, diagnostic: &Diagnostic) 
         .collect()
 }
 
+/// The fix for a suggested rename: write the declared name where the
+/// document spells the unknown one
+/// ([`phero_diagnostics::Rename::edit_span`]). `None` when the diagnostic
+/// suggests nothing or the document no longer spells the name there.
+pub(super) fn suggested_rename(
+    uri: &Uri,
+    text: &str,
+    map: &PositionMap,
+    diagnostic: &Diagnostic,
+) -> Option<CodeAction> {
+    let rename = diagnostic.data.as_ref()?.get("rename")?;
+    let rename = phero_diagnostics::Rename {
+        from: rename.get("from")?.as_str()?.to_string(),
+        to: rename.get("to")?.as_str()?.to_string(),
+    };
+    let span = rename.edit_span(text, map.span_for(diagnostic.range))?;
+    Some(rename_action(
+        uri,
+        map.range_for(span),
+        rename.to,
+        diagnostic,
+    ))
+}
+
+/// The one "Rename to" quick fix, replacing `range` with `to`.
+fn rename_action(uri: &Uri, range: Range, to: String, diagnostic: &Diagnostic) -> CodeAction {
+    CodeAction {
+        title: format!("Rename to `{to}`"),
+        kind: Some(CodeActionKind::QUICKFIX),
+        diagnostics: Some(vec![diagnostic.clone()]),
+        edit: Some(WorkspaceEdit {
+            changes: Some(
+                [(
+                    uri.clone(),
+                    vec![TextEdit {
+                        range,
+                        new_text: to,
+                    }],
+                )]
+                .into_iter()
+                .collect(),
+            ),
+            document_changes: None,
+            change_annotations: None,
+        }),
+        command: None,
+        data: None,
+        disabled: None,
+        is_preferred: None,
+    }
+}
+
 /// The `unknownCapability` fix: rename the reference to the suggested
 /// declared capability (pherolang#128). No suggestion — no fix; the edit
 /// covers exactly the span the diagnostic carries.
@@ -164,30 +221,7 @@ fn rename_fix(uri: &Uri, map: &PositionMap, diagnostic: &Diagnostic) -> Vec<Code
         return vec![];
     };
     let range = map.range_for((parsed.code.span[0]..parsed.code.span[1]).into());
-    vec![CodeAction {
-        title: format!("Rename to `{suggestion}`"),
-        kind: Some(CodeActionKind::QUICKFIX),
-        diagnostics: Some(vec![diagnostic.clone()]),
-        edit: Some(WorkspaceEdit {
-            changes: Some(
-                [(
-                    uri.clone(),
-                    vec![TextEdit {
-                        range,
-                        new_text: suggestion,
-                    }],
-                )]
-                .into_iter()
-                .collect(),
-            ),
-            document_changes: None,
-            change_annotations: None,
-        }),
-        command: None,
-        data: None,
-        disabled: None,
-        is_preferred: None,
-    }]
+    vec![rename_action(uri, range, suggestion, diagnostic)]
 }
 
 /// The built-in primitive type names, in completion order.

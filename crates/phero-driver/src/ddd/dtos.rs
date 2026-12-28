@@ -378,7 +378,7 @@ fn projection_members(
                             };
                             out.push(member);
                         }
-                        Err(_segment) => {
+                        Err(segment) => {
                             local.push(
                                 Diagnostic::error(
                                     format!(
@@ -392,7 +392,19 @@ fn projection_members(
                                     "'{}' declares: {}",
                                     class,
                                     feature_list(union, package, class)
-                                )),
+                                ))
+                                .with_suggestion(
+                                    &segment,
+                                    path.first()
+                                        .filter(|first| **first == segment)
+                                        .map(|_| {
+                                            class_features(union, package, class)
+                                                .unwrap_or_default()
+                                        })
+                                        .unwrap_or_default()
+                                        .iter()
+                                        .map(|feature| &feature.name),
+                                ),
                             );
                         }
                     }
@@ -433,14 +445,17 @@ fn projection_members(
                     }
                     Err(errors) => {
                         for error in &errors {
-                            local.push(member_type_error(
-                                design,
-                                name,
-                                offset,
-                                error.span,
-                                &error.message,
-                                "fix the expression, or select a plain feature path",
-                            ));
+                            local.push(
+                                member_type_error(
+                                    design,
+                                    name,
+                                    offset,
+                                    error.span,
+                                    &error.message,
+                                    "fix the expression, or select a plain feature path",
+                                )
+                                .with_rename(error.rename.clone()),
+                            );
                         }
                     }
                 }
@@ -712,7 +727,7 @@ pub(crate) fn body_features(shape: &DtoShape, union: &phero_ir::Model) -> Vec<ph
 pub(crate) fn derived_member_message(message: &str, shapes: &[&DtoShape]) -> Option<String> {
     let rest = message.strip_prefix("unknown feature `")?;
     let (member, rest) = rest.split_once('`')?;
-    let dto = rest.strip_prefix(" on class `")?.strip_suffix('`')?;
+    let dto = rest.strip_prefix(" on class `")?.split_once('`')?.0;
     let shape = shapes.iter().find(|shape| shape.name == dto)?;
     shape
         .members
@@ -944,6 +959,13 @@ fn unknown_member(
         "'{class}' declares: {}",
         feature_list(union, package, class)
     ))
+    .with_suggestion(
+        &name.text,
+        class_features(union, package, class)
+            .unwrap_or_default()
+            .iter()
+            .map(|feature| &feature.name),
+    )
 }
 
 /// The entity-member diagnostic: a DTO may not carry a designed entity.

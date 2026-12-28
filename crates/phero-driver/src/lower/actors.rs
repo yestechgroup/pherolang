@@ -98,13 +98,16 @@ pub(crate) fn lower_actors(
         let mut ir_actor = ir::ActorDef::new(&actor.name.text);
         if let Some(parent) = &actor.extends {
             if !actor_names.iter().any(|(name, _)| *name == parent.text) {
-                diags.push(Diagnostic::error(
-                    format!(
-                        "actor `{}` extends unknown actor `{}`",
-                        actor.name.text, parent.text
-                    ),
-                    Some(parent.span),
-                ));
+                diags.push(
+                    Diagnostic::error(
+                        format!(
+                            "actor `{}` extends unknown actor `{}`",
+                            actor.name.text, parent.text
+                        ),
+                        Some(parent.span),
+                    )
+                    .with_suggestion(&parent.text, actor_names.iter().map(|(name, _)| name)),
+                );
             }
             ir_actor = ir_actor.extends(&parent.text);
         }
@@ -276,23 +279,29 @@ pub(crate) fn lower_actors(
             .iter()
             .any(|(name, _)| *name == grant.actor.text)
         {
-            diags.push(Diagnostic::error(
-                format!("grant names unknown actor `{}`", grant.actor.text),
-                Some(grant.actor.span),
-            ));
+            diags.push(
+                Diagnostic::error(
+                    format!("grant names unknown actor `{}`", grant.actor.text),
+                    Some(grant.actor.span),
+                )
+                .with_suggestion(&grant.actor.text, actor_names.iter().map(|(name, _)| name)),
+            );
         }
         let mut ir_grant = ir::GrantDef::new(&grant.actor.text);
         for entry in &grant.entries {
             match entry {
                 mox::GrantEntryDecl::Effect(effect) => {
                     if !capabilities.contains(effect.capability.text.as_str()) {
-                        diags.push(Diagnostic::error(
-                            format!(
-                                "grant names unknown capability `{}`",
-                                effect.capability.text
-                            ),
-                            Some(effect.capability.span),
-                        ));
+                        diags.push(
+                            Diagnostic::error(
+                                format!(
+                                    "grant names unknown capability `{}`",
+                                    effect.capability.text
+                                ),
+                                Some(effect.capability.span),
+                            )
+                            .with_suggestion(&effect.capability.text, &capabilities),
+                        );
                     }
                     granted_refs.push((effect.capability.text.clone(), effect.capability.span));
                     if effect.effect == mox::Effect::Forbid {
@@ -453,13 +462,16 @@ pub(crate) fn lower_actors(
             }
             let declared = capabilities.contains(entry.capability.text.as_str());
             if !declared {
-                diags.push(Diagnostic::error(
-                    format!(
-                        "delegation `{}` names unknown capability `{}`",
-                        delegation.name.text, entry.capability.text
-                    ),
-                    Some(entry.capability.span),
-                ));
+                diags.push(
+                    Diagnostic::error(
+                        format!(
+                            "delegation `{}` names unknown capability `{}`",
+                            delegation.name.text, entry.capability.text
+                        ),
+                        Some(entry.capability.span),
+                    )
+                    .with_suggestion(&entry.capability.text, &capabilities),
+                );
             }
             granted_refs.push((entry.capability.text.clone(), entry.capability.span));
             let ir_effect = match entry.effect {
@@ -526,10 +538,13 @@ pub(crate) fn lower_actors(
         }
         for name in &constraint.capabilities {
             if !capabilities.contains(name.text.as_str()) {
-                diags.push(Diagnostic::error(
-                    format!("grant names unknown capability `{}`", name.text),
-                    Some(name.span),
-                ));
+                diags.push(
+                    Diagnostic::error(
+                        format!("grant names unknown capability `{}`", name.text),
+                        Some(name.span),
+                    )
+                    .with_suggestion(&name.text, &capabilities),
+                );
             }
         }
         let names: Vec<String> = constraint
@@ -1066,7 +1081,8 @@ pub(crate) fn validate_actor_obligations(
                         ),
                         Some(reference.span),
                     )
-                    .with_help(help),
+                    .with_help(help)
+                    .with_suggestion(&reference.name, &declared),
                 ));
             }
         }
@@ -1199,6 +1215,10 @@ pub(crate) fn validate_actor_delegations(
                     Diagnostic::error(
                         delegation_unknown_actor(&delegation.name, &delegation.from),
                         Some(delegation.from_span),
+                    )
+                    .with_suggestion(
+                        &delegation.from,
+                        record.actor_names.iter().map(|(name, _)| name),
                     ),
                 ));
             }
@@ -1208,6 +1228,10 @@ pub(crate) fn validate_actor_delegations(
                     Diagnostic::error(
                         delegation_unknown_actor(&delegation.name, &delegation.to),
                         Some(delegation.to_span),
+                    )
+                    .with_suggestion(
+                        &delegation.to,
+                        record.actor_names.iter().map(|(name, _)| name),
                     ),
                 ));
                 continue;
@@ -1255,7 +1279,8 @@ pub(crate) fn validate_actor_delegations(
                         Diagnostic::error(
                             delegation_unknown_purpose(&delegation.name, purpose),
                             Some(*span),
-                        ),
+                        )
+                        .with_suggestion(purpose, &purposes),
                     ));
                 }
             }
@@ -1301,7 +1326,8 @@ pub(crate) fn validate_actor_delegations_union(
                     Diagnostic::error(
                         delegation_unknown_actor(&delegation.name, &delegation.from),
                         Some(delegation.from_span),
-                    ),
+                    )
+                    .with_suggestion(&delegation.from, &names),
                 ));
             }
             if !to_known {
@@ -1310,7 +1336,8 @@ pub(crate) fn validate_actor_delegations_union(
                     Diagnostic::error(
                         delegation_unknown_actor(&delegation.name, &delegation.to),
                         Some(delegation.to_span),
-                    ),
+                    )
+                    .with_suggestion(&delegation.to, &names),
                 ));
                 continue;
             }
@@ -1353,7 +1380,8 @@ pub(crate) fn validate_actor_delegations_union(
                         Diagnostic::error(
                             delegation_unknown_purpose(&delegation.name, purpose),
                             Some(*span),
-                        ),
+                        )
+                        .with_suggestion(purpose, &purposes),
                     ));
                 }
             }
@@ -1395,8 +1423,12 @@ fn lower_capability_scope(
         .map(|name| format!("`{name}`"))
         .collect::<Vec<_>>()
         .join(", ");
-    let help = match phero_diagnostics::did_you_mean_adaptive(&word.text, &names) {
-        Some(suggestion) => format!("did you mean `{suggestion}`? (a scope is one of {listed})"),
+    let rename = phero_diagnostics::Rename::closest(&word.text, &names);
+    let help = match &rename {
+        Some(suggestion) => format!(
+            "did you mean `{}`? (a scope is one of {listed})",
+            suggestion.to
+        ),
         None => format!("a scope is one of {listed}"),
     };
     diags.push(
@@ -1408,7 +1440,8 @@ fn lower_capability_scope(
             ),
             Some(word.span),
         )
-        .with_help(help),
+        .with_help(help)
+        .with_rename(rename),
     );
     None
 }

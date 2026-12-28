@@ -32,7 +32,7 @@ pub(crate) use compile::{
 pub(crate) use delegation_via::{check_pending_via, fill_delegation_tenants, PendingVia};
 pub(crate) use imports::collect_schema_imports;
 pub(crate) use resolve::{
-    resolve_ddd_class, resolve_ddd_type, resolve_ddd_type_ref, resolve_preferred,
+    bare_names, resolve_ddd_class, resolve_ddd_type, resolve_ddd_type_ref, resolve_preferred,
 };
 
 use std::collections::{HashMap, HashSet};
@@ -189,11 +189,13 @@ fn article(label: &str) -> &'static str {
 
 /// Classifies a found namespace entry; `None` (with a diagnostic) when the
 /// name is unknown or is an actors block, which is not a data type.
+/// `declared` lists the names an unknown one could have meant, spelled the
+/// way `full_name` is.
 fn classify(
     full_name: &str,
-    _local: &str,
     span: Span,
     found: Option<&TopKind>,
+    declared: impl FnOnce() -> Vec<String>,
     diags: &mut Vec<Diagnostic>,
 ) -> Option<Resolved> {
     match found {
@@ -215,10 +217,10 @@ fn classify(
             None
         }
         None => {
-            diags.push(Diagnostic::error(
-                format!("unknown type '{full_name}'"),
-                Some(span),
-            ));
+            diags.push(
+                Diagnostic::error(format!("unknown type '{full_name}'"), Some(span))
+                    .with_suggestion(full_name, declared()),
+            );
             None
         }
     }
@@ -500,6 +502,20 @@ fn primitive_type(name: &str) -> Option<ir::PrimitiveType> {
         "date" => Some(ir::PrimitiveType::Date),
         _ => None,
     }
+}
+
+/// The primitives as documented, for suggesting one over a typo.
+const PRIMITIVE_NAMES: [&str; 10] = [
+    "String", "int", "long", "short", "float", "double", "boolean", "byte", "char", "date",
+];
+
+/// The names a type reference may use from one namespace: every declaration
+/// but the actors blocks, which are not data types.
+fn type_names(kinds: &HashMap<String, TopKind>) -> impl Iterator<Item = &String> {
+    kinds
+        .iter()
+        .filter(|(_, kind)| !matches!(kind, TopKind::Actors))
+        .map(|(name, _)| name)
 }
 
 /// Builds an IR type reference from a resolution, or a placeholder (the model

@@ -26,6 +26,20 @@ use super::errors::ErrorTable;
 use super::invocations::{lower_invocations, InvocationScope};
 use super::*;
 
+/// The names an injection or delegation can target: the application's
+/// services, repositories, and searches.
+fn injectable<'a>(
+    services: &'a [(String, ServiceEntry)],
+    repositories: &'a [(String, RepositoryEntry)],
+    searches: &'a [(String, SearchEntry)],
+) -> impl Iterator<Item = &'a String> {
+    let services = services.iter().map(|(name, _)| name);
+    let repositories = repositories.iter().map(|(name, _)| name);
+    services
+        .chain(repositories)
+        .chain(searches.iter().map(|(name, _)| name))
+}
+
 /// Rule 9 — every injected dependency names a service, repository, or
 /// search of the application.
 pub(crate) fn rule_9_resolve_injects(
@@ -55,7 +69,11 @@ pub(crate) fn rule_9_resolve_injects(
                     "'{}' is not a service, repository, or search declared in this \
                      application",
                     check.dependency.text
-                )),
+                ))
+                .with_suggestion(
+                    &check.dependency.text,
+                    injectable(services, repositories, searches),
+                ),
             );
         }
     }
@@ -77,10 +95,13 @@ pub(crate) fn rule_8_resolve_delegations(
         let operation = check.delegation.operation.text.as_str();
         if let Some((_, entry)) = services.iter().find(|(name, _)| *name == target) {
             if !entry.ops.iter().any(|op| op == operation) {
-                local.push(Diagnostic::error(
-                    format!("service '{target}' has no operation '{operation}'"),
-                    Some(check.delegation.span),
-                ));
+                local.push(
+                    Diagnostic::error(
+                        format!("service '{target}' has no operation '{operation}'"),
+                        Some(check.delegation.span),
+                    )
+                    .with_suggestion(operation, &entry.ops),
+                );
             } else {
                 check_delegation_superset(
                     check,
@@ -103,10 +124,13 @@ pub(crate) fn rule_8_resolve_delegations(
                 ));
             }
             if !entry.ops.iter().any(|op| op == operation) {
-                local.push(Diagnostic::error(
-                    format!("repository '{target}' has no operation '{operation}'"),
-                    Some(check.delegation.span),
-                ));
+                local.push(
+                    Diagnostic::error(
+                        format!("repository '{target}' has no operation '{operation}'"),
+                        Some(check.delegation.span),
+                    )
+                    .with_suggestion(operation, &entry.ops),
+                );
             } else {
                 check_delegation_superset(
                     check,
@@ -145,7 +169,8 @@ pub(crate) fn rule_8_resolve_delegations(
                 .with_help(
                     "delegate to an injected dependency: a service, repository, or \
                      search declared in this application",
-                ),
+                )
+                .with_suggestion(&target, injectable(services, repositories, searches)),
             );
         }
     }
@@ -244,16 +269,13 @@ pub(crate) fn rule_17_validate_decision_links(
         match resolve_decision_service(name, check.pin, decisions) {
             DecisionResolution::Resolved { .. } => {}
             DecisionResolution::Unknown => {
-                let suggestion = phero_diagnostics::did_you_mean_adaptive(name, &declared);
-                let help = match &suggestion {
-                    Some(suggestion) => format!("did you mean '{suggestion}'?"),
-                    None if declared.is_empty() => {
-                        "the decision models declare no decision services".to_string()
-                    }
-                    None => format!(
+                let help = if declared.is_empty() {
+                    "the decision models declare no decision services".to_string()
+                } else {
+                    format!(
                         "the decision models declare: {}",
                         declared.iter().cloned().collect::<Vec<_>>().join(", ")
-                    ),
+                    )
                 };
                 let (code, verb) = match check.site {
                     DecisionSite::Invoked => (E_UNKNOWN_INVOKED_SERVICE, "invoked by"),
@@ -267,7 +289,8 @@ pub(crate) fn rule_17_validate_decision_links(
                         ),
                         Some(check.name.span),
                     )
-                    .with_help(help),
+                    .with_help(help)
+                    .with_suggestion(name, &declared),
                 );
             }
             DecisionResolution::VersionMiss { pin, available } => {
@@ -372,14 +395,13 @@ pub(crate) fn rule_23_validate_emission_links(
         .collect();
     for check in emission_checks {
         if resolve_emitted_event(check.name.text.as_str(), events).is_none() {
-            let suggestion = phero_diagnostics::did_you_mean_adaptive(&check.name.text, &declared);
-            let help = match &suggestion {
-                Some(suggestion) => format!("did you mean '{suggestion}'?"),
-                None if declared.is_empty() => "the event contracts declare no events".to_string(),
-                None => format!(
+            let help = if declared.is_empty() {
+                "the event contracts declare no events".to_string()
+            } else {
+                format!(
                     "the event contracts declare: {}",
                     declared.iter().cloned().collect::<Vec<_>>().join(", ")
-                ),
+                )
             };
             local.push(
                 Diagnostic::error(
@@ -389,7 +411,8 @@ pub(crate) fn rule_23_validate_emission_links(
                     ),
                     Some(check.name.span),
                 )
-                .with_help(help),
+                .with_help(help)
+                .with_suggestion(&check.name.text, &declared),
             );
         }
     }
@@ -784,16 +807,14 @@ fn lower_transition<'a>(
     }
     if !explicit && !derived {
         let declared = machine.trigger_names();
-        let candidates: BTreeSet<String> = declared.iter().cloned().collect();
-        let suggestion = phero_diagnostics::did_you_mean_adaptive(trigger, &candidates);
-        let help = match &suggestion {
-            Some(suggestion) => format!("did you mean '{suggestion}'?"),
-            None if declared.is_empty() => format!(
+        let help = if declared.is_empty() {
+            format!(
                 "the machine '{}' declares no triggers; add `via` triggers or bare \
                  arrows first",
                 machine.field
-            ),
-            None => format!("the machine declares: {}", declared.join(", ")),
+            )
+        } else {
+            format!("the machine declares: {}", declared.join(", "))
         };
         local.push(
             Diagnostic::error(
@@ -803,7 +824,8 @@ fn lower_transition<'a>(
                 ),
                 Some(binding.span),
             )
-            .with_help(help),
+            .with_help(help)
+            .with_suggestion(trigger, &declared),
         );
         return (None, None);
     }

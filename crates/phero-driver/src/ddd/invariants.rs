@@ -112,7 +112,8 @@ pub(crate) fn check_design_invariants(
                             ),
                             Some(rebase(span.start, error.span)),
                         )
-                        .with_help(invariant_help()),
+                        .with_help(invariant_help())
+                        .with_rename(error.rename),
                     );
                 }
             }
