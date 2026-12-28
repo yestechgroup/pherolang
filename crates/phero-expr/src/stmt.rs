@@ -310,6 +310,7 @@ pub fn check_stmt_body(
             message: "missing return: not every path returns a value, and the operation \
                       declares an output"
                 .to_string(),
+            rename: None,
         });
     }
 
@@ -377,6 +378,7 @@ impl StmtCx<'_> {
                                 "let-else requires an Option-typed initializer (the `else` \
                                  unwraps it), found {other}"
                             ),
+                            rename: None,
                         });
                         None
                     }
@@ -398,6 +400,7 @@ impl StmtCx<'_> {
                         errors.push(BodyError {
                             slot: slot.clone(),
                             message: format!("guard condition must be boolean, found {ty}"),
+                            rename: None,
                         });
                     }
                 }
@@ -412,6 +415,7 @@ impl StmtCx<'_> {
                         errors.push(BodyError {
                             slot,
                             message: format!("if condition must be boolean, found {ty}"),
+                            rename: None,
                         });
                     }
                 }
@@ -435,6 +439,7 @@ impl StmtCx<'_> {
                                     message: format!(
                                         "return types {ty} but the output slot is {output_ty}"
                                     ),
+                                    rename: None,
                                 });
                             }
                         }
@@ -442,10 +447,12 @@ impl StmtCx<'_> {
                     (Some(_), None) => errors.push(BodyError {
                         slot: "return".to_string(),
                         message: "a value-returning operation must return a value".to_string(),
+                        rename: None,
                     }),
                     (None, Some(_)) => errors.push(BodyError {
                         slot: "return".to_string(),
                         message: "a void operation must not return a value".to_string(),
+                        rename: None,
                     }),
                     (None, None) => {}
                 }
@@ -468,6 +475,7 @@ impl StmtCx<'_> {
             errors.push(BodyError {
                 slot: "assign".to_string(),
                 message: "assign requires a target path".to_string(),
+                rename: None,
             });
             return;
         };
@@ -479,6 +487,7 @@ impl StmtCx<'_> {
                 errors.push(BodyError {
                     slot,
                     message: format!("local '{root}' failed to check, so its type is unknown"),
+                    rename: None,
                 });
                 return;
             }
@@ -489,6 +498,7 @@ impl StmtCx<'_> {
                         "cannot assign to parameter '{root}': assignment targets a local \
                          binding introduced by `let`"
                     ),
+                    rename: None,
                 });
                 return;
             }
@@ -499,6 +509,7 @@ impl StmtCx<'_> {
                         "cannot assign to receiver '{root}': assignment targets a local \
                          binding introduced by `let`"
                     ),
+                    rename: None,
                 });
                 return;
             }
@@ -509,6 +520,7 @@ impl StmtCx<'_> {
                         "unknown local '{root}': assignment targets a local binding introduced \
                          by `let`"
                     ),
+                    rename: None,
                 });
                 return;
             }
@@ -522,6 +534,7 @@ impl StmtCx<'_> {
                      assigns an aggregate feature path (`{root}.<feature> = …`); move the \
                      computation into a domain `op`"
                 ),
+                rename: None,
             });
             return;
         }
@@ -537,6 +550,7 @@ impl StmtCx<'_> {
             errors.push(BodyError {
                 slot,
                 message: format!("assign types {expr_ty} but the target slot is {slot_ty}"),
+                rename: None,
             });
         }
     }
@@ -574,6 +588,7 @@ impl StmtCx<'_> {
                      prelude error (`NotFound`, `Conflict`); {declared}",
                     raise.variant, raise.variant
                 ),
+                rename: None,
             });
             return;
         };
@@ -590,6 +605,7 @@ impl StmtCx<'_> {
                         "error `{}` is not declared in the operation's `throws`; {declared}",
                         raise.variant
                     ),
+                    rename: None,
                 });
             }
         }
@@ -604,6 +620,7 @@ impl StmtCx<'_> {
                     raise.args.len(),
                     signature.describe()
                 ),
+                rename: None,
             });
             return;
         }
@@ -619,6 +636,7 @@ impl StmtCx<'_> {
                             field.name,
                             signature.describe()
                         ),
+                        rename: None,
                     });
                 }
             }
@@ -670,6 +688,7 @@ impl StmtCx<'_> {
                          and binds one primary repository (`self`)",
                         binding, name.value
                     ),
+                    rename: None,
                 });
             }
         });
@@ -697,6 +716,7 @@ impl StmtCx<'_> {
                     message: format!(
                         "cannot navigate '{segment}': the path so far types {ty}, not a class"
                     ),
+                    rename: None,
                 });
                 return None;
             };
@@ -706,6 +726,7 @@ impl StmtCx<'_> {
                     errors.push(BodyError {
                         slot: slot.to_string(),
                         message: format!("unknown feature '{segment}' on class '{class}'"),
+                        rename: None,
                     });
                     return None;
                 }
@@ -729,6 +750,7 @@ impl StmtCx<'_> {
             errors.push(BodyError {
                 slot: slot.to_string(),
                 message: error.message.clone(),
+                rename: None,
             });
             return None;
         }
@@ -741,18 +763,18 @@ impl StmtCx<'_> {
         match checker.type_of(&ast) {
             Ok(ty) => Some(ty),
             Err(mut expr_errors) => {
-                let message = if expr_errors.len() == 1 {
-                    expr_errors.pop().expect("one error").message
+                let (message, rename) = if expr_errors.len() == 1 {
+                    let error = expr_errors.pop().expect("one error");
+                    (error.message, error.rename)
                 } else {
-                    expr_errors
-                        .into_iter()
-                        .map(|error| error.message)
-                        .collect::<Vec<_>>()
-                        .join("; ")
+                    let messages: Vec<String> =
+                        expr_errors.into_iter().map(|error| error.message).collect();
+                    (messages.join("; "), None)
                 };
                 errors.push(BodyError {
                     slot: slot.to_string(),
                     message,
+                    rename,
                 });
                 None
             }

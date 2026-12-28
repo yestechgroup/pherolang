@@ -321,19 +321,19 @@ fn resolve_path(
             if scan.root.is_some() {
                 candidates.insert(super::ROOT_QUALIFIER.to_string());
             }
-            let suggestion = phero_diagnostics::did_you_mean_adaptive(root, &candidates);
-            let help = match &suggestion {
-                Some(suggestion) => format!("did you mean '{suggestion}'?"),
-                None if scan.root.is_some() => format!(
+            let help = if scan.root.is_some() {
+                format!(
                     "a child operation's guard reads its parameters, the child's own \
                      features, and the aggregate root as `{}.<field>`",
                     super::ROOT_QUALIFIER
-                ),
-                None if candidates.is_empty() => "the service declares no injections".to_string(),
-                None => format!(
+                )
+            } else if candidates.is_empty() {
+                "the service declares no injections".to_string()
+            } else {
+                format!(
                     "the service injects: {}",
                     candidates.iter().cloned().collect::<Vec<_>>().join(", ")
-                ),
+                )
             };
             out.suppressed.push(root_span);
             out.diagnostics.push(
@@ -344,7 +344,8 @@ fn resolve_path(
                     ),
                     None,
                 )
-                .with_help(help),
+                .with_help(help)
+                .with_suggestion(root, &candidates),
             );
         }
         return;
@@ -416,19 +417,17 @@ fn resolve_field_chain(
                         .collect::<BTreeSet<String>>()
                 })
                 .unwrap_or_default();
-            let suggestion =
-                phero_diagnostics::did_you_mean_adaptive(&member.value, &class_features);
-            let help = match &suggestion {
-                Some(suggestion) => format!("did you mean '{suggestion}'?"),
-                None if class_features.is_empty() => "the class carries no features".to_string(),
-                None => format!(
+            let help = if class_features.is_empty() {
+                "the class carries no features".to_string()
+            } else {
+                format!(
                     "the class declares: {}",
                     class_features
                         .iter()
                         .cloned()
                         .collect::<Vec<_>>()
                         .join(", ")
-                ),
+                )
             };
             out.suppressed.push(member.span);
             out.diagnostics.push(
@@ -439,7 +438,8 @@ fn resolve_field_chain(
                     ),
                     None,
                 )
-                .with_help(help),
+                .with_help(help)
+                .with_suggestion(&member.value, &class_features),
             );
             return;
         };

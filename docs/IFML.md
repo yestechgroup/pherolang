@@ -661,7 +661,7 @@ bare-name union-wide across all of them (the `requires:` discipline).
 | one decision service | **check-only**: the service's output decisions form the component's data contract — no diagnostic, no IR change |
 | one decision service that declares no outputs | `E0110` — `decision service 'X' declares no outputs` (the component has no data contract) |
 | decision services of two or more models | `E0111` — `decision service 'X' is declared by two models — 'A' and 'B'` (the declaring models are named by their `decision_model` names) |
-| nothing | `E0100` — `unknown data entity 'X'`, with a did-you-mean hint over service names when a decisions slice is provided (`…; did you mean 'AssessRefund'?`) |
+| nothing | `E0100` — `unknown data entity 'X'`, with a did-you-mean hint over service names when a decisions slice is provided (`…; did you mean 'AssessRefund'?`); without a close service name, the help suggests a close domain class |
 
 The contract is **check-only**: the `IfmlModel` artifact and the
 control/route manifest are unchanged — the manifest's `data:`/`target:`

@@ -157,14 +157,20 @@ pub(crate) fn lower_query(
             .iter()
             .find(|feature| feature.name == key.field.text)
         else {
-            local.push(Diagnostic::error(
-                format!(
+            local.push(
+                Diagnostic::error(
+                    format!(
                     "{E_QUERY_SORT} invalid sort key '{}' in {label}: the designed class has no \
                      such feature",
                     key.field.text
                 ),
-                Some(key.span),
-            ));
+                    Some(key.span),
+                )
+                .with_suggestion(
+                    &key.field.text,
+                    features.iter().map(|feature| &feature.name),
+                ),
+            );
             ok = false;
             continue;
         };
@@ -310,13 +316,16 @@ fn check_predicate(
     match checker.type_of(&ast) {
         Err(errors) => {
             for error in errors {
-                local.push(Diagnostic::error(
-                    format!(
-                        "{E_QUERY_PREDICATE} invalid query predicate in {label}: {}",
-                        error.message
-                    ),
-                    Some(rebase(error.span)),
-                ));
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{E_QUERY_PREDICATE} invalid query predicate in {label}: {}",
+                            error.message
+                        ),
+                        Some(rebase(error.span)),
+                    )
+                    .with_rename(error.rename),
+                );
             }
             false
         }

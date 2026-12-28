@@ -1159,13 +1159,36 @@ fn bind_same_document(uri: &Uri, diagnostics: &mut [Diagnostic]) {
     }
 }
 
+/// The `data` of a diagnostic that suggests a rename:
+/// `{"rename": {"from": …, "to": …}}`, which the client echoes back in a
+/// code-action request (`super::mox::rename_fix`).
+///
+/// A name that is a keyword of the surface needs an escape where it stands,
+/// so [`to_lsp_diagnostic`] keeps only names that are plain identifiers.
+fn rename_data<C>(diagnostic: &phero_diagnostics::Diagnostic<C>) -> Option<serde_json::Value> {
+    let rename = diagnostic.rename.as_ref()?;
+    Some(serde_json::json!({"rename": {"from": rename.from, "to": rename.to}}))
+}
+
+/// Whether `name` reads back as itself in the `.mox` family's lexer: dotted
+/// identifiers, none of them a keyword.
+fn is_plain_name(name: &str) -> bool {
+    use phero_syntax::Token;
+    phero_syntax::lex(name).is_ok_and(|tokens| {
+        tokens
+            .iter()
+            .all(|(token, _)| matches!(token, Token::Ident(_) | Token::Dot))
+    })
+}
+
 /// Converts a driver diagnostic into its LSP shape: severity mapped, span
 /// mapped through [`PositionMap`], help text appended as a hint line, and
 /// the structured code attached as `code` + `data`, with the registered
 /// code's documentation link as `codeDescription`. A diagnostic without a
 /// payload publishes the numeric code its message leads with
-/// ([`phero_diagnostics::leading_code`]), which has no `data`; the message
-/// text stays exactly what the CLI prints.
+/// ([`phero_diagnostics::leading_code`]); the message text stays exactly
+/// what the CLI prints. Without a payload, `data` carries the suggested
+/// rename ([`rename_data`]), if there is one.
 pub(super) fn to_lsp_diagnostic(
     diagnostic: &phero_driver::Diagnostic,
     map: &PositionMap,
@@ -1194,6 +1217,10 @@ pub(super) fn to_lsp_diagnostic(
             None => (None, None, None),
         },
     };
+    let data = data.or_else(|| {
+        let to = &diagnostic.rename.as_ref()?.to;
+        is_plain_name(to).then(|| rename_data(diagnostic))?
+    });
     Diagnostic {
         range,
         severity: Some(lsp_severity(diagnostic.severity)),
@@ -1294,6 +1321,11 @@ pub(super) fn to_lsp_ifml_diagnostic(
     diagnostic: &phero_ifml::Diagnostic<&'static str>,
     map: &PositionMap,
 ) -> Diagnostic {
+    let mut message = diagnostic.message.clone();
+    if let Some(help) = &diagnostic.help {
+        message.push_str("\nhint: ");
+        message.push_str(help);
+    }
     Diagnostic {
         range: diagnostic
             .span
@@ -1305,10 +1337,10 @@ pub(super) fn to_lsp_ifml_diagnostic(
             .map(|code| NumberOrString::String(code.to_string())),
         code_description: diagnostic.code.and_then(code_description),
         source: Some(SOURCE_NAME.to_string()),
-        message: diagnostic.message.clone(),
+        message,
         related_information: label_information(diagnostic, map),
         tags: None,
-        data: None,
+        data: rename_data(diagnostic),
     }
 }
 

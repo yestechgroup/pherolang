@@ -277,77 +277,98 @@ fn lower_model(
     // decision, the required side a declared input or decision.
     for requirement in &model_decl.information_requirements {
         if !decision_names.contains(requirement.requiring.text.as_str()) {
-            local.push(Diagnostic::error(
-                format!(
-                    "{} '{}' is not a decision; requirements are carried by decisions",
-                    E_UNKNOWN_INFORMATION_REQUIREMENT, requirement.requiring.text
-                ),
-                Some(requirement.requiring.span),
-            ));
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{} '{}' is not a decision; requirements are carried by decisions",
+                        E_UNKNOWN_INFORMATION_REQUIREMENT, requirement.requiring.text
+                    ),
+                    Some(requirement.requiring.span),
+                )
+                .with_suggestion(&requirement.requiring.text, &decision_names),
+            );
             continue;
         }
         if !input_names.contains(requirement.required.text.as_str())
             && !decision_names.contains(requirement.required.text.as_str())
         {
-            local.push(Diagnostic::error(
-                format!(
-                    "{} unknown input or decision '{}' required by decision '{}'",
-                    E_UNKNOWN_INFORMATION_REQUIREMENT,
-                    requirement.required.text,
-                    requirement.requiring.text
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{} unknown input or decision '{}' required by decision '{}'",
+                        E_UNKNOWN_INFORMATION_REQUIREMENT,
+                        requirement.required.text,
+                        requirement.requiring.text
+                    ),
+                    Some(requirement.required.span),
+                )
+                .with_suggestion(
+                    &requirement.required.text,
+                    input_names.union(&decision_names),
                 ),
-                Some(requirement.required.span),
-            ));
+            );
         }
     }
 
     // Rule 6 — knowledge requirements resolve to declared knowledge models.
     for requirement in &model_decl.knowledge_requirements {
         if !decision_names.contains(requirement.requiring.text.as_str()) {
-            local.push(Diagnostic::error(
-                format!(
-                    "{} '{}' is not a decision; requirements are carried by decisions",
-                    E_UNKNOWN_KNOWLEDGE_MODEL, requirement.requiring.text
-                ),
-                Some(requirement.requiring.span),
-            ));
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{} '{}' is not a decision; requirements are carried by decisions",
+                        E_UNKNOWN_KNOWLEDGE_MODEL, requirement.requiring.text
+                    ),
+                    Some(requirement.requiring.span),
+                )
+                .with_suggestion(&requirement.requiring.text, &decision_names),
+            );
             continue;
         }
         if !bkm_names.contains(requirement.required.text.as_str()) {
-            local.push(Diagnostic::error(
-                format!(
-                    "{} unknown knowledge model '{}' invoked by decision '{}'",
-                    E_UNKNOWN_KNOWLEDGE_MODEL,
-                    requirement.required.text,
-                    requirement.requiring.text
-                ),
-                Some(requirement.required.span),
-            ));
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{} unknown knowledge model '{}' invoked by decision '{}'",
+                        E_UNKNOWN_KNOWLEDGE_MODEL,
+                        requirement.required.text,
+                        requirement.requiring.text
+                    ),
+                    Some(requirement.required.span),
+                )
+                .with_suggestion(&requirement.required.text, &bkm_names),
+            );
         }
     }
 
     // Rule 7 — authority requirements resolve to declared knowledge sources.
     for requirement in &model_decl.authority_requirements {
         if !decision_names.contains(requirement.requiring.text.as_str()) {
-            local.push(Diagnostic::error(
-                format!(
-                    "{} '{}' is not a decision; requirements are carried by decisions",
-                    E_UNKNOWN_KNOWLEDGE_SOURCE, requirement.requiring.text
-                ),
-                Some(requirement.requiring.span),
-            ));
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{} '{}' is not a decision; requirements are carried by decisions",
+                        E_UNKNOWN_KNOWLEDGE_SOURCE, requirement.requiring.text
+                    ),
+                    Some(requirement.requiring.span),
+                )
+                .with_suggestion(&requirement.requiring.text, &decision_names),
+            );
             continue;
         }
         if !source_names.contains(requirement.required.text.as_str()) {
-            local.push(Diagnostic::error(
-                format!(
-                    "{} unknown knowledge source '{}' governed by decision '{}'",
-                    E_UNKNOWN_KNOWLEDGE_SOURCE,
-                    requirement.required.text,
-                    requirement.requiring.text
-                ),
-                Some(requirement.required.span),
-            ));
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "{} unknown knowledge source '{}' governed by decision '{}'",
+                        E_UNKNOWN_KNOWLEDGE_SOURCE,
+                        requirement.required.text,
+                        requirement.requiring.text
+                    ),
+                    Some(requirement.required.span),
+                )
+                .with_suggestion(&requirement.required.text, &source_names),
+            );
         }
     }
 
@@ -379,37 +400,46 @@ fn lower_model(
     for service in &model_decl.services {
         for input in &service.inputs {
             if !input_names.contains(input.text.as_str()) {
-                local.push(Diagnostic::error(
-                    format!(
-                        "{} unknown input '{}' on decision service '{}'",
-                        E_UNKNOWN_SERVICE_ENDPOINT, input.text, service.name.text
-                    ),
-                    Some(input.span),
-                ));
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{} unknown input '{}' on decision service '{}'",
+                            E_UNKNOWN_SERVICE_ENDPOINT, input.text, service.name.text
+                        ),
+                        Some(input.span),
+                    )
+                    .with_suggestion(&input.text, &input_names),
+                );
             }
         }
         for output in &service.outputs {
             if !decision_names.contains(output.text.as_str()) {
-                local.push(Diagnostic::error(
-                    format!(
-                        "{} unknown decision '{}' on decision service '{}'",
-                        E_UNKNOWN_SERVICE_ENDPOINT, output.text, service.name.text
-                    ),
-                    Some(output.span),
-                ));
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{} unknown decision '{}' on decision service '{}'",
+                            E_UNKNOWN_SERVICE_ENDPOINT, output.text, service.name.text
+                        ),
+                        Some(output.span),
+                    )
+                    .with_suggestion(&output.text, &decision_names),
+                );
             }
         }
         for encapsulated in &service.encapsulates {
             if !decision_names.contains(encapsulated.text.as_str())
                 && !bkm_names.contains(encapsulated.text.as_str())
             {
-                local.push(Diagnostic::error(
-                    format!(
-                        "{} unknown decision '{}' on decision service '{}'",
-                        E_UNKNOWN_SERVICE_ENDPOINT, encapsulated.text, service.name.text
-                    ),
-                    Some(encapsulated.span),
-                ));
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{} unknown decision '{}' on decision service '{}'",
+                            E_UNKNOWN_SERVICE_ENDPOINT, encapsulated.text, service.name.text
+                        ),
+                        Some(encapsulated.span),
+                    )
+                    .with_suggestion(&encapsulated.text, decision_names.union(&bkm_names)),
+                );
             }
         }
     }
@@ -432,13 +462,27 @@ fn lower_model(
                 || decision_names.contains(shown.text.as_str())
                 || service_names.contains(shown.text.as_str());
             if !known {
-                local.push(Diagnostic::error(
-                    format!(
-                        "{} unknown element '{}' in view '{}'",
-                        E_UNKNOWN_VIEW_ELEMENT, shown.text, view.name.text
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{} unknown element '{}' in view '{}'",
+                            E_UNKNOWN_VIEW_ELEMENT, shown.text, view.name.text
+                        ),
+                        Some(shown.span),
+                    )
+                    .with_suggestion(
+                        &shown.text,
+                        [
+                            &input_names,
+                            &source_names,
+                            &bkm_names,
+                            &decision_names,
+                            &service_names,
+                        ]
+                        .into_iter()
+                        .flatten(),
                     ),
-                    Some(shown.span),
-                ));
+                );
             }
         }
     }
@@ -505,17 +549,13 @@ fn lower_model(
                 if declared.contains(&emit.event.text) {
                     continue;
                 }
-                let suggestion =
-                    phero_diagnostics::did_you_mean_adaptive(&emit.event.text, &declared);
-                let help = match &suggestion {
-                    Some(suggestion) => format!("did you mean '{suggestion}'?"),
-                    None if declared.is_empty() => {
-                        "the event contracts declare no events".to_string()
-                    }
-                    None => format!(
+                let help = if declared.is_empty() {
+                    "the event contracts declare no events".to_string()
+                } else {
+                    format!(
                         "the event contracts declare: {}",
                         declared.iter().cloned().collect::<Vec<_>>().join(", ")
-                    ),
+                    )
                 };
                 local.push(
                     Diagnostic::error(
@@ -525,7 +565,8 @@ fn lower_model(
                         ),
                         Some(emit.event.span),
                     )
-                    .with_help(help),
+                    .with_help(help)
+                    .with_suggestion(&emit.event.text, &declared),
                 );
             }
         }
@@ -580,16 +621,19 @@ fn lower_type(
     let mut scratch = Vec::new();
     let resolution = lower::resolve_preferred(type_ref, packages, None, &mut scratch);
     if !scratch.is_empty() || resolution.is_none() {
-        local.push(Diagnostic::error(
-            format!(
-                "{} unknown type '{}' on {} '{}'",
-                E_UNKNOWN_TYPE,
-                type_ref.name.full_name(),
-                what,
-                owner.text
-            ),
-            Some(type_ref.name.span),
-        ));
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{} unknown type '{}' on {} '{}'",
+                    E_UNKNOWN_TYPE,
+                    type_ref.name.full_name(),
+                    what,
+                    owner.text
+                ),
+                Some(type_ref.name.span),
+            )
+            .suggesting(scratch.pop().and_then(|error| error.rename)),
+        );
     }
     lower::ir_type_of(
         resolution.as_ref(),
@@ -633,13 +677,16 @@ fn check_logic(
         } => {
             let declared = bkms.iter().find(|bkm| bkm.name.text == model.text);
             let Some(declared) = declared else {
-                local.push(Diagnostic::error(
-                    format!(
-                        "{} unknown knowledge model '{}' invoked by {} '{}'",
-                        E_UNKNOWN_KNOWLEDGE_MODEL, model.text, what, owner.text
-                    ),
-                    Some(model.span),
-                ));
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "{} unknown knowledge model '{}' invoked by {} '{}'",
+                            E_UNKNOWN_KNOWLEDGE_MODEL, model.text, what, owner.text
+                        ),
+                        Some(model.span),
+                    )
+                    .with_suggestion(&model.text, bkms.iter().map(|bkm| &bkm.name.text)),
+                );
                 return;
             };
             let mut bound: BTreeSet<&str> = BTreeSet::new();
@@ -650,13 +697,22 @@ fn check_logic(
                     .iter()
                     .find(|parameter| parameter.name.text == binding.name.text);
                 match declared_parameter {
-                    None => local.push(Diagnostic::error(
-                        format!(
-                            "{} unknown parameter '{}' bound by {} '{}'",
-                            E_BINDING_MISMATCH, binding.name.text, what, owner.text
+                    None => local.push(
+                        Diagnostic::error(
+                            format!(
+                                "{} unknown parameter '{}' bound by {} '{}'",
+                                E_BINDING_MISMATCH, binding.name.text, what, owner.text
+                            ),
+                            Some(binding.name.span),
+                        )
+                        .with_suggestion(
+                            &binding.name.text,
+                            declared
+                                .parameters
+                                .iter()
+                                .map(|parameter| &parameter.name.text),
                         ),
-                        Some(binding.name.span),
-                    )),
+                    ),
                     Some(_) if !bound.insert(binding.name.text.as_str()) => {
                         local.push(Diagnostic::error(
                             format!(

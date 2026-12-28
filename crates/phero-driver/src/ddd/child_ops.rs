@@ -102,7 +102,8 @@ pub(crate) fn lower_module_child_operations<'a>(
                     ),
                     Some(extend.class.span),
                 )
-                .with_help(help),
+                .with_help(help)
+                .suggesting(discarded.pop().and_then(|error| error.rename)),
             );
             continue;
         };
@@ -318,7 +319,8 @@ pub(crate) fn lower_module_child_operations<'a>(
                         ),
                         Some(op.feature.span),
                     )
-                    .with_help(help),
+                    .with_help(help)
+                    .with_suggestion(&op.feature.text, eligible),
                 );
                 continue;
             };
@@ -389,7 +391,8 @@ pub(crate) fn lower_module_child_operations<'a>(
                             ),
                             Some(op.action.span),
                         )
-                        .with_help(format!("the actions are {}", CHILD_ACTIONS.join(", "))),
+                        .with_help(format!("the actions are {}", CHILD_ACTIONS.join(", ")))
+                        .with_suggestion(other, CHILD_ACTIONS),
                     );
                 }
             }

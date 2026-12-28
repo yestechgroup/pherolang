@@ -15,13 +15,11 @@
 //! unwritten), hard deletion carries neither, and propagation is always
 //! present (`Restrict` when unwritten). Codes `E0428`–`E0432`.
 
-use std::collections::BTreeSet;
-
 use phero_diagnostics::ddd::{
     E_LIFECYCLE_CONFLICT, E_LIFECYCLE_MARKER, E_LIFECYCLE_NOT_ENTITY, E_LIFECYCLE_SHAPE,
     E_LIFECYCLE_VALUE,
 };
-use phero_diagnostics::did_you_mean_adaptive;
+use phero_diagnostics::Rename;
 use phero_ir::ddd::{
     DeletedVisibility, DeletionMarker, DeletionPropagation, DeletionStrategy, Lifecycle, MarkerKind,
 };
@@ -67,14 +65,14 @@ fn closed<T: Copy>(
     if let Some((_, value)) = table.iter().find(|(name, _)| *name == word.text) {
         return Some(*value);
     }
-    let names: BTreeSet<String> = table.iter().map(|(name, _)| name.to_string()).collect();
     let listed = table
         .iter()
         .map(|(name, _)| *name)
         .collect::<Vec<_>>()
         .join(", ");
-    let help = match did_you_mean_adaptive(&word.text, &names) {
-        Some(suggestion) => format!("did you mean `{suggestion}`? ({member} takes {listed})"),
+    let rename = Rename::closest(&word.text, table.iter().map(|(name, _)| name));
+    let help = match &rename {
+        Some(rename) => format!("did you mean `{}`? ({member} takes {listed})", rename.to),
         None => format!("{member} takes {listed}"),
     };
     local.push(
@@ -85,7 +83,8 @@ fn closed<T: Copy>(
             ),
             Some(word.span),
         )
-        .with_help(help),
+        .with_help(help)
+        .with_rename(rename),
     );
     None
 }

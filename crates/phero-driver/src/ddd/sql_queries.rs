@@ -261,8 +261,8 @@ pub(crate) fn lower_sql(
                     .iter()
                     .map(|param| param.name.clone())
                     .collect();
-                let help = match phero_diagnostics::did_you_mean_adaptive(name, &declared) {
-                    Some(suggestion) => format!("did you mean ':{suggestion}'?"),
+                let help = match phero_diagnostics::Rename::closest(name, &declared) {
+                    Some(rename) => format!("did you mean ':{}'?", rename.to),
                     None if declared.is_empty() => {
                         "the operation declares no parameters".to_string()
                     }

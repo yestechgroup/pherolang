@@ -9,6 +9,20 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Added
 
+- **Misspelled names get a suggestion and a rename fix.** An unknown type,
+  enum literal, actor, capability, purpose, obligation, event, channel,
+  decision, participant, component, plan item, module, view, or action now
+  says `did you mean '<name>'?` when a declared name is close, in every
+  surface but `.rosetta`. Unknown names, features, and operations in
+  expressions and statement bodies say it in the message. The editor offers
+  each suggestion as a ``Rename to `<name>` `` quick fix, which edits only
+  while the document still has the misspelled word there; before, only an
+  unknown capability had one. A suggestion changes fewer than half the
+  letters, so `cors` never suggests `port`. `.ifml` diagnostics now show
+  their hint in the editor too. Rust API:
+  `phero_diagnostics::Diagnostic`, `phero_expr::ExprError`, and
+  `phero_expr::body::BodyError` gain a public `rename` field, so code that
+  builds them as struct literals must set it.
 - **Child operations take a capability, a root-state guard, and an IFML
   action** ([pherolang#528](https://github.com/yestechgroup/pherolang/issues/528)).
   A `children` operation may carry the service operation's `capability`

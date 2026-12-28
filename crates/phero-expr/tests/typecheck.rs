@@ -1691,3 +1691,44 @@ fn subexpression_types_omit_what_fails_to_type() {
     assert!(result.is_err());
     assert_eq!(types.len(), 2, "only `book` and `1` type: {types:?}");
 }
+
+#[test]
+fn a_misspelled_name_suggests_the_declared_one() {
+    let mut context = DomainTypes::default();
+    context.insert_class(
+        "design",
+        "Book",
+        Vec::new(),
+        Vec::new(),
+        vec![Operation::new(
+            "reserve",
+            TypeRef::Primitive(PrimitiveType::Boolean),
+            Vec::new(),
+        )],
+    );
+    let checker = TypeChecker::new(context).with_binding("book", Ty::class("design", "Book"));
+    let error = |source: &str| {
+        let parsed = parse(source);
+        let mut errors = checker
+            .clone()
+            .type_of(parsed.ast.as_ref().expect("ast"))
+            .expect_err("an unknown name");
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        errors.remove(0)
+    };
+
+    let name = error("bok.reserve()");
+    assert_eq!(name.message, "unknown name `bok`; did you mean `book`?");
+    assert_eq!(error("bax.reserve()").rename, None);
+    let operation = error("book.reserv()");
+    assert_eq!(
+        operation.message,
+        "unknown operation `reserv` on class `Book`; did you mean `reserve`?"
+    );
+    let rename = operation.rename.expect("a rename");
+    assert_eq!(
+        (rename.from.as_str(), rename.to.as_str()),
+        ("reserv", "reserve")
+    );
+    assert_eq!(error("book.cancel()").rename, None);
+}

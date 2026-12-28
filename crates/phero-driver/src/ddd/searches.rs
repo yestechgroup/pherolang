@@ -366,7 +366,8 @@ fn rule_11_search_text_fields(
                     format!("unknown text field '{name}' on '{entity}'"),
                     Some(field.property.span),
                 )
-                .with_help(format!("'{entity}' declares: {}", feature_list(features))),
+                .with_help(format!("'{entity}' declares: {}", feature_list(features)))
+                .with_suggestion(name, features.iter().map(|feature| &feature.name)),
             );
             continue;
         };
@@ -436,10 +437,13 @@ fn rule_11_search_filter_sort(
                 continue;
             };
             let Some(feature) = features.iter().find(|f| f.name == name) else {
-                local.push(Diagnostic::error(
-                    format!("unknown {label} '{name}' on '{entity}'"),
-                    Some(property.span),
-                ));
+                local.push(
+                    Diagnostic::error(
+                        format!("unknown {label} '{name}' on '{entity}'"),
+                        Some(property.span),
+                    )
+                    .with_suggestion(name, features.iter().map(|feature| &feature.name)),
+                );
                 continue;
             };
             if matches!(
@@ -532,13 +536,16 @@ fn rule_11_search_document_fields(
                         .start
                         .saturating_add(error.span.end)
                         .clamp(start, expr.end);
-                    local.push(Diagnostic::error(
-                        format!(
-                            "invalid document expression in field '{}': {}",
-                            name.text, error.message
-                        ),
-                        Some((start..end).into()),
-                    ));
+                    local.push(
+                        Diagnostic::error(
+                            format!(
+                                "invalid document expression in field '{}': {}",
+                                name.text, error.message
+                            ),
+                            Some((start..end).into()),
+                        )
+                        .with_rename(error.rename),
+                    );
                 }
             }
         }

@@ -49,9 +49,16 @@
 //! deliberately deferred design (they would need a path in the record,
 //! which option (c) declined).
 
+//!
+//! # Suggested renames
+//!
+//! [`Diagnostic::with_suggestion`] is the one way an unknown-name
+//! diagnostic gains a did-you-mean: it writes the help line and records the
+//! [`Rename`] behind it, so an editor offers the fix without reading prose.
+
 use phero_parser::Span;
 
-use crate::Severity;
+use crate::{Rename, Severity};
 
 /// A secondary location of a [`Diagnostic`]: a byte span in the same
 /// source as the primary span, with the text shown at it.
@@ -85,6 +92,10 @@ pub struct Diagnostic<C = ()> {
     /// Secondary locations in the same source, in attachment order. Empty
     /// unless explicitly attached ([`Diagnostic::with_label`]).
     pub labels: Vec<Label>,
+    /// The rename that would fix the diagnostic, when the unknown name is a
+    /// plausible typo of a declared one. The help text (or, for an
+    /// expression error, the message) already says it in words.
+    pub rename: Option<Rename>,
 }
 
 impl<C> Diagnostic<C> {
@@ -97,6 +108,7 @@ impl<C> Diagnostic<C> {
             help: None,
             code: None,
             labels: Vec::new(),
+            rename: None,
         }
     }
 
@@ -128,6 +140,33 @@ impl<C> Diagnostic<C> {
     /// Attaches a help hint to this diagnostic.
     pub fn with_help(mut self, help: impl Into<String>) -> Self {
         self.help = Some(help.into());
+        self
+    }
+
+    /// Suggests the declared name closest to the unknown name `written`
+    /// ([`Rename::closest`]): the help becomes `did you mean '<name>'?` and
+    /// the rename is recorded for the editor. With no plausible candidate
+    /// the diagnostic is unchanged, so attach the exhaustive help first.
+    pub fn with_suggestion<I>(self, written: &str, declared: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: AsRef<str>,
+    {
+        self.suggesting(Rename::closest(written, declared))
+    }
+
+    /// [`Diagnostic::with_suggestion`] over an already computed rename.
+    pub fn suggesting(mut self, rename: Option<Rename>) -> Self {
+        if let Some(rename) = rename {
+            self.help = Some(format!("did you mean '{}'?", rename.to));
+            self.rename = Some(rename);
+        }
+        self
+    }
+
+    /// Records a rename whose words the message or help already carries.
+    pub fn with_rename(mut self, rename: Option<Rename>) -> Self {
+        self.rename = rename;
         self
     }
 

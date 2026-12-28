@@ -49,7 +49,7 @@ pub(super) fn check_authorization(
         if !site_is_instantiated(&reached, site.file, site.name_span) {
             continue;
         }
-        let (code, message) = match site.kind {
+        let (code, message, declared) = match site.kind {
             AuthKind::Capability => {
                 if capabilities.contains(site.name.as_str()) {
                     continue;
@@ -60,6 +60,7 @@ pub(super) fn check_authorization(
                         "capability '{}' is not declared — add \"capability {} on <Class>;\" to an actors block",
                         site.name, site.name
                     ),
+                    &capabilities,
                 )
             }
             AuthKind::Role => {
@@ -72,13 +73,15 @@ pub(super) fn check_authorization(
                         "role '{}' is not declared — add \"actor {};\" to an actors block",
                         site.name, site.name
                     ),
+                    &roles,
                 )
             }
         };
         diags.push((
             index.files[site.file].path.clone(),
             Diagnostic::error(message, Some((site.name_span.0..site.name_span.1).into()))
-                .with_code(code),
+                .with_code(code)
+                .with_suggestion(&site.name, declared),
         ));
     }
     diags

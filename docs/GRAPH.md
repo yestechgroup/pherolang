@@ -926,6 +926,12 @@ inference:
   its message leads with (`E0209 …`) as its LSP `code`, with the
   documentation link; the message text is the CLI's. The payload codes
   (`unknownCapability`, …) keep their name and their `data`.
+- A diagnostic that suggests a name publishes it as
+  `data: {"rename": {"from": …, "to": …}}`, and a code-action request that
+  echoes the diagnostic gets a ``Rename to `<name>` `` quick fix. The edit
+  covers the one whole-word occurrence of `from` inside the diagnostic's
+  range in the current text; there is no fix when the word is gone, occurs
+  twice, or when `to` is a keyword that needs `^`.
 
 Type inlay hints are **off by default**. A client opts in with the
 initialization option `{"inlayHints": true}` (or

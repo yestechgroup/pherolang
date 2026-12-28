@@ -252,14 +252,17 @@ fn type_binding(
         Ok(ty) => Some(ty),
         Err(errors) => {
             for error in errors {
-                local.push(Diagnostic::error(
-                    format!(
+                local.push(
+                    Diagnostic::error(
+                        format!(
                         "{E_EMIT_PAYLOAD_TYPE} payload field '{field}' of emission '{event}' on \
                          {label}: {}",
                         error.message
                     ),
-                    Some(rebase(error.span)),
-                ));
+                        Some(rebase(error.span)),
+                    )
+                    .with_rename(error.rename),
+                );
             }
             None
         }
@@ -303,16 +306,13 @@ fn lower_payload(
                         .iter()
                         .map(|field| field.name.clone())
                         .collect();
-                    let help = match phero_diagnostics::did_you_mean_adaptive(field_name, &declared)
-                    {
-                        Some(suggestion) => format!("did you mean '{suggestion}'?"),
-                        None if declared.is_empty() => {
-                            format!("event '{event_name}' declares no fields")
-                        }
-                        None => format!(
+                    let help = if declared.is_empty() {
+                        format!("event '{event_name}' declares no fields")
+                    } else {
+                        format!(
                             "event '{event_name}' declares: {}",
                             declared.iter().cloned().collect::<Vec<_>>().join(", ")
-                        ),
+                        )
                     };
                     local.push(
                         Diagnostic::error(
@@ -322,7 +322,8 @@ fn lower_payload(
                             ),
                             Some(binding.field.span),
                         )
-                        .with_help(help),
+                        .with_help(help)
+                        .with_suggestion(field_name, &declared),
                     );
                     None
                 }
