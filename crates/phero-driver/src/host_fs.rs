@@ -180,9 +180,12 @@ fn not_found() -> io::Error {
     io::Error::from(io::ErrorKind::NotFound)
 }
 
-/// Lexical normalization: `.` components dropped, `..` popping the previous
-/// normal component (kept at a relative path's start).
-fn normalize(path: &Path) -> PathBuf {
+/// Lexical normalization, the one rule every host shares: `.` components
+/// dropped, `..` popping the previous normal component. A `..` with nothing
+/// to pop stays at a relative path's start (`../../a` names a different file
+/// than `a`) and is dropped at the root. The filesystem is never consulted.
+#[must_use]
+pub fn normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for component in path.components() {
         match component {
@@ -209,6 +212,24 @@ mod tests {
             .with("/app/support.mox", "package a")
             .with("/app/vocab/iso-4217@1.json", "{}")
             .with("/app/tables/t.md", "| x |")
+    }
+
+    #[test]
+    fn normalize_keeps_the_parents_a_relative_path_climbs() {
+        for (written, normalized) in [
+            ("a/./b", "a/b"),
+            ("a/x/../b", "a/b"),
+            ("../m.mox", "../m.mox"),
+            ("../../m.mox", "../../m.mox"),
+            ("a/../../m.mox", "../m.mox"),
+            ("/../m.mox", "/m.mox"),
+        ] {
+            assert_eq!(
+                normalize(Path::new(written)),
+                Path::new(normalized),
+                "{written}"
+            );
+        }
     }
 
     #[test]

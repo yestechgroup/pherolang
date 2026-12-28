@@ -5,6 +5,7 @@
 
 use salsa::Database as Db;
 
+use crate::host_fs::normalize;
 use crate::lower;
 use crate::{parse_query, Diagnostic, DomainImports, ParseOutput, SourceFile};
 
@@ -16,27 +17,15 @@ use crate::{parse_query, Diagnostic, DomainImports, ParseOutput, SourceFile};
 /// file's `vocab/` directory regardless of the process CWD). Shared by the
 /// actor pipeline and the `.deploy` binding resolution.
 pub(crate) fn import_matches(import: &str, origin_path: &str, candidate: &str) -> bool {
-    fn normalize(path: impl AsRef<std::path::Path>) -> std::path::PathBuf {
-        let mut out = std::path::PathBuf::new();
-        for component in path.as_ref().components() {
-            match component {
-                std::path::Component::CurDir => {}
-                std::path::Component::ParentDir => {
-                    out.pop();
-                }
-                other => out.push(other.as_os_str()),
-            }
-        }
-        out
-    }
     if candidate == import {
         return true;
     }
     let base = std::path::Path::new(origin_path)
         .parent()
         .unwrap_or_else(|| std::path::Path::new(""));
-    normalize(base.join(import)) == normalize(candidate)
+    normalize(&base.join(import)) == normalize(std::path::Path::new(candidate))
 }
+
 /// The domain lowering shared by the `.actor` and `.ddd` pipelines: resolve
 /// the origin file's `import` declarations against the provided domain
 /// files, lower every named domain against the **union namespace of all

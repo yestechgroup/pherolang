@@ -841,3 +841,30 @@ fn a_rosetta_input_emits_a_fresh_rune_model_receipt() {
         String::from_utf8_lossy(&fresh.stderr)
     );
 }
+
+#[test]
+fn an_input_outside_the_repository_is_refused_at_any_depth() {
+    // `../../x.mox` once normalized to `x.mox`: the receipt named a file
+    // that does not exist, and `verify` exited 0.
+    let outer = scratch_dir();
+    let root = outer.join("a/b");
+    let register = "docs/verification/register.json";
+    std::fs::create_dir_all(root.join("docs/verification")).expect("register directory");
+    std::fs::copy(workspace_root().join(register), root.join(register)).expect("copy register");
+    let source = "package demo\n\nclass Order { String orderId }\n";
+    for (directory, written) in [("a", "../x.mox"), ("", "../../x.mox")] {
+        std::fs::write(outer.join(directory).join("x.mox"), source).expect("write model");
+        let output = pherolang()
+            .current_dir(&root)
+            .args(["verify", written, "-o", "out.json"])
+            .output()
+            .expect("run pherolang");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "{written} must be refused");
+        assert!(
+            stderr.contains(&format!("{written} cannot be spelled repo-relative")),
+            "{stderr}"
+        );
+        assert!(!root.join("out.json").exists(), "no receipt is written");
+    }
+}

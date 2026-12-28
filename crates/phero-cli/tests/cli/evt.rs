@@ -242,3 +242,40 @@ fn artifact_check_against_classifies_event_compatibility() {
         String::from_utf8_lossy(&mixed.stderr)
     );
 }
+
+#[test]
+fn a_parent_and_a_sibling_import_of_one_file_name_stay_distinct() {
+    // `../m.mox` and `m.mox` are two files. From the contract's own
+    // directory the lexical match once dropped the leading `..` and resolved
+    // both to the first one.
+    let outer = scratch_dir();
+    let inner = outer.join("inner");
+    std::fs::create_dir_all(&inner).expect("inner directory");
+    std::fs::write(
+        outer.join("m.mox"),
+        "package outer\n\nclass Outer { String x }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        inner.join("m.mox"),
+        "package inner\n\nclass Inner { String x }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        inner.join("e.evt"),
+        "import \"../m.mox\"\nimport \"m.mox\"\n\nevent E {\n    a: Outer;\n    b: Inner;\n}\n",
+    )
+    .unwrap();
+    for (directory, file) in [(&inner, "e.evt"), (&outer, "inner/e.evt")] {
+        let output = pherolang()
+            .current_dir(directory)
+            .args(["check", file])
+            .output()
+            .expect("run pherolang");
+        assert!(
+            output.status.success(),
+            "{file}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}

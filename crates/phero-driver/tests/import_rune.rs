@@ -2085,3 +2085,66 @@ fn presence_on_a_required_value_defers_naming_why() {
         warnings[0].1.message
     );
 }
+
+/// Compiles an event contract importing `mox` as `demo.mox` with the trade
+/// rosetta file provided.
+fn event_over(mox: &str) -> phero_driver::EventCompilation {
+    phero_driver::compile_evt_str(
+        "demo.evt",
+        &format!("import \"{MOX}\"\n\nevent Touched {{\n    id: String;\n}}\n"),
+        &phero_driver::CompileInputs::from_domains(&[(MOX.to_string(), mox.to_string())])
+            .with_imports(phero_driver::DomainImports {
+                schemas: phero_driver::SchemaImports::new(),
+                rune: rune_imports(),
+                vocab: Default::default(),
+            }),
+    )
+}
+
+#[test]
+fn an_imported_domains_guard_reads_rune_features_like_the_domain_alone() {
+    // The per-file union compile once checked conditions without the
+    // synthetic packages, so a domain that compiled on its own failed as
+    // soon as another surface imported it.
+    let mox = concat!(
+        "package demo\n\n",
+        "import rune \"oracle/trade.rosetta\"\n\n",
+        "class Book {\n",
+        "    refers oracle.basic.Trade[1] about\n",
+        "}\n\n",
+        "actors Desk {\n",
+        "    actor Clerk\n",
+        "    capability Touch on Book\n",
+        "    grant Clerk {\n",
+        "        permit Touch when (about.id != \"\")\n",
+        "    }\n",
+        "}\n"
+    );
+    compile_clean(&compile_with_rune(
+        &[(MOX.to_string(), mox.to_string())],
+        &rune_imports(),
+    ));
+    let compilation = event_over(mox);
+    assert!(compilation.model.is_some(), "{:?}", compilation.diagnostics);
+}
+
+#[test]
+fn a_namespace_collision_in_an_imported_domain_names_its_file() {
+    let compilation = event_over(
+        "package oracle.basic\n\nimport rune \"oracle/trade.rosetta\"\n\nclass Book { String title }\n",
+    );
+    assert!(compilation.model.is_none());
+    let (path, diagnostic) = compilation
+        .diagnostics
+        .iter()
+        .find(|(_, diagnostic)| diagnostic.message.contains("collides"))
+        .expect("the collision is reported");
+    assert_eq!(path, MOX);
+    assert!(
+        diagnostic
+            .message
+            .ends_with(&format!("collides with the package declared by '{MOX}'")),
+        "{}",
+        diagnostic.message
+    );
+}

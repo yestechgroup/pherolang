@@ -91,6 +91,26 @@ async fn dmn_open_publishes_the_missing_table_diagnostic() {
         "the driver's E-code rides in the message: {diagnostic:?}"
     );
     assert_eq!(diagnostic.severity, Some(DiagnosticSeverity::ERROR));
+    // The numeric code is also structured: a `code`, its documentation
+    // link, and the `explain` entry on hover.
+    assert_eq!(
+        diagnostic.code,
+        Some(NumberOrString::String("E0209".to_string()))
+    );
+    assert_eq!(
+        diagnostic
+            .code_description
+            .as_ref()
+            .map(|description| description.href.as_str().to_string()),
+        phero_diagnostics::docs_url("E0209")
+    );
+    assert_eq!(diagnostic.data, None, "a numeric code carries no payload");
+    let explanation = crate::server::explain::explanations(
+        std::slice::from_ref(diagnostic),
+        diagnostic.range.start,
+    )
+    .expect("the published diagnostic explains itself");
+    assert!(explanation.contains("**E0209**"), "{explanation}");
 }
 
 #[tokio::test]

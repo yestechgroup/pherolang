@@ -85,6 +85,16 @@ pub(crate) struct ImportOutcome {
 }
 
 impl ImportOutcome {
+    /// Drains the diagnostics, each under its origin's
+    /// [`tag`](DiagnosticOrigin::tag): the shape the single-file and
+    /// multi-file pipelines surface.
+    pub(crate) fn tagged_diagnostics(&mut self) -> Vec<(String, Diagnostic)> {
+        std::mem::take(&mut self.diagnostics)
+            .into_iter()
+            .map(|(origin, diagnostic)| (origin.tag().to_string(), diagnostic))
+            .collect()
+    }
+
     /// `true` when the `.mox` file at `mox_path` depends on failed sigil
     /// content and must drop its model: one of its own imports' rosetta
     /// files failed to parse, or one of its imports targets a namespace
