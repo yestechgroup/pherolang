@@ -29,7 +29,7 @@ pub enum Token<'src> {
     /// A `// ...` line comment. Captured as a token for tooling (the syntax
     /// highlighter keeps comments); [`lex`] filters it out, so the parser's
     /// input is unchanged.
-    #[regex(r"//[^\n]*", priority = 3)]
+    #[regex(r"//[^\n]*", priority = 3, allow_greedy = true)]
     LineComment(&'src str),
 
     /// An identifier: `[A-Za-z][A-Za-z0-9_]*`.

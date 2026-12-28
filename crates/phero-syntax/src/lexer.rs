@@ -167,7 +167,7 @@ pub enum Token<'src> {
 
     /// A `// ...` line comment; the payload is the verbatim text including
     /// the leading `//` and stops before the line break.
-    #[regex(r"//[^\r\n]*", |lexer| lexer.slice(), priority = 1)]
+    #[regex(r"//[^\r\n]*", |lexer| lexer.slice(), priority = 1, allow_greedy = true)]
     LineComment(&'src str),
     /// A `/* ... */` block comment; the payload is the verbatim text
     /// including the delimiters and any internal newlines.
