@@ -188,3 +188,15 @@ fn docs_file_matches_the_registry() {
         .unwrap_or_else(|error| panic!("missing {}: {error}", path.display()));
     assert_eq!(rendered, on_disk, "regenerate with PHERO_UPDATE_FIXTURES=1");
 }
+
+#[test]
+fn a_message_leads_with_a_registered_numeric_code_or_none() {
+    let code = |message| phero_diagnostics::leading_code(message).map(|entry| entry.code);
+    assert_eq!(code("E0209 decision table was not provided"), Some("E0209"));
+    assert_eq!(code("X0006 dead action"), Some("X0006"));
+    // Not at the front, not registered, and a payload name: no code.
+    assert_eq!(code("the model reports E0209"), None);
+    assert_eq!(code("E9999 no such code"), None);
+    assert_eq!(code("attributeWithClassType is a payload code"), None);
+    assert_eq!(code(""), None);
+}

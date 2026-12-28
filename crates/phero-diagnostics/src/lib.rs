@@ -229,6 +229,18 @@ pub fn lookup(code: &str) -> Option<&'static Entry> {
     all().iter().find(|entry| entry.code == code)
 }
 
+/// The registered numeric code a driver message leads with (`E0600 unknown
+/// …`), or `None` when the message leads with no registered code.
+///
+/// The driver's numeric-code convention puts the code first in the message
+/// text, because its record's `code` field carries the payload codes. This
+/// is the one reader of that convention: a host that wants the code as a
+/// field asks here, and the registry decides what counts as one.
+pub fn leading_code(message: &str) -> Option<&'static Entry> {
+    lookup(message.split_whitespace().next()?)
+        .filter(|entry| entry.code.ends_with(|last: char| last.is_ascii_digit()))
+}
+
 /// The allocation ledger: one row per band. A numeric band's `next_free`
 /// is one past its highest registered code (its range start while
 /// empty); the registry tests pin the pointers.

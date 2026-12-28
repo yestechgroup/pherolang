@@ -532,7 +532,7 @@ fn dir_of(path: &Path) -> PathBuf {
 /// stripped of the canonical working directory; one that lives outside it
 /// cannot be receipted (the receipt never records an environment).
 fn repo_relative(path: &Path) -> anyhow::Result<String> {
-    let normalized = normalize(path);
+    let normalized = phero_driver::host_fs::normalize(path);
     let relative = if normalized.is_absolute() {
         let root = std::env::current_dir()
             .and_then(|cwd| cwd.canonicalize())
@@ -575,24 +575,6 @@ fn repo_relative(path: &Path) -> anyhow::Result<String> {
         anyhow::bail!("{} has no repo-relative spelling", path.display());
     }
     Ok(out)
-}
-
-/// Lexical path normalization: `a/./b` → `a/b`, `a/x/../b` → `a/b`; the
-/// filesystem is not consulted (the path may not exist yet).
-fn normalize(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                if !out.pop() {
-                    out.push("..");
-                }
-            }
-            other => out.push(other.as_os_str()),
-        }
-    }
-    out
 }
 
 // --- the register snapshot ----------------------------------------------------

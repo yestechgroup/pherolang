@@ -15,6 +15,7 @@ use crate::conditions::{check_pending_conditions, PendingCondition};
 use crate::ddd::NounClassification;
 use crate::diagnostic::Diagnostic;
 use crate::pipeline;
+use crate::rune::{DiagnosticOrigin, ImportOutcome};
 
 use super::actors::{
     detect_actor_cycles, lower_actors, resolve_via_memberships, validate_actor_delegations,
@@ -103,6 +104,499 @@ pub(crate) type MultiOutcome = (
     Vec<(String, Diagnostic)>,
 );
 
+/// One file's declared namespace: what [`index_declarations`] collects
+/// before anything lowers.
+struct DeclaredNames<'a> {
+    /// The kind of every declared name, `import schema` names included.
+    kinds: HashMap<String, TopKind>,
+    /// The enum declarations that own their name (a duplicate is reported
+    /// and left out).
+    enums: Vec<&'a mox::EnumDecl>,
+    /// The file's validated `import schema` declarations.
+    schemas: Vec<SchemaImport>,
+}
+
+/// The `missing package` diagnostic every pipeline reports for a file
+/// without a package clause.
+fn missing_package() -> Diagnostic {
+    Diagnostic::error("missing `package` declaration", None)
+        .with_help("add a package clause at the top of the file, e.g. `package com.example.model`")
+}
+
+/// Indexes one file's package namespace: reports duplicate declarations and
+/// registers the file's `import schema` declarations as nominal classes
+/// (alias or file stem, collision-checked against the declared names).
+fn index_declarations<'a>(
+    path: &str,
+    ast: &'a mox::Model,
+    imports: &crate::DomainImports,
+    diags: &mut Vec<Diagnostic>,
+) -> DeclaredNames<'a> {
+    let mut kinds: HashMap<String, TopKind> = HashMap::new();
+    let mut enums: Vec<&mox::EnumDecl> = Vec::new();
+    for decl in &ast.declarations {
+        let (kind, name) = match decl {
+            mox::Decl::Class(decl) => (TopKind::Class, &decl.name),
+            mox::Decl::Register(decl) => (TopKind::Class, &decl.name),
+            mox::Decl::Interface(decl) => (TopKind::Interface, &decl.name),
+            mox::Decl::Enum(decl) => (TopKind::Enum, &decl.name),
+            mox::Decl::Datatype(decl) => (TopKind::Datatype, &decl.name),
+            mox::Decl::Vocabulary(decl) => (TopKind::Vocabulary, &decl.name),
+            mox::Decl::Actors(decl) => (TopKind::Actors, &decl.name),
+            // Import-schema names join the namespace below, collision-checked.
+            mox::Decl::Annotation(_) | mox::Decl::ImportSchema(_) => continue,
+        };
+        if kinds.contains_key(&name.text) {
+            diags.push(
+                Diagnostic::error(
+                    format!("duplicate declaration of '{}'", name.text),
+                    Some(name.span),
+                )
+                .with_help(format!(
+                    "'{0}' is already declared in this package",
+                    name.text
+                )),
+            );
+        } else {
+            kinds.insert(name.text.clone(), kind);
+            if let mox::Decl::Enum(decl) = decl {
+                enums.push(decl);
+            }
+        }
+    }
+    let schemas = collect_schema_imports(path, ast, &imports.schemas, &kinds, diags);
+    for import in &schemas {
+        kinds.insert(import.name.clone(), TopKind::Class);
+    }
+    DeclaredNames {
+        kinds,
+        enums,
+        schemas,
+    }
+}
+
+/// Lowers one file's vocabulary declarations in source order. Snapshots
+/// resolve against the file's own directory.
+fn lower_file_vocabularies(
+    path: &str,
+    ast: &mox::Model,
+    imports: &crate::DomainImports,
+    diags: &mut Vec<Diagnostic>,
+) -> Vec<ir::VocabularyDef> {
+    let base_dir = Path::new(path)
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let mut defs = Vec::new();
+    let mut files = None;
+    for decl in &ast.declarations {
+        if let mox::Decl::Vocabulary(decl) = decl {
+            let files = files.get_or_insert_with(|| imports.vocab.resolve(&base_dir));
+            defs.extend(lower_vocabulary(decl, &base_dir, files, diags));
+        }
+    }
+    defs
+}
+
+impl<'a> PrepMaps<'a> {
+    /// The maps of no file, filled by [`PrepMaps::add_file`].
+    fn empty() -> Self {
+        PrepMaps {
+            enum_decls: HashMap::new(),
+            vocab_keys: HashMap::new(),
+            vocab_key_facet_types: HashMap::new(),
+        }
+    }
+
+    /// Adds one file's constraint-prep facts, keyed by its package, so enum
+    /// closure checks and vocabulary key-facet family checks work for
+    /// cross-package attribute types too.
+    fn add_file(
+        &mut self,
+        package: &'a str,
+        ast: &'a mox::Model,
+        enums: &[&'a mox::EnumDecl],
+        vocabularies: &'a [ir::VocabularyDef],
+    ) {
+        for decl in enums {
+            self.enum_decls
+                .insert((package, decl.name.text.as_str()), decl);
+        }
+        for def in vocabularies {
+            self.vocab_keys.insert(
+                (package, def.name.as_str()),
+                def.entries.iter().map(|entry| entry.key.as_str()).collect(),
+            );
+        }
+        for decl in &ast.declarations {
+            let mox::Decl::Vocabulary(decl) = decl else {
+                continue;
+            };
+            let key_type = decl
+                .key
+                .as_ref()
+                .and_then(|key| decl.facets.iter().find(|facet| facet.name.text == key.text))
+                .and_then(|facet| primitive_facet_type(&facet.type_ref));
+            if let Some(primitive) = key_type {
+                self.vocab_key_facet_types
+                    .insert((package, decl.name.text.as_str()), primitive);
+            }
+        }
+    }
+}
+
+/// One file's declarations, lowered. The class and actors records stay
+/// outside the package until the cross-declaration passes have read them
+/// ([`LoweredFile::join`]).
+struct LoweredFile {
+    package: ir::Package,
+    classes: Vec<ClassRecord>,
+    actors: Vec<ActorsRecord>,
+    pending: Vec<PendingCondition>,
+}
+
+/// Lowers one file's declarations in source order against `scope`.
+fn lower_declarations(
+    file: &MultiFile<'_>,
+    ast: &mox::Model,
+    package: &str,
+    scope: &Scope<'_>,
+    prep: &PrepMaps<'_>,
+    diags: &mut Vec<Diagnostic>,
+) -> LoweredFile {
+    let mut out = ir::Package::new(package.to_string());
+    out.description = ast.package.as_ref().and_then(|decl| decl.doc.clone());
+    let mut classes: Vec<ClassRecord> = Vec::new();
+    let mut actors: Vec<ActorsRecord> = Vec::new();
+    let mut pending: Vec<PendingCondition> = Vec::new();
+    for decl in &ast.declarations {
+        match decl {
+            mox::Decl::Actors(decl) => {
+                let (record, conditions) =
+                    lower_actors(decl, file.source, file.path, scope, None, diags);
+                actors.push(record);
+                pending.extend(conditions);
+            }
+            mox::Decl::Annotation(annotation) => out.annotations.push(ir::Annotation {
+                source: annotation.value.clone(),
+                details: Default::default(),
+            }),
+            mox::Decl::Enum(decl) => out.enums.push(lower_enum(decl, diags)),
+            mox::Decl::Datatype(decl) => {
+                out.datatypes.push(lower_datatype(decl, file.source, diags))
+            }
+            mox::Decl::Interface(decl) => out.interfaces.push(lower_interface(decl)),
+            mox::Decl::Class(decl) => classes.push(lower_class(
+                decl,
+                file.source,
+                file.path,
+                package,
+                scope,
+                prep,
+                diags,
+            )),
+            mox::Decl::Register(decl) => classes.push(lower_register(
+                decl,
+                file.source,
+                file.path,
+                package,
+                scope,
+                prep,
+                diags,
+            )),
+            // Vocabularies lowered before any class; imports lower as
+            // nominal classes after the declared ones.
+            mox::Decl::Vocabulary(_) | mox::Decl::ImportSchema(_) => {}
+        }
+    }
+    LoweredFile {
+        package: out,
+        classes,
+        actors,
+        pending,
+    }
+}
+
+impl LoweredFile {
+    /// Assembles the file's package once the cross-declaration passes are
+    /// done: the declared classes (operations move into the def first), then
+    /// the imported schemas as nominal classes in import order, then the
+    /// vocabularies and the inline actors blocks. Feature ids are assigned
+    /// by `ClassDef::new` in declaration order; reassigning keeps them in
+    /// sync with the final feature lists.
+    fn join(self, schemas: &[SchemaImport], vocabularies: Vec<ir::VocabularyDef>) -> ir::Package {
+        let mut package = self.package;
+        for mut class in self.classes {
+            class.def.operations = std::mem::take(&mut class.operations);
+            package.classes.push(class.def);
+        }
+        package.classes.extend(schemas.iter().map(import_class_def));
+        package.vocabularies = vocabularies;
+        package
+            .actors
+            .extend(self.actors.into_iter().map(|record| record.def));
+        for class in &mut package.classes {
+            class.assign_feature_ids();
+        }
+        package
+    }
+}
+
+/// Fully type-checks every `when` condition against its capability's class
+/// (docs/EXPRESSIONS.md) and fills the delegation tenants. `model` must be
+/// the complete class universe, synthetic Rune packages included.
+fn check_model_conditions(
+    model: &mut ir::Model,
+    pending: &[PendingCondition],
+) -> Vec<(String, Diagnostic)> {
+    let context = TypeContext::from_model(model);
+    let diagnostics = check_pending_conditions(pending, &context);
+    for package in &mut model.packages {
+        for block in &mut package.actors {
+            fill_delegation_tenants(block, &context);
+        }
+    }
+    diagnostics
+}
+
+/// A multi-file compilation between its phases: [`Union::index`] builds the
+/// shared namespace, [`Union::import_rune`] adds the synthetic packages, and
+/// [`Union::lower`] produces the assembled model. [`compile_multi`] and
+/// [`compile_union_per_file`] run the same phases and differ only in how
+/// they route diagnostics and what an error blocks.
+struct Union<'a> {
+    files: &'a [MultiFile<'a>],
+    /// Each file's own diagnostics, in input order.
+    buckets: Vec<Vec<Diagnostic>>,
+    /// The resolution namespace: every declared package in file order, then
+    /// the synthetic Rune packages.
+    packages: Vec<DomainPackage>,
+    /// Each file's index into `packages` — and into the lowered model's
+    /// packages. `None` for a file that has nothing to lower.
+    file_package: Vec<Option<usize>>,
+    /// Each file's winning enum declarations.
+    enums: Vec<Vec<&'a mox::EnumDecl>>,
+    /// Each file's `import schema` declarations.
+    schemas: Vec<Vec<SchemaImport>>,
+}
+
+/// What [`Union::lower`] produces.
+struct LoweredUnion {
+    /// Every package: the declared ones at their file's package index, then
+    /// the synthetic Rune packages.
+    model: ir::Model,
+    /// The cross-file passes' diagnostics, each tagged with its file.
+    tagged: Vec<(String, Diagnostic)>,
+}
+
+impl<'a> Union<'a> {
+    /// Indexes every file's package. Every file joins the union namespace —
+    /// including files with a duplicate package name (the duplicate errors
+    /// on the later file, but its unique declarations still resolve for the
+    /// remaining diagnostics).
+    fn index(files: &'a [MultiFile<'a>], imports: &crate::DomainImports) -> Self {
+        let mut union = Union {
+            files,
+            buckets: files
+                .iter()
+                .map(|file| file.parse_diagnostics.to_vec())
+                .collect(),
+            packages: Vec::new(),
+            file_package: vec![None; files.len()],
+            enums: files.iter().map(|_| Vec::new()).collect(),
+            schemas: files.iter().map(|_| Vec::new()).collect(),
+        };
+        for (index, file) in files.iter().enumerate() {
+            let bucket = &mut union.buckets[index];
+            let Some(ast) = file.ast else {
+                continue; // parse diagnostics already reported; nothing to lower
+            };
+            let Some(package_decl) = &ast.package else {
+                bucket.push(missing_package());
+                continue;
+            };
+            let name = package_decl.name.full_name();
+            if union.packages.iter().any(|package| package.name == name) {
+                bucket.push(
+                    Diagnostic::error(
+                        format!("duplicate package '{name}'"),
+                        Some(package_decl.name.span),
+                    )
+                    .with_help(
+                        "each file must declare a distinct package; rename one package or merge \
+                         the files",
+                    ),
+                );
+            }
+            let declared = index_declarations(file.path, ast, imports, bucket);
+            union.enums[index] = declared.enums;
+            union.schemas[index] = declared.schemas;
+            union.file_package[index] = Some(union.packages.len());
+            union.packages.push(DomainPackage {
+                name,
+                kinds: declared.kinds,
+            });
+        }
+        union
+    }
+
+    /// Every file that declares a package: its input index, its package
+    /// index, the file, and its AST.
+    fn declaring(
+        &self,
+    ) -> impl Iterator<Item = (usize, usize, &'a MultiFile<'a>, &'a mox::Model)> + '_ {
+        self.files
+            .iter()
+            .enumerate()
+            .filter_map(|(index, file)| Some((index, self.file_package[index]?, file, file.ast?)))
+    }
+
+    /// Lowers the compilation's `import rune` declarations into synthetic
+    /// packages (one per rosetta namespace). The namespaces that lowered
+    /// join the union namespace, so every file's declarations can reference
+    /// the imported types bare or qualified; failed namespaces stay out.
+    fn import_rune(&mut self, imports: &crate::DomainImports) -> ImportOutcome {
+        let sources: Vec<(&str, &mox::Model)> = self
+            .declaring()
+            .map(|(_, _, file, ast)| (file.path, ast))
+            .collect();
+        let declared: Vec<(&str, &str)> = self
+            .declaring()
+            .map(|(_, package, file, _)| (self.packages[package].name.as_str(), file.path))
+            .collect();
+        let mut outcome = crate::rune::compile_rune_imports(&sources, &declared, &imports.rune);
+        self.packages
+            .extend(std::mem::take(&mut outcome.namespaces));
+        outcome
+    }
+
+    /// Lowers every file against the union namespace, runs the cross-file
+    /// passes, and assembles the model. `rune_packages` follow the declared
+    /// packages.
+    fn lower(
+        &mut self,
+        imports: &crate::DomainImports,
+        rune_packages: Vec<ir::Package>,
+    ) -> LoweredUnion {
+        // Vocabularies must be known before any class lowers.
+        let mut vocabularies: Vec<Vec<ir::VocabularyDef>> =
+            self.files.iter().map(|_| Vec::new()).collect();
+        let declaring: Vec<_> = self.declaring().collect();
+        for &(index, _, file, ast) in &declaring {
+            vocabularies[index] =
+                lower_file_vocabularies(file.path, ast, imports, &mut self.buckets[index]);
+        }
+        let mut prep = PrepMaps::empty();
+        for &(index, package, _, ast) in &declaring {
+            prep.add_file(
+                &self.packages[package].name,
+                ast,
+                &self.enums[index],
+                &vocabularies[index],
+            );
+        }
+
+        let scope = Scope::Domains {
+            packages: &self.packages,
+        };
+        let mut packages: Vec<(usize, ir::Package)> = Vec::new();
+        let mut classes: Vec<ClassRecord> = Vec::new();
+        let mut actors: Vec<ActorsRecord> = Vec::new();
+        let mut pending: Vec<PendingCondition> = Vec::new();
+        // The record counts of each file, to hand the records back after the
+        // passes that read them all.
+        let mut counts: Vec<(usize, usize)> = Vec::new();
+        for &(index, package, file, ast) in &declaring {
+            let lowered = lower_declarations(
+                file,
+                ast,
+                &self.packages[package].name,
+                &scope,
+                &prep,
+                &mut self.buckets[index],
+            );
+            counts.push((lowered.classes.len(), lowered.actors.len()));
+            packages.push((index, lowered.package));
+            classes.extend(lowered.classes);
+            actors.extend(lowered.actors);
+            pending.extend(lowered.pending);
+        }
+        drop(prep);
+
+        let mut tagged = self.check_classes(&classes);
+
+        // Inline actors blocks from every file join one union policy set:
+        // cycle detection runs per block first; separation of duty,
+        // self-narrowing, and delegations span the union (same-named actors
+        // pool their permits across files).
+        let cyclic = detect_actor_cycles(&actors, &mut tagged);
+        if !cyclic {
+            validate_actor_never_both_union(&actors, &mut tagged);
+            validate_actor_self_narrowing_union(&actors, &mut tagged);
+            validate_actor_delegations_union(&actors, &mut tagged);
+            validate_actor_obligations(&actors, &mut tagged);
+        }
+        resolve_via_memberships(&actors, pending.iter_mut());
+
+        // Cross-file blocks with the same name stay separate blocks: the
+        // union semantics pool same-named actors at validation, and each
+        // package carries what it declares.
+        let mut model = ir::Model::new();
+        let mut classes = classes.into_iter();
+        let mut actors = actors.into_iter();
+        for ((index, package), (class_count, actor_count)) in packages.into_iter().zip(counts) {
+            let lowered = LoweredFile {
+                package,
+                classes: classes.by_ref().take(class_count).collect(),
+                actors: actors.by_ref().take(actor_count).collect(),
+                pending: Vec::new(),
+            };
+            model.packages.push(lowered.join(
+                &self.schemas[index],
+                std::mem::take(&mut vocabularies[index]),
+            ));
+        }
+        model.packages.extend(rune_packages);
+        tagged.extend(check_model_conditions(&mut model, &pending));
+        LoweredUnion { model, tagged }
+    }
+
+    /// The class-graph passes over the assembled class universe.
+    fn check_classes(&self, classes: &[ClassRecord]) -> Vec<(String, Diagnostic)> {
+        let mut tagged: Vec<(String, Diagnostic)> = Vec::new();
+        detect_inheritance_cycles(classes, &mut tagged);
+        validate_opposites(classes, &mut tagged);
+        // Stripped-name uniqueness (issue pherolang#177), per package: only
+        // the error-free files' declarations participate (a file with errors
+        // is dropped downstream, so it can neither collide nor anchor
+        // containment).
+        let healthy: HashSet<&str> = self
+            .files
+            .iter()
+            .zip(&self.buckets)
+            .filter(|(_, bucket)| !bucket.iter().any(Diagnostic::is_error))
+            .map(|(file, _)| file.path)
+            .collect();
+        let kept_classes = classes
+            .iter()
+            .filter(|class| healthy.contains(class.file.as_str()));
+        let enum_entries = self
+            .declaring()
+            .filter(|(_, _, file, _)| healthy.contains(file.path))
+            .flat_map(|(index, package, file, _)| {
+                self.enums[index]
+                    .iter()
+                    .map(move |decl| (self.packages[package].name.as_str(), file.path, *decl))
+            });
+        tagged.extend(names::check_name_uniqueness(&names::name_records(
+            kept_classes,
+            enum_entries,
+        )));
+        tagged
+    }
+}
+
 /// Compiles several `.mox` files — one package per file — into one
 /// multi-package model.
 ///
@@ -120,392 +614,21 @@ pub(crate) fn compile_multi(
     files: &[MultiFile<'_>],
     imports: &crate::DomainImports,
 ) -> MultiOutcome {
-    // Per-file diagnostic buckets keep each file's diagnostics contiguous;
-    // the cross-file passes append their (already tagged) diagnostics after.
-    let mut buckets: Vec<Vec<Diagnostic>> = files.iter().map(|_| Vec::new()).collect();
-    for (index, file) in files.iter().enumerate() {
-        buckets[index].extend(file.parse_diagnostics.iter().cloned());
-    }
-
-    // Package declarations and per-file namespaces. Every file joins the
-    // union namespace — including files with a duplicate package name (the
-    // duplicate errors on the later file, but its unique declarations still
-    // resolve for the remaining diagnostics).
-    let mut packages: Vec<DomainPackage> = Vec::new();
-    let mut file_package: Vec<Option<usize>> = vec![None; files.len()];
-    let mut winning_enums: Vec<(usize, &mox::EnumDecl)> = Vec::new();
-    let mut file_imports: Vec<Vec<SchemaImport>> = files.iter().map(|_| Vec::new()).collect();
-    let mut declared_packages: Vec<(String, &str)> = Vec::new();
-    for (index, file) in files.iter().enumerate() {
-        let Some(ast) = file.ast else {
-            continue; // parse diagnostics already reported; nothing to lower
-        };
-        let Some(package_decl) = &ast.package else {
-            buckets[index].push(
-                Diagnostic::error("missing `package` declaration", None).with_help(
-                    "add a package clause at the top of the file, e.g. `package com.example.model`",
-                ),
-            );
-            continue;
-        };
-        let name = package_decl.name.full_name();
-        if packages.iter().any(|package| package.name == name) {
-            buckets[index].push(
-                Diagnostic::error(
-                    format!("duplicate package '{name}'"),
-                    Some(package_decl.name.span),
-                )
-                    .with_help(
-                        "each file must declare a distinct package; rename one package or merge the files",
-                    ),
-            );
-        }
-        declared_packages.push((name.clone(), file.path));
-        let mut kinds: HashMap<String, TopKind> = HashMap::new();
-        for decl in &ast.declarations {
-            let (kind, decl_name) = match decl {
-                mox::Decl::Class(decl) => (TopKind::Class, &decl.name),
-                mox::Decl::Register(decl) => (TopKind::Class, &decl.name),
-                mox::Decl::Interface(decl) => (TopKind::Interface, &decl.name),
-                mox::Decl::Enum(decl) => (TopKind::Enum, &decl.name),
-                mox::Decl::Datatype(decl) => (TopKind::Datatype, &decl.name),
-                mox::Decl::Vocabulary(decl) => (TopKind::Vocabulary, &decl.name),
-                mox::Decl::Actors(decl) => (TopKind::Actors, &decl.name),
-                mox::Decl::Annotation(_) | mox::Decl::ImportSchema(_) => continue,
-            };
-            if kinds.contains_key(&decl_name.text) {
-                buckets[index].push(
-                    Diagnostic::error(
-                        format!("duplicate declaration of '{}'", decl_name.text),
-                        Some(decl_name.span),
-                    )
-                    .with_help(format!(
-                        "'{0}' is already declared in this package",
-                        decl_name.text
-                    )),
-                );
-            } else {
-                kinds.insert(decl_name.text.clone(), kind);
-                if let mox::Decl::Enum(enum_decl) = decl {
-                    winning_enums.push((index, enum_decl));
-                }
-            }
-        }
-        // Validate and register the file's `import schema` declarations:
-        // each joins the namespace as a nominal class (alias or file stem).
-        let file_schemas = collect_schema_imports(
-            file.path,
-            ast,
-            &imports.schemas,
-            &kinds,
-            &mut buckets[index],
-        );
-        for import in &file_schemas {
-            kinds.insert(import.name.clone(), TopKind::Class);
-        }
-        file_imports[index] = file_schemas;
-        file_package[index] = Some(packages.len());
-        packages.push(DomainPackage { name, kinds });
-    }
-
-    // Lower the compilation's `import rune` declarations into synthetic
-    // packages (one per rosetta namespace, after every declared package).
-    // Their namespaces join the union namespace so every file's declarations
-    // can reference the imported types bare or qualified.
-    let rune_files: Vec<(&str, &mox::Model)> = files
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| file_package[*index].is_some())
-        .filter_map(|(_, file)| file.ast.map(|ast| (file.path, ast)))
-        .collect();
-    let declared_refs: Vec<(&str, &str)> = declared_packages
-        .iter()
-        .map(|(name, path)| (name.as_str(), *path))
-        .collect();
-    let sigil = crate::rune::compile_rune_imports(&rune_files, &declared_refs, &imports.rune);
-    packages.extend(sigil.namespaces);
-
-    // Qualified constraint prep maps across all files, so enum closure
-    // checks and vocabulary key-facet family checks work for cross-package
-    // attribute types.
-    let mut enum_decls: HashMap<(&str, &str), &mox::EnumDecl> = HashMap::new();
-    for (index, enum_decl) in &winning_enums {
-        let package = packages[file_package[*index].expect("enum files declare a package")]
-            .name
-            .as_str();
-        enum_decls.insert((package, enum_decl.name.text.as_str()), enum_decl);
-    }
-    let mut vocab_key_facet_types: HashMap<(&str, &str), ir::PrimitiveType> = HashMap::new();
-    for (index, file) in files.iter().enumerate() {
-        let Some(package_index) = file_package[index] else {
-            continue;
-        };
-        let Some(ast) = file.ast else {
-            continue;
-        };
-        let package = packages[package_index].name.as_str();
-        for decl in &ast.declarations {
-            if let mox::Decl::Vocabulary(decl) = decl {
-                if let Some(key) = &decl.key {
-                    if let Some(facet) =
-                        decl.facets.iter().find(|facet| facet.name.text == key.text)
-                    {
-                        if let Some(primitive) = primitive_facet_type(&facet.type_ref) {
-                            vocab_key_facet_types
-                                .insert((package, decl.name.text.as_str()), primitive);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Vocabularies lower per file (snapshots resolve against the file's own
-    // directory) and must be known before any class lowers.
-    let mut vocab_defs: Vec<Vec<ir::VocabularyDef>> = files.iter().map(|_| Vec::new()).collect();
-    for (index, file) in files.iter().enumerate() {
-        if file_package[index].is_none() {
-            continue;
-        }
-        let base_dir = Path::new(file.path)
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| PathBuf::from("."));
-        let Some(ast) = file.ast else {
-            continue;
-        };
-        let mut files = None;
-        for decl in &ast.declarations {
-            if let mox::Decl::Vocabulary(decl) = decl {
-                let files = files.get_or_insert_with(|| imports.vocab.resolve(&base_dir));
-                if let Some(def) = lower_vocabulary(decl, &base_dir, files, &mut buckets[index]) {
-                    vocab_defs[index].push(def);
-                }
-            }
-        }
-    }
-    let mut vocab_keys: HashMap<(&str, &str), HashSet<&str>> = HashMap::new();
-    for (index, defs) in vocab_defs.iter().enumerate() {
-        let Some(package_index) = file_package[index] else {
-            continue;
-        };
-        let package = packages[package_index].name.as_str();
-        for def in defs {
-            vocab_keys.insert(
-                (package, def.name.as_str()),
-                def.entries.iter().map(|entry| entry.key.as_str()).collect(),
-            );
-        }
-    }
-    let prep = PrepMaps {
-        enum_decls,
-        vocab_keys,
-        vocab_key_facet_types,
-    };
-
-    // Lower every file against the union namespace.
-    let scope = Scope::Domains {
-        packages: &packages,
-    };
-    let mut out_packages: Vec<ir::Package> = Vec::new();
-    let mut classes: Vec<ClassRecord> = Vec::new();
-    let mut class_files: Vec<usize> = Vec::new();
-    let mut actors: Vec<ActorsRecord> = Vec::new();
-    let mut actor_files: Vec<usize> = Vec::new();
-    let mut pending: Vec<PendingCondition> = Vec::new();
-    for (index, file) in files.iter().enumerate() {
-        let Some(package_index) = file_package[index] else {
-            continue;
-        };
-        let Some(ast) = file.ast else {
-            continue;
-        };
-        let mut out = ir::Package::new(packages[package_index].name.clone());
-        out.description = ast.package.as_ref().and_then(|decl| decl.doc.clone());
-        for decl in &ast.declarations {
-            match decl {
-                mox::Decl::Vocabulary(_) => {}
-                mox::Decl::Actors(decl) => {
-                    let (record, conditions) = lower_actors(
-                        decl,
-                        file.source,
-                        file.path,
-                        &scope,
-                        None,
-                        &mut buckets[index],
-                    );
-                    actors.push(record);
-                    actor_files.push(index);
-                    pending.extend(conditions);
-                }
-                mox::Decl::Annotation(annotation) => out.annotations.push(ir::Annotation {
-                    source: annotation.value.clone(),
-                    details: Default::default(),
-                }),
-                mox::Decl::Enum(decl) => out.enums.push(lower_enum(decl, &mut buckets[index])),
-                mox::Decl::Datatype(decl) => {
-                    out.datatypes
-                        .push(lower_datatype(decl, file.source, &mut buckets[index]))
-                }
-                mox::Decl::Interface(decl) => out.interfaces.push(lower_interface(decl)),
-                mox::Decl::Class(decl) => {
-                    classes.push(lower_class(
-                        decl,
-                        file.source,
-                        file.path,
-                        &packages[package_index].name,
-                        &scope,
-                        &prep,
-                        &mut buckets[index],
-                    ));
-                    class_files.push(index);
-                }
-                mox::Decl::Register(decl) => {
-                    classes.push(lower_register(
-                        decl,
-                        file.source,
-                        file.path,
-                        &packages[package_index].name,
-                        &scope,
-                        &prep,
-                        &mut buckets[index],
-                    ));
-                    class_files.push(index);
-                }
-                // Imports lowered as nominal classes after the declared ones.
-                mox::Decl::ImportSchema(_) => {}
-            }
-        }
-        out_packages.push(out);
-    }
-
-    // Cross-file class-graph passes over the assembled class universe.
-    let mut tagged: Vec<(String, Diagnostic)> = Vec::new();
-    detect_inheritance_cycles(&classes, &mut tagged);
-    validate_opposites(&classes, &mut tagged);
-    // Stripped-name uniqueness (issue pherolang#177), per package: only the
-    // error-free files' declarations participate (a file with errors is
-    // dropped downstream, so it can neither collide nor anchor containment).
-    let healthy: HashSet<&str> = files
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| !buckets[*index].iter().any(Diagnostic::is_error))
-        .map(|(_, file)| file.path)
-        .collect();
-    let kept_classes = classes
-        .iter()
-        .filter(|class| healthy.contains(class.file.as_str()));
-    let enum_entries = winning_enums.iter().filter_map(|(index, decl)| {
-        if !healthy.contains(files[*index].path) {
-            return None;
-        }
-        let package_index = file_package[*index].expect("enum files declare a package");
-        Some((
-            packages[package_index].name.as_str(),
-            files[*index].path,
-            *decl,
-        ))
-    });
-    tagged.extend(names::check_name_uniqueness(&names::name_records(
-        kept_classes,
-        enum_entries,
-    )));
-
-    // Inline actors blocks from every file join one union policy set: cycle
-    // detection runs per block first; separation of duty, self-narrowing,
-    // and delegations span the union (same-named actors pool their permits
-    // across files).
-    let cyclic = detect_actor_cycles(&actors, &mut tagged);
-    if !cyclic {
-        validate_actor_never_both_union(&actors, &mut tagged);
-        validate_actor_self_narrowing_union(&actors, &mut tagged);
-        validate_actor_delegations_union(&actors, &mut tagged);
-        validate_actor_obligations(&actors, &mut tagged);
-    }
-    resolve_via_memberships(&actors, pending.iter_mut());
-
-    let mut model = ir::Model::new();
-    model.packages = out_packages;
-
-    // Classes join their package after the cross-file passes; operations
-    // move into the def first, as in the single-file path. The out packages
-    // were pushed in file order, so a file's package index is its out index.
-    for (class, file_index) in classes.into_iter().zip(class_files) {
-        let mut class = class;
-        class.def.operations = std::mem::take(&mut class.operations);
-        let package_index = file_package[file_index].expect("class files declare a package");
-        model.packages[package_index].classes.push(class.def);
-    }
-
-    // Imported schemas join their package as nominal classes, after the
-    // declared ones, in import-declaration order.
-    for (index, imports) in file_imports.iter().enumerate() {
-        if imports.is_empty() {
-            continue;
-        }
-        let package_index = file_package[index].expect("import files declare a package");
-        for import in imports {
-            model.packages[package_index]
-                .classes
-                .push(import_class_def(import));
-        }
-    }
-
-    // Vocabularies join their package now that class lowering — the last
-    // prep-map consumer borrowing the definitions — is done.
-    for (index, defs) in vocab_defs.into_iter().enumerate() {
-        if let Some(package_index) = file_package[index] {
-            model.packages[package_index].vocabularies = defs;
-        }
-    }
-
-    // Inline actors blocks join their package after the union policy
-    // passes, mirroring the single-file join. Cross-file blocks with the
-    // same name stay separate blocks: the union semantics pool same-named
-    // actors at validation, and each package carries what it declares.
-    for (record, file_index) in actors.into_iter().zip(actor_files) {
-        let package_index = file_package[file_index].expect("actors files declare a package");
-        model.packages[package_index].actors.push(record.def);
-    }
-
-    // The synthetic Rune packages follow every declared `.mox` package.
-    model.packages.extend(sigil.packages);
-
-    // Feature ids are assigned by `ClassDef::new` in declaration order;
-    // keep them in sync with the final feature lists.
-    for package in &mut model.packages {
-        for class in &mut package.classes {
-            class.assign_feature_ids();
-        }
-    }
-
-    // Every `when` condition is now fully type-checked against its
-    // capability's class in the complete multi-package class universe.
-    let context = TypeContext::from_model(&model);
-    tagged.extend(check_pending_conditions(&pending, &context));
-    for package in &mut model.packages {
-        for block in &mut package.actors {
-            fill_delegation_tenants(block, &context);
-        }
-    }
+    let mut union = Union::index(files, imports);
+    let mut rune = union.import_rune(imports);
+    let LoweredUnion { model, tagged } = union.lower(imports, std::mem::take(&mut rune.packages));
 
     let mut diags: Vec<(String, Diagnostic)> = Vec::new();
-    for (index, file) in files.iter().enumerate() {
-        diags.extend(buckets[index].drain(..).map(|d| (file.path.to_string(), d)));
+    for (file, bucket) in files.iter().zip(union.buckets) {
+        diags.extend(bucket.into_iter().map(|d| (file.path.to_string(), d)));
     }
     diags.extend(tagged);
-    let rune_diagnostics: Vec<(String, Diagnostic)> = sigil
-        .diagnostics
-        .into_iter()
-        .map(|(origin, diagnostic)| (origin.tag().to_string(), diagnostic))
-        .collect();
-    let blocked = diags.iter().any(|(_, diagnostic)| diagnostic.is_error())
-        || rune_diagnostics
-            .iter()
-            .any(|(_, diagnostic)| diagnostic.is_error());
-    let model = (!blocked).then_some(model);
-    (model, diags, rune_diagnostics)
+    let rune_diagnostics = rune.tagged_diagnostics();
+    let blocked = diags
+        .iter()
+        .chain(&rune_diagnostics)
+        .any(|(_, diagnostic)| diagnostic.is_error());
+    ((!blocked).then_some(model), diags, rune_diagnostics)
 }
 
 /// The per-file outcome of [`compile_union_per_file`].
@@ -554,478 +677,82 @@ pub(crate) fn compile_union_per_file(
     files: &[MultiFile<'_>],
     imports: &crate::DomainImports,
 ) -> Vec<PerFileCompilation> {
-    // Per-file diagnostic buckets keep each file's diagnostics in its own
-    // result; cross-file passes route their (already tagged) diagnostics to
-    // the declaring file's bucket.
-    let mut buckets: Vec<Vec<Diagnostic>> = files.iter().map(|_| Vec::new()).collect();
-    for (index, file) in files.iter().enumerate() {
-        buckets[index].extend(file.parse_diagnostics.iter().cloned());
-    }
+    let mut union = Union::index(files, imports);
+    let mut rune = union.import_rune(imports);
 
-    // Package declarations and per-file namespaces. Every file joins the
-    // union namespace — including files with a duplicate package name (the
-    // duplicate errors on the later file, but its unique declarations still
-    // resolve for the remaining diagnostics).
-    let mut packages: Vec<DomainPackage> = Vec::new();
-    let mut file_package: Vec<Option<usize>> = vec![None; files.len()];
-    let mut winning_enums: Vec<(usize, &mox::EnumDecl)> = Vec::new();
-    let mut file_imports: Vec<Vec<SchemaImport>> = files.iter().map(|_| Vec::new()).collect();
-    for (index, file) in files.iter().enumerate() {
-        let Some(ast) = file.ast else {
-            continue; // parse diagnostics already reported; nothing to lower
-        };
-        let Some(package_decl) = &ast.package else {
-            buckets[index].push(
-                Diagnostic::error("missing `package` declaration", None).with_help(
-                    "add a package clause at the top of the file, e.g. `package com.example.model`",
-                ),
-            );
-            continue;
-        };
-        let name = package_decl.name.full_name();
-        if packages.iter().any(|package| package.name == name) {
-            buckets[index].push(
-                Diagnostic::error(
-                    format!("duplicate package '{name}'"),
-                    Some(package_decl.name.span),
-                )
-                    .with_help(
-                        "each file must declare a distinct package; rename one package or merge the files",
-                    ),
-            );
-        }
-        let mut kinds: HashMap<String, TopKind> = HashMap::new();
-        for decl in &ast.declarations {
-            let (kind, decl_name) = match decl {
-                mox::Decl::Class(decl) => (TopKind::Class, &decl.name),
-                mox::Decl::Register(decl) => (TopKind::Class, &decl.name),
-                mox::Decl::Interface(decl) => (TopKind::Interface, &decl.name),
-                mox::Decl::Enum(decl) => (TopKind::Enum, &decl.name),
-                mox::Decl::Datatype(decl) => (TopKind::Datatype, &decl.name),
-                mox::Decl::Vocabulary(decl) => (TopKind::Vocabulary, &decl.name),
-                mox::Decl::Actors(decl) => (TopKind::Actors, &decl.name),
-                mox::Decl::Annotation(_) | mox::Decl::ImportSchema(_) => continue,
-            };
-            if kinds.contains_key(&decl_name.text) {
-                buckets[index].push(
-                    Diagnostic::error(
-                        format!("duplicate declaration of '{}'", decl_name.text),
-                        Some(decl_name.span),
-                    )
-                    .with_help(format!(
-                        "'{0}' is already declared in this package",
-                        decl_name.text
-                    )),
-                );
-            } else {
-                kinds.insert(decl_name.text.clone(), kind);
-                if let mox::Decl::Enum(enum_decl) = decl {
-                    winning_enums.push((index, enum_decl));
-                }
-            }
-        }
-        // Validate and register the file's `import schema` declarations:
-        // each joins the namespace as a nominal class (alias or file stem).
-        let file_schemas = collect_schema_imports(
-            file.path,
-            ast,
-            &imports.schemas,
-            &kinds,
-            &mut buckets[index],
-        );
-        for import in &file_schemas {
-            kinds.insert(import.name.clone(), TopKind::Class);
-        }
-        file_imports[index] = file_schemas;
-        file_package[index] = Some(packages.len());
-        packages.push(DomainPackage { name, kinds });
-    }
-
-    // Rune imports lower into a structured outcome that carries everything
-    // the assembly below needs. Import-level diagnostics route to their
-    // declaring file's bucket (where the severity blocks that file's model);
-    // content diagnostics stay rosetta-keyed; the successful namespaces join
-    // the union resolution namespace; and per-file blocking asks the outcome
-    // which files depend on failed content.
-    let union_rune_files: Vec<(&str, &mox::Model)> = files
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| file_package[*index].is_some())
-        .filter_map(|(_, file)| file.ast.map(|ast| (file.path, ast)))
-        .collect();
-    let union_declared: Vec<(String, String)> = packages
-        .iter()
-        .map(|package| (package.name.clone(), String::new()))
-        .collect();
-    let union_declared_refs: Vec<(&str, &str)> = union_declared
-        .iter()
-        .map(|(name, kind)| (name.as_str(), kind.as_str()))
-        .collect();
-    let mut outcome =
-        crate::rune::compile_rune_imports(&union_rune_files, &union_declared_refs, &imports.rune);
-    let mut union_rune_diagnostics: Vec<(String, Diagnostic)> = Vec::new();
-    for (origin, diagnostic) in std::mem::take(&mut outcome.diagnostics) {
+    // Import-level Rune diagnostics route to their declaring file's bucket
+    // (where the severity blocks that file's model); content diagnostics
+    // stay rosetta-keyed.
+    let mut rune_diagnostics: Vec<(String, Diagnostic)> = Vec::new();
+    for (origin, diagnostic) in std::mem::take(&mut rune.diagnostics) {
         match origin {
-            crate::rune::DiagnosticOrigin::DeclaringFile { path } => {
+            DiagnosticOrigin::DeclaringFile { path } => {
                 // The declaring path is always one of the compilation's
                 // files; the fallback keeps the diagnostic visible if a
                 // future origin ever is not.
                 match files.iter().position(|file| file.path == path) {
-                    Some(index) => buckets[index].push(diagnostic),
-                    None => union_rune_diagnostics.push((path, diagnostic)),
+                    Some(index) => union.buckets[index].push(diagnostic),
+                    None => rune_diagnostics.push((path, diagnostic)),
                 }
             }
-            crate::rune::DiagnosticOrigin::Content { path } => {
-                union_rune_diagnostics.push((path, diagnostic))
-            }
-        }
-    }
-    // The successfully lowered namespaces join the union resolution
-    // namespace so every file's declarations (and the actor/ddd pipelines'
-    // own resolution passes) see the imported types. Failed namespaces stay
-    // out: a reference into one errors on the referencing file, whose model
-    // the dependency-based blocking below drops anyway.
-    packages.extend(std::mem::take(&mut outcome.namespaces));
-
-    // Qualified constraint prep maps across all files, so enum closure
-    // checks and vocabulary key-facet family checks work for cross-package
-    // attribute types.
-    let mut enum_decls: HashMap<(&str, &str), &mox::EnumDecl> = HashMap::new();
-    for (index, enum_decl) in &winning_enums {
-        let package = packages[file_package[*index].expect("enum files declare a package")]
-            .name
-            .as_str();
-        enum_decls.insert((package, enum_decl.name.text.as_str()), enum_decl);
-    }
-    let mut vocab_key_facet_types: HashMap<(&str, &str), ir::PrimitiveType> = HashMap::new();
-    for (index, file) in files.iter().enumerate() {
-        let Some(package_index) = file_package[index] else {
-            continue;
-        };
-        let Some(ast) = file.ast else {
-            continue;
-        };
-        let package = packages[package_index].name.as_str();
-        for decl in &ast.declarations {
-            if let mox::Decl::Vocabulary(decl) = decl {
-                if let Some(key) = &decl.key {
-                    if let Some(facet) =
-                        decl.facets.iter().find(|facet| facet.name.text == key.text)
-                    {
-                        if let Some(primitive) = primitive_facet_type(&facet.type_ref) {
-                            vocab_key_facet_types
-                                .insert((package, decl.name.text.as_str()), primitive);
-                        }
-                    }
-                }
-            }
+            DiagnosticOrigin::Content { path } => rune_diagnostics.push((path, diagnostic)),
         }
     }
 
-    // Vocabularies lower per file (snapshots resolve against the file's own
-    // directory) and must be known before any class lowers.
-    let mut vocab_defs: Vec<Vec<ir::VocabularyDef>> = files.iter().map(|_| Vec::new()).collect();
-    for (index, file) in files.iter().enumerate() {
-        if file_package[index].is_none() {
-            continue;
-        }
-        let base_dir = Path::new(file.path)
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| PathBuf::from("."));
-        let Some(ast) = file.ast else {
-            continue;
-        };
-        let mut files = None;
-        for decl in &ast.declarations {
-            if let mox::Decl::Vocabulary(decl) = decl {
-                let files = files.get_or_insert_with(|| imports.vocab.resolve(&base_dir));
-                if let Some(def) = lower_vocabulary(decl, &base_dir, files, &mut buckets[index]) {
-                    vocab_defs[index].push(def);
-                }
-            }
-        }
-    }
-    let mut vocab_keys: HashMap<(&str, &str), HashSet<&str>> = HashMap::new();
-    for (index, defs) in vocab_defs.iter().enumerate() {
-        let Some(package_index) = file_package[index] else {
-            continue;
-        };
-        let package = packages[package_index].name.as_str();
-        for def in defs {
-            vocab_keys.insert(
-                (package, def.name.as_str()),
-                def.entries.iter().map(|entry| entry.key.as_str()).collect(),
-            );
-        }
-    }
-    let prep = PrepMaps {
-        enum_decls,
-        vocab_keys,
-        vocab_key_facet_types,
-    };
+    let rune_packages = rune.packages.clone();
+    let LoweredUnion { model, tagged } = union.lower(imports, rune_packages);
 
-    // Lower every file against the union namespace, keeping the lowered
-    // classes, actors and pending conditions per file.
-    let scope = Scope::Domains {
-        packages: &packages,
-    };
-    let mut out_packages: Vec<ir::Package> = Vec::new();
-    let mut classes: Vec<ClassRecord> = Vec::new();
-    let mut actors: Vec<ActorsRecord> = Vec::new();
-    let mut actor_files: Vec<usize> = Vec::new();
-    let mut pending: Vec<(usize, PendingCondition)> = Vec::new();
-    for (index, file) in files.iter().enumerate() {
-        let Some(package_index) = file_package[index] else {
-            continue;
-        };
-        let Some(ast) = file.ast else {
-            continue;
-        };
-        let mut out = ir::Package::new(packages[package_index].name.clone());
-        out.description = ast.package.as_ref().and_then(|decl| decl.doc.clone());
-        for decl in &ast.declarations {
-            match decl {
-                mox::Decl::Vocabulary(_) => {}
-                mox::Decl::Actors(decl) => {
-                    let (record, conditions) = lower_actors(
-                        decl,
-                        file.source,
-                        file.path,
-                        &scope,
-                        None,
-                        &mut buckets[index],
-                    );
-                    actors.push(record);
-                    actor_files.push(index);
-                    pending.extend(conditions.into_iter().map(|condition| (index, condition)));
-                }
-                mox::Decl::Annotation(annotation) => out.annotations.push(ir::Annotation {
-                    source: annotation.value.clone(),
-                    details: Default::default(),
-                }),
-                mox::Decl::Enum(decl) => out.enums.push(lower_enum(decl, &mut buckets[index])),
-                mox::Decl::Datatype(decl) => {
-                    out.datatypes
-                        .push(lower_datatype(decl, file.source, &mut buckets[index]))
-                }
-                mox::Decl::Interface(decl) => out.interfaces.push(lower_interface(decl)),
-                mox::Decl::Class(decl) => {
-                    classes.push(lower_class(
-                        decl,
-                        file.source,
-                        file.path,
-                        &packages[package_index].name,
-                        &scope,
-                        &prep,
-                        &mut buckets[index],
-                    ));
-                }
-                mox::Decl::Register(decl) => {
-                    classes.push(lower_register(
-                        decl,
-                        file.source,
-                        file.path,
-                        &packages[package_index].name,
-                        &scope,
-                        &prep,
-                        &mut buckets[index],
-                    ));
-                }
-                // Imports lowered as nominal classes after the declared ones.
-                mox::Decl::ImportSchema(_) => {}
-            }
-        }
-        out_packages.push(out);
-    }
-
-    // Cross-file class-graph passes over the assembled class universe. The
-    // passes tag diagnostics with the declaring file, so each lands in that
-    // file's bucket: a cycle or invalid opposite blocks only its own file's
-    // model, and the error-free files keep resolving for the actor path.
-    let mut tagged: Vec<(String, Diagnostic)> = Vec::new();
-    detect_inheritance_cycles(&classes, &mut tagged);
-    validate_opposites(&classes, &mut tagged);
-    // Stripped-name uniqueness (issue pherolang#177), per package: only the
-    // error-free files' declarations participate (a file with errors is
-    // dropped downstream, so it can neither collide nor anchor containment).
-    let union_healthy: HashSet<&str> = files
+    // The cross-file passes tag diagnostics with the declaring file, so each
+    // lands in that file's bucket: a cycle or invalid opposite blocks only
+    // its own file's model, and the error-free files keep resolving for the
+    // actor path. `compile_actor_file` re-derives the actor passes for
+    // error-free files and deduplicates identical diagnostics, so files
+    // whose classes failed still get their actor-block diagnostics here.
+    let file_by_path: HashMap<&str, usize> = files
         .iter()
         .enumerate()
-        .filter(|(index, _)| !buckets[*index].iter().any(Diagnostic::is_error))
-        .map(|(_, file)| file.path)
+        .map(|(index, file)| (file.path, index))
         .collect();
-    let kept_classes = classes
-        .iter()
-        .filter(|class| union_healthy.contains(class.file.as_str()));
-    let enum_entries = winning_enums.iter().filter_map(|(index, decl)| {
-        if !union_healthy.contains(files[*index].path) {
-            return None;
-        }
-        let package_index = file_package[*index].expect("enum files declare a package");
-        Some((
-            packages[package_index].name.as_str(),
-            files[*index].path,
-            *decl,
-        ))
-    });
-    tagged.extend(names::check_name_uniqueness(&names::name_records(
-        kept_classes,
-        enum_entries,
-    )));
-
-    // Inline actors blocks from every file join one union policy set: cycle
-    // detection runs per block first; separation of duty, self-narrowing,
-    // and delegations span the union (same-named actors pool their permits
-    // across files). `compile_actor_file` re-derives these for error-free
-    // files and deduplicates identical diagnostics, so files whose classes
-    // failed still get their actor-block diagnostics here.
-    let cyclic = detect_actor_cycles(&actors, &mut tagged);
-    if !cyclic {
-        validate_actor_never_both_union(&actors, &mut tagged);
-        validate_actor_self_narrowing_union(&actors, &mut tagged);
-        validate_actor_delegations_union(&actors, &mut tagged);
-        validate_actor_obligations(&actors, &mut tagged);
-    }
-    resolve_via_memberships(&actors, pending.iter_mut().map(|(_, condition)| condition));
-    let mut file_by_path: HashMap<&str, usize> = HashMap::new();
-    for (index, file) in files.iter().enumerate() {
-        file_by_path.insert(file.path, index);
-    }
     for (file, diagnostic) in tagged {
         let index = file_by_path.get(file.as_str()).copied().unwrap_or(0);
-        buckets[index].push(diagnostic);
+        union.buckets[index].push(diagnostic);
     }
 
-    // Classes join their package after the cross-file passes; operations
-    // move into the def first, as in the single-file path.
-    for class in classes {
-        let mut class = class;
-        class.def.operations = std::mem::take(&mut class.operations);
-        let class_file = file_by_path.get(class.file.as_str()).copied();
-        let package_index = file_package[class_file.expect("class records carry a known file")]
-            .expect("class files declare a package");
-        model_package(&mut out_packages, packages[package_index].name.as_str())
-            .classes
-            .push(class.def);
-    }
-
-    // Imported schemas join their package as nominal classes, after the
-    // declared ones, in import-declaration order.
-    for (index, imports) in file_imports.iter().enumerate() {
-        if imports.is_empty() {
-            continue;
-        }
-        let package_index = file_package[index].expect("import files declare a package");
-        let package_name = packages[package_index].name.as_str();
-        for import in imports {
-            model_package(&mut out_packages, package_name)
-                .classes
-                .push(import_class_def(import));
-        }
-    }
-
-    // Vocabularies join their package now that class lowering — the last
-    // prep-map consumer borrowing the definitions — is done.
-    for (index, defs) in vocab_defs.into_iter().enumerate() {
-        if let Some(package_index) = file_package[index] {
-            let package_name = packages[package_index].name.as_str();
-            model_package(&mut out_packages, package_name).vocabularies = defs;
-        }
-    }
-
-    // Inline actors blocks join their package after the union policy
-    // passes, mirroring the single-file join. Cross-file blocks with the
-    // same name stay separate blocks: the union semantics pool same-named
-    // actors at validation, and each package carries what it declares.
-    for (record, file_index) in actors.into_iter().zip(actor_files) {
-        let package_index = file_package[file_index].expect("actors files declare a package");
-        let package_name = packages[package_index].name.as_str();
-        model_package(&mut out_packages, package_name)
-            .actors
-            .push(record.def);
-    }
-
-    // Feature ids are assigned by `ClassDef::new` in declaration order;
-    // keep them in sync with the final feature lists.
-    for package in &mut out_packages {
-        for class in &mut package.classes {
-            class.assign_feature_ids();
-        }
-    }
-
-    // Every `when` condition is now fully type-checked against its
-    // capability's class in the complete multi-package class universe.
-    let mut context_model = ir::Model::new();
-    context_model.packages = out_packages.clone();
-    let context = TypeContext::from_model(&context_model);
-    let pending: Vec<PendingCondition> = pending
-        .into_iter()
-        .map(|(_, condition)| condition)
-        .collect();
-    let conditions = check_pending_conditions(&pending, &context);
-    for package in &mut out_packages {
-        for block in &mut package.actors {
-            fill_delegation_tenants(block, &context);
-        }
-    }
-    for (file, diagnostic) in conditions {
-        let index = file_by_path.get(file.as_str()).copied().unwrap_or(0);
-        buckets[index].push(diagnostic);
-    }
-
-    // Assemble one single-package model per file, dropped when that file
-    // produced any error or its own Rune dependencies failed (an import
-    // whose rosetta file failed to parse, or whose namespace failed). The
-    // first rune-importing file additionally carries the synthetic
-    // packages the outcome owns.
-    let union_rune_owner_index = outcome
+    // One single-package model per file, dropped when that file produced any
+    // error or its own Rune dependencies failed (an import whose rosetta
+    // file failed to parse, or whose namespace failed). The first
+    // rune-importing file additionally carries the synthetic packages.
+    let rune_owner = rune
         .owner
         .as_ref()
         .and_then(|owner| files.iter().position(|file| file.path == *owner));
     files
         .iter()
+        .zip(std::mem::take(&mut union.buckets))
         .enumerate()
-        .map(|(index, _file)| {
-            let blocked = buckets[index].iter().any(Diagnostic::is_error)
-                || outcome.blocks(files[index].path);
+        .map(|(index, (file, diagnostics))| {
+            let owns_rune = Some(index) == rune_owner;
+            let blocked = diagnostics.iter().any(Diagnostic::is_error) || rune.blocks(file.path);
             let model = (!blocked).then(|| {
-                let package_index = file_package[index].expect("lowered files declare a package");
-                let package_name = packages[package_index].name.clone();
-                let package = out_packages
-                    .iter()
-                    .find(|package| package.name == package_name)
-                    .expect("every indexed package was lowered")
-                    .clone();
-                let mut model = ir::Model::new();
-                model.packages.push(package);
-                if Some(index) == union_rune_owner_index {
-                    model.packages.extend(outcome.packages.iter().cloned());
+                let package = union.file_package[index].expect("lowered files declare a package");
+                let mut own = ir::Model::new();
+                own.packages.push(model.packages[package].clone());
+                if owns_rune {
+                    own.packages.extend(rune.packages.iter().cloned());
                 }
-                model
+                own
             });
             PerFileCompilation {
                 model,
-                diagnostics: std::mem::take(&mut buckets[index]),
-                rune_diagnostics: if Some(index) == union_rune_owner_index {
-                    std::mem::take(&mut union_rune_diagnostics)
+                diagnostics,
+                rune_diagnostics: if owns_rune {
+                    std::mem::take(&mut rune_diagnostics)
                 } else {
                     Vec::new()
                 },
             }
         })
         .collect()
-}
-
-/// Finds a lowered package by name in `packages` (the union may hold
-/// duplicate-named packages when a duplicate-package error fired; the first
-/// match wins, mirroring [`compile_multi`]).
-fn model_package<'a>(packages: &'a mut [ir::Package], name: &str) -> &'a mut ir::Package {
-    packages
-        .iter_mut()
-        .find(|package| package.name == name)
-        .expect("every indexed package was lowered")
 }
 
 /// Resolves and validates a parsed model and lowers it into the Core IR.
@@ -1049,178 +776,60 @@ pub(crate) fn compile(
     let mut diags = Vec::new();
 
     let Some(package_decl) = &model.package else {
-        diags.push(
-            Diagnostic::error("missing `package` declaration", None).with_help(
-                "add a package clause at the top of the file, e.g. `package com.example.model`",
-            ),
-        );
+        diags.push(missing_package());
         return (None, diags, Vec::new());
     };
     let package = package_decl.name.full_name();
-    let base_dir = Path::new(path)
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."));
-
-    // Index the package namespace and report duplicate declarations.
-    let mut kinds: HashMap<String, TopKind> = HashMap::new();
-    let mut enum_decls: HashMap<(&str, &str), &mox::EnumDecl> = HashMap::new();
-    for decl in &model.declarations {
-        let (kind, name) = match decl {
-            mox::Decl::Class(decl) => (TopKind::Class, &decl.name),
-            mox::Decl::Register(decl) => (TopKind::Class, &decl.name),
-            mox::Decl::Interface(decl) => (TopKind::Interface, &decl.name),
-            mox::Decl::Enum(decl) => (TopKind::Enum, &decl.name),
-            mox::Decl::Datatype(decl) => (TopKind::Datatype, &decl.name),
-            mox::Decl::Vocabulary(decl) => (TopKind::Vocabulary, &decl.name),
-            mox::Decl::Actors(decl) => (TopKind::Actors, &decl.name),
-            // Import-schema names join the namespace below, collision-checked.
-            mox::Decl::Annotation(_) | mox::Decl::ImportSchema(_) => continue,
-        };
-        if kinds.contains_key(name.text.as_str()) {
-            diags.push(
-                Diagnostic::error(
-                    format!("duplicate declaration of '{}'", name.text),
-                    Some(name.span),
-                )
-                .with_help(format!(
-                    "'{0}' is already declared in this package",
-                    name.text
-                )),
-            );
-        } else {
-            kinds.insert(name.text.clone(), kind);
-            if let mox::Decl::Enum(enum_decl) = decl {
-                enum_decls.insert((package.as_str(), &enum_decl.name.text), enum_decl);
-            }
-        }
-    }
-
-    // Validate and register the file's `import schema` declarations: each
-    // joins the namespace as a nominal class (alias or file stem).
-    let imported = collect_schema_imports(path, model, &imports.schemas, &kinds, &mut diags);
-    for import in &imported {
-        kinds.insert(import.name.clone(), TopKind::Class);
-    }
+    let declared = index_declarations(path, model, imports, &mut diags);
 
     // Lower the file's `import rune` declarations into synthetic packages
     // (one per rosetta namespace, after the declared package). Their
     // namespaces join the resolution scope, so the file's own declarations
     // can reference the imported types bare or qualified.
-    let sigil = crate::rune::compile_rune_imports(
+    let mut rune = crate::rune::compile_rune_imports(
         &[(path, model)],
         &[(package.as_str(), path)],
         &imports.rune,
     );
 
-    // Lower vocabulary declarations first (in source order): their entry
-    // keys are needed while validating class attribute defaults below.
-    let mut vocabulary_defs = Vec::new();
-    let mut files = None;
-    for decl in &model.declarations {
-        if let mox::Decl::Vocabulary(decl) = decl {
-            let files = files.get_or_insert_with(|| imports.vocab.resolve(&base_dir));
-            if let Some(def) = lower_vocabulary(decl, &base_dir, files, &mut diags) {
-                vocabulary_defs.push(def);
-            }
-        }
-    }
-    let vocab_keys: HashMap<(&str, &str), HashSet<&str>> = vocabulary_defs
-        .iter()
-        .map(|def| {
-            (
-                (package.as_str(), def.name.as_str()),
-                def.entries.iter().map(|entry| entry.key.as_str()).collect(),
-            )
-        })
-        .collect();
+    // Vocabularies lower first: their entry keys are needed while
+    // validating class attribute defaults below.
+    let vocabularies = lower_file_vocabularies(path, model, imports, &mut diags);
+    let mut prep = PrepMaps::empty();
+    prep.add_file(&package, model, &declared.enums, &vocabularies);
 
-    // The declared primitive type of each vocabulary's key facet, which
-    // classifies the constraint families admitted on vocabulary-typed
-    // attributes (see `lower_constraints`).
-    let vocab_key_facet_types: HashMap<(&str, &str), ir::PrimitiveType> = model
-        .declarations
-        .iter()
-        .filter_map(|decl| match decl {
-            mox::Decl::Vocabulary(decl) => {
-                let key = decl.key.as_ref()?;
-                let facet = decl
-                    .facets
-                    .iter()
-                    .find(|facet| facet.name.text == key.text)?;
-                Some((
-                    (package.as_str(), decl.name.text.as_str()),
-                    primitive_facet_type(&facet.type_ref)?,
-                ))
-            }
-            _ => None,
-        })
-        .collect();
-    let prep = PrepMaps {
-        enum_decls,
-        vocab_keys,
-        vocab_key_facet_types,
-    };
-
-    // Lower declarations in source order. With sigil namespaces present the
-    // scope becomes the multi-package union (the declaring package first),
-    // which is what makes `refers oracle.basic.Trade` resolve.
-    let mut out = ir::Package::new(package.clone());
-    out.description = package_decl.doc.clone();
+    // With Rune namespaces present the scope becomes the multi-package
+    // union (the declaring package first), which is what makes `refers
+    // oracle.basic.Trade` resolve.
     let mut domains: Vec<DomainPackage> = Vec::new();
-    let scope = if sigil.namespaces.is_empty() {
+    let scope = if rune.namespaces.is_empty() {
         Scope::Single {
             package: &package,
-            kinds: &kinds,
+            kinds: &declared.kinds,
         }
     } else {
         domains.push(DomainPackage {
             name: package.clone(),
-            kinds: kinds.clone(),
+            kinds: declared.kinds.clone(),
         });
-        domains.extend(sigil.namespaces);
+        domains.append(&mut rune.namespaces);
         Scope::Domains { packages: &domains }
     };
-    let mut classes: Vec<ClassRecord> = Vec::new();
-    let mut actors: Vec<ActorsRecord> = Vec::new();
-    let mut pending: Vec<PendingCondition> = Vec::new();
-    for decl in &model.declarations {
-        match decl {
-            mox::Decl::Vocabulary(_) => {}
-            mox::Decl::Actors(decl) => {
-                let (record, conditions) =
-                    lower_actors(decl, source, path, &scope, None, &mut diags);
-                actors.push(record);
-                pending.extend(conditions);
-            }
-            mox::Decl::Annotation(annotation) => out.annotations.push(ir::Annotation {
-                source: annotation.value.clone(),
-                details: Default::default(),
-            }),
-            mox::Decl::Enum(decl) => out.enums.push(lower_enum(decl, &mut diags)),
-            mox::Decl::Datatype(decl) => {
-                out.datatypes.push(lower_datatype(decl, source, &mut diags))
-            }
-            mox::Decl::Interface(decl) => out.interfaces.push(lower_interface(decl)),
-            mox::Decl::Class(decl) => classes.push(lower_class(
-                decl, source, path, &package, &scope, &prep, &mut diags,
-            )),
-            mox::Decl::Register(decl) => classes.push(lower_register(
-                decl, source, path, &package, &scope, &prep, &mut diags,
-            )),
-            // Imports lowered as nominal classes after the declared ones.
-            mox::Decl::ImportSchema(_) => {}
-        }
-    }
-    out.vocabularies = vocabulary_defs;
+    let file = MultiFile {
+        path,
+        source,
+        ast: Some(model),
+        parse_diagnostics: &[],
+    };
+    let mut lowered = lower_declarations(&file, model, &package, &scope, &prep, &mut diags);
+    drop(prep);
 
     // The class-graph passes produce tagged diagnostics (the multi-file path
     // needs the file); here every tag is this same file, so they are
     // stripped to keep the single-file diagnostic shape unchanged.
     let mut class_diags: Vec<(String, Diagnostic)> = Vec::new();
-    detect_inheritance_cycles(&classes, &mut class_diags);
-    validate_opposites(&classes, &mut class_diags);
+    detect_inheritance_cycles(&lowered.classes, &mut class_diags);
+    validate_opposites(&lowered.classes, &mut class_diags);
     diags.extend(class_diags.into_iter().map(|(_, diagnostic)| diagnostic));
 
     // Stripped-name uniqueness (issue pherolang#177), per package over classes
@@ -1229,11 +838,11 @@ pub(crate) fn compile(
     // diagnostic so far is clean, because a broken model can hide
     // containment and produce wrong verdicts.
     if !diags.iter().any(Diagnostic::is_error) {
-        let enum_entries = model.declarations.iter().filter_map(|decl| match decl {
-            mox::Decl::Enum(enum_decl) => Some((package.as_str(), path, enum_decl)),
-            _ => None,
-        });
-        let records = names::name_records(&classes, enum_entries);
+        let enum_entries = declared
+            .enums
+            .iter()
+            .map(|decl| (package.as_str(), path, *decl));
+        let records = names::name_records(&lowered.classes, enum_entries);
         diags.extend(
             names::check_name_uniqueness(&records)
                 .into_iter()
@@ -1246,65 +855,30 @@ pub(crate) fn compile(
     // skipped entirely for cyclic blocks (their results would be
     // meaningless).
     let mut tagged = Vec::new();
-    let cyclic = detect_actor_cycles(&actors, &mut tagged);
+    let cyclic = detect_actor_cycles(&lowered.actors, &mut tagged);
     if !cyclic {
-        validate_actor_never_both(&actors, &mut tagged);
-        validate_actor_self_narrowing(&actors, &mut tagged);
-        validate_actor_delegations(&actors, &mut tagged);
-        validate_actor_obligations(&actors, &mut tagged);
+        validate_actor_never_both(&lowered.actors, &mut tagged);
+        validate_actor_self_narrowing(&lowered.actors, &mut tagged);
+        validate_actor_delegations(&lowered.actors, &mut tagged);
+        validate_actor_obligations(&lowered.actors, &mut tagged);
     }
+
+    let pending = std::mem::take(&mut lowered.pending);
+    let mut model = ir::Model::new();
+    model
+        .packages
+        .push(lowered.join(&declared.schemas, vocabularies));
+    // The synthetic Rune packages follow every declared `.mox` package.
+    model.packages.append(&mut rune.packages);
+    tagged.extend(check_model_conditions(&mut model, &pending));
     diags.extend(tagged.into_iter().map(|(_, diagnostic)| diagnostic));
 
-    for mut class in classes {
-        class.def.operations = std::mem::take(&mut class.operations);
-        out.classes.push(class.def);
-    }
-    // Imported schemas join their package as nominal classes, after the
-    // declared ones, in import-declaration order.
-    for import in &imported {
-        out.classes.push(import_class_def(import));
-    }
-    for record in actors {
-        out.actors.push(record.def);
-    }
-
-    let mut model = ir::Model::new();
-    model.packages.push(out);
-    // The synthetic Rune packages follow every declared `.mox` package.
-    model.packages.extend(sigil.packages);
-    // Feature ids are assigned by `ClassDef::new` in declaration order;
-    // keep them in sync with the final feature lists.
-    for class in &mut model.packages[0].classes {
-        class.assign_feature_ids();
-    }
-
-    // Every `when` condition is now fully type-checked against its
-    // capability's class (docs/EXPRESSIONS.md), which needs the complete
-    // class universe assembled above.
-    let context = TypeContext::from_model(&model);
-    diags.extend(
-        check_pending_conditions(&pending, &context)
-            .into_iter()
-            .map(|(_, diagnostic)| diagnostic),
-    );
-    for package in &mut model.packages {
-        for block in &mut package.actors {
-            fill_delegation_tenants(block, &context);
-        }
-    }
-
+    let rune_diagnostics = rune.tagged_diagnostics();
     let blocked = diags.iter().any(Diagnostic::is_error)
-        || sigil
-            .diagnostics
+        || rune_diagnostics
             .iter()
             .any(|(_, diagnostic)| diagnostic.is_error());
-    let model = (!blocked).then_some(model);
-    let rune_diagnostics: Vec<(String, Diagnostic)> = sigil
-        .diagnostics
-        .into_iter()
-        .map(|(origin, diagnostic)| (origin.tag().to_string(), diagnostic))
-        .collect();
-    (model, diags, rune_diagnostics)
+    ((!blocked).then_some(model), diags, rune_diagnostics)
 }
 
 /// Compiles an `.actor` file against its imported domain models:

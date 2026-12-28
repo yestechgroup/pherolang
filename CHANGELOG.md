@@ -87,6 +87,12 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Changed
 
+- **Numeric driver codes reach the editor as codes.** A `.ddd`, `.cmmn`,
+  `.dmn`, `.evt`, `.deploy`, `.intent`, `.actor`, `.mox` or `.rosetta`
+  diagnostic whose message leads with a registered code (`E0209 …`) now
+  publishes it as the LSP `code` with its documentation link, so hovering it
+  shows the `pherolang explain` entry. Before, only `.ifml` codes and the
+  three payload codes did. Message text and CLI output are unchanged.
 - **Dependencies refreshed.** The restingstate statechart toolchain
   (`xstate-ir`, `xstate-parser`) moves to rev `3f57d52`, `Cargo.lock` takes
   every semver-compatible update, and `jsonschema` 0.66, `walkdir` 3,
@@ -96,6 +102,18 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Fixed
 
+- **An imported `.mox` compiles as it does alone.** The union compile behind
+  every importing surface checked inline `when` guards without the
+  synthetic Rune packages, so a guard reading a Rune-typed feature passed
+  `check` on the `.mox` and failed on any file importing it. A Rune
+  namespace collision reported there also named no file (`declared by ''`).
+  The three `.mox` pipelines now share their phases.
+- **`../m.mox` and `m.mox` are different imports.** Matching an import
+  against the provided files dropped a leading `..`, so a file importing
+  both failed with `was not provided` when checked from its own directory.
+- **`pherolang verify` refuses every input outside the repository.** An
+  input two or more levels up (`../../x.mox`) was recorded as `x.mox` in a
+  receipt that could not be checked fresh.
 - **A decision-table cell that reads an undeclared name fails `check`**
   (issue [#508](https://github.com/yestechgroup/pherolang/issues/508)).
   Rule 13 now parses every rule cell the way the engine does and reports

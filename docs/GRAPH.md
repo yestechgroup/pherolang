@@ -922,7 +922,10 @@ inference:
 - A coded diagnostic under the cursor appends its `pherolang explain`
   entry (title, severity, meaning, fix) after a rule. The diagnostic is the
   one last published for the document. Without a symbol hover, the entry is
-  the whole hover.
+  the whole hover. A driver diagnostic publishes the registered numeric code
+  its message leads with (`E0209 …`) as its LSP `code`, with the
+  documentation link; the message text is the CLI's. The payload codes
+  (`unknownCapability`, …) keep their name and their `data`.
 
 Type inlay hints are **off by default**. A client opts in with the
 initialization option `{"inlayHints": true}` (or

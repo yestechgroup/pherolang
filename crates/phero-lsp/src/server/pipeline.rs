@@ -1162,7 +1162,10 @@ fn bind_same_document(uri: &Uri, diagnostics: &mut [Diagnostic]) {
 /// Converts a driver diagnostic into its LSP shape: severity mapped, span
 /// mapped through [`PositionMap`], help text appended as a hint line, and
 /// the structured code attached as `code` + `data`, with the registered
-/// code's documentation link as `codeDescription`.
+/// code's documentation link as `codeDescription`. A diagnostic without a
+/// payload publishes the numeric code its message leads with
+/// ([`phero_diagnostics::leading_code`]), which has no `data`; the message
+/// text stays exactly what the CLI prints.
 pub(super) fn to_lsp_diagnostic(
     diagnostic: &phero_driver::Diagnostic,
     map: &PositionMap,
@@ -1182,7 +1185,14 @@ pub(super) fn to_lsp_diagnostic(
             code_description(code.name()),
             Some(serde_json::to_value(code).expect("diagnostic codes serialize")),
         ),
-        None => (None, None, None),
+        None => match phero_diagnostics::leading_code(&diagnostic.message) {
+            Some(entry) => (
+                Some(NumberOrString::String(entry.code.to_string())),
+                code_description(entry.code),
+                None,
+            ),
+            None => (None, None, None),
+        },
     };
     Diagnostic {
         range,
