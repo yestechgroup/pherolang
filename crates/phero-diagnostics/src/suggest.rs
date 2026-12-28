@@ -75,7 +75,7 @@ impl Rename {
 ///    outright — the author spelled the right name in the wrong case;
 /// 2. otherwise the candidate with the smallest Levenshtein distance
 ///    (over `char`s) wins, provided the distance is within budget —
-///    `max(2, name_chars / 3)` edits, and never more than half the name
+///    `max(2, name_chars / 3)` edits, and always fewer than half the name
 ///    (`Lot` is not a typo of `int`);
 /// 3. ties break alphabetically (candidates arrive in `BTreeSet` order
 ///    and only a strictly smaller distance replaces the best).
@@ -89,7 +89,7 @@ pub fn did_you_mean_adaptive(name: &str, declared: &BTreeSet<String>) -> Option<
         return Some(case_variant.clone());
     }
     let length = name.chars().count();
-    let budget = std::cmp::max(2, length / 3).min(length / 2);
+    let budget = std::cmp::max(2, length / 3).min(plausible_edits(length));
     let mut best: Option<(usize, &String)> = None;
     for candidate in declared {
         let distance = levenshtein(name, candidate);
@@ -101,7 +101,8 @@ pub fn did_you_mean_adaptive(name: &str, declared: &BTreeSet<String>) -> Option<
 }
 
 /// The single indexed name within Levenshtein distance 2 of `requested`
-/// (case-sensitive, and never more than half the name), or `None` when zero or several names qualify — the
+/// (case-sensitive), or `None` when zero or several names qualify, or when
+/// the one that does is too different for so short a name — the
 /// unique-candidate policy behind the expression checker's
 /// unknown-function hint (hoisted from phero-expr's checker by
 /// pherolang#166). Ambiguity defeats the hint: with two near-misses the
@@ -110,13 +111,23 @@ pub fn did_you_mean_unique<'a, I>(requested: &str, indexed: I) -> Option<String>
 where
     I: IntoIterator<Item = &'a String>,
 {
-    let budget = 2.min(requested.chars().count() / 2);
     let mut candidates = indexed
         .into_iter()
-        .filter(|name| levenshtein(requested, name) <= budget)
+        .filter(|name| levenshtein(requested, name) <= 2)
         .map(|name| name.as_str());
     let first = candidates.next()?;
-    candidates.next().is_none().then(|| first.to_string())
+    let plausible = levenshtein(requested, first) <= plausible_edits(requested.chars().count());
+    (candidates.next().is_none() && plausible).then(|| first.to_string())
+}
+
+/// The most edits a typo of a `length`-character name plausibly holds: fewer
+/// than half its characters (one for a two-character name). Beyond that the
+/// names share letters by chance, like `cors` and `port`.
+fn plausible_edits(length: usize) -> usize {
+    match length {
+        0 | 1 => 0,
+        _ => ((length - 1) / 2).max(1),
+    }
 }
 
 /// The Levenshtein edit distance between two strings, over `char`s (one
@@ -148,7 +159,8 @@ mod tests {
     #[test]
     fn a_short_name_is_not_a_typo_of_an_unrelated_one() {
         assert_eq!(Rename::closest("Lot", ["int", "long"]), None);
-        assert_eq!(did_you_mean_unique("ab", &["xy".to_string()]), None);
+        assert_eq!(Rename::closest("cors", ["port", "runtime"]), None);
+        assert_eq!(did_you_mean_unique("cors", &["port".to_string()]), None);
         assert_eq!(
             Rename::closest("Strng", ["String", "short"]).map(|rename| rename.to),
             Some("String".to_string())

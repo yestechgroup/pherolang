@@ -17,13 +17,12 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
   expressions and statement bodies say it in the message. The editor offers
   each suggestion as a ``Rename to `<name>` `` quick fix, which edits only
   while the document still has the misspelled word there; before, only an
-  unknown capability had one. A name of three characters or fewer is
-  matched more strictly, so `Lot` never suggests `int`. `.ifml`
-  diagnostics now show their hint in the editor too. Rust API:
+  unknown capability had one. A suggestion changes fewer than half the
+  letters, so `cors` never suggests `port`. `.ifml` diagnostics now show
+  their hint in the editor too. Rust API:
   `phero_diagnostics::Diagnostic`, `phero_expr::ExprError`, and
   `phero_expr::body::BodyError` gain a public `rename` field, so code that
   builds them as struct literals must set it.
-
 - **Child operations take a capability, a root-state guard, and an IFML
   action** ([pherolang#528](https://github.com/yestechgroup/pherolang/issues/528)).
   A `children` operation may carry the service operation's `capability`
