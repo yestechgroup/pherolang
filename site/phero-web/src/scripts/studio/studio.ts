@@ -229,7 +229,12 @@ export async function mountStudio(root: HTMLElement, payload: StudioPayload): Pr
         where.textContent = `${file.name}:${line}:${column}`;
         const what = document.createElement('span');
         what.className = 'studio-problem-what';
-        what.textContent = `${severity}${diagnostic.code ? ` ${diagnostic.code}` : ''}: ${diagnostic.message}`;
+        // A driver message already leads with its numeric code; print it once.
+        const code =
+          diagnostic.code && !diagnostic.message.startsWith(`${diagnostic.code} `)
+            ? ` ${diagnostic.code}`
+            : '';
+        what.textContent = `${severity}${code}: ${diagnostic.message}`;
         button.append(where, ' ', what);
         button.addEventListener('click', () => {
           open(file.name, toRange(diagnostic.range));
