@@ -285,7 +285,6 @@ fn ambiguous_field(
 
 /// One dotted path: the root decides the scope, the members resolve as
 /// fields of the injected repository's designed class.
-#[allow(clippy::too_many_arguments)]
 fn resolve_path(
     root: &str,
     members: &[&Spanned<String>],

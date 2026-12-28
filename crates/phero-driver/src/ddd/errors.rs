@@ -347,14 +347,8 @@ fn lower_error_decl(
             continue;
         }
         field_names.push(&field.name.text);
-        let (type_, multiplicity) = signature_type(
-            &field.type_ref,
-            field.multiplicity.as_ref(),
-            packages,
-            base,
-            dto_names,
-            local,
-        );
+        let type_ = lower::resolve_ddd_type_ref(&field.type_ref, packages, base, dto_names, local);
+        let multiplicity = field.multiplicity.as_ref().map(lower_multiplicity);
         fields.push(DddParam::new(field.name.text.clone(), type_).with_multiplicity(multiplicity));
     }
 

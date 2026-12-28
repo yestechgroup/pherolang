@@ -15,14 +15,13 @@ use phero_diagnostics::dmn::{
     E_UNKNOWN_INJECTED_SERVICE, E_UNKNOWN_INVOKED_SERVICE, E_UNKNOWN_OPERATION_EMITTED_EVENT,
 };
 use phero_ir::ddd::{
-    DddParam, DddTypeRef, DecisionPin, Delegation, EmissionContract, ErrorRef, Service,
-    ServiceOperation, TransitionRef,
+    DddTypeRef, DecisionPin, Delegation, EmissionContract, ErrorRef, Service, ServiceOperation,
+    TransitionRef,
 };
 use phero_ir::dmn::VersionPin;
 use phero_syntax::ast as dsl;
 
 use crate::diagnostic::Diagnostic;
-use crate::lower::DomainPackage;
 
 use super::emissions::{lower_emissions, EmissionScope};
 use super::errors::ErrorTable;
@@ -692,27 +691,22 @@ fn available_versions(candidates: &[ServiceCandidate<'_>]) -> Vec<String> {
 /// binding as authored (the artifact keeps the names exactly as written)
 /// and, through `pin`, the machine's class the binding resolved to — the
 /// op's own-record condition scope (issue pherolang#180's joint shape).
-#[allow(clippy::too_many_arguments)]
-fn lower_transition<'a>(
+fn lower_transition<'s>(
     binding: &dsl::DddTransitionRef,
-    op: &dsl::DddServiceOp,
-    service: &dsl::DddService,
-    module: &dsl::DddModule,
+    context: &str,
     target: &str,
     delegated: Option<&str>,
-    machines: &'a MachineScopes,
-    repository_scopes: &'a [RepositoryScope],
+    scope: &ServiceScope<'_, 's>,
     local: &mut Vec<Diagnostic>,
-) -> (Option<TransitionRef>, Option<&'a (String, String)>) {
-    let context = format!(
-        "operation '{}' of service '{}'",
-        op.name.text, service.name.text
-    );
+) -> (Option<TransitionRef>, Option<&'s (String, String)>) {
+    let ModuleScope {
+        module, machines, ..
+    } = scope.module;
     // The binding's machine is the one bound to the target repository's
     // designed class; anything else the delegation gets wrong is rule 8's
     // finding (unknown target, cross-module repository) — and an unknown
     // body receiver is E0359's — stay silent.
-    let Some(scope) = repository_scopes.iter().find(|scope| scope.name == target) else {
+    let Some(class) = scope.repository_class(target) else {
         return (None, None);
     };
     if let Some(operation) = delegated.filter(|operation| *operation != "save") {
@@ -729,7 +723,7 @@ fn lower_transition<'a>(
         );
         return (None, None);
     }
-    let Some(machine) = machines.machine_of_class(&scope.class) else {
+    let Some(machine) = machines.machine_of_class(class) else {
         local.push(
             Diagnostic::error(
                 format!(
@@ -737,7 +731,7 @@ fn lower_transition<'a>(
                      {context}: the design of '{}' (repository '{target}') carries no \
                      machine to bind",
                     trigger_spelling(binding),
-                    scope.class.1
+                    class.1
                 ),
                 Some(binding.span),
             )
@@ -850,7 +844,7 @@ fn lower_transition<'a>(
                     .map(|qualifier| qualifier.text.clone()),
             ),
         ),
-        Some(&scope.class),
+        Some(class),
     )
 }
 
@@ -863,30 +857,105 @@ fn trigger_spelling(binding: &dsl::DddTransitionRef) -> String {
     }
 }
 
+/// What the operations of one service lower against.
+struct ServiceScope<'a, 's> {
+    module: ModuleScope<'a, 's>,
+    service: &'a dsl::DddService,
+    /// Every repository the module designs, with its designed class.
+    repositories: &'s [RepositoryScope],
+    /// The service's injected repositories (issue pherolang#180): the
+    /// condition paths' first segments resolve against these, bound as
+    /// class-typed roots for the type check.
+    injections: Vec<(String, (String, String))>,
+    /// Every dependency the service declares.
+    dependencies: Vec<String>,
+}
+
+impl<'a, 's> ServiceScope<'a, 's> {
+    fn new(
+        service: &'a dsl::DddService,
+        module: ModuleScope<'a, 's>,
+        repositories: &'s [RepositoryScope],
+    ) -> Self {
+        let mut scope = Self {
+            module,
+            service,
+            repositories,
+            injections: Vec::new(),
+            dependencies: Vec::new(),
+        };
+        for dependency in &service.dependencies {
+            let name = &dependency.text;
+            if let Some(class) = scope.repository_class(name) {
+                scope.injections.push((name.clone(), class.clone()));
+            }
+            scope.dependencies.push(name.clone());
+        }
+        scope
+    }
+
+    /// The class designed under the module's repository `name`.
+    fn repository_class(&self, name: &str) -> Option<&'s (String, String)> {
+        self.repositories
+            .iter()
+            .find(|repository| repository.name == name)
+            .map(|repository| &repository.class)
+    }
+
+    /// Lowers an operation's `when` guard: its verbatim text and its
+    /// resolved condition paths, typed with `self_class` as the own record.
+    fn lower_condition(
+        &self,
+        op: &dsl::DddServiceOp,
+        context: &str,
+        self_class: Option<&(String, String)>,
+        local: &mut Vec<Diagnostic>,
+    ) -> (Option<String>, Vec<phero_ir::ddd::ConditionPath>) {
+        let Some(condition) = op.condition else {
+            return (None, Vec::new());
+        };
+        let DesignScope {
+            source,
+            union,
+            context: expr_context,
+            ..
+        } = self.module.design;
+        let paths = check_condition(
+            source,
+            condition,
+            ConditionCheck {
+                label: context.to_string(),
+                module: &self.module.module.name.text,
+                self_class,
+                scopes: self.module.machines,
+                injections: &self.injections,
+                dependencies: &self.dependencies,
+                union,
+                context: expr_context,
+                params: &[],
+                root: None,
+            },
+            local,
+        );
+        (Some(when_interior(source, condition).to_string()), paths)
+    }
+}
+
 /// Stage 4 — one module's services: rule 2 on service and operation names,
 /// rule 7 on declared signatures, the `when` conditions of every operation
 /// under the module's condition scope (machine states, machine fields,
 /// injected repositories — issue pherolang#180) with their resolved paths
 /// lowered into the artifact, and the queues for the deferred validations
 /// (capabilities → rule 10, delegations → rule 8, injects → rule 9,
-/// decision links → rule 17). Returns the lowered services and the stage's
+/// decision links → rule 17). `repositories` pairs the module's repository
+/// designs with their classes. Returns the lowered services and the stage's
 /// diagnostics.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn lower_module_services<'a>(
-    module: &'a dsl::DddModule,
-    design_source: &str,
-    packages: &[DomainPackage],
-    base: Option<&str>,
-    machines: &MachineScopes,
-    service_self: Option<(String, String)>,
-    repository_scopes: &[RepositoryScope],
-    union: Option<&phero_ir::Model>,
-    expr_context: Option<&phero_expr::TypeContext>,
-    prep: &DesignPrep,
-    error_table: &ErrorTable,
-    events: &[(String, phero_ir::events::EventModel)],
+    scope: &ModuleScope<'a, '_>,
+    repositories: &[RepositoryScope],
     registries: &mut Registries<'a>,
 ) -> (Vec<Service>, Vec<Diagnostic>) {
+    let module = scope.module;
     let mut local: Vec<Diagnostic> = Vec::new();
     let mut services_out = Vec::new();
     for service in &module.services {
@@ -909,26 +978,9 @@ pub(crate) fn lower_module_services<'a>(
             );
         }
 
+        let scope = ServiceScope::new(service, *scope, repositories);
         let mut ops: Vec<String> = Vec::new();
         let mut operations = Vec::new();
-        // The service's injected repositories (issue pherolang#180): the
-        // condition paths' first segments resolve against these, bound as
-        // class-typed roots for the type check.
-        let injections: Vec<(String, (String, String))> = service
-            .dependencies
-            .iter()
-            .filter_map(|dependency| {
-                repository_scopes
-                    .iter()
-                    .find(|scope| scope.name == dependency.text)
-                    .map(|scope| (dependency.text.clone(), scope.class.clone()))
-            })
-            .collect();
-        let dependency_names: Vec<String> = service
-            .dependencies
-            .iter()
-            .map(|dependency| dependency.text.clone())
-            .collect();
         for op in &service.operations {
             // Rule 2 — operation names are unique within one service.
             if ops.contains(&op.name.text) {
@@ -950,435 +1002,7 @@ pub(crate) fn lower_module_services<'a>(
                 ops.push(op.name.text.clone());
             }
 
-            let capabilities: Vec<String> = op
-                .capabilities
-                .iter()
-                .map(|name| name.text.clone())
-                .collect();
-            // The emitted event names lower as authored (loosely coupled:
-            // an empty `.evt` bucket lowers them unchecked — existence
-            // resolves in rule 23 when the bucket is provided, coverage in
-            // the union integrity pass). Each name queues an emission
-            // check beside its lowering.
-            let emits: Vec<String> = op
-                .emits
-                .iter()
-                .map(|emit| emit.event.text.clone())
-                .collect();
-            for emit in &op.emits {
-                registries.emission_checks.push(EmissionCheck {
-                    context: format!(
-                        "operation '{}' of service '{}'",
-                        op.name.text, service.name.text
-                    ),
-                    name: &emit.event,
-                });
-            }
-            // The producer contract (EV3, epic pherolang#381): every emitting
-            // operation carries the one fixed save/outbox block.
-            let emission = (!emits.is_empty()).then(EmissionContract::outbox);
-            // The invoked decision services lower as their last segment
-            // (the resolution universe's spelling — rule 17); the pinned
-            // entries also lower their `version` pins (pherolang#154), each
-            // named by the same last-segment spelling.
-            let invokes: Vec<String> = op
-                .invokes
-                .iter()
-                .map(|entry| entry.name.segments.last().unwrap().text.clone())
-                .collect();
-            let decision_pins: Vec<DecisionPin> = op
-                .invokes
-                .iter()
-                .filter_map(|entry| {
-                    entry.pin.as_ref().map(|pin| DecisionPin {
-                        name: entry.name.segments.last().unwrap().text.clone(),
-                        pin: lower_version_pin(pin),
-                    })
-                })
-                .collect();
-            for capability in &op.capabilities {
-                registries.capability_checks.push(CapabilityCheck {
-                    context: format!(
-                        "operation '{}' of service '{}'",
-                        op.name.text, service.name.text
-                    ),
-                    capability,
-                });
-            }
-            for name in &op.invokes {
-                registries.decision_checks.push(DecisionCheck {
-                    site: DecisionSite::Invoked,
-                    context: format!(
-                        "operation '{}' of service '{}'",
-                        op.name.text, service.name.text
-                    ),
-                    name: &name.name,
-                    pin: name.pin.as_ref(),
-                });
-            }
-            // The `throws` vocabulary (DD7): resolved against the error
-            // table — application scope, the module's private declarations,
-            // and the prelude.
-            let op_context = format!(
-                "operation '{}' of service '{}'",
-                op.name.text, service.name.text
-            );
-            let throws: Vec<ErrorRef> = op
-                .throws
-                .iter()
-                .filter_map(|name| {
-                    error_table.resolve_throw(name, &module.name.text, &op_context, &mut local)
-                })
-                .collect();
-
-            if op.is_composite() {
-                // A composite (pherolang#525): the steps lower by name here;
-                // their resolution, the bindings, the throws superset, and
-                // the emissions (bound against the steps' returned records)
-                // need every service's lowered signature, so the deferred
-                // pass (`ddd::composites`) completes them.
-                super::composites::refuse_composite_clauses(op, &op_context, &mut local);
-                let mut lowered = ServiceOperation::new(op.name.text.clone())
-                    .with_protected(op.is_protected)
-                    .with_emits(emits)
-                    .with_throws(throws.clone())
-                    .with_steps(super::composites::authored_steps(op));
-                lowered.capabilities = capabilities;
-                lowered.emission = emission;
-                operations.push(lowered);
-                registries
-                    .composite_checks
-                    .push(super::composites::CompositeCheck {
-                        module: module.name.text.clone(),
-                        service: service.name.text.clone(),
-                        op,
-                        context: op_context,
-                        injected: dependency_names.clone(),
-                        throws: throws
-                            .iter()
-                            .map(|reference| reference.name.clone())
-                            .collect(),
-                    });
-            } else if let Some(delegation) = &op.delegation {
-                // Delegated operations copy the target's signature
-                // conceptually; consumers resolve it through
-                // `delegation`, so no return type or parameters lower.
-                // Issue pherolang#176 — the explicit transition binding,
-                // checked against the target repository's designed machine;
-                // a resolved binding pins the machine's class as the op's
-                // own-record condition scope (the multi-machine relaxation's
-                // joint shape with issue pherolang#180).
-                let (transition, pin) = match &op.transition {
-                    Some(binding) => lower_transition(
-                        binding,
-                        op,
-                        service,
-                        module,
-                        &delegation.target.full_name(),
-                        Some(&delegation.operation.text),
-                        machines,
-                        repository_scopes,
-                        &mut local,
-                    ),
-                    None => (None, None),
-                };
-                // The emissions (EV2 + payload, epic pherolang#381): the own
-                // record is the delegation target repository's designed class
-                // (the transition pin when one resolved).
-                let target_name = delegation.target.full_name();
-                let own_record = pin.or_else(|| {
-                    repository_scopes
-                        .iter()
-                        .find(|scope| scope.name == target_name)
-                        .map(|scope| &scope.class)
-                });
-                let decision_refs = lower_invocations(
-                    &op.invokes,
-                    &InvocationScope {
-                        context: &op_context,
-                        own_record,
-                        union,
-                        source: design_source,
-                    },
-                    &mut registries.invocations,
-                    &mut local,
-                );
-                let emitted_refs = lower_emissions(
-                    op,
-                    op.transition.as_ref(),
-                    transition.is_some(),
-                    &EmissionScope {
-                        source: design_source,
-                        label: &op_context,
-                        params: &[],
-                        own_record,
-                        union,
-                        context: expr_context,
-                        events,
-                    },
-                    &mut local,
-                );
-                let self_class = pin.or(service_self.as_ref());
-                let condition_text_out = op
-                    .condition
-                    .map(|span| crate::conditions::when_interior(design_source, span).to_string());
-                let condition_paths = op
-                    .condition
-                    .map(|condition| {
-                        check_condition(
-                            design_source,
-                            condition,
-                            ConditionCheck {
-                                label: format!(
-                                    "operation '{}' of service '{}'",
-                                    op.name.text, service.name.text
-                                ),
-                                module: &module.name.text,
-                                self_class,
-                                scopes: machines,
-                                injections: &injections,
-                                dependencies: &dependency_names,
-                                union,
-                                context: expr_context,
-                                params: &[],
-                                root: None,
-                            },
-                            &mut local,
-                        )
-                    })
-                    .unwrap_or_default();
-                operations.push(ServiceOperation {
-                    name: op.name.text.clone(),
-                    return_type: None,
-                    return_multiplicity: None,
-                    params: Vec::new(),
-                    delegation: Some(Delegation {
-                        target: delegation.target.full_name(),
-                        // The resolved target identity (DD1) needs the
-                        // completed registries: the post-pass fills it.
-                        target_ref: None,
-                        operation: delegation.operation.text.clone(),
-                    }),
-                    is_protected: op.is_protected,
-                    capabilities,
-                    // The resolved companions (DD1) need the completed
-                    // registries and the provided artifact buckets: the
-                    // post-pass fills them (`ddd::links`).
-                    capability_refs: Vec::new(),
-                    emits,
-                    emitted_refs,
-                    emission,
-                    invokes,
-                    // The authored per-call clauses (pherolang#512); the
-                    // post-pass (`ddd::links`) fills the resolved members.
-                    decision_refs,
-                    decision_pins,
-                    condition: condition_text_out,
-                    condition_paths,
-                    transition,
-                    child_scope: None,
-                    throws: throws.clone(),
-                    bodies: Default::default(),
-                    body_receiver: None,
-                    steps: Vec::new(),
-                });
-                registries.delegation_checks.push(DelegationCheck {
-                    module: module.name.text.clone(),
-                    context: op_context,
-                    delegation,
-                    throws: throws
-                        .iter()
-                        .map(|reference| reference.name.clone())
-                        .collect(),
-                });
-            } else {
-                // Rule 7 — declared signatures type-check against the
-                // domain model.
-                let (return_type, return_multiplicity) = op
-                    .return_type
-                    .as_ref()
-                    .map(|type_ref| {
-                        signature_type(
-                            type_ref,
-                            op.multiplicity.as_ref(),
-                            packages,
-                            base,
-                            &prep.dto_names,
-                            &mut local,
-                        )
-                    })
-                    .map_or((None, None), |(type_, mult)| (Some(type_), mult));
-                let params: Vec<DddParam> = op
-                    .params
-                    .iter()
-                    .map(|param| {
-                        let (type_, multiplicity) = signature_type(
-                            &param.type_ref,
-                            param.multiplicity.as_ref(),
-                            packages,
-                            base,
-                            &prep.dto_names,
-                            &mut local,
-                        );
-                        record_dto_param(
-                            registries,
-                            format!(
-                                "operation '{}' of service '{}'",
-                                op.name.text, service.name.text
-                            ),
-                            &param.name.text,
-                            &type_,
-                            param.type_ref.span,
-                        );
-                        DddParam::new(param.name.text.clone(), type_)
-                            .with_multiplicity(multiplicity)
-                    })
-                    .collect();
-                let condition_text_out = op
-                    .condition
-                    .map(|span| crate::conditions::when_interior(design_source, span).to_string());
-                let condition_paths = op
-                    .condition
-                    .map(|condition| {
-                        check_condition(
-                            design_source,
-                            condition,
-                            ConditionCheck {
-                                label: format!(
-                                    "operation '{}' of service '{}'",
-                                    op.name.text, service.name.text
-                                ),
-                                module: &module.name.text,
-                                self_class: service_self.as_ref(),
-                                scopes: machines,
-                                injections: &injections,
-                                dependencies: &dependency_names,
-                                union,
-                                context: expr_context,
-                                params: &[],
-                                root: None,
-                            },
-                            &mut local,
-                        )
-                    })
-                    .unwrap_or_default();
-                // Issue pherolang#176 — a transition binding is legal only on
-                // a delegation to a repository `save`, or (pherolang#527) on
-                // a body operation, bound to its `=>` receiver repository's
-                // machine; a body-less declared operation carries none.
-                let mut transition = None;
-                if let (Some(binding), Some(receiver), true) =
-                    (&op.transition, &op.body_receiver, op.body.is_some())
-                {
-                    transition = lower_transition(
-                        binding,
-                        op,
-                        service,
-                        module,
-                        &receiver.text,
-                        None,
-                        machines,
-                        repository_scopes,
-                        &mut local,
-                    )
-                    .0;
-                } else if let Some(binding) = &op.transition {
-                    local.push(
-                        Diagnostic::error(
-                            format!(
-                                "{E_TRANSITION_NOT_SAVE} transition on operation '{}' of \
-                                 service '{}', which declares its own signature and no \
-                                 body; a transition binds a delegation to a repository \
-                                 `save`, or a body operation to its `=>` receiver's machine",
-                                op.name.text, service.name.text
-                            ),
-                            Some(binding.span),
-                        )
-                        .with_help(
-                            "delegate with `name => <Repository>.save`, or give the operation \
-                             a body (`=> <Repository> { … }`), and bind the transition there",
-                        ),
-                    );
-                }
-                // The emissions (epic pherolang#381): a declared operation
-                // binds no transition; its own record is a body's `=>`
-                // receiver class, else the single-valued domain class it
-                // returns — the record the operation produces.
-                let returned_class = match (&return_type, &return_multiplicity) {
-                    (
-                        Some(DddTypeRef::Domain(phero_ir::TypeRef::Class { package, name })),
-                        mult,
-                    ) if !mult.as_ref().is_some_and(|m| m.is_many()) => {
-                        Some((package.clone(), name.clone()))
-                    }
-                    _ => None,
-                };
-                let receiver_class = op
-                    .body_receiver
-                    .as_ref()
-                    .and_then(|receiver| {
-                        repository_scopes
-                            .iter()
-                            .find(|scope| scope.name == receiver.text)
-                            .map(|scope| &scope.class)
-                    })
-                    .or(returned_class.as_ref());
-                let decision_refs = lower_invocations(
-                    &op.invokes,
-                    &InvocationScope {
-                        context: &op_context,
-                        own_record: receiver_class,
-                        union,
-                        source: design_source,
-                    },
-                    &mut registries.invocations,
-                    &mut local,
-                );
-                let emitted_refs = lower_emissions(
-                    op,
-                    None,
-                    false,
-                    &EmissionScope {
-                        source: design_source,
-                        label: &op_context,
-                        params: &params,
-                        own_record: receiver_class,
-                        union,
-                        context: expr_context,
-                        events,
-                    },
-                    &mut local,
-                );
-                operations.push(ServiceOperation {
-                    name: op.name.text.clone(),
-                    return_type,
-                    return_multiplicity,
-                    params,
-                    delegation: None,
-                    is_protected: op.is_protected,
-                    capabilities,
-                    // The resolved companions (DD1) need the completed
-                    // registries and the provided artifact buckets: the
-                    // post-pass fills them (`ddd::links`).
-                    capability_refs: Vec::new(),
-                    emits,
-                    emitted_refs,
-                    emission,
-                    invokes,
-                    // The authored per-call clauses (pherolang#512); the
-                    // post-pass (`ddd::links`) fills the resolved members.
-                    decision_refs,
-                    decision_pins,
-                    condition: condition_text_out,
-                    condition_paths,
-                    transition,
-                    child_scope: None,
-                    throws,
-                    bodies: Default::default(),
-                    body_receiver: None,
-                    steps: Vec::new(),
-                });
-            }
+            operations.push(lower_service_operation(op, &scope, registries, &mut local));
         }
 
         for dependency in &service.dependencies {
@@ -1458,4 +1082,326 @@ pub(crate) fn lower_module_services<'a>(
         });
     }
     (services_out, local)
+}
+
+/// Lowers one service operation: the clauses every form shares, with their
+/// deferred checks queued, then the form's own part.
+fn lower_service_operation<'a>(
+    op: &'a dsl::DddServiceOp,
+    scope: &ServiceScope<'a, '_>,
+    registries: &mut Registries<'a>,
+    local: &mut Vec<Diagnostic>,
+) -> ServiceOperation {
+    let ModuleScope { design, module, .. } = scope.module;
+    let service = scope.service;
+    let error_table = design.error_table;
+    let context = format!(
+        "operation '{}' of service '{}'",
+        op.name.text, service.name.text
+    );
+    let capabilities: Vec<String> = op
+        .capabilities
+        .iter()
+        .map(|name| name.text.clone())
+        .collect();
+    // The emitted event names lower as authored (loosely coupled:
+    // an empty `.evt` bucket lowers them unchecked — existence
+    // resolves in rule 23 when the bucket is provided, coverage in
+    // the union integrity pass). Each name queues an emission
+    // check beside its lowering.
+    let emits: Vec<String> = op
+        .emits
+        .iter()
+        .map(|emit| emit.event.text.clone())
+        .collect();
+    for emit in &op.emits {
+        registries.emission_checks.push(EmissionCheck {
+            context: context.clone(),
+            name: &emit.event,
+        });
+    }
+    // The producer contract (EV3, epic pherolang#381): every emitting
+    // operation carries the one fixed save/outbox block.
+    let emission = (!emits.is_empty()).then(EmissionContract::outbox);
+    // The invoked decision services lower as their last segment
+    // (the resolution universe's spelling — rule 17); the pinned
+    // entries also lower their `version` pins (pherolang#154), each
+    // named by the same last-segment spelling.
+    let invokes: Vec<String> = op
+        .invokes
+        .iter()
+        .map(|entry| entry.name.segments.last().unwrap().text.clone())
+        .collect();
+    let decision_pins: Vec<DecisionPin> = op
+        .invokes
+        .iter()
+        .filter_map(|entry| {
+            entry.pin.as_ref().map(|pin| DecisionPin {
+                name: entry.name.segments.last().unwrap().text.clone(),
+                pin: lower_version_pin(pin),
+            })
+        })
+        .collect();
+    for capability in &op.capabilities {
+        registries.capability_checks.push(CapabilityCheck {
+            context: context.clone(),
+            capability,
+        });
+    }
+    for name in &op.invokes {
+        registries.decision_checks.push(DecisionCheck {
+            site: DecisionSite::Invoked,
+            context: context.clone(),
+            name: &name.name,
+            pin: name.pin.as_ref(),
+        });
+    }
+    // The `throws` vocabulary (DD7): resolved against the error
+    // table — application scope, the module's private declarations,
+    // and the prelude.
+    let throws: Vec<ErrorRef> = op
+        .throws
+        .iter()
+        .filter_map(|name| error_table.resolve_throw(name, &module.name.text, &context, local))
+        .collect();
+    let throw_names: Vec<String> = throws
+        .iter()
+        .map(|reference| reference.name.clone())
+        .collect();
+    // The resolved companions (DD1) stay empty here: they need the completed
+    // registries and the provided artifact buckets, so the post-pass
+    // (`ddd::links`) fills them.
+    let mut lowered = ServiceOperation::new(op.name.text.clone())
+        .with_protected(op.is_protected)
+        .with_emits(emits)
+        .with_throws(throws);
+    lowered.capabilities = capabilities;
+    lowered.emission = emission;
+
+    if op.is_composite() {
+        // A composite (pherolang#525): the steps lower by name here;
+        // their resolution, the bindings, the throws superset, and
+        // the emissions (bound against the steps' returned records)
+        // need every service's lowered signature, so the deferred
+        // pass (`ddd::composites`) completes them.
+        composites::refuse_composite_clauses(op, &context, local);
+        registries
+            .composite_checks
+            .push(composites::CompositeCheck {
+                module: module.name.text.clone(),
+                service: service.name.text.clone(),
+                op,
+                context,
+                injected: scope.dependencies.clone(),
+                throws: throw_names,
+            });
+        return lowered.with_steps(composites::authored_steps(op));
+    }
+
+    lowered.invokes = invokes;
+    lowered.decision_pins = decision_pins;
+    if let Some(delegation) = &op.delegation {
+        lower_delegated_operation(
+            op,
+            delegation,
+            &mut lowered,
+            &context,
+            scope,
+            registries,
+            local,
+        );
+        registries.delegation_checks.push(DelegationCheck {
+            module: module.name.text.clone(),
+            context,
+            delegation,
+            throws: throw_names,
+        });
+    } else {
+        lower_declared_operation(op, &mut lowered, &context, scope, registries, local);
+    }
+    lowered
+}
+
+/// The delegated form's own part. A delegated operation copies the
+/// target's signature conceptually; consumers resolve it through
+/// `delegation`, so no return type or parameters lower.
+fn lower_delegated_operation<'a>(
+    op: &'a dsl::DddServiceOp,
+    delegation: &dsl::DddDelegation,
+    lowered: &mut ServiceOperation,
+    context: &str,
+    scope: &ServiceScope<'a, '_>,
+    registries: &mut Registries<'a>,
+    local: &mut Vec<Diagnostic>,
+) {
+    let DesignScope {
+        source: design_source,
+        union,
+        context: expr_context,
+        events,
+        ..
+    } = scope.module.design;
+    // Issue pherolang#176 — the explicit transition binding,
+    // checked against the target repository's designed machine;
+    // a resolved binding pins the machine's class as the op's
+    // own-record condition scope (the multi-machine relaxation's
+    // joint shape with issue pherolang#180).
+    let (transition, pin) = match &op.transition {
+        Some(binding) => lower_transition(
+            binding,
+            context,
+            &delegation.target.full_name(),
+            Some(&delegation.operation.text),
+            scope,
+            local,
+        ),
+        None => (None, None),
+    };
+    // The emissions (EV2 + payload, epic pherolang#381): the own
+    // record is the delegation target repository's designed class
+    // (the transition pin when one resolved).
+    let target_name = delegation.target.full_name();
+    let own_record = pin.or_else(|| scope.repository_class(&target_name));
+    lowered.decision_refs = lower_invocations(
+        &op.invokes,
+        &InvocationScope {
+            context,
+            own_record,
+            union,
+            source: design_source,
+        },
+        &mut registries.invocations,
+        local,
+    );
+    lowered.emitted_refs = lower_emissions(
+        op,
+        op.transition.as_ref(),
+        transition.is_some(),
+        &EmissionScope {
+            source: design_source,
+            label: context,
+            params: &[],
+            own_record,
+            union,
+            context: expr_context,
+            events,
+        },
+        local,
+    );
+    let self_class = pin.or(scope.module.machines.sole_class());
+    (lowered.condition, lowered.condition_paths) =
+        scope.lower_condition(op, context, self_class, local);
+    lowered.transition = transition;
+    lowered.delegation = Some(Delegation {
+        target: target_name,
+        // The resolved target identity (DD1) needs the completed
+        // registries: the post-pass fills it.
+        target_ref: None,
+        operation: delegation.operation.text.clone(),
+    });
+}
+
+/// The declared form's own part: its signature, guard, transition binding,
+/// and emissions. A body lowers later (stage 6.4).
+fn lower_declared_operation<'a>(
+    op: &'a dsl::DddServiceOp,
+    lowered: &mut ServiceOperation,
+    context: &str,
+    scope: &ServiceScope<'a, '_>,
+    registries: &mut Registries<'a>,
+    local: &mut Vec<Diagnostic>,
+) {
+    let DesignScope {
+        source: design_source,
+        union,
+        context: expr_context,
+        events,
+        ..
+    } = scope.module.design;
+    // Rule 7 — declared signatures type-check against the
+    // domain model.
+    (lowered.return_type, lowered.return_multiplicity) = op
+        .return_type
+        .as_ref()
+        .map(|type_ref| {
+            signature_type(
+                type_ref,
+                op.multiplicity.as_ref(),
+                &scope.module.design,
+                local,
+            )
+        })
+        .map_or((None, None), |(type_, mult)| (Some(type_), mult));
+    lowered.params = lower_params(&op.params, context, &scope.module.design, registries, local);
+    let self_class = scope.module.machines.sole_class();
+    (lowered.condition, lowered.condition_paths) =
+        scope.lower_condition(op, context, self_class, local);
+    // Issue pherolang#176 — a transition binding is legal only on
+    // a delegation to a repository `save`, or (pherolang#527) on
+    // a body operation, bound to its `=>` receiver repository's
+    // machine; a body-less declared operation carries none.
+    if let (Some(binding), Some(receiver), true) =
+        (&op.transition, &op.body_receiver, op.body.is_some())
+    {
+        lowered.transition =
+            lower_transition(binding, context, &receiver.text, None, scope, local).0;
+    } else if let Some(binding) = &op.transition {
+        local.push(
+            Diagnostic::error(
+                format!(
+                    "{E_TRANSITION_NOT_SAVE} transition on {context}, which declares its \
+                     own signature and no body; a transition binds a delegation to a \
+                     repository `save`, or a body operation to its `=>` receiver's machine"
+                ),
+                Some(binding.span),
+            )
+            .with_help(
+                "delegate with `name => <Repository>.save`, or give the operation \
+                 a body (`=> <Repository> { … }`), and bind the transition there",
+            ),
+        );
+    }
+    // The emissions (epic pherolang#381): a declared operation
+    // binds no transition; its own record is a body's `=>`
+    // receiver class, else the single-valued domain class it
+    // returns — the record the operation produces.
+    let returned_class = match (&lowered.return_type, &lowered.return_multiplicity) {
+        (Some(DddTypeRef::Domain(phero_ir::TypeRef::Class { package, name })), mult)
+            if !mult.as_ref().is_some_and(|m| m.is_many()) =>
+        {
+            Some((package.clone(), name.clone()))
+        }
+        _ => None,
+    };
+    let receiver_class = op
+        .body_receiver
+        .as_ref()
+        .and_then(|receiver| scope.repository_class(&receiver.text))
+        .or(returned_class.as_ref());
+    lowered.decision_refs = lower_invocations(
+        &op.invokes,
+        &InvocationScope {
+            context,
+            own_record: receiver_class,
+            union,
+            source: design_source,
+        },
+        &mut registries.invocations,
+        local,
+    );
+    lowered.emitted_refs = lower_emissions(
+        op,
+        None,
+        false,
+        &EmissionScope {
+            source: design_source,
+            label: context,
+            params: &lowered.params,
+            own_record: receiver_class,
+            union,
+            context: expr_context,
+            events,
+        },
+        local,
+    );
 }

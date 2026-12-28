@@ -117,7 +117,7 @@ pub(crate) fn lower_design_lifecycle(
     // One pass over the members: duplicates, vocabularies.
     let mut seen: Vec<&'static str> = Vec::new();
     let mut deletion = None;
-    let mut marker: Option<(MarkerKind, &dsl::Name, Option<&dsl::Name>, dsl::Span)> = None;
+    let mut marker: Option<AuthoredMarker<'_>> = None;
     let mut visibility = None;
     let mut propagation = None;
     for member in &lifecycle.members {
@@ -141,7 +141,12 @@ pub(crate) fn lower_design_lifecycle(
                 span,
             } => {
                 if let Some(kind) = closed(&MARKERS, keyword, kind, class, local) {
-                    marker = Some((kind, field, value.as_ref(), *span));
+                    marker = Some(AuthoredMarker {
+                        kind,
+                        field,
+                        value: value.as_ref(),
+                        span: *span,
+                    });
                 }
             }
             dsl::DddLifecycleMember::Visibility { value, span } => {
@@ -190,7 +195,7 @@ pub(crate) fn lower_design_lifecycle(
             }
         }
         DeletionStrategy::Hard => {
-            if let Some((_, _, _, span)) = marker {
+            if let Some(AuthoredMarker { span, .. }) = marker {
                 local.push(Diagnostic::error(
                     format!(
                         "{E_LIFECYCLE_CONFLICT} the lifecycle of '{class}' hard-deletes, so \
@@ -221,12 +226,7 @@ pub(crate) fn lower_design_lifecycle(
     }
 
     // The marker resolves against the designed class.
-    let marker = match marker {
-        Some((kind, field, value, span)) => {
-            check_marker(kind, field, value, span, class, resolved, union, local)
-        }
-        None => None,
-    };
+    let marker = marker.and_then(|marker| check_marker(marker, class, resolved, union, local));
     if local.len() > before {
         return None;
     }
@@ -248,20 +248,31 @@ pub(crate) fn lower_design_lifecycle(
     })
 }
 
+/// A `marker` member as written, its kind recognized.
+struct AuthoredMarker<'a> {
+    kind: MarkerKind,
+    field: &'a dsl::Name,
+    /// The status literal (`marker Status(<field>, <Literal>);`).
+    value: Option<&'a dsl::Name>,
+    span: dsl::Span,
+}
+
 /// Checks a marker against the designed class and lowers it. Reports
 /// `E0431` for an unknown feature, a multi-valued one, a type that does not
 /// fit the kind, or a status literal mismatch.
-#[allow(clippy::too_many_arguments)]
 fn check_marker(
-    kind: MarkerKind,
-    field: &dsl::Name,
-    value: Option<&dsl::Name>,
-    span: dsl::Span,
+    marker: AuthoredMarker<'_>,
     class: &str,
     resolved: Option<&(String, String)>,
     union: Option<&phero_ir::Model>,
     local: &mut Vec<Diagnostic>,
 ) -> Option<DeletionMarker> {
+    let AuthoredMarker {
+        kind,
+        field,
+        value,
+        span,
+    } = marker;
     let marker_error = |message: String, at: dsl::Span| {
         Diagnostic::error(
             format!(

@@ -475,25 +475,171 @@ pub(crate) fn lower_camel(name: &str) -> String {
 /// values, so guards read `status == AwaitingApproval` — never magic
 /// strings). Returns `None` on a broken machine only when an error was
 /// reported; an empty artifact is still preferred over a wrong one.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn lower_design_machine(
     machine: &dsl::DddMachine,
     design: &dsl::DddDesign,
     resolved: Option<&(String, String)>,
-    union: Option<&phero_ir::Model>,
-    packages: &[DomainPackage],
-    base: Option<&str>,
-    machines: &[ResolvedMachine],
-    context: Option<&phero_expr::TypeContext>,
-    source: &str,
+    scope: &ModuleScope<'_, '_>,
     local: &mut Vec<Diagnostic>,
 ) -> Option<StateMachine> {
+    let DesignScope { source, union, .. } = scope.design;
     // A referenced machine (issue pherolang#388) arrives here as its
     // *projection* — the caller resolved the reference and projected the
     // IR onto the inline form — so the existing rules (enum closure,
     // reachability, trigger determinism, terminal rules) run unchanged.
     // Guard typing is skipped naturally: the projection carries no `when`
     // clauses.
+    let (enum_type, mut ok) = check_machine_binding(machine, design, resolved, scope, local);
+
+    // Exactly one initial state.
+    let initial: Option<String> = match &machine.initial {
+        Some(name) => Some(name.text.clone()),
+        None => {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "machine '{}: {}' declares no initial state",
+                        machine.field.text,
+                        machine.type_.name.full_name()
+                    ),
+                    Some(machine.span),
+                )
+                .numbered(E_MACHINE_WITHOUT_INITIAL)
+                .with_help("add `initial <State>;` to the machine body"),
+            );
+            ok = false;
+            // Recovery: the first terminal, else the first transition
+            // endpoint, keeps the rest of the machine checkable.
+            machine
+                .terminals
+                .first()
+                .map(|name| name.text.clone())
+                .or_else(|| {
+                    machine
+                        .transitions
+                        .first()
+                        .map(|transition| transition.from.text.clone())
+                })
+        }
+    };
+
+    // Duplicate terminals.
+    let mut terminals: Vec<String> = Vec::new();
+    for terminal in &machine.terminals {
+        if terminals.contains(&terminal.text) {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "duplicate terminal state '{}' in machine '{}'",
+                        terminal.text, machine.field.text
+                    ),
+                    Some(terminal.span),
+                )
+                .numbered(E_DUPLICATE_MACHINE_ENTRY)
+                .with_help("a state is declared terminal once per machine"),
+            );
+        } else {
+            terminals.push(terminal.text.clone());
+        }
+    }
+
+    let (transitions, deterministic) = collect_transitions(machine, local);
+    ok &= deterministic;
+
+    // Terminal states take no outgoing transitions.
+    for transition in &machine.transitions {
+        if terminals.contains(&transition.from.text) {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "terminal state '{}' takes a transition to '{}' in machine '{}'",
+                        transition.from.text, transition.to.text, machine.field.text
+                    ),
+                    Some(transition.span),
+                )
+                .numbered(E_TRANSITION_FROM_TERMINAL)
+                .with_help("a terminal state ends the lifecycle; remove the outgoing edge"),
+            );
+            ok = false;
+        }
+    }
+
+    let states = machine_states(initial.as_deref(), &terminals, &transitions);
+
+    // Machines are closed over their enum: every state name — the initial,
+    // a terminal, and every transition endpoint — must be a literal of the
+    // machine's enum type. A typo'd endpoint is an error, never a new
+    // state.
+    if let Some(literals) = enum_literals(union, &enum_type) {
+        for state in &states {
+            if !literals.contains(state) {
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "state '{state}' of machine '{}' is not a literal of enum '{}'",
+                            machine.field.text,
+                            machine.type_.name.full_name()
+                        ),
+                        Some(machine.span),
+                    )
+                    .numbered(E_UNKNOWN_MACHINE_STATE)
+                    .with_help(format!("the enum declares: {}", literals.join(", "))),
+                );
+                ok = false;
+            }
+        }
+    }
+
+    if let Some(initial) = &initial {
+        ok &= check_state_flow(machine, initial, &states, &terminals, &transitions, local);
+    }
+
+    check_edge_guards(machine, resolved, scope, local);
+
+    if !ok {
+        return None;
+    }
+    let mut machine_out = StateMachine::new(machine.field.text.clone(), enum_type, initial?);
+    machine_out.terminals = terminals;
+    machine_out.transitions = transitions
+        .into_iter()
+        .map(|(from, to, trigger)| Transition {
+            from,
+            to,
+            trigger,
+            guard: None,
+        })
+        .collect();
+    // The guard text fills in from the AST (the dedup pass above drops
+    // duplicate rows, so indexes stay aligned).
+    for (out, ast) in machine_out.transitions.iter_mut().zip(&machine.transitions) {
+        out.guard = ast
+            .guard
+            .map(|span| crate::conditions::when_interior(source, span).to_string());
+    }
+    Some(machine_out)
+}
+
+/// One edge as the machine rules read it: source, target, and the explicit
+/// trigger.
+type TransitionRow = (String, String, Option<String>);
+
+/// Checks what the machine binds: an entity design, an enum type, and a
+/// feature of the class carrying exactly that enum. Returns the resolved
+/// type and whether every check passed.
+fn check_machine_binding(
+    machine: &dsl::DddMachine,
+    design: &dsl::DddDesign,
+    resolved: Option<&(String, String)>,
+    scope: &ModuleScope<'_, '_>,
+    local: &mut Vec<Diagnostic>,
+) -> (phero_ir::TypeRef, bool) {
+    let DesignScope {
+        packages,
+        base,
+        union,
+        ..
+    } = scope.design;
     let mut ok = true;
 
     // A lifecycle is entity semantics (the repository-placement precedent):
@@ -577,62 +723,18 @@ pub(crate) fn lower_design_machine(
             }
         }
     }
+    (enum_type, ok)
+}
 
-    // Exactly one initial state.
-    let initial: Option<String> = match &machine.initial {
-        Some(name) => Some(name.text.clone()),
-        None => {
-            local.push(
-                Diagnostic::error(
-                    format!(
-                        "machine '{}: {}' declares no initial state",
-                        machine.field.text,
-                        machine.type_.name.full_name()
-                    ),
-                    Some(machine.span),
-                )
-                .numbered(E_MACHINE_WITHOUT_INITIAL)
-                .with_help("add `initial <State>;` to the machine body"),
-            );
-            ok = false;
-            // Recovery: the first terminal, else the first transition
-            // endpoint, keeps the rest of the machine checkable.
-            machine
-                .terminals
-                .first()
-                .map(|name| name.text.clone())
-                .or_else(|| {
-                    machine
-                        .transitions
-                        .first()
-                        .map(|transition| transition.from.text.clone())
-                })
-        }
-    };
-
-    // Duplicate terminals.
-    let mut terminals: Vec<String> = Vec::new();
-    for terminal in &machine.terminals {
-        if terminals.contains(&terminal.text) {
-            local.push(
-                Diagnostic::error(
-                    format!(
-                        "duplicate terminal state '{}' in machine '{}'",
-                        terminal.text, machine.field.text
-                    ),
-                    Some(terminal.span),
-                )
-                .numbered(E_DUPLICATE_MACHINE_ENTRY)
-                .with_help("a state is declared terminal once per machine"),
-            );
-        } else {
-            terminals.push(terminal.text.clone());
-        }
-    }
-
-    // Duplicate transitions, and determinism: one trigger name leaves a
-    // state for at most one target (the statechart event rule).
-    let mut transitions: Vec<(String, String, Option<String>)> = Vec::new();
+/// Duplicate transitions, and determinism: one trigger name leaves a
+/// state for at most one target (the statechart event rule).
+/// Returns the distinct edges and whether the triggers are deterministic.
+fn collect_transitions(
+    machine: &dsl::DddMachine,
+    local: &mut Vec<Diagnostic>,
+) -> (Vec<TransitionRow>, bool) {
+    let mut ok = true;
+    let mut transitions: Vec<TransitionRow> = Vec::new();
     for transition in &machine.transitions {
         let trigger = transition.trigger.as_ref().map(|name| name.text.clone());
         let row = (
@@ -675,126 +777,105 @@ pub(crate) fn lower_design_machine(
         }
         transitions.push(row);
     }
+    (transitions, ok)
+}
 
-    // Terminal states take no outgoing transitions.
-    for transition in &machine.transitions {
-        if terminals.contains(&transition.from.text) {
+/// Every state the machine names, in declaration order: the initial, the
+/// terminals, then each transition endpoint.
+fn machine_states(
+    initial: Option<&str>,
+    terminals: &[String],
+    transitions: &[TransitionRow],
+) -> Vec<String> {
+    let mut states: Vec<String> = initial
+        .map(str::to_string)
+        .into_iter()
+        .chain(terminals.iter().cloned())
+        .collect();
+    for (from, to, _) in transitions {
+        if !states.contains(from) {
+            states.push(from.clone());
+        }
+        if !states.contains(to) {
+            states.push(to.clone());
+        }
+    }
+    states
+}
+
+/// Reachability from the initial state; every non-terminal state takes at
+/// least one outgoing transition. Returns whether both hold.
+fn check_state_flow(
+    machine: &dsl::DddMachine,
+    initial: &str,
+    states: &[String],
+    terminals: &[String],
+    transitions: &[TransitionRow],
+    local: &mut Vec<Diagnostic>,
+) -> bool {
+    let mut ok = true;
+    let mut reachable = vec![initial.to_string()];
+    let mut frontier = vec![initial.to_string()];
+    while let Some(state) = frontier.pop() {
+        for (from, to, _) in transitions.iter().rev() {
+            if from == &state && !reachable.contains(to) {
+                reachable.push(to.clone());
+                frontier.push(to.clone());
+            }
+        }
+    }
+    for state in states {
+        if !reachable.contains(state) {
             local.push(
                 Diagnostic::error(
                     format!(
-                        "terminal state '{}' takes a transition to '{}' in machine '{}'",
-                        transition.from.text, transition.to.text, machine.field.text
+                        "state '{state}' is unreachable from the initial state in machine '{}'",
+                        machine.field.text
                     ),
-                    Some(transition.span),
+                    Some(machine.span),
                 )
-                .numbered(E_TRANSITION_FROM_TERMINAL)
-                .with_help("a terminal state ends the lifecycle; remove the outgoing edge"),
+                .numbered(E_UNREACHABLE_MACHINE_STATE),
             );
             ok = false;
         }
     }
-
-    // Reachability from the initial state; every non-terminal state takes at
-    // least one outgoing transition.
-    let states: Vec<String> = {
-        let mut states = initial
-            .clone()
-            .into_iter()
-            .chain(terminals.iter().cloned())
-            .collect::<Vec<_>>();
-        for (from, to, _) in &transitions {
-            if !states.contains(from) {
-                states.push(from.clone());
-            }
-            if !states.contains(to) {
-                states.push(to.clone());
-            }
-        }
-        states
-    };
-
-    // Machines are closed over their enum: every state name — the initial,
-    // a terminal, and every transition endpoint — must be a literal of the
-    // machine's enum type. A typo'd endpoint is an error, never a new
-    // state.
-    if let Some(literals) = enum_literals(union, &enum_type) {
-        for state in &states {
-            if !literals.contains(state) {
-                local.push(
-                    Diagnostic::error(
-                        format!(
-                            "state '{state}' of machine '{}' is not a literal of enum '{}'",
-                            machine.field.text,
-                            machine.type_.name.full_name()
-                        ),
-                        Some(machine.span),
-                    )
-                    .numbered(E_UNKNOWN_MACHINE_STATE)
-                    .with_help(format!("the enum declares: {}", literals.join(", "))),
-                );
-                ok = false;
-            }
-        }
-    }
-
-    if let Some(initial) = &initial {
-        let mut reachable = vec![initial.clone()];
-        let mut frontier = vec![initial.clone()];
-        while let Some(state) = frontier.pop() {
-            for (from, to, _) in transitions.iter().rev() {
-                if from == &state && !reachable.contains(to) {
-                    reachable.push(to.clone());
-                    frontier.push(to.clone());
-                }
-            }
-        }
-        for state in &states {
-            if !reachable.contains(state) {
-                local.push(
-                    Diagnostic::error(
-                        format!(
-                            "state '{state}' is unreachable from the initial state in machine '{}'",
-                            machine.field.text
-                        ),
-                        Some(machine.span),
-                    )
-                    .numbered(E_UNREACHABLE_MACHINE_STATE),
-                );
-                ok = false;
-            }
-        }
-        let mut outgoing: Vec<&str> = transitions
-            .iter()
-            .map(|(from, _, _)| from.as_str())
-            .collect();
-        outgoing.sort_unstable();
-        outgoing.dedup();
-        for state in &states {
-            if !terminals.contains(state) && !outgoing.contains(&state.as_str()) {
-                local.push(
-                    Diagnostic::error(
-                        format!(
+    let mut outgoing: Vec<&str> = transitions
+        .iter()
+        .map(|(from, _, _)| from.as_str())
+        .collect();
+    outgoing.sort_unstable();
+    outgoing.dedup();
+    for state in states {
+        if !terminals.contains(state) && !outgoing.contains(&state.as_str()) {
+            local.push(
+                Diagnostic::error(
+                    format!(
                         "state '{state}' takes no transition and is not terminal in machine '{}'",
                         machine.field.text
                     ),
-                        Some(machine.span),
-                    )
-                    .numbered(E_DEAD_END_STATE)
-                    .with_help("declare it `terminal <State>;` or add an outgoing edge"),
-                );
-                ok = false;
-            }
+                    Some(machine.span),
+                )
+                .numbered(E_DEAD_END_STATE)
+                .with_help("declare it `terminal <State>;` or add an outgoing edge"),
+            );
+            ok = false;
         }
     }
+    ok
+}
 
-    // Edge guards: the designed class scopes them; the machine's own states
-    // bind (a foreign machine's states are unbound here — cross-entity state
-    // references are a type error). The scope table carries only the own
-    // machine, so the shared check binds no foreign state and no machine
-    // fields (the own-record names bind through `self`).
-    let own_machine = machines
-        .iter()
-        .find(|candidate| candidate.class == resolved.cloned().unwrap_or_default());
+/// Edge guards: the designed class scopes them; the machine's own states
+/// bind (a foreign machine's states are unbound here — cross-entity state
+/// references are a type error). The scope table carries only the own
+/// machine, so the shared check binds no foreign state and no machine
+/// fields (the own-record names bind through `self`).
+fn check_edge_guards(
+    machine: &dsl::DddMachine,
+    resolved: Option<&(String, String)>,
+    scope: &ModuleScope<'_, '_>,
+    local: &mut Vec<Diagnostic>,
+) {
+    let own_machine = resolved.and_then(|class| scope.machines.machine_of_class(class));
     let edge_machines: Vec<ResolvedMachine> = own_machine.cloned().into_iter().collect();
     let edge_scopes = MachineScopes {
         machines: edge_machines,
@@ -804,7 +885,7 @@ pub(crate) fn lower_design_machine(
     for transition in &machine.transitions {
         if let Some(guard) = transition.guard {
             check_condition(
-                source,
+                scope.design.source,
                 guard,
                 ConditionCheck {
                     label: format!(
@@ -819,7 +900,7 @@ pub(crate) fn lower_design_machine(
                     injections: &[],
                     dependencies: &[],
                     union: None,
-                    context,
+                    context: scope.design.context,
                     params: &[],
                     root: None,
                 },
@@ -827,29 +908,6 @@ pub(crate) fn lower_design_machine(
             );
         }
     }
-
-    if !ok {
-        return None;
-    }
-    let mut machine_out = StateMachine::new(machine.field.text.clone(), enum_type, initial?);
-    machine_out.terminals = terminals;
-    machine_out.transitions = transitions
-        .into_iter()
-        .map(|(from, to, trigger)| Transition {
-            from,
-            to,
-            trigger,
-            guard: None,
-        })
-        .collect();
-    // The guard text fills in from the AST (the dedup pass above drops
-    // duplicate rows, so indexes stay aligned).
-    for (out, ast) in machine_out.transitions.iter_mut().zip(&machine.transitions) {
-        out.guard = ast
-            .guard
-            .map(|span| crate::conditions::when_interior(source, span).to_string());
-    }
-    Some(machine_out)
 }
 /// One designed machine resolved against its domain class, collected before
 /// a module's services lower so their conditions can bind machine states.
@@ -915,6 +973,16 @@ impl MachineScopes {
     /// bind by uniqueness plus their enum-derived spellings).
     pub(crate) fn is_multi_machine(&self) -> bool {
         self.machines.len() > 1
+    }
+
+    /// The implicit-self class of the module's service guards: the one
+    /// machine-bearing class. A multi-machine module has none, so its
+    /// own-record names resolve through the machine-field spellings.
+    pub(crate) fn sole_class(&self) -> Option<&(String, String)> {
+        match self.machines.as_slice() {
+            [only] => Some(&only.class),
+            _ => None,
+        }
     }
 
     /// The machine whose designed class is `class`, if any.

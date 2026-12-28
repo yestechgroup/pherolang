@@ -50,11 +50,13 @@ fn compile_cmmn_with(
         &source,
         parsed.ast.as_ref(),
         &parsed.diagnostics,
-        &domains.domain_units,
-        inputs.designs(),
-        inputs.actors().unwrap_or_default(),
-        inputs.events(),
-        inputs.decisions(),
+        cmmn::CmmnBuckets {
+            domains: &domains.domain_units,
+            designs: inputs.designs(),
+            actors: inputs.actors().unwrap_or_default(),
+            events: inputs.events(),
+            decisions: inputs.decisions(),
+        },
     );
     finish_surface(domains, model, diagnostics, CmmnCompilation::assemble)
 }
