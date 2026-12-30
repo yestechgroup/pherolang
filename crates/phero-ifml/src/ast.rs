@@ -481,8 +481,12 @@ pub enum CommandMember {
 pub struct CommandArgument {
     /// The argument name.
     pub name: String,
+    /// The name token's span.
+    pub name_span: Span,
     /// The declared type as written.
     pub type_ref: String,
+    /// The optional `{ ... }` body.
+    pub body: Option<CommandInputBody>,
     /// The whole declaration.
     pub span: Span,
 }
@@ -492,10 +496,14 @@ pub struct CommandArgument {
 pub struct CommandOption {
     /// The option name.
     pub name: String,
+    /// The name token's span.
+    pub name_span: Span,
     /// The declared type as written.
     pub type_ref: String,
     /// The optional literal default.
     pub default: Option<DefaultValue>,
+    /// The optional `{ ... }` body.
+    pub body: Option<CommandInputBody>,
     /// The whole declaration.
     pub span: Span,
 }
@@ -505,11 +513,26 @@ pub struct CommandOption {
 pub struct CommandPrompt {
     /// The prompt name.
     pub name: String,
+    /// The name token's span.
+    pub name_span: Span,
     /// The prompt kind as written (lowered through `PromptKind`).
     pub kind: String,
     /// The optional literal default.
     pub default: Option<DefaultValue>,
+    /// The optional `{ ... }` body.
+    pub body: Option<CommandInputBody>,
     /// The whole declaration.
+    pub span: Span,
+}
+
+/// The `{ property* }` body an argument, option, or prompt may carry in
+/// place of its `;`. Only a string `description:` is meaningful there; the
+/// checker rejects anything else (`E0113`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CommandInputBody {
+    /// The property assignments, in source order.
+    pub properties: Vec<Property>,
+    /// The body, braces included.
     pub span: Span,
 }
 

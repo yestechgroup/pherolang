@@ -1402,6 +1402,38 @@ async fn deploy_connection_definition_lands_on_the_component() {
 }
 
 #[tokio::test]
+async fn deploy_without_definition_lands_on_the_component() {
+    let fixture = Fixture::new("deploy-without");
+    let (mut service, mut socket) = initialized_service().await;
+    let edited = fixture.text("app.deploy").replace(
+        "    use production_k8s\n",
+        "    use production_k8s\n    without refund_approval_service\n",
+    );
+    std::fs::write(fixture.path("app.deploy"), edited).expect("write app.deploy");
+    open_file(&mut service, &mut socket, &fixture, "app.deploy").await;
+
+    let deploy = fixture.text("app.deploy");
+    let found = definition(
+        &mut service,
+        &fixture.uri("app.deploy"),
+        position(&deploy, "without refund_approval_service", 0, 10),
+    )
+    .await
+    .expect("the component left out resolves");
+    assert_eq!(
+        found,
+        location(
+            &deploy,
+            &fixture.uri("app.deploy"),
+            "component refund_approval_service: api",
+            0,
+            10,
+            23
+        )
+    );
+}
+
+#[tokio::test]
 async fn uc_policy_actor_definition_lands_on_the_actor() {
     let fixture = Fixture::new("uc-actor");
     let (mut service, mut socket) = initialized_service().await;
@@ -2188,6 +2220,7 @@ const DEFINITION_MATRIX_TESTS: &[&str] = &[
     "ifml_refresh_definition_lands_on_the_component",
     "deploy_binding_definition_lands_on_the_ddd_module",
     "deploy_connection_definition_lands_on_the_component",
+    "deploy_without_definition_lands_on_the_component",
     "deploy_flow_binding_has_no_definition_site",
     "deploy_requires_definition_lands_on_the_first_mention",
     "deploy_profile_use_definition_lands_on_the_profile",

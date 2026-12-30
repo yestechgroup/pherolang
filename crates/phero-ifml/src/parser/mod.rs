@@ -98,9 +98,10 @@
 //! command_decl     := "command" string "{" command_member* "}"
 //! command_member   := property | argument_decl | option_decl | prompt_decl
 //!                   | event_handler | condition | module_use | command_decl
-//! argument_decl    := "argument" name ":" type_ref ";"
-//! option_decl      := "option" name ":" type_ref ("=" param_default)? ";"
-//! prompt_decl      := "prompt" name ":" prompt_kind ("=" param_default)? ";"
+//! argument_decl    := "argument" name ":" type_ref input_end
+//! option_decl      := "option" name ":" type_ref ("=" param_default)? input_end
+//! prompt_decl      := "prompt" name ":" prompt_kind ("=" param_default)? input_end
+//! input_end        := ";" | "{" property* "}"
 //!
 //! input_type       := "text" | "textarea" | "password" | "email" | "number"
 //!                   | "date" | "time" | "datetime" | "dropdown" | "radio"
@@ -129,6 +130,9 @@
 //! ```text
 //! command_output   := "table" | "details" | "json" | "none"
 //! ```
+//!
+//! An `input_end` body (pherolang#537) parses any property; the checker
+//! accepts only one string `description:` there (`E0113`).
 //!
 //! ## Expressions
 //!

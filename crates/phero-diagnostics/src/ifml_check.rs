@@ -45,6 +45,9 @@ pub const E_AMBIGUOUS_DECISION_SERVICE: &str = "E0111";
 /// A command's `output:` names no builtin output kind (`table`, `details`,
 /// `json`, `none`), or is not a bare identifier (pherolang#514).
 pub const E_UNKNOWN_COMMAND_OUTPUT: &str = "E0112";
+/// The body of a command's argument, option, or prompt holds something
+/// other than one string `description:` (pherolang#537).
+pub const E_INVALID_COMMAND_INPUT: &str = "E0113";
 
 pub(crate) const ENTRIES: &[Entry] = &[
     Entry {
@@ -150,5 +153,13 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Unknown command output kind",
         meaning: "A command's `output:` property names no builtin output kind (`unknown command output kind 'X' (expected table, details, json or none)`), or its value is not a bare identifier (`command output must be a bare identifier ...`). The kind is carried into the manifest for CLI generators, which cannot render an unknown one.",
         fix: "Write one of `output: table;`, `output: details;`, `output: json;` or `output: none;`, or remove the property.",
+    },
+    Entry {
+        code: E_INVALID_COMMAND_INPUT,
+        band: CHECK_BAND,
+        severity: Severity::Error,
+        title: "Invalid command input property",
+        meaning: "The body of a command's `argument`, `option`, or `prompt` holds a property other than `description:`, a `description:` that is not a string, or a second one (`argument 'x' of command 'c': ...`). The body says how a CLI's help describes the input, and nothing else.",
+        fix: "Write one `description: \"...\";` in the body, or end the declaration with `;`.",
     },
 ];

@@ -43,6 +43,9 @@ pub(crate) const FLOW: &str = "flow";
 pub(crate) const ENV: &str = "env";
 /// The `use <profile>` line of a deployment body.
 pub(crate) const USE: &str = "use";
+/// The `without <component>, ...` clause of a deployment body
+/// (pherolang#538).
+pub(crate) const WITHOUT: &str = "without";
 /// The `configure { ... }` block of a deployment body.
 pub(crate) const CONFIGURE: &str = "configure";
 /// The `for` word introducing a deployment's application (`deployment

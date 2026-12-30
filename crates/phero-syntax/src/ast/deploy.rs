@@ -188,6 +188,9 @@ pub struct DeployDeploymentDecl {
     /// The `use <name>` profile selection; recovered as `None` (a reported
     /// syntax error) when absent.
     pub profile: Option<Name>,
+    /// The components the deployment leaves out (`without a, b`,
+    /// pherolang#538), in source order.
+    pub without: Vec<Name>,
     /// `component.setting: value` overrides in source order.
     pub configure: Vec<DeploySettingDecl>,
     /// Span of the whole declaration, `deployment` keyword included.

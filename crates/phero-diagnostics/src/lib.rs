@@ -265,7 +265,7 @@ const BANDS: &[Band] = &[
         range: "E0100–E0149",
         owner: "phero-ifml typed checker",
         severity_note: "error",
-        next_free: "E0113",
+        next_free: "E0114",
     },
     Band {
         id: "ifml.lints",
@@ -356,7 +356,7 @@ const BANDS: &[Band] = &[
         range: "E0700–E0749",
         owner: "phero-driver `.deploy` checks",
         severity_note: "error, warning",
-        next_free: "E0722",
+        next_free: "E0724",
     },
     Band {
         id: "driver.actor",

@@ -1,18 +1,24 @@
-//! The command-output pass (pherolang#514): a command's `output:` is a
+//! The command passes, for the `output:` kind and the input bodies.
+//!
+//! The output pass (pherolang#514): a command's `output:` is a
 //! closed vocabulary that the manifest carries to CLI generators, so an
 //! unknown kind is an error (`E0112`). Lowering extracts an identifier
 //! into [`CommandOutput`] (an unknown word becomes `Custom`) and leaves any
 //! other value shape in the property bag; both residues are named here.
-//! The pass is structural — it needs no domain union, so it runs on every
+//!
+//! The input pass (pherolang#537): an argument, option, or prompt body
+//! carries one string `description:` and nothing else (`E0113`).
+//!
+//! Both are structural — they need no domain union, so they run on every
 //! check, like the interaction and lint passes.
 
 use phero_diagnostics::Diagnostic;
-use phero_ir::ifml::{CommandDeclaration, CommandOutput};
+use phero_ir::ifml::{CommandDeclaration, CommandOutput, ValueExpression};
 
 use crate::index::NamedSite;
 use crate::resolve::IfmlCompilation;
 
-use super::{render_value, E_UNKNOWN_COMMAND_OUTPUT};
+use super::{render_value, E_INVALID_COMMAND_INPUT, E_UNKNOWN_COMMAND_OUTPUT};
 
 /// Walks the main file's commands (subcommands included) and names every
 /// `output:` that is not a builtin kind written as a bare identifier.
@@ -28,6 +34,53 @@ pub(super) fn check_command_outputs(
     let mut names = Vec::new();
     for command in &compilation.model.commands {
         walk(command, &mut names, &mut sites, &path, &mut diags);
+    }
+    diags
+}
+
+/// Names every property in a main-file input body that is not its one
+/// string `description:`.
+pub(super) fn check_command_inputs(
+    compilation: &IfmlCompilation,
+) -> Vec<(String, Diagnostic<&'static str>)> {
+    let index = &compilation.index;
+    let mut diags = Vec::new();
+    for site in index.command_inputs.iter().filter(|site| site.file == 0) {
+        let mut described = false;
+        for property in &site.properties {
+            let is_description = property.key == "description";
+            let detail = match &property.value {
+                _ if !is_description => format!(
+                    "unknown property '{}' (only `description:` is allowed)",
+                    property.key
+                ),
+                _ if described => "`description:` is written twice".to_string(),
+                ValueExpression::String(_) => {
+                    described = true;
+                    continue;
+                }
+                value => {
+                    described = true;
+                    format!(
+                        "`description:` must be a string, found '{}'",
+                        render_value(value)
+                    )
+                }
+            };
+            let message = format!(
+                "{} '{}' of command '{}': {detail}",
+                site.kind.as_str(),
+                site.name,
+                site.command
+            );
+            let (start, end) = property.span.unwrap_or(site.name_span);
+            let mut diagnostic = Diagnostic::error(message, Some((start..end).into()))
+                .with_code(E_INVALID_COMMAND_INPUT);
+            if !is_description {
+                diagnostic = diagnostic.with_suggestion(&property.key, ["description"]);
+            }
+            diags.push((index.files[0].path.clone(), diagnostic));
+        }
     }
     diags
 }

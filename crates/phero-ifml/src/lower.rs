@@ -14,8 +14,8 @@ use std::str::FromStr;
 use crate::ast;
 use crate::ast::{Body, BodyItem, ComponentMember, Declaration, DefaultValue, IfmlFile, Property};
 use crate::index::{
-    AuthKind, AuthSite, DataSite, IfmlIndex, IndexParam, LiteralKind, ModuleDeclSite,
-    ModuleUseSite, NamedSite, TargetSite, UseOverride,
+    AuthKind, AuthSite, CommandInputKind, CommandInputSite, DataSite, IfmlIndex, IndexParam,
+    LiteralKind, ModuleDeclSite, ModuleUseSite, NamedSite, TargetSite, UseOverride,
 };
 
 /// A lowering-time authoring error (the chart validations the PEG grammar
@@ -94,7 +94,7 @@ pub(crate) fn lower(
                 });
             }
             Declaration::Command(command) => {
-                commands.push(lower_command(command, &mut index));
+                commands.push(lower_command(command, "", &mut index));
             }
         }
     }
@@ -764,7 +764,18 @@ fn lower_module(
     }
 }
 
-fn lower_command(command: &ast::CommandDecl, index: &mut IfmlIndex) -> ir::CommandDeclaration {
+/// Lowers one command. `parent` is the enclosing commands' invocation path
+/// (empty at the top level).
+fn lower_command(
+    command: &ast::CommandDecl,
+    parent: &str,
+    index: &mut IfmlIndex,
+) -> ir::CommandDeclaration {
+    let path = if parent.is_empty() {
+        command.name.clone()
+    } else {
+        format!("{parent} {}", command.name)
+    };
     index
         .commands
         .push(named_site(&command.name, command.name_span, command.span));
@@ -785,20 +796,53 @@ fn lower_command(command: &ast::CommandDecl, index: &mut IfmlIndex) -> ir::Comma
             ast::CommandMember::Property(property) => {
                 properties.push(lower_property(property));
             }
-            ast::CommandMember::Argument(argument) => arguments.push(ir::CommandArgument {
-                name: argument.name.clone(),
-                type_ref: argument.type_ref.clone(),
-            }),
-            ast::CommandMember::Option(option) => options.push(ir::CommandOption {
-                name: option.name.clone(),
-                type_ref: option.type_ref.clone(),
-                default: option.default.as_ref().map(lower_default),
-            }),
-            ast::CommandMember::Prompt(prompt) => prompts.push(ir::CommandPrompt {
-                name: prompt.name.clone(),
-                kind: ir::PromptKind::from(prompt.kind.as_str()),
-                default: prompt.default.as_ref().map(lower_default),
-            }),
+            ast::CommandMember::Argument(argument) => {
+                let site = command_input_site(
+                    CommandInputKind::Argument,
+                    &path,
+                    (&argument.name, argument.name_span),
+                    &argument.type_ref,
+                    argument.body.as_ref(),
+                );
+                arguments.push(ir::CommandArgument {
+                    name: argument.name.clone(),
+                    type_ref: argument.type_ref.clone(),
+                    description: site.description(),
+                });
+                index.command_inputs.push(site);
+            }
+            ast::CommandMember::Option(option) => {
+                let site = command_input_site(
+                    CommandInputKind::Option,
+                    &path,
+                    (&option.name, option.name_span),
+                    &option.type_ref,
+                    option.body.as_ref(),
+                );
+                options.push(ir::CommandOption {
+                    name: option.name.clone(),
+                    type_ref: option.type_ref.clone(),
+                    default: option.default.as_ref().map(lower_default),
+                    description: site.description(),
+                });
+                index.command_inputs.push(site);
+            }
+            ast::CommandMember::Prompt(prompt) => {
+                let site = command_input_site(
+                    CommandInputKind::Prompt,
+                    &path,
+                    (&prompt.name, prompt.name_span),
+                    &prompt.kind,
+                    prompt.body.as_ref(),
+                );
+                prompts.push(ir::CommandPrompt {
+                    name: prompt.name.clone(),
+                    kind: ir::PromptKind::from(prompt.kind.as_str()),
+                    default: prompt.default.as_ref().map(lower_default),
+                    description: site.description(),
+                });
+                index.command_inputs.push(site);
+            }
             ast::CommandMember::Event(event) => events.push(lower_event(event, index)),
             ast::CommandMember::Use(use_decl) => {
                 index.module_uses.push(module_use_site(use_decl));
@@ -808,7 +852,7 @@ fn lower_command(command: &ast::CommandDecl, index: &mut IfmlIndex) -> ir::Comma
                 condition = Some(lower_expr(&statement.expr));
             }
             ast::CommandMember::Command(subcommand) => {
-                subcommands.push(lower_command(subcommand, index));
+                subcommands.push(lower_command(subcommand, &path, index));
             }
         }
     }
@@ -837,6 +881,30 @@ fn lower_command(command: &ast::CommandDecl, index: &mut IfmlIndex) -> ir::Comma
         requires,
         condition,
         output,
+    }
+}
+
+/// The index site of one command input: its declaration spans plus the body
+/// properties, which the IR drops (all but `description:`) and the checker
+/// judges.
+fn command_input_site(
+    kind: CommandInputKind,
+    command: &str,
+    (name, name_span): (&str, Span),
+    type_text: &str,
+    body: Option<&ast::CommandInputBody>,
+) -> CommandInputSite {
+    CommandInputSite {
+        file: 0,
+        kind,
+        command: command.to_string(),
+        name: name.to_string(),
+        name_span: pair(name_span),
+        type_text: type_text.to_string(),
+        properties: body
+            .map(|body| body.properties.iter().map(lower_property).collect())
+            .unwrap_or_default(),
+        body_span: body.map(|body| pair(body.span)),
     }
 }
 
@@ -1063,7 +1131,9 @@ fn extract_requires_property(properties: &[ir::PropertyAssignment]) -> Vec<Strin
     extract_identifier_list_property(properties, "requires")
 }
 
-fn extract_description_property(properties: &[ir::PropertyAssignment]) -> Option<String> {
+pub(crate) fn extract_description_property(
+    properties: &[ir::PropertyAssignment],
+) -> Option<String> {
     properties
         .iter()
         .find(|property| property.key == "description")

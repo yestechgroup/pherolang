@@ -123,7 +123,29 @@ pub(crate) fn deploy_setting<'src>(
 /// a missing name list is a reported error.
 pub(crate) fn deploy_requires<'src>(
 ) -> impl Parser<'src, Tokens<'src>, Vec<Name>, MoxExtra<'src>> + Clone {
-    deploy_keyword(deploy::REQUIRES)
+    deploy_name_list(
+        deploy::REQUIRES,
+        "`requires` requires at least one capability name",
+    )
+}
+
+/// A `without <component> (, <component>)*` clause of a deployment body
+/// (pherolang#538): the components of the application it does not run.
+pub(crate) fn deploy_without<'src>(
+) -> impl Parser<'src, Tokens<'src>, Vec<Name>, MoxExtra<'src>> + Clone {
+    deploy_name_list(
+        deploy::WITHOUT,
+        "`without` requires at least one component name",
+    )
+}
+
+/// `<keyword> <name> (, <name>)*`, committed once the keyword matched: a
+/// missing name list is the reported error `empty`.
+fn deploy_name_list<'src>(
+    keyword: &'static str,
+    empty: &'static str,
+) -> impl Parser<'src, Tokens<'src>, Vec<Name>, MoxExtra<'src>> + Clone {
+    deploy_keyword(keyword)
         .ignore_then(name().or_not())
         .then(
             kw(Token::Comma)
@@ -132,12 +154,9 @@ pub(crate) fn deploy_requires<'src>(
                 .collect::<Vec<_>>(),
         )
         .map_with(|(first, rest), e| (first, rest, e.span()))
-        .validate(|(first, rest, span), _e, emitter| {
+        .validate(move |(first, rest, span), _e, emitter| {
             if first.is_none() {
-                emitter.emit(Rich::custom(
-                    span,
-                    "`requires` requires at least one capability name",
-                ));
+                emitter.emit(Rich::custom(span, empty));
             }
             first.into_iter().chain(rest).collect::<Vec<_>>()
         })
@@ -662,15 +681,24 @@ pub(crate) fn deploy_deployment_decl<'src>(
         .then(name().or_not())
         .then_ignore(kw(Token::LBrace))
         .then(use_line.or_not())
+        .then(deploy_without().repeated().collect::<Vec<_>>())
         .then(configure.or_not())
         .then_ignore(kw(Token::RBrace))
         .map_with(
-            |((((name, for_kw), application), use_line), configure), e| {
-                (name, for_kw, application, use_line, configure, e.span())
+            |(((((name, for_kw), application), use_line), without), configure), e| {
+                (
+                    name,
+                    for_kw,
+                    application,
+                    use_line,
+                    without,
+                    configure,
+                    e.span(),
+                )
             },
         )
         .validate(
-            |(name, for_kw, application, use_line, configure, span), _e, emitter| {
+            |(name, for_kw, application, use_line, without, configure, span), _e, emitter| {
                 if for_kw.is_none() {
                     emitter.emit(Rich::custom(
                         name.span,
@@ -698,6 +726,7 @@ pub(crate) fn deploy_deployment_decl<'src>(
                     name,
                     application,
                     profile: use_line.flatten(),
+                    without: without.into_iter().flatten().collect(),
                     configure: configure.unwrap_or_default(),
                     span,
                 }

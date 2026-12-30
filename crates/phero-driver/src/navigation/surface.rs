@@ -175,6 +175,8 @@ pub enum ReferenceContext {
     DeployFor,
     /// A deployment's `use <Profile>` selection.
     ProfileUse,
+    /// A component name in a deployment's `without` clause (pherolang#538).
+    DeployWithout,
     /// A profile's `transports { <channel> -> … }` entry — the transported
     /// `.evt` channel (pherolang#462).
     TransportChannel,
@@ -311,6 +313,7 @@ impl ReferenceContext {
             Self::Connection => "connection",
             Self::DeployFor => "deploy-for",
             Self::ProfileUse => "profile-use",
+            Self::DeployWithout => "deploy-without",
             Self::TransportChannel => "transport-channel",
             Self::ParticipantType => "participant-type",
             Self::PolicyActor => "policy-actor",

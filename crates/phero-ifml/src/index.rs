@@ -19,7 +19,7 @@
 //! [`ModuleUseSite::resolved_module`]; [`IfmlIndex::module_decl`] maps that
 //! reference back to the site.
 
-use phero_ir::ifml::IfmlModel;
+use phero_ir::ifml::{IfmlModel, PropertyAssignment};
 
 /// A file in the compilation: path and full source text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,6 +188,58 @@ pub struct DataSite {
     pub name_span: (usize, usize),
 }
 
+/// The three kinds of command input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandInputKind {
+    /// `argument <name>: <Type>`.
+    Argument,
+    /// `option <name>: <Type>`.
+    Option,
+    /// `prompt <name>: <kind>`.
+    Prompt,
+}
+
+impl CommandInputKind {
+    /// The declaring word.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CommandInputKind::Argument => "argument",
+            CommandInputKind::Option => "option",
+            CommandInputKind::Prompt => "prompt",
+        }
+    }
+}
+
+/// One command input's declaration site (pherolang#537). The artifact keeps
+/// only the input's `description:`; the body's properties stay here for the
+/// checker (`E0113`), hover, and completion.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandInputSite {
+    /// File the site appears in (index into [`IfmlIndex::files`]).
+    pub file: usize,
+    /// What is declared.
+    pub kind: CommandInputKind,
+    /// The declaring command's invocation path (`tickets show`).
+    pub command: String,
+    /// The input's name.
+    pub name: String,
+    /// Byte span of the name token.
+    pub name_span: (usize, usize),
+    /// The type (or prompt kind) as written.
+    pub type_text: String,
+    /// The body's properties, in source order; empty without a body.
+    pub properties: Vec<PropertyAssignment>,
+    /// Byte span of the `{ ... }` body, braces included.
+    pub body_span: Option<(usize, usize)>,
+}
+
+impl CommandInputSite {
+    /// The string `description:` the body carries, if any.
+    pub fn description(&self) -> Option<String> {
+        crate::lower::extract_description_property(&self.properties)
+    }
+}
+
 /// What [`IfmlIndex::at`] found at a byte offset: one of the site kinds
 /// the index tracks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -235,6 +287,9 @@ pub struct IfmlIndex {
     /// Command declaration sites (top-level and nested subcommands, in
     /// source order — nesting flattens).
     pub commands: Vec<NamedSite>,
+    /// Command argument, option, and prompt declaration sites, in
+    /// compilation order.
+    pub command_inputs: Vec<CommandInputSite>,
 }
 
 /// `at`'s merge step: keeps the narrowest containing span.
@@ -270,6 +325,7 @@ impl IfmlIndex {
             components: Vec::new(),
             containers: Vec::new(),
             commands: Vec::new(),
+            command_inputs: Vec::new(),
         }
     }
 
@@ -308,6 +364,10 @@ impl IfmlIndex {
         for mut named in other.commands {
             named.file = file;
             self.commands.push(named);
+        }
+        for mut site in other.command_inputs {
+            site.file = file;
+            self.command_inputs.push(site);
         }
         for mut target in other.action_targets {
             target.file = file;

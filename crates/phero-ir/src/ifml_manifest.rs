@@ -81,6 +81,10 @@ use crate::ifml::{
 /// optional, so a version-2 document still deserializes through serde
 /// (`output` reads as `None`); [`IfmlManifest::from_json`] keeps the one
 /// version gate every artifact root shares and accepts only version 3.
+///
+/// The `description` on a command's arguments, options, and prompts
+/// (pherolang#537) is additive and optional, so it did not move the marker:
+/// a manifest without one is byte-identical to an earlier version 3.
 pub const IFML_MANIFEST_FORMAT_VERSION: u32 = 3;
 
 /// The root of a control/route manifest: the routes, controls, edges,
@@ -404,12 +408,14 @@ mod tests {
                 arguments: vec![CommandArgument {
                     name: "ticketNo".to_string(),
                     type_ref: "String".to_string(),
+                    description: None,
                 }],
                 options: Vec::new(),
                 prompts: vec![CommandPrompt {
                     name: "confirm".to_string(),
                     kind: PromptKind::Confirm,
                     default: Some(ValueExpression::Bool(false)),
+                    description: None,
                 }],
                 requires: vec!["Agent".to_string()],
                 condition: None,

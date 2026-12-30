@@ -66,18 +66,21 @@ impl<'src> Formatter<'src> {
         }
     }
 
+    /// A `requires a, b` or `without a, b` line.
+    fn scan_deploy_name_list(&mut self) {
+        self.advance(); // the contextual word
+        self.take_name();
+        while self.take_if(|token| matches!(token, Token::Comma)) {
+            self.take_name();
+        }
+    }
+
     /// One member of a component body: `requires a, b`, a
     /// `design`/`flow` binding, an `env` block, or a `name: value`
     /// setting.
     pub(crate) fn scan_deploy_component_item(&mut self) {
         match self.peek_tok() {
-            Some(Token::Ident(text)) if text == deploy::REQUIRES => {
-                self.advance();
-                self.take_name();
-                while self.take_if(|token| matches!(token, Token::Comma)) {
-                    self.take_name();
-                }
-            }
+            Some(Token::Ident(text)) if text == deploy::REQUIRES => self.scan_deploy_name_list(),
             Some(Token::Ident(text)) if text == deploy::DESIGN || text == deploy::FLOW => {
                 self.advance();
                 self.take_if(|token| matches!(token, Token::Str(_)));
@@ -306,14 +309,15 @@ impl<'src> Formatter<'src> {
         }
     }
 
-    /// One item of a deployment body: the `use <profile>` line or the
-    /// `configure { ... }` block.
+    /// One item of a deployment body: the `use <profile>` line, a
+    /// `without <component>, ...` clause, or the `configure { ... }` block.
     pub(crate) fn scan_deploy_deployment_item(&mut self) {
         match self.peek_tok() {
             Some(Token::Ident(text)) if text == deploy::USE => {
                 self.advance();
                 self.take_name();
             }
+            Some(Token::Ident(text)) if text == deploy::WITHOUT => self.scan_deploy_name_list(),
             Some(Token::Ident(text)) if text == deploy::CONFIGURE => {
                 self.advance();
                 self.scan_body(BodyKind::DeploySettings);

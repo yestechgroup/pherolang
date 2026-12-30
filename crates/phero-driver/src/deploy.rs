@@ -23,14 +23,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use phero_diagnostics::deploy::{
-    E_CAPABILITY_NOT_ON_TARGET, E_CASE_STORE_UNAVAILABLE, E_DUPLICATE_DEPLOY_NAME,
-    E_DUPLICATE_TRANSPORT_BINDING, E_EMPTY_ENV_NAME, E_ENGINE_NOT_ON_TARGET,
-    E_INVALID_DEPLOY_TARGET, E_INVALID_SETTING_PATH, E_INVALID_SETTING_VALUE,
-    E_POLICY_NOT_EVALUATED, E_POLICY_VIOLATED, E_UNBOUND_TRANSPORT_CHANNEL,
-    E_UNKNOWN_COMPONENT_BINDING, E_UNKNOWN_COMPONENT_KIND, E_UNKNOWN_DEPLOYED_APPLICATION,
-    E_UNKNOWN_DEPLOYED_PROFILE, E_UNKNOWN_DEPLOY_COMPONENT, E_UNKNOWN_PLATFORM_CAPABILITY,
-    E_UNKNOWN_SETTING, E_UNKNOWN_TRANSPORT, E_UNKNOWN_TRANSPORT_CHANNEL,
-    E_UNSUPPORTED_DEPLOY_IMPORT,
+    E_CAPABILITY_NOT_ON_TARGET, E_CASE_STORE_UNAVAILABLE, E_CONNECTION_TO_LEFT_OUT_COMPONENT,
+    E_DUPLICATE_DEPLOY_NAME, E_DUPLICATE_TRANSPORT_BINDING, E_EMPTY_ENV_NAME,
+    E_ENGINE_NOT_ON_TARGET, E_INVALID_DEPLOY_TARGET, E_INVALID_SETTING_PATH,
+    E_INVALID_SETTING_VALUE, E_OVERRIDE_OF_LEFT_OUT_COMPONENT, E_POLICY_NOT_EVALUATED,
+    E_POLICY_VIOLATED, E_UNBOUND_TRANSPORT_CHANNEL, E_UNKNOWN_COMPONENT_BINDING,
+    E_UNKNOWN_COMPONENT_KIND, E_UNKNOWN_DEPLOYED_APPLICATION, E_UNKNOWN_DEPLOYED_PROFILE,
+    E_UNKNOWN_DEPLOY_COMPONENT, E_UNKNOWN_PLATFORM_CAPABILITY, E_UNKNOWN_SETTING,
+    E_UNKNOWN_TRANSPORT, E_UNKNOWN_TRANSPORT_CHANNEL, E_UNSUPPORTED_DEPLOY_IMPORT,
 };
 use phero_diagnostics::domain::{E_INVALID_CONDITION, E_NON_BOOLEAN_CONDITION};
 use phero_ir::ddd::DddModel;
@@ -330,7 +330,8 @@ fn component_settings(kind: ComponentKind) -> Vec<(&'static str, SettingSpec)> {
 ///    mappings, and the verbatim policy expressions (rule 7);
 /// 4. [`stage_deployments`] — per deployment, effective settings
 ///    (component baselines ⊕ profile defaults ⊕ overrides), capabilities,
-///    engines, and policy evaluation (rules 8–11).
+///    engines, and policy evaluation (rules 8–11), over the components the
+///    deployment does not leave out (rule 15).
 ///
 /// The file-local diagnostics accumulate in `local` in stage order and are
 /// appended after the parse diagnostics by the shared engine tail; any
@@ -1035,7 +1036,9 @@ fn stage_deployments(
             local,
         );
 
-        let application = match model
+        // The application as declared: settings and policies are typed
+        // against it, whatever this deployment leaves out.
+        let declared = match model
             .applications
             .iter()
             .find(|candidate| candidate.name == deployment.application.text)
@@ -1065,6 +1068,7 @@ fn stage_deployments(
                 continue;
             }
         };
+        let without = check_without(deployment, &declared, local);
         let profile_name = match &deployment.profile {
             Some(profile) if !profile.text.is_empty() => profile.text.clone(),
             Some(_) | None => {
@@ -1113,7 +1117,7 @@ fn stage_deployments(
         // setting from that component kind's vocabulary. Both levels are
         // validated from the AST settings (which carry spans).
         let mut effective: BTreeMap<String, BTreeMap<String, DeployValue>> = BTreeMap::new();
-        for component in &application.components {
+        for component in &declared.components {
             let mut settings = BTreeMap::new();
             for setting in &component.settings {
                 settings.insert(setting.path.clone(), setting.value.clone());
@@ -1128,7 +1132,7 @@ fn stage_deployments(
             {
                 apply_settings(
                     &ast_profile.defaults,
-                    &application,
+                    &declared,
                     &mut effective,
                     local,
                     SettingsLevel::Default(&profile.name),
@@ -1154,10 +1158,29 @@ fn stage_deployments(
             ) {
                 continue;
             }
+            if let Some((component, _)) =
+                split_setting_path(&full).filter(|(component, _)| without.contains(*component))
+            {
+                local.push(
+                    Diagnostic::error(
+                        format!(
+                            "override of deployment '{}' sets '{full}', but the deployment \
+                             leaves out '{component}'",
+                            deployment.name.text
+                        ),
+                        Some(setting.path.span),
+                    )
+                    .numbered(E_OVERRIDE_OF_LEFT_OUT_COMPONENT)
+                    .with_help(format!(
+                        "remove the override, or take '{component}' out of `without`"
+                    )),
+                );
+                continue;
+            }
             if let Some(value) = check_setting_against_application(
                 &setting.path,
                 &setting.value,
-                &application,
+                &declared,
                 local,
                 &SettingsLevel::Override(&deployment.name.text),
             ) {
@@ -1170,6 +1193,11 @@ fn stage_deployments(
                 configure_out.push(DeploySetting { path: full, value });
             }
         }
+
+        // From here on the deployment is only what it runs: the components
+        // left out, their settings, and their connections are gone.
+        effective.retain(|component, _| !without.contains(component));
+        let application = deployed_part(declared.clone(), &without);
 
         let Some(profile) = &profile else {
             continue; // unknown profile: the remaining rules need a target
@@ -1398,9 +1426,10 @@ fn stage_deployments(
         // Rule 11 — policies: parsed and typed with phero-expr (the
         // `when`-condition pattern), then evaluated against the effective
         // settings. `require` conditions must hold; `prohibit` conditions
-        // must not.
+        // must not. A policy that reads a component left out is typed but
+        // not evaluated.
         for policy in &profile.policies {
-            check_policy(policy, &application, deployment, &effective, local);
+            check_policy(policy, &declared, &without, deployment, &effective, local);
         }
 
         let mut deployment_out = DeployDeployment::new(
@@ -1408,8 +1437,123 @@ fn stage_deployments(
             deployment.application.text.clone(),
             profile_name,
         );
+        // Declaration order, each name once: `without` is the checked set.
+        deployment_out.without = deployment
+            .without
+            .iter()
+            .map(|name| name.text.clone())
+            .filter(|name| without.contains(name))
+            .collect();
         deployment_out.configure = configure_out;
         model.deployments.push(deployment_out);
+    }
+}
+
+/// Rule 15 (pherolang#538) — the components a deployment's `without` clauses
+/// leave out: each names a component of the application, once. A deployed
+/// component that connects to one of them is a warning, because the
+/// connection is dropped and the model has no word for an optional one; a
+/// connection *from* a component left out goes silently.
+fn check_without(
+    deployment: &dsl::DeployDeploymentDecl,
+    application: &DeployApplication,
+    local: &mut Vec<Diagnostic>,
+) -> BTreeSet<String> {
+    let mut without = BTreeSet::new();
+    let mut names: Vec<&dsl::Name> = Vec::new();
+    for name in &deployment.without {
+        if !application
+            .components
+            .iter()
+            .any(|component| component.name == name.text)
+        {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "deployment '{}' leaves out unknown component '{}' — application '{}' \
+                         has no such component",
+                        deployment.name.text, name.text, application.name
+                    ),
+                    Some(name.span),
+                )
+                .numbered(E_UNKNOWN_DEPLOY_COMPONENT)
+                .with_help("`without` must name components of the deployed application")
+                .with_suggestion(
+                    &name.text,
+                    application
+                        .components
+                        .iter()
+                        .map(|component| &component.name),
+                ),
+            );
+        } else if without.insert(name.text.clone()) {
+            names.push(name);
+        } else {
+            local.push(
+                Diagnostic::error(
+                    format!(
+                        "deployment '{}' leaves out '{}' twice",
+                        deployment.name.text, name.text
+                    ),
+                    Some(name.span),
+                )
+                .numbered(E_DUPLICATE_DEPLOY_NAME)
+                .with_help("a component is left out once per deployment"),
+            );
+        }
+    }
+    for name in names {
+        for connection in &application.connections {
+            if connection.to != name.text || without.contains(&connection.from) {
+                continue;
+            }
+            local.push(
+                Diagnostic::warning(
+                    format!(
+                        "component '{}' connects to '{}', which deployment '{}' leaves out",
+                        connection.from, name.text, deployment.name.text
+                    ),
+                    Some(name.span),
+                )
+                .numbered(E_CONNECTION_TO_LEFT_OUT_COMPONENT)
+                .with_help(format!(
+                    "the deployment drops the connection: check that '{from}' runs without \
+                     '{to}', or leave out '{from}' too",
+                    from = connection.from,
+                    to = name.text
+                )),
+            );
+        }
+    }
+    without
+}
+
+/// `application` with the components in `without`, and every connection that
+/// touches one, removed.
+fn deployed_part(
+    mut application: DeployApplication,
+    without: &BTreeSet<String>,
+) -> DeployApplication {
+    application
+        .components
+        .retain(|component| !without.contains(&component.name));
+    application.connections.retain(|connection| {
+        !without.contains(&connection.from) && !without.contains(&connection.to)
+    });
+    application
+}
+
+/// Whether a policy condition reads a component in `without`. Only the
+/// shapes [`evaluate`] supports are walked; it reports the others.
+fn reads_left_out(expr: &phero_expr::Expr, without: &BTreeSet<String>) -> bool {
+    match &expr.kind {
+        phero_expr::ExprKind::Name(name) => without.contains(name),
+        phero_expr::ExprKind::FeatureAccess { receiver, .. } => reads_left_out(receiver, without),
+        phero_expr::ExprKind::Binary { lhs, rhs, .. } => {
+            reads_left_out(lhs, without) || reads_left_out(rhs, without)
+        }
+        phero_expr::ExprKind::Unary { expr, .. } => reads_left_out(expr, without),
+        _ => false,
     }
 }
 
@@ -1835,6 +1979,7 @@ fn check_flow_binding(
 fn check_policy(
     policy: &DeployPolicy,
     application: &DeployApplication,
+    without: &BTreeSet<String>,
     deployment: &dsl::DeployDeploymentDecl,
     effective: &BTreeMap<String, BTreeMap<String, DeployValue>>,
     local: &mut Vec<Diagnostic>,
@@ -1877,6 +2022,9 @@ fn check_policy(
     let ast = outcome
         .ast
         .expect("the boolean verdict implies a parsed tree");
+    if reads_left_out(&ast, without) {
+        return;
+    }
     enforce_policy(policy, deployment, &ast, effective, local);
 }
 

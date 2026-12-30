@@ -63,6 +63,8 @@ use phero_ir::graph::{kinds, GraphEdge, GraphNode};
 use phero_ir::{GrantEffect, SessionKind};
 use serde::{Deserialize, Serialize};
 
+use super::deploy::WITHOUT_ATTRIBUTE;
+use super::ids;
 use super::index::{GraphIndex, ResolveError};
 use super::query::GRAPH_QUERY_FORMAT_VERSION;
 
@@ -1397,7 +1399,8 @@ const COMPONENT_STEP: &str = "component";
 ///
 /// The roots are the application's `deployment` nodes. From every reached
 /// node the walk follows the forward `route_kind` edges, enters a reached
-/// container's members through their `memberOf` edges (reverse), and enters
+/// container's members through their `memberOf` edges (reverse; a component
+/// every deployment of its application leaves out is never entered), and enters
 /// a reached `view`/`container`'s own components and nested containers by
 /// their qualified-name prefix (`<view>.` in the same file — the
 /// `reachability` analytic's feature-to-class rule). Every step stays inside
@@ -1474,9 +1477,10 @@ fn deployment_routes(index: &GraphIndex<'_>, application: &str) -> BTreeMap<Stri
             queue.push_back(node.id.clone());
         }
     }
+    let idle = undeployed_components(index, seen.keys());
     while let Some(current) = queue.pop_front() {
         for (next, step) in route_neighbours(index, &current, application) {
-            if seen.contains_key(&next) {
+            if seen.contains_key(&next) || idle.contains(&next) {
                 continue;
             }
             seen.insert(next.clone(), (Some(current.clone()), Some(step), None));
@@ -1484,6 +1488,54 @@ fn deployment_routes(index: &GraphIndex<'_>, application: &str) -> BTreeMap<Stri
         }
     }
     seen
+}
+
+/// The components no deployment runs (pherolang#538): of each application
+/// some of `deployments` deploys, those that every one of them leaves out.
+fn undeployed_components<'a>(
+    index: &GraphIndex<'_>,
+    deployments: impl Iterator<Item = &'a String>,
+) -> BTreeSet<String> {
+    // Deployed application id → the names every deployment of it leaves out.
+    let mut left_out: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for deployment in deployments {
+        for edge in index.edges_from(deployment) {
+            if edge.kind != kinds::DEPLOYS {
+                continue;
+            }
+            let without: BTreeSet<&str> = edge
+                .attributes
+                .get(WITHOUT_ATTRIBUTE)
+                .map(|names| names.split(',').collect())
+                .unwrap_or_default();
+            left_out
+                .entry(edge.to.as_str())
+                .and_modify(|names| names.retain(|name| without.contains(name)))
+                .or_insert(without);
+        }
+    }
+    let mut idle = BTreeSet::new();
+    for (deployed, names) in left_out {
+        let Some(owner) = index.node(deployed) else {
+            continue;
+        };
+        let components: BTreeSet<String> = names
+            .iter()
+            .map(|name| ids::deploy_component_name(&owner.name, name))
+            .collect();
+        idle.extend(
+            index
+                .edges_to(deployed)
+                .iter()
+                .filter(|edge| edge.kind == kinds::MEMBER_OF)
+                .filter_map(|edge| index.node(&edge.from))
+                .filter(|node| {
+                    node.kind == kinds::DEPLOY_COMPONENT && components.contains(&node.name)
+                })
+                .map(|node| node.id.clone()),
+        );
+    }
+    idle
 }
 
 /// The route neighbours of one node inside one application, as `(neighbour
@@ -1789,6 +1841,41 @@ mod tests {
         assert_eq!(answer.results[0].status, RequirementStatus::Unknown);
         assert_eq!(answer.results[1].status, RequirementStatus::Unknown);
         assert!(!answer.has_findings(), "unknown is never a finding");
+    }
+
+    /// pherolang#538: a component every deployment leaves out carries no
+    /// route; one that a single deployment runs still does.
+    #[test]
+    fn a_component_no_deployment_runs_carries_no_route() {
+        const WEB: &str = "deployComponent:app.deploy#A.web";
+        let mut graph = requirement_model(true);
+        for edge in &mut graph.edges {
+            if edge.kind == kinds::DEPLOYS {
+                edge.attributes
+                    .insert(WITHOUT_ATTRIBUTE.to_string(), "db,web".to_string());
+            }
+        }
+        let index = GraphIndex::new(&graph);
+        assert!(!deployment_routes(&index, APP).contains_key(WEB));
+        assert_eq!(
+            unreachable_requirement(&index).results[0].status,
+            RequirementStatus::Unreachable
+        );
+
+        graph.nodes.push(GraphNode::new(
+            "deployment:app.deploy#A.staging",
+            kinds::DEPLOYMENT,
+            "A.staging",
+            "app.deploy",
+            APP,
+        ));
+        graph.edges.push(GraphEdge::new(
+            "deployment:app.deploy#A.staging",
+            "deployApplication:app.deploy#A",
+            kinds::DEPLOYS,
+        ));
+        let index = GraphIndex::new(&graph);
+        assert!(deployment_routes(&index, APP).contains_key(WEB));
     }
 
     /// A reached view enters its own components by qualified name.

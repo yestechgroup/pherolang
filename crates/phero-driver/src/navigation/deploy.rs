@@ -16,7 +16,8 @@
 //! (a `platformCapability` graph node with **no declaration site** — the
 //! editor lands on the first written mention instead, issue pherolang#262),
 //! `connects` endpoints name components, and a deployment's `for`/`use`
-//! clauses name an application and a profile, and a profile's `transports`
+//! clauses name an application and a profile, its `without` clauses name
+//! components, and a profile's `transports`
 //! entries name imported `.evt` channels. Binding stays the graph index's
 //! job.
 
@@ -117,6 +118,14 @@ pub fn deploy_index(source: &str) -> SurfaceIndex {
                 profile.text.clone(),
                 profile.span,
                 ReferenceContext::ProfileUse,
+            );
+        }
+        for component in &deployment.without {
+            index.push_reference(
+                &[kinds::DEPLOY_COMPONENT],
+                component.text.clone(),
+                component.span,
+                ReferenceContext::DeployWithout,
             );
         }
     }
@@ -346,6 +355,26 @@ mod tests {
         assert_eq!(
             &source[profile.span.start..profile.span.end],
             "production_k8s"
+        );
+    }
+
+    /// pherolang#538: a `without` name is a component mention.
+    #[test]
+    fn without_names_point_at_components() {
+        let source = "application A {\n    component surveys: api {}\n}\n\nprofile p {\n    target: standalone\n}\n\ndeployment d for A {\n    use p\n    without surveys\n}\n";
+        let index = deploy_index(source);
+        let without = index
+            .references
+            .iter()
+            .find(|reference| reference.context == ReferenceContext::DeployWithout)
+            .expect("the `without` clause");
+        assert_eq!(without.target_kinds, &[kinds::DEPLOY_COMPONENT]);
+        assert_eq!(&source[without.span.start..without.span.end], "surveys");
+        assert_eq!(
+            index
+                .references_to(kinds::DEPLOY_COMPONENT, "A.surveys")
+                .len(),
+            1
         );
     }
 
