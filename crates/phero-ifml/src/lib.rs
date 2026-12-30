@@ -75,8 +75,9 @@ pub use check::{check_ifml, check_ifml_with_actors, check_ifml_with_decisions};
 pub use expand::expand_ifml;
 pub use fmt::format_ifml;
 pub use index::{
-    parse_ifml_indexed, AtSite, AuthKind, AuthSite, DataSite, IfmlIndex, IndexFile, IndexParam,
-    LiteralKind, ModuleDeclSite, ModuleUseSite, NamedSite, TargetSite, UseOverride,
+    parse_ifml_indexed, AtSite, AuthKind, AuthSite, CommandInputKind, CommandInputSite, DataSite,
+    IfmlIndex, IndexFile, IndexParam, LiteralKind, ModuleDeclSite, ModuleUseSite, NamedSite,
+    TargetSite, UseOverride,
 };
 pub use manifest::manifest_ifml;
 pub use parser::*;

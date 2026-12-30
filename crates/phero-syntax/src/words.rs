@@ -264,6 +264,7 @@ pub const DEPLOY_CONTEXTUAL: &[&str] = &[
     "flow",
     "env",
     "use",
+    "without",
     "configure",
     "for",
 ];

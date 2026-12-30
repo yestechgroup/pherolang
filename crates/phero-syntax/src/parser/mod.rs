@@ -681,8 +681,9 @@
 //! transport_entry   := qualified_name "->" qualified_name
 //! policy_decl       := ("require" | "prohibit") raw_parens
 //! deployment_decl   := "deployment" name "for" name "{" use_line
-//!                      configure_block? "}"
+//!                      without_clause* configure_block? "}"
 //! use_line          := "use" name
+//! without_clause    := "without" name ("," name)*
 //! ```
 //!
 //! * Every `.deploy` word above is a **contextual identifier** (the `.ddd`
@@ -718,7 +719,7 @@
 //!   list, a setting's `:`/value, an `env` entry's `=`/value, an `env`
 //!   block's closing `}`, a `connects` entry's halves, a profile's
 //!   `target` line, a policy's parens, a mapping entry, a deployment's
-//!   `for`/`use` halves, and a `configure` block are each committed once
+//!   `for`/`use` halves, a `without` clause, and a `configure` block are each committed once
 //!   their leading word matched — missing pieces are reported errors and
 //!   the declaration still recovers.
 //!

@@ -1013,13 +1013,17 @@ impl FromStr for CommandOutput {
     }
 }
 
-/// A positional `argument <name>: <Type>;` — required by nature; what is
+/// A positional `argument <name>: <Type>;` (or a body carrying its
+/// `description:`, as every command input may) — required by nature; what is
 /// optional in a CLI is an option, not an argument.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandArgument {
     pub name: String,
     pub type_ref: String,
+    /// The input's `description: "...";` (pherolang#537), omitted when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 /// An `option <name>: <Type> (= default)?;` — optional by nature, which is
@@ -1031,6 +1035,9 @@ pub struct CommandOption {
     pub type_ref: String,
     #[serde(default)]
     pub default: Option<ValueExpression>,
+    /// The input's `description: "...";` (pherolang#537), omitted when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 /// A `prompt <name>: <kind> (= default)?;` — interactive input collected
@@ -1043,6 +1050,9 @@ pub struct CommandPrompt {
     pub kind: PromptKind,
     #[serde(default)]
     pub default: Option<ValueExpression>,
+    /// The input's `description: "...";` (pherolang#537), omitted when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 /// The interaction kind of a [`CommandPrompt`] — presentation semantics
@@ -1406,16 +1416,19 @@ mod tests {
             arguments: vec![CommandArgument {
                 name: "id".to_string(),
                 type_ref: "Uuid".to_string(),
+                description: None,
             }],
             options: vec![CommandOption {
                 name: "limit".to_string(),
                 type_ref: "Int".to_string(),
                 default: Some(ValueExpression::Number(Float::new(20.0))),
+                description: None,
             }],
             prompts: vec![CommandPrompt {
                 name: "email".to_string(),
                 kind: PromptKind::Select,
                 default: None,
+                description: None,
             }],
             events: vec![EventHandler {
                 event_type: EventType::Custom("run".to_string()),
@@ -1513,6 +1526,25 @@ mod tests {
             "Banana".parse::<CommandOutput>(),
             Ok(CommandOutput::Custom("Banana".to_string()))
         );
+    }
+
+    /// pherolang#537: an input's description is a plain string, and an input
+    /// without one keeps its earlier shape.
+    #[test]
+    fn command_input_description_is_omitted_when_absent() {
+        let mut command = sample_command();
+        command.arguments[0].description = Some("The customer's id".to_string());
+        assert_eq!(
+            serde_json::to_string(&command.arguments[0]).unwrap(),
+            r#"{"name":"id","typeRef":"Uuid","description":"The customer's id"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&command.prompts[0]).unwrap(),
+            r#"{"name":"email","kind":{"type":"select"},"default":null}"#
+        );
+        assert!(!serde_json::to_string(&command.options[0])
+            .unwrap()
+            .contains("description"));
     }
 
     /// The serde-default discipline holds for the commands vec too: a model

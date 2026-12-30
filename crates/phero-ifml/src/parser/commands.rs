@@ -70,48 +70,85 @@ pub(crate) fn command_decl<'src>() -> BoxedP<'src, CommandDecl> {
     .boxed()
 }
 
-/// `argument name: Type;`
+/// What ends an input declaration: `;`, or a `{ property* }` body
+/// (pherolang#537). The parser accepts any property; the checker rejects
+/// everything but a string `description:` (`E0113`).
+fn input_end<'src>() -> impl Parser<'src, Input<'src>, Option<CommandInputBody>, Extra<'src>> + Clone
+{
+    let item = choice((
+        property().map(Some),
+        junk_member(
+            |token| matches!(token, Token::RBrace),
+            "expected a `description: \"...\";` property",
+        )
+        .map(|()| None),
+    ));
+    let body = tok(Token::LBrace)
+        .ignore_then(item.repeated().collect::<Vec<_>>())
+        .then(tok(Token::RBrace).or_not())
+        .validate(|(items, close), e, emitter| {
+            if close.is_none() {
+                emitter.emit(Rich::custom(
+                    (e.span().end..e.span().end).into(),
+                    "expected '}' to close the input body",
+                ));
+            }
+            CommandInputBody {
+                properties: items.into_iter().flatten().collect(),
+                span: e.span(),
+            }
+        });
+    choice((tok(Token::Semi).to(None), body.map(Some)))
+}
+
+/// `argument name: Type` and its [`input_end`].
 fn argument_decl<'src>() -> impl Parser<'src, Input<'src>, CommandArgument, Extra<'src>> + Clone {
     word("argument")
         .ignore_then(ident())
         .then_ignore(tok(Token::Colon))
         .then(expr::type_ref())
-        .then_ignore(tok(Token::Semi))
-        .map_with(|(name, type_ref), e| CommandArgument {
+        .then(input_end())
+        .map_with(|((name, type_ref), body), e| CommandArgument {
             name: name.0,
+            name_span: name.1,
             type_ref: type_ref.0,
+            body,
             span: e.span(),
         })
 }
 
-/// `option name: Type (= default)?;`
+/// `option name: Type (= default)?` and its [`input_end`].
 fn option_decl<'src>() -> impl Parser<'src, Input<'src>, CommandOption, Extra<'src>> + Clone {
     word("option")
         .ignore_then(ident())
         .then_ignore(tok(Token::Colon))
         .then(expr::type_ref())
         .then(tok(Token::Eq).ignore_then(expr::param_default()).or_not())
-        .then_ignore(tok(Token::Semi))
-        .map_with(|((name, type_ref), default), e| CommandOption {
+        .then(input_end())
+        .map_with(|(((name, type_ref), default), body), e| CommandOption {
             name: name.0,
+            name_span: name.1,
             type_ref: type_ref.0,
             default: default.map(|(value, _)| value),
+            body,
             span: e.span(),
         })
 }
 
-/// `prompt name: kind (= default)?;`
+/// `prompt name: kind (= default)?` and its [`input_end`].
 fn prompt_decl<'src>() -> impl Parser<'src, Input<'src>, CommandPrompt, Extra<'src>> + Clone {
     word("prompt")
         .ignore_then(ident())
         .then_ignore(tok(Token::Colon))
         .then(ident())
         .then(tok(Token::Eq).ignore_then(expr::param_default()).or_not())
-        .then_ignore(tok(Token::Semi))
-        .map_with(|((name, kind), default), e| CommandPrompt {
+        .then(input_end())
+        .map_with(|(((name, kind), default), body), e| CommandPrompt {
             name: name.0,
+            name_span: name.1,
             kind: kind.0,
             default: default.map(|(value, _)| value),
+            body,
             span: e.span(),
         })
 }

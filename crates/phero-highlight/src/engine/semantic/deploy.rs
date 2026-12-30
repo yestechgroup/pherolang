@@ -70,6 +70,9 @@ fn walk_deployment(ctx: &mut Ctx, deployment: &DeployDeploymentDecl) {
     if let Some(profile) = &deployment.profile {
         ctx.push(profile.span, HighlightClass::Namespace);
     }
+    for component in &deployment.without {
+        ctx.push(component.span, HighlightClass::Type);
+    }
     for setting in &deployment.configure {
         walk_setting(ctx, setting);
     }

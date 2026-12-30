@@ -149,12 +149,32 @@ pub(super) fn command_outline_symbol(
 }
 
 /// Renders the `.ifml` hover: the module's name and input signature, the
-/// named declaration's kind and name, or — at a use site — the resolved
-/// target module's signature.
+/// named declaration's kind and name, a command input's type and
+/// description, or — at a use site — the resolved target module's signature.
 pub(super) fn ifml_hover(snapshot: &IfmlSnapshot, position: Position) -> Option<Hover> {
     let index = &snapshot.compilation.index;
     let map = snapshot.positions(&index.files[0].text);
     let offset = map.offset_for(position);
+    let input = index
+        .command_inputs
+        .iter()
+        .find(|site| site.file == 0 && site.name_span.0 <= offset && offset < site.name_span.1);
+    if let Some(site) = input {
+        let mut value = format!(
+            "**{} {}**: {}",
+            site.kind.as_str(),
+            site.name,
+            site.type_text
+        );
+        if let Some(description) = site.description() {
+            value.push_str(&format!("\n\n{description}"));
+        }
+        return Some(markdown_hover(
+            value,
+            index_file_path(index, site.file),
+            map_range(map, site.name_span),
+        ));
+    }
     let site = index.at(0, offset)?;
     let name_span = match &site {
         phero_ifml::AtSite::ModuleDecl(site) => site.name_span,
@@ -219,18 +239,22 @@ pub(super) fn ifml_hover(snapshot: &IfmlSnapshot, position: Position) -> Option<
             }
         }
     };
-    let mut value = value;
+    Some(markdown_hover(value, file, range))
+}
+
+/// A markdown hover over `range`, with the provenance footer naming `file`.
+fn markdown_hover(mut value: String, file: &str, range: Range) -> Hover {
     value.push_str(&crate::hover::provenance_footer(
         phero_highlight::Surface::Ifml,
         short_file_label(file),
     ));
-    Some(Hover {
+    Hover {
         contents: HoverContents::Markup(MarkupContent {
             kind: MarkupKind::Markdown,
             value,
         }),
         range: Some(range),
-    })
+    }
 }
 
 /// The indexed path of the file at `file`, or the empty string when the index
@@ -267,7 +291,9 @@ fn short_file_label(path: &str) -> &str {
 ///    and slot properties;
 /// 4. after `entity.` — the features of that entity, resolved from view
 ///    params (`params { product: Product }`) or the enclosing component's
-///    `data:` declaration, against the imported domain union.
+///    `data:` declaration, against the imported domain union;
+/// 5. inside the body of a command's argument, option, or prompt —
+///    `description:`, until it is written.
 pub(super) fn ifml_completions(
     snapshot: &IfmlSnapshot,
     position: Position,
@@ -398,6 +424,24 @@ pub(super) fn ifml_completions(
                 .collect::<Vec<_>>();
             return Some(CompletionResponse::Array(items));
         }
+    }
+
+    // A command input's body: `description:` is its only property. Not
+    // inside one already written, and not after it.
+    let input = index.command_inputs.iter().find(|site| {
+        site.file == 0
+            && site
+                .body_span
+                .is_some_and(|body| body.0 < offset && offset < body.1)
+    });
+    if input.is_some_and(|site| site.properties.is_empty()) {
+        return Some(CompletionResponse::Array(vec![CompletionItem {
+            label: "description".to_string(),
+            kind: Some(CompletionItemKind::PROPERTY),
+            detail: Some("the input's text in the command's help".to_string()),
+            insert_text: Some("description: ".to_string()),
+            ..CompletionItem::default()
+        }]));
     }
     None
 }

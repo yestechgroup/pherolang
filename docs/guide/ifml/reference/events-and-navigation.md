@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/ifml/overview.md]
 related: [docs/guide/ifml/how-to/define-navigation.md, docs/guide/ifml/reference/views-and-components.md]
-lastReviewed: 2026-12-09
+lastReviewed: 2026-12-30
 ---
 
 # Events and navigation
@@ -46,6 +46,8 @@ command "<name>" {
     argument <name>: <Type>;
     option <name>: <Type> = <default>;
     prompt <name>: <kind> = <default>;
+    // any input may end in a body in place of its `;`
+    argument <name>: <Type> { description: "<text>"; }
     output: <kind>;
     on run (if <expression>)? -> <effect>;
     use "<Module>" as <alias> { ... };
@@ -66,7 +68,9 @@ command "tickets" {
     on run -> action("ListTickets");
 
     command "show" {
-        argument ticketNo: String;
+        argument ticketNo: String {
+            description: "The number in the customer's email";
+        }
         output: details;
         on run -> action("GetTicket");
     }
@@ -90,6 +94,10 @@ command "tickets" {
 - **A command's invocation path is its nesting.** `command "tickets"` containing
   `command "show"` runs as `tickets show`; typed arguments, options, and prompts
   bind its guards and effects like view parameters.
+- **An input's `description:` is its help text.** An argument, option, or prompt
+  may end in a body that carries one, and the control/route manifest carries it
+  to the tool that prints the help. A `///` comment is an ordinary comment here
+  and describes nothing.
 - **`output:` says how the command's result renders**: `table` (rows),
   `details` (one record, one line per value), `json` (the raw result), or `none`
   (no output). The kind is case-insensitive and is carried into the
@@ -110,6 +118,8 @@ command "tickets" {
   identifier types and prompt names are deferred, not errors.
 - A command's `output:` must be one of `table`, `details`, `json`, or `none`,
   written as a bare identifier (`E0112`).
+- The body of an argument, option, or prompt holds one string `description:` and
+  nothing else (`E0113`).
 
 ## Examples
 
@@ -173,6 +183,8 @@ on success (or stays put on failure); `cancel` navigates back to the inbox.
 | `E0106` | `refresh("X")` names no declared component. |
 | `E0107`, `E0108` | An authorization requirement names an undeclared capability or role. |
 | `E0109` | An action's `target:` is unknown or ambiguous in the domain union. |
+| `E0112` | A command's `output:` is not one of the four kinds. |
+| `E0113` | An argument's, option's, or prompt's body holds something other than one string `description:`. |
 | `W0150`–`W0154` | The `.ifml` lints (unreachable view, unused data binding, and siblings): warnings, not errors. |
 
 ## Compatibility

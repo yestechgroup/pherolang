@@ -348,7 +348,7 @@ on a Rune type reaches the lowered class and everything that uses it.
 | `triggeredBy` | planItem → planItem, caseFileItem, event; case → caseFileItem, event | `criterion` (`entry` / `exit`, or `start` for a case's `start on` trigger, pherolang#463); `transition` (a dotted on-part's standard event or case-file transition); `ambiguous` — one edge per criterion on-part; a bare on-part resolves as an event of the application by last segment (pherolang#430) |
 | `provides` | decisionService → decision | — |
 | `usesProfile` | deployment → profile | — |
-| `deploys` | deployment → deployApplication | — |
+| `deploys` | deployment → deployApplication | `without`: the components the deployment leaves out, comma-joined; absent when none |
 | `expresses` | intent → class / capability / event / view / command / serviceOperation / case / planItem / decision (an `element` link — the slot decides, never the kind, pherolang#472) | — |
 | `verifiedBy` | intent → class (an `invariant` check's class) / decision / case / planItem (a `check` link) | — |
 
@@ -654,7 +654,10 @@ routes:
 - **Membership, reversed.** A reached container reaches its members through
   their `memberOf` edges (a deployed application its components, a bound
   flow its views and actions, a bound module its services and their
-  operations, an owned case its plan items, a class its features).
+  operations, an owned case its plan items, a class its features). A
+  component that every deployment of its application leaves out (the
+  `deploys` edge's `without`, pherolang#538) is never entered; one that any
+  deployment runs is.
 - **A view's own components.** The artifact carries no membership edge from
   a component (or nested container) to its view, so a reached `view` or
   `container` reaches the components and containers of the same file whose
@@ -1038,7 +1041,7 @@ layer's.
 | `.actor` | `capability … on <Class>` → `class`; grant/delegation capability names → `capability`; grant actors, `extends`, delegation `from`/`to` → `actor`; `never_both` names → `capability`; delegation `purpose` → none yet (indexed, never bound) |
 | `.ddd` | operation/search `capability X` → `capability`; `invokes` / `inject decision` → `decision`, `decisionService`; `emits` → `event`; `inject <Repo>` / body receiver → `repository`; design, DTO-projection source, and search class names → `class`; `=> Repo.op` → `repositoryOperation`, `serviceOperation`; machine `via` triggers and operation `transition` bindings → `transition`; machine state field → `feature`; machine state enum → `enum`; a service/repository operation's `throws <Error>` entries → `error` (the `throws` reference context) |
 | `.evt` | subscription `consumer` → `deployComponent`; subscription `events` and channel `publishes` → `event`; event field types → `class`, `enum`, `datatype` |
-| `.deploy` | `design "<path>#<Module>"` → `module`, `designApplication` (the mention is the module suffix when written, else the path as written); `flow "<path>[#<Module>]"` → `flow`; component `requires` names → `platformCapability` (the vocabulary word's node; definitions land on the word's first mention); `connects a -> b` → `deployComponent`; `deployment … for <App>` → `deployApplication`; `use <Profile>` → `deployProfile` |
+| `.deploy` | `design "<path>#<Module>"` → `module`, `designApplication` (the mention is the module suffix when written, else the path as written); `flow "<path>[#<Module>]"` → `flow`; component `requires` names → `platformCapability` (the vocabulary word's node; definitions land on the word's first mention); `connects a -> b` → `deployComponent`; `deployment … for <App>` → `deployApplication`; `use <Profile>` → `deployProfile`; a deployment's `without a, b` → `deployComponent` |
 | `.uc` | `subject`/actor `: <type>` → `class`; a bare (untyped) actor's name → `actor`; `realizes Service.operation` and a step's `: <operation>` → `serviceOperation`, `useCase`; step `requires [ … ]` → `capability`; a message's `of <type>` payload → `class`, `enum`, `datatype`, `event` (the surface types payloads with a bare reference — class-vs-event is a resolution fact) |
 | `.cmmn` | case-file item type → `class`, `enum`, `datatype`; `role … as <Actor>` → `actor`; `execute Service.operation` → `serviceOperation`; `invokes Model.Service` → `decisionService`, `decision`; `performer: <role>` → `caseRole`; a criterion's dotted `on <part>` → `planItem`, `caseFileItem` and a bare one → `event` (the compile's rule 9); a decision task's `inputs`/`outputs` → `caseFileItem`; a stage's `children` → `planItem` |
 | `.dmn` | input types → `class`, `enum`, `datatype`; BKM parameter/output types and decision output types (the `ReturnType` contexts) → `class`, `enum`, `datatype`; `logic invoke <model>` → `bkm`; `emits` → `event`; information/knowledge/authority requirement names (both ends) → `decision`, `bkm`, `knowledgeSource`; decision-service `inputs` → `inputData`, `outputs` → `decision`, `encapsulates` → `decision`, `bkm`; a view's `show` names → `decision`, `bkm`, `knowledgeSource`, `inputData`, `decisionService` |
@@ -1164,6 +1167,7 @@ and fails when a row and its test drift apart.
 | `.ifml` | `navigate` / `refresh` targets | view / container / component | `ifml_navigate_definition_lands_on_the_view`, `ifml_refresh_definition_lands_on_the_component` |
 | `.deploy` | `design "<path>#<Module>"` | `.ddd` module | `deploy_binding_definition_lands_on_the_ddd_module` |
 | `.deploy` | `connects a -> b` | component | `deploy_connection_definition_lands_on_the_component` |
+| `.deploy` | deployment `without a, b` | component | `deploy_without_definition_lands_on_the_component` |
 | `.deploy` | `flow "<path>"` | the `.ifml` flow node has no written declaration site (the `file`-node exclusion, above) — no location | `deploy_flow_binding_has_no_definition_site` |
 | `.deploy` | `requires` | `platformCapability` — the closed vocabulary has no declaration site, so the location is the word's first written `requires` mention (the anchor) | `deploy_requires_definition_lands_on_the_first_mention` |
 | `.deploy` | `use <Profile>` / `for <App>` | profile, deployment application | `deploy_profile_use_definition_lands_on_the_profile`, `deploy_for_definition_lands_on_the_application` |

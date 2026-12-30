@@ -7,7 +7,7 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | Band | Range | Owner | Severity | Next free |
 |------|-------|-------|----------|-----------|
 | `ifml.resolver` | E0001–E0099 | phero-ifml resolver | error | E0010 |
-| `ifml.check` | E0100–E0149 | phero-ifml typed checker | error | E0113 |
+| `ifml.check` | E0100–E0149 | phero-ifml typed checker | error | E0114 |
 | `ifml.lints` | W0150–W0199 | phero-ifml lints | warning | W0155 |
 | `driver.payload` | camelCase names | phero-driver DiagnosticCode | error | n/a |
 | `driver.integrity` | X0001–X0099 | phero-driver integrity pass | error, warning | X0019 |
@@ -20,7 +20,7 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | `rune.lints` | W0580–W0599 | Rune resolution warnings (`phero-rune-resolve`) | warning | W0581 |
 | `driver.cmmn` | E0600–E0649 | phero-driver `.cmmn` case-management checks | error, warning | E0636 |
 | `driver.evt` | E0650–E0699 | phero-driver `.evt` event-contract checks | error | E0662 |
-| `driver.deploy` | E0700–E0749 | phero-driver `.deploy` checks | error, warning | E0722 |
+| `driver.deploy` | E0700–E0749 | phero-driver `.deploy` checks | error, warning | E0724 |
 | `driver.actor` | E0750–E0799 | phero-driver `.actor` policy checks | error, warning | E0776 |
 | `driver.usecase` | E0800–E0849 | phero-driver `.uc` use case checks | error | E0814 |
 | `driver.design` | E0850–E0899 | phero-driver structural `.ddd` checks | error | E0880 |
@@ -56,6 +56,7 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | <a id="e0110"></a>`E0110` | error | Decision service without outputs | A component's `data:` names a decision service that declares no outputs (`decision service 'X' declares no outputs`) — the service exposes nothing, so the component has no data contract. | Declare at least one output decision on the service (`outputs { ... }`), or bind the component to a domain class. |
 | <a id="e0111"></a>`E0111` | error | Ambiguous decision service | A component's `data:` names a decision service that two or more of the provided decision models declare (`decision service 'X' is declared by two models — 'A' and 'B'`, `… declared by multiple models — 'A', 'B' and 'C'`); resolution is bare-name union-wide, so the reference is ambiguous. The models are named by their declared `decision_model` names (the checker receives artifacts, not paths). | Rename the service in one of the decision models, or bind the component to a domain class. |
 | <a id="e0112"></a>`E0112` | error | Unknown command output kind | A command's `output:` property names no builtin output kind (`unknown command output kind 'X' (expected table, details, json or none)`), or its value is not a bare identifier (`command output must be a bare identifier ...`). The kind is carried into the manifest for CLI generators, which cannot render an unknown one. | Write one of `output: table;`, `output: details;`, `output: json;` or `output: none;`, or remove the property. |
+| <a id="e0113"></a>`E0113` | error | Invalid command input property | The body of a command's `argument`, `option`, or `prompt` holds a property other than `description:`, a `description:` that is not a string, or a second one (`argument 'x' of command 'c': ...`). The body says how a CLI's help describes the input, and nothing else. | Write one `description: "...";` in the body, or end the declaration with `;`. |
 
 ## Band `ifml.lints` (W0150–W0199)
 
@@ -377,11 +378,11 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | <a id="e0702"></a>`E0702` | error | Unknown transport | `unknown transport '<t>' for target '<target>'` — the transports a target offers are a closed driver table (`standalone`: `inProcess`; `dockerCompose`/`kubernetes`: `kafka`, `nats`, `rabbitmq`; `cloudflareWorkers`: `cloudflare.queues`), never authored in a source. | Pick a transport the profile's target offers (the help names them). |
 | <a id="e0703"></a>`E0703` | warning | Channel without a transport | `channel '<c>' has no transport in profile '<p>'` — the profile binds transports but leaves a channel of an imported `.evt` contract unbound, so its placement falls back to name-matching downstream. | Add `<channel> -> <transport>` to the profile's `transports` block. |
 | <a id="e0704"></a>`E0704` | error | Unsupported import | `unsupported import "<path>"` — a deployment imports `.ddd` designs, `.ifml` flows, and `.evt` contracts. | Remove the import. |
-| <a id="e0705"></a>`E0705` | error | Duplicate name in a deployment model | `duplicate application`, `profile`, `deployment`, `component`, `setting`, `env`, `default`, or `override '<n>'` — a name is declared once per level. | Rename or remove one of the entries. |
+| <a id="e0705"></a>`E0705` | error | Duplicate name in a deployment model | `duplicate application`, `profile`, `deployment`, `component`, `setting`, `env`, `default`, or `override '<n>'`, or a component a deployment `leaves out … twice` — a name is declared once per level. | Rename or remove one of the entries. |
 | <a id="e0706"></a>`E0706` | error | Unknown component kind | `unknown component kind '<k>'` — the kinds are `api`, `worker`, `database`, `queue`, `objectStore`, and `frontend`. | Use one of those kinds. |
 | <a id="e0707"></a>`E0707` | error | Unknown platform capability | `unknown capability '<c>'` — a component's `requires` names platform capabilities, not actor capabilities. | Use a capability the help names. |
 | <a id="e0708"></a>`E0708` | error | Empty env name | `env name must not be empty`. | Name the variable. |
-| <a id="e0709"></a>`E0709` | error | Unknown component | `unknown component '<c>' in connection …`, or a setting path that `names unknown component '<c>'`. | Correct the name (the help suggests a close one), or declare the component. |
+| <a id="e0709"></a>`E0709` | error | Unknown component | `unknown component '<c>' in connection …`, a setting path that `names unknown component '<c>'`, or a deployment that `leaves out unknown component '<c>'`. | Correct the name (the help suggests a close one), or declare the component. |
 | <a id="e0710"></a>`E0710` | error | Missing or unknown target | `unknown deployment target '<t>'`, or `profile '<p>' declares no `target:` line` — the targets are `standalone`, `dockerCompose`, `kubernetes`, and `cloudflareWorkers`. | Give the profile one of those targets. |
 | <a id="e0711"></a>`E0711` | error | Unknown application | `unknown application '<a>' in deployment '<d>'`. | Correct the name (the help suggests a close one), or declare the application in this file. |
 | <a id="e0712"></a>`E0712` | error | Unknown profile | `unknown profile '<p>' in deployment '<d>'`. | Correct the name (the help suggests a close one), or declare the profile in this file. |
@@ -394,6 +395,8 @@ Every diagnostic a pherolang surface emits carries a stable string code. The cod
 | <a id="e0719"></a>`E0719` | error | Unknown bound design or flow | `component '<c>' binds unknown <kind> "<path>"`, or `<kind> "<path>" declares no module '<m>'`. | Import the file the component binds, and name a module it declares. |
 | <a id="e0720"></a>`E0720` | error | Policy cannot be evaluated | `cannot evaluate policy condition: …`, or it `did not evaluate to a boolean` — a policy is decided at compile time from the effective settings. | Use only settings that have a value in the deployment. |
 | <a id="e0721"></a>`E0721` | error | Policy violated | `policy violated in deployment '<d>': …` — a `require` is false or a `prohibit` is true under the deployment's effective settings. | Change the setting the policy reads, or the policy. |
+| <a id="e0722"></a>`E0722` | warning | Connection to a component left out | `component '<a>' connects to '<b>', which deployment '<d>' leaves out` — the deployment drops the connection, and the model cannot say whether `<a>` runs without it. | Check that the component runs without the one left out, or leave both out. |
+| <a id="e0723"></a>`E0723` | error | Override of a component left out | `override of deployment '<d>' sets '<c>.<setting>', but the deployment leaves out '<c>'` — one deployment both configures a component and says it does not run. | Remove the `configure` line, or take the component out of `without`. |
 
 ## Band `driver.actor` (E0750–E0799)
 

@@ -13,7 +13,8 @@ domain model defines the data, `.ddd` designs the application services, and
 architecture** (an `application` of named components and their
 `connects`), reusable **profiles** (a target plus defaults, policies, and
 resource mappings), and **deployments** (one application projected through
-one profile with per-application `configure` overrides) — with nothing
+one profile, `without` the components it does not run, with
+per-application `configure` overrides) — with nothing
 about containers, manifests, or clouds written down. Parsed by
 **phero-syntax** (`parse_deploy`, the chumsky parser) at compile time and
 lowered and validated by **phero-driver** (`compile_deploy_str`) into the
@@ -27,7 +28,7 @@ The separation the surface enforces is the issue-#49 discipline:
   (`profile`: `target`, `defaults`, `policies`, `mappings`, `transports`).
   Profiles are reusable across applications.
 - **Deployment** — the concrete projection (`deployment ... for ... use
-  ... configure ...`). The effective configuration is *component
+  ... without ... configure ...`). The effective configuration is *component
   baselines ⊕ profile defaults ⊕ overrides* (later levels win).
 
 **Targets are implementation-provided, never authored**: a profile names
@@ -173,9 +174,12 @@ Language-level rules:
   brokers ([Transport bindings](#transport-bindings));
   `require (...)`/`prohibit (...)` policies constrain every such
   deployment.
-- **`deployment <name> for <application> { use <profile> configure {
-  ... } }`** — one projection. `configure` overrides beat profile
-  defaults, which beat component baselines.
+- **`deployment <name> for <application> { use <profile> without
+  <component>, ... configure { ... } }`** — one projection. `configure`
+  overrides beat profile defaults, which beat component baselines.
+  `without` (repeatable, before `configure`) names the components this
+  deployment does not run
+  ([Components left out](#components-left-out-pherolang538)).
 - **Policies are phero-expr conditions** over the effective settings:
   `api.replicas >= 3`, `db.storage == "local"`, `&&`/`||`/`!`, integer
   arithmetic. They are parsed and type-checked against the deployed
@@ -339,6 +343,51 @@ warnings do not). Each message leads with its code: the `driver.deploy` band
     `caseStore` names the **projection** store, the read model (`d1`, or
     `postgres` over Hyperdrive). It is never the instance store, which is why
     `workflows` is not a `caseStore` word.
+
+### Components left out (pherolang#538)
+
+A stage often runs only part of an application. A deployment's `without`
+clause names the components it leaves out, so the stage needs no second
+copy of the application:
+
+```deploy
+application SupportDesk {
+    component tickets: api {}
+    component billing: api {}
+    component surveys: api {}
+}
+
+profile edge {
+    target: cloudflareWorkers
+    defaults { surveys.replicas: 2 }
+    mappings { api -> cloudflare.workers }
+}
+
+deployment development for SupportDesk { use edge }
+
+deployment production for SupportDesk {
+    use edge
+    without surveys
+}
+```
+
+12. **Left-out components** — each name is a component of the deployed
+    application (`E0709`, with a suggestion), written once (`E0705`).
+    - The component, its settings, and every connection that touches it are
+      gone from this deployment, so rules 8, 9, and 11 read only what is
+      left. A deployed component that `connects` to one left out is a
+      **warning** (`E0722`): the surface has no word for an optional
+      connection. A connection *from* a left-out component goes silently.
+    - The profile stays shared. Its defaults for the component do not apply
+      here and are not errors, and a policy that reads any left-out
+      component is typed but not evaluated for this deployment.
+    - A `configure` line for the component is an error (`E0723`): the
+      deployment would both configure it and not run it.
+    - The artifact carries the names as `deployments[].without`, omitted
+      when empty. `applications[]` stays the whole architecture, so a
+      consumer subtracts the names and the connections that touch them.
+    - In the semantic graph the names are the `without` attribute of the
+      deployment's `deploys` edge.
 
 ### Transport bindings
 

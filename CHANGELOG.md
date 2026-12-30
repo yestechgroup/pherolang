@@ -9,6 +9,31 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Added
 
+- **Command inputs take a description**
+  ([pherolang#537](https://github.com/yestechgroup/pherolang/issues/537)).
+  An `.ifml` command's `argument`, `option`, or `prompt` can end in a body
+  instead of `;`: `option "--limit": Integer { description: "How many
+  tickets to print."; }`. The artifact and the control/route manifest carry
+  it as `description` on the input, and an input without one serializes as
+  before. A description that is not a string, or any other property in the
+  body, is the new `E0113`, naming the input. `pherolang fmt` lays the body
+  out, and the editor completes `description` and shows it on hover. Rust
+  API: `phero_ir::ifml::CommandArgument`, `CommandOption`, and
+  `CommandPrompt` gain a public `description` field, so code that builds
+  them as struct literals must set it.
+- **A deployment can leave components out**
+  ([pherolang#538](https://github.com/yestechgroup/pherolang/issues/538)).
+  `without surveys, reports` in a `.deploy` `deployment` drops those
+  components and every connection that touches them from that deployment
+  only, so a stage that runs part of an application needs no second copy of
+  it. An unknown name is `E0709` with a suggestion, a deployed component
+  that connects to one left out is the new warning `E0722`, and a
+  `configure` line for one is the new error `E0723`. Profile defaults and
+  policies that name a left-out component do not apply to that deployment.
+  The artifact carries the names as `deployments[].without`, omitted when
+  empty, and `graph query unreachable-requirement` no longer routes through
+  a component that no deployment runs. Rust API:
+  `phero_ir::deploy::DeployDeployment` gains a public `without` field.
 - **Every compiler error and warning has a code.** The checks that only had
   a message now lead it with one, so each has a `pherolang explain` entry
   and a documentation link in the editor. The surfaces share codes for

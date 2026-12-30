@@ -10,7 +10,7 @@ docStatus: complete
 audience: [application developer]
 prerequisites: [docs/guide/deploy/overview.md]
 related: [docs/guide/deploy/concepts/architecture-profiles-and-deployments.md, docs/guide/deploy/how-to/project-an-application.md]
-lastReviewed: 2026-12-02
+lastReviewed: 2026-12-30
 ---
 
 # Applications and profiles
@@ -81,6 +81,17 @@ deployment production for SupportDesk {
     configure {
         api.replicas: 4
     }
+}
+```
+
+A deployment that runs only part of the application names what it leaves out.
+`without` takes one or more component names, may be repeated, and comes after
+`use` and before `configure`:
+
+```deploy,fragment
+deployment preview for SupportDesk {
+    use production_k8s
+    without web
 }
 ```
 
@@ -160,6 +171,14 @@ A `deployment` names one application and one profile from the same file. Its
 `configure` entries use the same two-segment form as profile defaults and
 override them for this deployment only.
 
+**A deployment can leave components out.** A component named by `without` does
+not exist in that deployment: nothing checks it against the target, and every
+connection that touches it is dropped. When a deployed component connects to one
+left out, the compiler warns, because it cannot tell whether that component runs
+without the other. Profile defaults for the left-out component do not apply, and
+a policy that reads one is not evaluated for that deployment; both still apply to
+the deployments that run it. The application itself is unchanged.
+
 **Effective settings.** For every component, a setting's value is taken from the
 component baseline, then the profile default, then the deployment override. The
 last level that declares the setting wins. Effective settings are computed for
@@ -237,6 +256,9 @@ platform material is a consumer's responsibility.
 | A `connects` endpoint names a component of its application. | An unknown endpoint is an error naming the connection. |
 | A profile carries a `target:` line naming a target from the closed list. | A missing target is an error; an unknown target is an error listing the four targets. |
 | A deployment's `for` names an application of the file and its `use` names a profile of the file. | An unknown application or profile is an error naming the deployment. |
+| A `without` name is a component of the deployed application, written once. | An unknown or repeated name is an error naming the deployment. |
+| A deployed component connects only to components the deployment runs. | A connection to one left out is dropped with a warning. |
+| A `configure` entry names a component the deployment runs. | An override of one left out is an error. |
 | A `design` or `flow` binding's path matches one of the file's imports as written. | A binding that names no import is refused; the message names the component and the binding. |
 | A `#Module` suffix names a module declared by the imported design or flow. | An unknown module is an error that lists the imported model's modules. |
 | Every capability a component needs is provided by the target. | An unsupported requirement is an error naming the component, the capability, and the target. |
@@ -380,6 +402,40 @@ deployment composeLive for NotesDesk {
 filesystem. `composeLive` runs it in containers with postgres. Each deployment
 has its own effective settings; none of them changes the application.
 
+Two stages can also share one application and one profile while running
+different parts of it:
+
+```deploy
+application SupportDesk {
+    component tickets: api {}
+    component billing: api {}
+    component surveys: api {}
+}
+
+profile edge {
+    target: cloudflareWorkers
+    defaults {
+        tickets.runtime: worker
+        surveys.runtime: worker
+    }
+    mappings {
+        api -> cloudflare.workers
+    }
+}
+
+deployment development for SupportDesk {
+    use edge
+}
+
+deployment production for SupportDesk {
+    use edge
+    without surveys
+}
+```
+
+`development` runs all three services. `production` runs `tickets` and `billing`,
+and the profile's default for `surveys` does not apply to it.
+
 ## Diagnostics
 
 Every `.deploy` failure leads its message with a code of the `E0700`–`E0749`
@@ -396,6 +452,9 @@ message names the declaration it concerns.
 | `E0710 profile '<name>' declares no target: line` | A profile must select a target. |
 | `E0710 unknown deployment target '<name>'` | The target is outside the four-word list. |
 | `E0719 component '<name>' binds unknown design "<path>"` | A binding names no import of the file (`flow` is the twin message). |
+| `E0709 deployment '<name>' leaves out unknown component '<component>'` | A `without` name is not a component of the application. |
+| `E0722 component '<a>' connects to '<b>', which deployment '<name>' leaves out` | A warning: the deployment drops the connection. |
+| `E0723 override of deployment '<name>' sets '<component>.<setting>', but the deployment leaves out '<component>'` | One deployment configures a component it does not run. |
 | `E0713 component '<name>' requires capability '<capability>', which target '<target>' does not provide` | The projection needs more than the target offers. |
 | `E0715 database '<name>' engine '<engine>' is not available on target '<target>'` | The target does not host the effective engine. |
 | `E0721 policy violated in deployment '<name>': require (<condition>)` | A `require` does not hold; `prohibit` is the twin message. |

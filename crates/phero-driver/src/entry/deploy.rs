@@ -144,6 +144,14 @@ use crate::session::{parse_deploy_query, Database, SourceFile};
 ///     `kafka`, `nats`, `rabbitmq`; cloudflareWorkers `cloudflare.queues`).
 ///     A profile that binds any transport and leaves an imported channel
 ///     unbound warns (`E0703`). Webhook targets stay unmodeled.
+/// 15. **Left-out components** (pherolang#538) — a deployment's `without`
+///     names are components of the deployed application (`E0709`), each
+///     once (`E0705`). Rules 10–13 then see only the components and
+///     connections the deployment keeps: a profile default for a left-out
+///     component is typed but not applied, a policy that reads one is
+///     typed but not evaluated, and an override of one is `E0723`. A kept
+///     component that connects to a left-out one is the warning `E0722`.
+///     The artifact carries the names as `deployments[].without`.
 ///
 /// Diagnostics are ordered deterministically: the file's parse diagnostics
 /// first, then its semantic diagnostics in declaration order

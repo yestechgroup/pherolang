@@ -166,6 +166,123 @@ fn test_builtin_command_outputs_check_clean() {
     assert!(checked(input).is_empty());
 }
 
+const DESCRIBED: &str = r#"command "refund" {
+    argument ticketNo: String {
+        description: "The number in the customer's email";
+    }
+    option notify: Boolean = true { description: "Email the customer"; }
+    prompt amount: number { description: "In cents"; }
+    prompt confirm: confirm = false;
+    argument note: String { }
+}
+"#;
+
+/// pherolang#537: each input kind takes a body, and its description reaches
+/// the artifact. The `;` form and an empty body carry none.
+#[test]
+fn test_command_inputs_carry_their_description() {
+    let command = &parse_ifml(DESCRIBED).unwrap().commands[0];
+    assert_eq!(
+        command.arguments[0].description.as_deref(),
+        Some("The number in the customer's email")
+    );
+    assert_eq!(command.arguments[1].description, None);
+    assert_eq!(
+        command.options[0].description.as_deref(),
+        Some("Email the customer")
+    );
+    assert_eq!(
+        command.options[0].default,
+        Some(ValueExpression::Bool(true))
+    );
+    assert_eq!(command.prompts[0].description.as_deref(), Some("In cents"));
+    assert_eq!(command.prompts[1].description, None);
+    assert!(checked(DESCRIBED).is_empty());
+}
+
+/// pherolang#537: the manifest is what CLI generators read.
+#[test]
+fn test_manifest_carries_input_descriptions() {
+    let compilation =
+        compile_ifml_str("cli.ifml", DESCRIBED, &IfmlImports::default()).expect("compiles");
+    let manifest = manifest_ifml(&compilation, &IfmlImports::default(), None);
+    let command = &manifest.commands[0];
+    assert_eq!(
+        command.arguments[0].description.as_deref(),
+        Some("The number in the customer's email")
+    );
+    assert_eq!(
+        command.options[0].description.as_deref(),
+        Some("Email the customer")
+    );
+    assert_eq!(command.prompts[0].description.as_deref(), Some("In cents"));
+}
+
+/// pherolang#537: an input body holds one string `description:`; anything
+/// else is E0113, naming the input and its command.
+#[test]
+fn test_invalid_input_properties_are_e0113() {
+    let input = r#"command "tickets" {
+    command "refund" {
+        argument ticketNo: String { description: 5; }
+        option notify: Boolean { descripton: "Email them"; }
+        prompt amount: number { description: "a"; description: "b"; min: 1; }
+    }
+}
+"#;
+    let diagnostics = checked(input);
+    let seen: Vec<(&str, &str, Option<&str>)> = diagnostics
+        .iter()
+        .map(|(_, d)| (d.code.unwrap(), d.message.as_str(), d.help.as_deref()))
+        .collect();
+    assert_eq!(
+        seen,
+        vec![
+            (
+                "E0113",
+                "argument 'ticketNo' of command 'tickets refund': `description:` must be a string, found '5'",
+                None
+            ),
+            (
+                "E0113",
+                "option 'notify' of command 'tickets refund': unknown property 'descripton' (only `description:` is allowed)",
+                Some("did you mean 'description'?")
+            ),
+            (
+                "E0113",
+                "prompt 'amount' of command 'tickets refund': `description:` is written twice",
+                None
+            ),
+            (
+                "E0113",
+                "prompt 'amount' of command 'tickets refund': unknown property 'min' (only `description:` is allowed)",
+                None
+            ),
+        ],
+        "{diagnostics:#?}"
+    );
+    let span = diagnostics[0].1.span.expect("spanned at the property");
+    assert_eq!(&input[span.start..span.end], "description: 5;");
+}
+
+/// pherolang#537: junk in an input body, or a body never closed, is a
+/// reported error, and the members after a closed one still parse.
+#[test]
+fn test_malformed_input_bodies_are_parse_errors() {
+    assert!(
+        parse_ifml(r#"command "a" { argument x: String { description "no colon"; } }"#).is_err()
+    );
+    assert!(parse_ifml(r#"command "a" { argument x: String { description: "open"; "#).is_err());
+    let (lenient, _) = compile_ifml_lenient(
+        "cli.ifml",
+        "command \"a\" {\n    argument x: String { desc }\n    option y: Int;\n}\n",
+        &IfmlImports::default(),
+    );
+    let command = &lenient.model.commands[0];
+    assert_eq!(command.arguments.len(), 1);
+    assert_eq!(command.options.len(), 1);
+}
+
 #[test]
 fn test_argument_outside_command_body_is_a_parse_error() {
     assert!(parse_ifml("argument id: Uuid;").is_err());

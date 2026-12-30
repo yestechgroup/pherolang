@@ -26,6 +26,10 @@ use phero_ir::graph::{kinds, GraphEdge};
 use super::resolve::{Symbol, Symbols};
 use super::{ids, Builder, FileRef, GraphFile};
 
+/// The `deploys` attribute naming the components the deployment leaves out,
+/// comma-joined (component names are identifiers).
+pub(super) const WITHOUT_ATTRIBUTE: &str = "without";
+
 /// One `platformCapability` node per (application, vocabulary word) any
 /// component requires.
 ///
@@ -240,11 +244,13 @@ pub(super) fn edges(builder: &mut Builder, file: &FileRef, model: &DeployModel) 
                 &deployment.application,
                 application,
             ) {
-                edges.push(GraphEdge::new(
-                    deployment_id,
-                    target.id.clone(),
-                    kinds::DEPLOYS,
-                ));
+                let mut edge = GraphEdge::new(deployment_id, target.id.clone(), kinds::DEPLOYS);
+                // An attribute, not an edge to the component: the closures
+                // would read an edge as "depends on" (pherolang#538).
+                if !deployment.without.is_empty() {
+                    edge = edge.attribute(WITHOUT_ATTRIBUTE, deployment.without.join(","));
+                }
+                edges.push(edge);
             }
         }
     }

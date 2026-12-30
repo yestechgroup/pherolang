@@ -498,6 +498,9 @@ fn nasty_inputs_never_panic() {
         "deployment prod for Svc",
         "deployment prod for Svc {",
         "deployment prod for Svc { use }",
+        "deployment prod for Svc { use p without }",
+        "deployment prod for Svc { use p without a, }",
+        "deployment without for without { use without without without }",
         "import \"a.ddd\" application",
         "@@@ ### :",
         "^application ^Svc { ^component ^api: ^api { ^requires x } }",
@@ -624,4 +627,38 @@ fn comments_survive_formatting() {
     );
     let formatted = fmt_deploy(source);
     assert_eq!(formatted, source);
+}
+
+/// pherolang#538: `without` clauses collect in source order, before
+/// `configure`; the word stays an ordinary name elsewhere.
+#[test]
+fn without_clauses_parse() {
+    let result = parse_deploy(
+        "application A { component without: api {} component b: api {} component c: api {} }\n\
+         profile p { target: standalone }\n\
+         deployment d for A {\n    use p\n    without b, c\n    without without\n    \
+         configure { a.port: 1 }\n}\n",
+    );
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let ast = result.ast.expect("an AST");
+    let deployment = &ast.deployments[0];
+    let names: Vec<&str> = deployment
+        .without
+        .iter()
+        .map(|name| name.text.as_str())
+        .collect();
+    assert_eq!(names, ["b", "c", "without"]);
+    assert_eq!(deployment.configure.len(), 1);
+}
+
+#[test]
+fn an_empty_without_clause_is_reported() {
+    let result = parse_deploy("deployment d for A { use p without }");
+    assert!(
+        result.errors.iter().any(|error| error
+            .message
+            .contains("`without` requires at least one component name")),
+        "{:?}",
+        result.errors
+    );
 }

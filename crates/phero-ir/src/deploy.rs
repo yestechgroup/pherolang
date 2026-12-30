@@ -561,6 +561,13 @@ pub struct DeployDeployment {
     pub application: String,
     /// The selected profile's name.
     pub profile: String,
+    /// The components of the application this deployment leaves out
+    /// (`without a, b`, pherolang#538), in declaration order. Neither they
+    /// nor their connections exist in this deployment, and the profile's
+    /// defaults and policies that name them do not apply to it. Omitted
+    /// when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub without: Vec<String>,
     /// Overrides (`component.setting: value`) applied over the profile's
     /// defaults and the components' baseline settings, in declaration
     /// order.
@@ -580,8 +587,15 @@ impl DeployDeployment {
             name: name.into(),
             application: application.into(),
             profile: profile.into(),
+            without: Vec::new(),
             configure: Vec::new(),
         }
+    }
+
+    /// Chainable setter appending a left-out component.
+    pub fn without(mut self, component: impl Into<String>) -> Self {
+        self.without.push(component.into());
+        self
     }
 
     /// Chainable setter appending an override.
@@ -739,6 +753,19 @@ mod tests {
             Some("Module")
         );
         assert_eq!(FlowBinding::parse("plain.ifml").module, None);
+    }
+
+    /// A deployment that leaves nothing out serializes without the key
+    /// (pherolang#538), and one that does carries plain names.
+    #[test]
+    fn left_out_components_are_omitted_when_empty() {
+        let full = DeployModel::new().deployment(DeployDeployment::new("dev", "Svc", "edge"));
+        assert!(!full.to_json().expect("serialize").contains("without"));
+        let partial = DeployModel::new()
+            .deployment(DeployDeployment::new("prod", "Svc", "edge").without("surveys"));
+        let json = partial.to_json().expect("serialize");
+        assert!(json.contains(r#""without":["surveys"]"#), "{json}");
+        assert_eq!(DeployModel::from_json(&json).expect("round trip"), partial);
     }
 
     /// A component without `env` entries serializes without the key at all

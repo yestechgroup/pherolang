@@ -21,3 +21,5 @@ mappings { api -> kubernetes.deployment api -> kubernetes.service database -> ex
 require ( api.replicas>=3 ) prohibit( db.storage == "local" ) }
 
 deployment dev for  Svc { use prod configure { api.replicas : 4 } }
+
+deployment headless for Svc { use prod without  web }

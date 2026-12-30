@@ -49,3 +49,8 @@ deployment dev for Svc {
         api.replicas: 4
     }
 }
+
+deployment headless for Svc {
+    use prod
+    without web
+}

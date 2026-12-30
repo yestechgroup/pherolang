@@ -184,7 +184,7 @@
     },
     {
       "file": "docs/DEPLOY.md",
-      "line": 63,
+      "line": 64,
       "surface": "deploy",
       "degraded": false,
       "spans": 146,
@@ -204,7 +204,26 @@
     },
     {
       "file": "docs/DEPLOY.md",
-      "line": 350,
+      "line": 353,
+      "surface": "deploy",
+      "degraded": false,
+      "spans": 60,
+      "classes": {
+        "constant": 5,
+        "function": 2,
+        "keyword": 15,
+        "namespace": 6,
+        "number": 1,
+        "operator": 1,
+        "property": 1,
+        "punctuation": 22,
+        "type": 6,
+        "variable": 1
+      }
+    },
+    {
+      "file": "docs/DEPLOY.md",
+      "line": 399,
       "surface": "deploy",
       "degraded": false,
       "spans": 32,
@@ -414,7 +433,7 @@
       "line": 276,
       "surface": "ifml",
       "degraded": false,
-      "spans": 96,
+      "spans": 106,
       "classes": {
         "constant": 3,
         "function": 6,
@@ -422,11 +441,29 @@
         "number": 2,
         "operator": 7,
         "parameter": 5,
-        "property": 5,
-        "punctuation": 37,
-        "string": 2,
+        "property": 7,
+        "punctuation": 43,
+        "string": 4,
         "type": 7,
         "variable": 6
+      }
+    },
+    {
+      "file": "docs/IFML.md",
+      "line": 342,
+      "surface": "ifml",
+      "degraded": false,
+      "spans": 31,
+      "classes": {
+        "constant": 2,
+        "function": 1,
+        "keyword": 4,
+        "operator": 1,
+        "parameter": 3,
+        "property": 2,
+        "punctuation": 14,
+        "string": 2,
+        "type": 2
       }
     },
     {
@@ -667,7 +704,7 @@
     },
     {
       "file": "docs/guide/deploy/reference/applications-and-profiles.md",
-      "line": 255,
+      "line": 277,
       "surface": "deploy",
       "degraded": false,
       "spans": 180,
@@ -687,7 +724,7 @@
     },
     {
       "file": "docs/guide/deploy/reference/applications-and-profiles.md",
-      "line": 324,
+      "line": 346,
       "surface": "deploy",
       "degraded": false,
       "spans": 129,
@@ -703,6 +740,24 @@
         "string": 1,
         "type": 10,
         "variable": 6
+      }
+    },
+    {
+      "file": "docs/guide/deploy/reference/applications-and-profiles.md",
+      "line": 408,
+      "surface": "deploy",
+      "degraded": false,
+      "spans": 65,
+      "classes": {
+        "constant": 7,
+        "function": 2,
+        "keyword": 15,
+        "namespace": 6,
+        "operator": 1,
+        "property": 2,
+        "punctuation": 24,
+        "type": 6,
+        "variable": 2
       }
     },
     {

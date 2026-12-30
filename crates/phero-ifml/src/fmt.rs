@@ -6,7 +6,7 @@
 //! them under structural layout rules:
 //!
 //! - declaration blocks (`view`/`domain`/`actor`/`action`/`module`/
-//!   `container`/`component`/`command` headers) always expand, one statement
+//!   `container`/`component`/`command` headers, command inputs) always expand, one statement
 //!   per line, 4-space indent;
 //! - value and binding blocks (`position: { … }`, `use "M" { … }`,
 //!   `navigate("V", { … })`, `chart bar { … }`, module `input`/`output`,
@@ -573,6 +573,21 @@ impl Printer {
                     first = false;
                     emitted = true;
                 }
+                // An input's body expands like a command's. A property
+                // named `option:` is not a declaration.
+                Tok::Ident(name)
+                    if first
+                        && matches!(name.as_str(), "argument" | "option" | "prompt")
+                        && self
+                            .toks
+                            .get(self.pos + 1)
+                            .is_some_and(|next| matches!(next.tok, Tok::Ident(_))) =>
+                {
+                    declaration = true;
+                    self.emit_token(&info);
+                    first = false;
+                    emitted = true;
+                }
                 Tok::Ident(name) if first && name == "column" => {
                     self.print_column_run();
                     return;
@@ -749,6 +764,16 @@ mod tests {
         // declaration headers expand like view/component headers.
         let src = "command \"customers\" {\n    command \"ping\" {\n        argument id: Uuid;\n    }\n}\n";
         assert_eq!(format_ifml(src), src);
+    }
+
+    /// pherolang#537: an input body expands however it was written, and the
+    /// canonical form is a fixpoint.
+    #[test]
+    fn command_input_bodies_expand_and_round_trip() {
+        let canonical = "command \"refund\" {\n    argument ticketNo: String {\n        description: \"The number in the email\";\n    }\n\n    option notify: Boolean = true {\n        description: \"Email the customer\";\n    }\n    prompt confirm: confirm;\n}\n";
+        assert_eq!(format_ifml(canonical), canonical);
+        let squashed = "command \"refund\" { argument ticketNo: String { description: \"The number in the email\"; }\n\noption notify: Boolean = true { description: \"Email the customer\"; } prompt confirm: confirm; }";
+        assert_eq!(format_ifml(squashed), canonical);
     }
 
     #[test]

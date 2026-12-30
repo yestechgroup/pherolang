@@ -1038,6 +1038,67 @@ view "Catalogue" {
     );
 }
 
+/// A command with one described and one empty input body (pherolang#537).
+const INPUTS_IFML: &str = r#"command "refund" {
+    argument ticketNo: String {
+        description: "The number in the email";
+    }
+    option notify: Boolean { }
+}
+"#;
+
+#[tokio::test]
+async fn ifml_hover_on_a_command_input_shows_its_description() {
+    let (mut service, mut socket) = initialized_service().await;
+    let flow = ifml_uri("inputs.ifml");
+    open_at(&mut service, &flow, INPUTS_IFML).await;
+    drain_socket(&mut socket).await;
+
+    let (line, character) = pos_of(INPUTS_IFML, "ticketNo", 0);
+    let response = service
+        .call(
+            jsonrpc::Request::build("textDocument/hover")
+                .params(json!({
+                    "textDocument": {"uri": flow.as_str()},
+                    "position": {"line": line, "character": character + 1},
+                }))
+                .id(42)
+                .finish(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let (_, body) = response.into_parts();
+    let hover: Hover =
+        serde_json::from_value(body.expect("hover must not error")).expect("hover shape");
+    let HoverContents::Markup(markup) = hover.contents else {
+        panic!("markdown hover");
+    };
+    assert!(
+        markup
+            .value
+            .starts_with("**argument ticketNo**: String\n\nThe number in the email"),
+        "{}",
+        markup.value
+    );
+}
+
+#[tokio::test]
+async fn ifml_completion_inside_a_command_input_body_offers_description() {
+    let (mut service, mut socket) = initialized_service().await;
+    let flow = ifml_uri("inputs.ifml");
+    open_at(&mut service, &flow, INPUTS_IFML).await;
+    drain_socket(&mut socket).await;
+
+    let (line, character) = pos_of(INPUTS_IFML, "Boolean { }", 0);
+    let labels = ifml_completion_labels(&mut service, &flow, line, character + 9).await;
+    assert_eq!(labels, vec!["description".to_string()]);
+    // Inside the description already written there is nothing to add.
+    let (line, character) = pos_of(INPUTS_IFML, "The number", 0);
+    let labels = ifml_completion_labels(&mut service, &flow, line, character + 3).await;
+    assert!(labels.is_empty(), "{labels:?}");
+}
+
 /// Runs completion and returns the item labels.
 async fn ifml_completion_labels(
     service: &mut LspService<PheroBackend>,

@@ -294,9 +294,13 @@ command "tickets" {
     }
 
     command "refund" {
-        argument ticketNo: String;
+        argument ticketNo: String {
+            description: "The number in the customer's email";
+        }
 
-        prompt amount: number;
+        prompt amount: number {
+            description: "How much to give back, in cents";
+        }
         prompt confirm: confirm = false;
 
         on run if amount > 0 -> action("RefundTicket", {
@@ -315,6 +319,7 @@ Body vocabulary:
 | `prompt <name>: <kind> (= default)?;` | Interactive input collected while the command runs — kinds: `text`, `secret`, `number`, `confirm`, `select`, `multiselect`, `date`, or a custom identifier. |
 | `on <event> (if expr)? -> …` | The shared event-handler vocabulary; `on run -> action("X", { … })` binds the command to a domain action. |
 | `use "Module" …` | Resolved and validated like any other use site (expansion keeps them as references — a command has no containers/components to splice into). |
+| `{ description: "…"; }` in place of an input's `;` | The input's help text. See [Input descriptions](#input-descriptions). |
 | nested `command` | Subcommands, to any depth. |
 | `output: <kind>;` | How the command's result renders — `table`, `details`, `json`, or `none` (case-insensitive), extracted into the artifact's typed `output` field and carried into the manifest. See [Command output kinds](#command-output-kinds). |
 | properties (`description:`, …) | Free property bag; `description` (string), `requires` (identifier list), and `output` (identifier) are extracted into dedicated artifact fields, the view discipline. |
@@ -327,6 +332,34 @@ prompt defaults get the structural literal check (the resolver's rule).
 The example `examples/support/cli.ifml` is the reference consumer; the deferred
 CLI ideas (modality profiles, CLI pattern modules, doc/completion
 generation, TUI constructs) are tracked in the follow-up issue.
+
+#### Input descriptions
+
+An `argument`, `option`, or `prompt` ends in `;`, or in a body with a
+`description:` (pherolang#537): what a CLI's help says about the input, such
+as its unit or where to find the value.
+
+```ifml
+command "refund" {
+    argument ticketNo: String {
+        description: "The number in the customer's email";
+    }
+
+    option notify: Boolean = true {
+        description: "Email the customer when it is done";
+    }
+
+    prompt amount: number;
+}
+```
+
+The text lands in the input's `description` field, in the artifact and in the
+[manifest](#controlroute-manifest); an input without one omits the field. The
+body holds nothing else: another property, a value that is not a string, or a
+second `description:` is error `E0113`, naming the input and its command. The
+check is structural, so it runs whether or not the host provides a domain
+union. A `///` comment above an input is an ordinary comment in `.ifml`: it
+does not become a description.
 
 #### Command output kinds
 
@@ -458,7 +491,7 @@ byte-identically to the pre-#80 shape.
 ## Downstream Consumption
 
 The Phero Lang language server supports the surface: diagnostics (resolver
-`E0001`–`E0009` + typed-binding `E0100`–`E0112`, authorization and
+`E0001`–`E0009` + typed-binding `E0100`–`E0113`, authorization and
 decision data included —
 the code table is
 [docs/DIAGNOSTICS.md](DIAGNOSTICS.md), rendered by `pherolang explain`),
@@ -690,7 +723,7 @@ decision checking in incomplete workspaces. The conformance fixture
 ### Warnings and Lints
 
 Every diagnostic carries a severity class. The resolver and checker
-bands (`E0001`–`E0009`, `E0100`–`E0112`) are **errors**: they fail
+bands (`E0001`–`E0009`, `E0100`–`E0113`) are **errors**: they fail
 `pherolang check`/`ir`/`build`/`manifest` and the LSP publishes them as
 errors. The lint pass (`check_ifml_with_actors`, after the
 authorization pass) adds the `ifml.lints` band — **warnings**
@@ -745,7 +778,7 @@ for what the interaction model lowers to, derived from the compilation
   entities (resolved `(package, class)` included);
 - **commands**: the CLI vocabulary flattened to invocation paths
   (`tickets.show`), with typed arguments, options and prompts (defaults
-  included), `requires:` gates, descriptions, and the
+  and [descriptions](#input-descriptions) included), `requires:` gates, descriptions, and the
   [output kind](#command-output-kinds) (`output`, omitted when the command
   declares none).
 
@@ -771,7 +804,8 @@ serializes as exactly `{"formatVersion":3}`. Version 3 (pherolang#514)
 added the command `output` field; because the field is optional, a
 version-2 manifest still deserializes through serde with no output, while
 `IfmlManifest::from_json` gates on exactly version 3 like every artifact
-root. Golden manifests pin the
+root. Input descriptions (pherolang#537) are additive and optional, so they
+kept version 3. Golden manifests pin the
 semantic product: `tests/conformance/ifml/{app,cli}.manifest.json` and
 `examples/artifacts/{cli,ecommerce,support}.manifest.json` (the
 `examples_artifacts` precedent).

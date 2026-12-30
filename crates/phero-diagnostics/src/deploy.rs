@@ -61,6 +61,11 @@ pub const E_UNKNOWN_COMPONENT_BINDING: &str = "E0719";
 pub const E_POLICY_NOT_EVALUATED: &str = "E0720";
 /// Policy violated.
 pub const E_POLICY_VIOLATED: &str = "E0721";
+/// A deployed component connects to one the deployment leaves out (a
+/// warning, pherolang#538).
+pub const E_CONNECTION_TO_LEFT_OUT_COMPONENT: &str = "E0722";
+/// An override of a component the deployment leaves out (pherolang#538).
+pub const E_OVERRIDE_OF_LEFT_OUT_COMPONENT: &str = "E0723";
 
 pub(crate) const ENTRIES: &[Entry] = &[
     Entry {
@@ -108,7 +113,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         band: DEPLOY_BAND,
         severity: Severity::Error,
         title: "Duplicate name in a deployment model",
-        meaning: "`duplicate application`, `profile`, `deployment`, `component`, `setting`, `env`, `default`, or `override '<n>'` — a name is declared once per level.",
+        meaning: "`duplicate application`, `profile`, `deployment`, `component`, `setting`, `env`, `default`, or `override '<n>'`, or a component a deployment `leaves out … twice` — a name is declared once per level.",
         fix: "Rename or remove one of the entries.",
     },
     Entry {
@@ -140,7 +145,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         band: DEPLOY_BAND,
         severity: Severity::Error,
         title: "Unknown component",
-        meaning: "`unknown component '<c>' in connection …`, or a setting path that `names unknown component '<c>'`.",
+        meaning: "`unknown component '<c>' in connection …`, a setting path that `names unknown component '<c>'`, or a deployment that `leaves out unknown component '<c>'`.",
         fix: "Correct the name (the help suggests a close one), or declare the component.",
     },
     Entry {
@@ -238,5 +243,21 @@ pub(crate) const ENTRIES: &[Entry] = &[
         title: "Policy violated",
         meaning: "`policy violated in deployment '<d>': …` — a `require` is false or a `prohibit` is true under the deployment's effective settings.",
         fix: "Change the setting the policy reads, or the policy.",
+    },
+    Entry {
+        code: E_CONNECTION_TO_LEFT_OUT_COMPONENT,
+        band: DEPLOY_BAND,
+        severity: Severity::Warning,
+        title: "Connection to a component left out",
+        meaning: "`component '<a>' connects to '<b>', which deployment '<d>' leaves out` — the deployment drops the connection, and the model cannot say whether `<a>` runs without it.",
+        fix: "Check that the component runs without the one left out, or leave both out.",
+    },
+    Entry {
+        code: E_OVERRIDE_OF_LEFT_OUT_COMPONENT,
+        band: DEPLOY_BAND,
+        severity: Severity::Error,
+        title: "Override of a component left out",
+        meaning: "`override of deployment '<d>' sets '<c>.<setting>', but the deployment leaves out '<c>'` — one deployment both configures a component and says it does not run.",
+        fix: "Remove the `configure` line, or take the component out of `without`.",
     },
 ];

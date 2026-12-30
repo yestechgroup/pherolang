@@ -7,9 +7,10 @@
 //! string rather than splitting one.
 
 use phero_ifml::ast::{
-    Body, BodyItem, ColumnDecl, ColumnKind, CommandMember, ComponentBody, ComponentMember,
-    Declaration, EventAction, EventHandler, Expr, ExprKind, FieldDecl, IfmlFile, ModuleDecl,
-    ModuleItem, ModuleUse, ParamDecl, Params, Property, PropertyRef, ValueExpr, ValueExprKind,
+    Body, BodyItem, ColumnDecl, ColumnKind, CommandInputBody, CommandMember, ComponentBody,
+    ComponentMember, Declaration, EventAction, EventHandler, Expr, ExprKind, FieldDecl, IfmlFile,
+    ModuleDecl, ModuleItem, ModuleUse, ParamDecl, Params, Property, PropertyRef, ValueExpr,
+    ValueExprKind,
 };
 
 use crate::class::HighlightClass;
@@ -215,6 +216,12 @@ fn walk_use(ctx: &mut Ctx, use_: &ModuleUse) {
     }
 }
 
+fn walk_input_body(ctx: &mut Ctx, body: Option<&CommandInputBody>) {
+    for property in body.iter().flat_map(|body| &body.properties) {
+        walk_property(ctx, property);
+    }
+}
+
 fn walk_command_members(ctx: &mut Ctx, members: &[CommandMember]) {
     for member in members {
         match member {
@@ -222,14 +229,17 @@ fn walk_command_members(ctx: &mut Ctx, members: &[CommandMember]) {
             CommandMember::Argument(argument) => {
                 ctx.decl_word_in(argument.span, &argument.name, HighlightClass::Parameter);
                 ctx.word_in(argument.span, &argument.type_ref, HighlightClass::Type);
+                walk_input_body(ctx, argument.body.as_ref());
             }
             CommandMember::Option(option) => {
                 ctx.decl_word_in(option.span, &option.name, HighlightClass::Parameter);
                 ctx.word_in(option.span, &option.type_ref, HighlightClass::Type);
+                walk_input_body(ctx, option.body.as_ref());
             }
             CommandMember::Prompt(prompt) => {
                 ctx.decl_word_in(prompt.span, &prompt.name, HighlightClass::Parameter);
                 ctx.word_in(prompt.span, &prompt.kind, HighlightClass::Constant);
+                walk_input_body(ctx, prompt.body.as_ref());
             }
             CommandMember::Event(event) => walk_event(ctx, event),
             CommandMember::Use(use_) => walk_use(ctx, use_),
