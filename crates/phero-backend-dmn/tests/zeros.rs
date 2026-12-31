@@ -1,5 +1,5 @@
 //! Zero outputs: the decimal engine keeps an exponent and a sign on zero
-//! (`0E+1`, `-0`), and none of that may reach the JSON answer
+//! (`0E+1`, `-0`), and none of that may reach a JSON number
 //! (crewbase#403: a PAYE of zero printed as `00` and refused the pay run).
 
 use phero_backend_dmn::DecisionEngine;
@@ -10,7 +10,7 @@ decision_model Zeros {
 
     decisions {
         decision tax {
-            outputs { amount: double; }
+            outputs { amount: AMOUNT; }
             logic table "./tax.md"
         }
     }
@@ -36,6 +36,15 @@ decision_model Zeros {
 /// `pays` is always `52.0`, the float spelling hosts send: dividing a zero by
 /// it is what raises the zero's exponent.
 fn amount(formula: &str, income: serde_json::Value) -> serde_json::Value {
+    answer("double", formula, income)
+}
+
+/// [`amount`], for a formula that answers text.
+fn text(formula: &str, income: serde_json::Value) -> serde_json::Value {
+    answer("string", formula, income)
+}
+
+fn answer(output_type: &str, formula: &str, income: serde_json::Value) -> serde_json::Value {
     let tables = vec![(
         "./tax.md".to_string(),
         format!(
@@ -49,7 +58,7 @@ fn amount(formula: &str, income: serde_json::Value) -> serde_json::Value {
     )];
     let compilation = phero_driver::compile_dmn_str(
         "zeros.dmn",
-        MODEL,
+        &MODEL.replace("AMOUNT", output_type),
         &phero_driver::CompileInputs::default().with_tables(tables.clone()),
     );
     assert!(
@@ -114,4 +123,12 @@ fn every_exponent_and_sign_of_zero_answers_the_same_zero() {
 fn trailing_zeros_of_other_numbers_survive() {
     assert_eq!(amount("income / 0.001", serde_json::json!(3)), 3000);
     assert_eq!(amount("income * -100", serde_json::json!(5)), -500);
+}
+
+/// Text built inside a FEEL expression never passes through the JSON number
+/// conversion, so this one holds the dsntk pin (dsntk-rs#21).
+#[test]
+fn a_zero_turned_into_text_prints_as_zero() {
+    assert_eq!(text("string(income / pays)", serde_json::json!(0)), "0");
+    assert_eq!(text("string([income / pays])", serde_json::json!(0)), "[0]");
 }

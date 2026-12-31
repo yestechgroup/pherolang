@@ -583,9 +583,9 @@ version = "0.1.0"
 source = "git+https://github.com/yestechgroup/cmmn-rs.git?rev=2e39d015c8666b144a1a12fa1897b5e087388257#2e39d015c8666b144a1a12fa1897b5e087388257"
 dependencies = [
  "chrono",
- "dsntk-feel",
- "dsntk-feel-evaluator",
- "dsntk-feel-parser",
+ "dsntk-feel 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-feel-evaluator 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-feel-parser 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
  "indexmap 2.15.0",
  "restingstate-core",
  "serde",
@@ -971,9 +971,21 @@ dependencies = [
 [[package]]
 name = "dsntk-common"
 version = "0.3.0-dev"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e#3826ebde4900c0e5b9153bf842aca8dee8ad8f7e"
+dependencies = [
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "serde",
+ "uriparse",
+ "url",
+ "urlencoding",
+]
+
+[[package]]
+name = "dsntk-common"
+version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
- "dsntk-macros",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
  "serde",
  "uriparse",
  "url",
@@ -983,7 +995,23 @@ dependencies = [
 [[package]]
 name = "dsntk-examples"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e#3826ebde4900c0e5b9153bf842aca8dee8ad8f7e"
+
+[[package]]
+name = "dsntk-feel"
+version = "0.3.0-dev"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e#3826ebde4900c0e5b9153bf842aca8dee8ad8f7e"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel-number 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel-temporal 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "regex",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "dsntk-feel"
@@ -992,10 +1020,10 @@ source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60
 dependencies = [
  "chrono",
  "chrono-tz",
- "dsntk-common",
- "dsntk-feel-number",
- "dsntk-feel-temporal",
- "dsntk-macros",
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-feel-number 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-feel-temporal 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
  "regex",
  "serde",
  "serde_json",
@@ -1004,14 +1032,37 @@ dependencies = [
 [[package]]
 name = "dsntk-feel-evaluator"
 version = "0.3.0-dev"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e#3826ebde4900c0e5b9153bf842aca8dee8ad8f7e"
+dependencies = [
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel-parser 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel-regex 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel-temporal 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "regex",
+]
+
+[[package]]
+name = "dsntk-feel-evaluator"
+version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
- "dsntk-common",
- "dsntk-feel",
- "dsntk-feel-parser",
- "dsntk-feel-regex",
- "dsntk-feel-temporal",
- "dsntk-macros",
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-feel 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-feel-parser 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-feel-regex 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-feel-temporal 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "regex",
+]
+
+[[package]]
+name = "dsntk-feel-grammar"
+version = "0.3.0-dev"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e#3826ebde4900c0e5b9153bf842aca8dee8ad8f7e"
+dependencies = [
+ "convert_case",
  "regex",
 ]
 
@@ -1027,13 +1078,37 @@ dependencies = [
 [[package]]
 name = "dsntk-feel-number"
 version = "0.3.0-dev"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e#3826ebde4900c0e5b9153bf842aca8dee8ad8f7e"
+dependencies = [
+ "dfp-number-sys",
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "num-bigint 0.4.8",
+ "num-traits",
+]
+
+[[package]]
+name = "dsntk-feel-number"
+version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "dfp-number-sys",
- "dsntk-common",
- "dsntk-macros",
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
  "num-bigint 0.4.8",
  "num-traits",
+]
+
+[[package]]
+name = "dsntk-feel-parser"
+version = "0.3.0-dev"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e#3826ebde4900c0e5b9153bf842aca8dee8ad8f7e"
+dependencies = [
+ "antex",
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel-grammar 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
 ]
 
 [[package]]
@@ -1042,10 +1117,20 @@ version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
  "antex",
- "dsntk-common",
- "dsntk-feel",
- "dsntk-feel-grammar",
- "dsntk-macros",
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-feel 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-feel-grammar 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+]
+
+[[package]]
+name = "dsntk-feel-regex"
+version = "0.3.0-dev"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e#3826ebde4900c0e5b9153bf842aca8dee8ad8f7e"
+dependencies = [
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "regex",
 ]
 
 [[package]]
@@ -1053,8 +1138,21 @@ name = "dsntk-feel-regex"
 version = "0.3.0-dev"
 source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
 dependencies = [
- "dsntk-common",
- "dsntk-macros",
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "regex",
+]
+
+[[package]]
+name = "dsntk-feel-temporal"
+version = "0.3.0-dev"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e#3826ebde4900c0e5b9153bf842aca8dee8ad8f7e"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel-number 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
  "regex",
 ]
 
@@ -1065,10 +1163,20 @@ source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60
 dependencies = [
  "chrono",
  "chrono-tz",
- "dsntk-common",
- "dsntk-feel-number",
- "dsntk-macros",
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-feel-number 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54)",
  "regex",
+]
+
+[[package]]
+name = "dsntk-macros"
+version = "0.3.0-dev"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e#3826ebde4900c0e5b9153bf842aca8dee8ad8f7e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1084,13 +1192,13 @@ dependencies = [
 [[package]]
 name = "dsntk-model"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e#3826ebde4900c0e5b9153bf842aca8dee8ad8f7e"
 dependencies = [
- "dsntk-common",
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
  "dsntk-examples",
- "dsntk-feel",
- "dsntk-feel-parser",
- "dsntk-macros",
+ "dsntk-feel 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel-parser 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
  "dsntk-recognizer",
  "petgraph 0.7.1",
  "roxmltree",
@@ -1099,24 +1207,24 @@ dependencies = [
 [[package]]
 name = "dsntk-model-evaluator"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e#3826ebde4900c0e5b9153bf842aca8dee8ad8f7e"
 dependencies = [
- "dsntk-common",
- "dsntk-feel",
- "dsntk-feel-evaluator",
- "dsntk-feel-parser",
- "dsntk-feel-temporal",
- "dsntk-macros",
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel-evaluator 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel-parser 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel-temporal 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
  "dsntk-model",
 ]
 
 [[package]]
 name = "dsntk-recognizer"
 version = "0.3.0-dev"
-source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=a7352b92aa3002f60d0feffe68d5814998c23b54#a7352b92aa3002f60d0feffe68d5814998c23b54"
+source = "git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e#3826ebde4900c0e5b9153bf842aca8dee8ad8f7e"
 dependencies = [
- "dsntk-common",
- "dsntk-macros",
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-macros 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
 ]
 
 [[package]]
@@ -2751,10 +2859,10 @@ dependencies = [
 name = "phero-backend-dmn"
 version = "0.5.0"
 dependencies = [
- "dsntk-common",
- "dsntk-feel",
- "dsntk-feel-evaluator",
- "dsntk-feel-parser",
+ "dsntk-common 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel-evaluator 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel-parser 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
  "dsntk-model",
  "dsntk-model-evaluator",
  "dsntk-recognizer",
@@ -2838,8 +2946,8 @@ version = "0.5.0"
 dependencies = [
  "anyhow",
  "ariadne",
- "dsntk-feel",
- "dsntk-feel-parser",
+ "dsntk-feel 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
+ "dsntk-feel-parser 0.3.0-dev (git+https://github.com/yestechgroup/dsntk-rs.git?rev=3826ebde4900c0e5b9153bf842aca8dee8ad8f7e)",
  "dsntk-recognizer",
  "phero-backend-common",
  "phero-diagnostics",
