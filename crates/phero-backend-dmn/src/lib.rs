@@ -852,6 +852,9 @@ fn value_to_json(service: &str, value: Value) -> Result<serde_json::Value, Gener
     Ok(match value {
         Value::Null(_) => serde_json::Value::Null,
         Value::Boolean(flag) => serde_json::Value::Bool(flag),
+        // The engine keeps an exponent and a sign on zero, and prints the
+        // exponent as extra digits (`0E+1` is `00`, which is not JSON).
+        Value::Number(number) if number.is_zero() => serde_json::Value::from(0),
         Value::Number(number) => {
             let json_number: serde_json::Number = serde_json::from_str(&number.to_string())
                 .map_err(|_| GenerateError::NonDataOutput {

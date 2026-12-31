@@ -158,6 +158,13 @@ policy in [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Fixed
 
+- **A decision that comes to zero answers `0`**
+  ([crewbase#403](https://github.com/yestechgroup/crewbase/issues/403)).
+  The decimal engine keeps an exponent on zero and prints it as extra
+  digits, so a zero divided by an input such as `52.0` came out as `00` and
+  `phero-backend-dmn` refused the whole evaluation with `unrepresentable
+  number`. Every zero, a negative one included, is now the
+  JSON number `0`.
 - **An imported `.mox` compiles as it does alone.** The union compile behind
   every importing surface checked inline `when` guards without the
   synthetic Rune packages, so a guard reading a Rune-typed feature passed
